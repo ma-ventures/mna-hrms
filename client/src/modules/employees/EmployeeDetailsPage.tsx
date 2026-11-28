@@ -513,6 +513,14 @@ export function EmployeeDetailsPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <dt className="text-slate-500">Assigned Asset IDs</dt>
+                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100 text-right">
+                  {employee.assignedAssetIds && employee.assignedAssetIds.length > 0
+                    ? employee.assignedAssetIds.join(', ')
+                    : 'None'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <dt className="text-slate-500">Monthly Gross</dt>
                 <dd className="font-bold text-slate-900 dark:text-slate-100">
                   {formatCurrency(employee.salary)}

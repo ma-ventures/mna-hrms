@@ -17,6 +17,7 @@ import { RequirePermissions } from '../../core/decorators/permissions.decorator.
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { AssetsService } from './assets.service.js';
+import { AssignAssetDto } from './dto/assign-asset.dto.js';
 import { CreateAssetDto } from './dto/create-asset.dto.js';
 import { UpdateAssetDto } from './dto/update-asset.dto.js';
 
@@ -53,13 +54,25 @@ export class AssetsController {
 
   @RequirePermissions('assets:manage_all')
   @Post()
-  @ApiOperation({ summary: 'Record a new Laptop Collection Report & asset assignment' })
+  @ApiOperation({ summary: 'Add an asset to inventory (or assign immediately if employee is provided)' })
   createAsset(
     @Body() dto: CreateAssetDto,
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
     return this.assetsService.createAsset(dto, actor.id, this.extractMeta(req));
+  }
+
+  @RequirePermissions('assets:manage_all')
+  @Patch(':id/assign')
+  @ApiOperation({ summary: 'Assign an available/returned inventory asset to an employee' })
+  assignAsset(
+    @Param('id') id: string,
+    @Body() dto: AssignAssetDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.assetsService.assignAsset(id, dto, actor.id, this.extractMeta(req));
   }
 
   @RequirePermissions('assets:manage_all')

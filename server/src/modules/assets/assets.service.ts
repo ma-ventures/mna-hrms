@@ -1,8 +1,14 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AssetStatus, AssetType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
+import type { AssignAssetDto } from './dto/assign-asset.dto.js';
 import type { CreateAssetDto } from './dto/create-asset.dto.js';
 import type { UpdateAssetDto } from './dto/update-asset.dto.js';
 
@@ -49,11 +55,22 @@ export class AssetsService {
   async getOne(id: string) {
     const asset = await this.prisma.assetAssignment.findUnique({ where: { id } });
     if (!asset) {
-      throw new NotFoundException('Asset assignment record not found');
+      throw new NotFoundException('Asset record not found');
     }
     return asset;
   }
 
+  private async resolveUserId(userId?: string, employeeCode?: string): Promise<string | null> {
+    if (userId?.trim()) return userId.trim();
+    if (!employeeCode?.trim()) return null;
+    const matched = await this.prisma.user.findUnique({
+      where: { employeeId: employeeCode.trim() },
+      select: { id: true },
+    });
+    return matched?.id ?? null;
+  }
+
+  /** Registers an asset into inventory (AVAILABLE) or immediately assigns it if employee details are provided. */
   async createAsset(dto: CreateAssetDto, actorUserId: string, meta: RequestMeta) {
     const serial = dto.serialNumber.trim();
     const existingSerial = await this.prisma.assetAssignment.findUnique({
@@ -65,14 +82,10 @@ export class AssetsService {
       throw new ConflictException(`Serial number "${serial}" is already registered.`);
     }
 
-    let linkedUserId = dto.userId?.trim() || null;
-    if (!linkedUserId) {
-      const matchedUser = await this.prisma.user.findUnique({
-        where: { employeeId: dto.employeeCode.trim() },
-        select: { id: true },
-      });
-      linkedUserId = matchedUser?.id ?? null;
-    }
+    const isImmediateAssign = Boolean(dto.employeeCode?.trim() && dto.employeeName?.trim());
+    const linkedUserId = isImmediateAssign
+      ? await this.resolveUserId(dto.userId, dto.employeeCode)
+      : null;
 
     const count = await this.prisma.assetAssignment.count();
     const year = new Date().getUTCFullYear();
@@ -82,32 +95,104 @@ export class AssetsService {
       data: {
         assetTag,
         assetType: dto.assetType ?? AssetType.LAPTOP,
-        reportDate: new Date(dto.reportDate),
+        laptopBrand: dto.laptopBrand.trim(),
+        model: dto.model.trim(),
+        serialNumber: serial,
+        chargerReceived: dto.chargerReceived ?? true,
+        mouseReceived: dto.mouseReceived ?? false,
+        keyboardReceived: dto.keyboardReceived ?? false,
+        simCardReceived: dto.simCardReceived ?? false,
+        simCardNumber: dto.simCardNumber?.trim() || null,
+        status: isImmediateAssign ? AssetStatus.ASSIGNED : AssetStatus.AVAILABLE,
         userId: linkedUserId,
+        reportDate: isImmediateAssign ? new Date(dto.reportDate ?? Date.now()) : null,
+        employeeName: isImmediateAssign ? dto.employeeName!.trim() : null,
+        employeeCode: isImmediateAssign ? dto.employeeCode!.trim() : null,
+        department: isImmediateAssign ? dto.department?.trim() || 'General' : null,
+        designation: isImmediateAssign ? dto.designation?.trim() || 'Employee' : null,
+        contactNumber: isImmediateAssign ? dto.contactNumber?.trim() || '' : null,
+        collectedAt: isImmediateAssign ? new Date(dto.collectedAt ?? Date.now()) : null,
+        employeeSignature: isImmediateAssign ? dto.employeeSignature?.trim() || null : null,
+        employeeSignedDate:
+          isImmediateAssign && dto.employeeSignedDate ? new Date(dto.employeeSignedDate) : null,
+        authorizedRepresentative: isImmediateAssign
+          ? dto.authorizedRepresentative?.trim() || null
+          : null,
+        authorizedSignedDate:
+          isImmediateAssign && dto.authorizedSignedDate
+            ? new Date(dto.authorizedSignedDate)
+            : null,
+        createdById: actorUserId,
+      },
+    });
+
+    if (linkedUserId) {
+      await this.syncEmployeeAssignedAssets(linkedUserId);
+    }
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: linkedUserId ?? undefined,
+      actionType: isImmediateAssign ? 'ASSET_ASSIGNED' : 'ASSET_ADDED_TO_INVENTORY',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      newValuePayload: {
+        assetId: created.id,
+        assetTag: created.assetTag,
+        serialNumber: created.serialNumber,
+        status: created.status,
+      },
+    });
+
+    return created;
+  }
+
+  /** Assigns an AVAILABLE or RETURNED inventory asset to an employee and records the Collection Report. */
+  async assignAsset(id: string, dto: AssignAssetDto, actorUserId: string, meta: RequestMeta) {
+    const existing = await this.getOne(id);
+    if (existing.status === AssetStatus.ASSIGNED) {
+      throw new BadRequestException(
+        `Asset ${existing.assetTag} is already assigned to ${existing.employeeName}.`,
+      );
+    }
+    if (existing.status === AssetStatus.LOST) {
+      throw new BadRequestException(`Cannot assign a LOST asset (${existing.assetTag}).`);
+    }
+
+    const linkedUserId = await this.resolveUserId(dto.userId, dto.employeeCode);
+
+    const updated = await this.prisma.assetAssignment.update({
+      where: { id },
+      data: {
+        status: AssetStatus.ASSIGNED,
+        userId: linkedUserId,
+        reportDate: new Date(dto.reportDate),
         employeeName: dto.employeeName.trim(),
         employeeCode: dto.employeeCode.trim(),
         department: dto.department.trim(),
         designation: dto.designation.trim(),
         contactNumber: dto.contactNumber.trim(),
-        laptopBrand: dto.laptopBrand.trim(),
-        model: dto.model.trim(),
-        serialNumber: serial,
-        chargerReceived: dto.chargerReceived,
-        mouseReceived: dto.mouseReceived ?? false,
-        keyboardReceived: dto.keyboardReceived ?? false,
-        simCardReceived: dto.simCardReceived ?? false,
-        simCardNumber: dto.simCardNumber?.trim() || null,
         collectedAt: new Date(dto.collectedAt),
+        chargerReceived: dto.chargerReceived ?? existing.chargerReceived,
+        mouseReceived: dto.mouseReceived ?? existing.mouseReceived,
+        keyboardReceived: dto.keyboardReceived ?? existing.keyboardReceived,
+        simCardReceived: dto.simCardReceived ?? existing.simCardReceived,
+        simCardNumber:
+          dto.simCardNumber !== undefined
+            ? dto.simCardNumber?.trim() || null
+            : existing.simCardNumber,
         employeeSignature: dto.employeeSignature?.trim() || null,
         employeeSignedDate: dto.employeeSignedDate ? new Date(dto.employeeSignedDate) : null,
         authorizedRepresentative: dto.authorizedRepresentative?.trim() || null,
         authorizedSignedDate: dto.authorizedSignedDate
           ? new Date(dto.authorizedSignedDate)
           : null,
-        status: AssetStatus.ASSIGNED,
-        createdById: actorUserId,
+        returnedAt: null,
+        returnNotes: null,
       },
     });
+
+    await this.syncEmployeeAssignedAssets(linkedUserId);
 
     await this.auditService.log({
       actorUserId,
@@ -116,14 +201,13 @@ export class AssetsService {
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
       newValuePayload: {
-        assetId: created.id,
-        assetTag: created.assetTag,
-        serialNumber: created.serialNumber,
-        employeeCode: created.employeeCode,
+        assetId: updated.id,
+        assetTag: updated.assetTag,
+        employeeCode: updated.employeeCode,
       },
     });
 
-    return created;
+    return updated;
   }
 
   async updateAsset(id: string, dto: UpdateAssetDto, actorUserId: string, meta: RequestMeta) {
@@ -139,16 +223,18 @@ export class AssetsService {
       }
     }
 
+    const releasingToInventory = dto.status === AssetStatus.AVAILABLE;
+
     const updated = await this.prisma.assetAssignment.update({
       where: { id },
       data: {
         ...(dto.assetType !== undefined ? { assetType: dto.assetType } : {}),
         ...(dto.reportDate ? { reportDate: new Date(dto.reportDate) } : {}),
-        ...(dto.employeeName !== undefined ? { employeeName: dto.employeeName.trim() } : {}),
-        ...(dto.employeeCode !== undefined ? { employeeCode: dto.employeeCode.trim() } : {}),
-        ...(dto.department !== undefined ? { department: dto.department.trim() } : {}),
-        ...(dto.designation !== undefined ? { designation: dto.designation.trim() } : {}),
-        ...(dto.contactNumber !== undefined ? { contactNumber: dto.contactNumber.trim() } : {}),
+        ...(dto.employeeName !== undefined ? { employeeName: dto.employeeName?.trim() || null } : {}),
+        ...(dto.employeeCode !== undefined ? { employeeCode: dto.employeeCode?.trim() || null } : {}),
+        ...(dto.department !== undefined ? { department: dto.department?.trim() || null } : {}),
+        ...(dto.designation !== undefined ? { designation: dto.designation?.trim() || null } : {}),
+        ...(dto.contactNumber !== undefined ? { contactNumber: dto.contactNumber?.trim() || null } : {}),
         ...(dto.laptopBrand !== undefined ? { laptopBrand: dto.laptopBrand.trim() } : {}),
         ...(dto.model !== undefined ? { model: dto.model.trim() } : {}),
         ...(dto.serialNumber !== undefined ? { serialNumber: dto.serialNumber.trim() } : {}),
@@ -160,27 +246,23 @@ export class AssetsService {
           ? { simCardNumber: dto.simCardNumber?.trim() || null }
           : {}),
         ...(dto.collectedAt ? { collectedAt: new Date(dto.collectedAt) } : {}),
-        ...(dto.employeeSignature !== undefined
-          ? { employeeSignature: dto.employeeSignature?.trim() || null }
-          : {}),
-        ...(dto.employeeSignedDate !== undefined
-          ? {
-              employeeSignedDate: dto.employeeSignedDate
-                ? new Date(dto.employeeSignedDate)
-                : null,
-            }
-          : {}),
-        ...(dto.authorizedRepresentative !== undefined
-          ? { authorizedRepresentative: dto.authorizedRepresentative?.trim() || null }
-          : {}),
-        ...(dto.authorizedSignedDate !== undefined
-          ? {
-              authorizedSignedDate: dto.authorizedSignedDate
-                ? new Date(dto.authorizedSignedDate)
-                : null,
-            }
-          : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
+        ...(releasingToInventory
+          ? {
+              userId: null,
+              employeeName: null,
+              employeeCode: null,
+              department: null,
+              designation: null,
+              contactNumber: null,
+              reportDate: null,
+              collectedAt: null,
+              employeeSignature: null,
+              employeeSignedDate: null,
+              authorizedRepresentative: null,
+              authorizedSignedDate: null,
+            }
+          : {}),
         ...(dto.returnedAt !== undefined
           ? { returnedAt: dto.returnedAt ? new Date(dto.returnedAt) : null }
           : dto.status === AssetStatus.RETURNED && !existing.returnedAt
@@ -190,9 +272,16 @@ export class AssetsService {
       },
     });
 
+    if (existing.userId) {
+      await this.syncEmployeeAssignedAssets(existing.userId);
+    }
+    if (updated.userId && updated.userId !== existing.userId) {
+      await this.syncEmployeeAssignedAssets(updated.userId);
+    }
+
     await this.auditService.log({
       actorUserId,
-      targetUserId: updated.userId ?? undefined,
+      targetUserId: (updated.userId ?? existing.userId) ?? undefined,
       actionType: dto.status === AssetStatus.RETURNED ? 'ASSET_RETURNED' : 'ASSET_UPDATED',
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
@@ -209,6 +298,7 @@ export class AssetsService {
   async deleteAsset(id: string, actorUserId: string, meta: RequestMeta) {
     const existing = await this.getOne(id);
     await this.prisma.assetAssignment.delete({ where: { id } });
+    await this.syncEmployeeAssignedAssets(existing.userId);
 
     await this.auditService.log({
       actorUserId,
@@ -224,5 +314,19 @@ export class AssetsService {
     });
 
     return { success: true };
+  }
+
+  /** Keeps employees.assignedAssetIds in sync with all ASSIGNED assets for the user. */
+  private async syncEmployeeAssignedAssets(userId: string | null) {
+    if (!userId) return;
+    const activeAssets = await this.prisma.assetAssignment.findMany({
+      where: { userId, status: AssetStatus.ASSIGNED },
+      select: { assetTag: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    await this.prisma.employee.updateMany({
+      where: { userId },
+      data: { assignedAssetIds: activeAssets.map((a) => a.assetTag) },
+    });
   }
 }

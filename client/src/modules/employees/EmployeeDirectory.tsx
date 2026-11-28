@@ -311,6 +311,7 @@ export function EmployeeDirectory() {
                 <th className="py-3 px-4">Department &amp; Team</th>
                 <th className="py-3 px-4">Job Title</th>
                 <th className="py-3 px-4">Role</th>
+                <th className="py-3 px-4">Asset IDs</th>
                 <th className="py-3 px-4">KYC</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -318,13 +319,13 @@ export function EmployeeDirectory() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
+                  <td colSpan={7} className="py-8 text-center text-slate-500">
                     Loading employees...
                   </td>
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-slate-500">
                     No employees matched your filters.
                   </td>
                 </tr>
@@ -374,6 +375,22 @@ export function EmployeeDirectory() {
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
                           {emp.user.role}
                         </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {emp.assignedAssetIds.map((tag) => (
+                              <span
+                                key={tag}
+                                className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">&mdash;</span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4">
                         {emp.documents.length > 0 ? (

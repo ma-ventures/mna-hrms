@@ -52,6 +52,7 @@ export interface EmployeeRecord {
   panNumber?: string | null;
   aadhaarNumber?: string | null;
   uanNumber?: string | null;
+  assignedAssetIds?: string[];
   documents: EmployeeDocument[];
   user: {
     id: string;

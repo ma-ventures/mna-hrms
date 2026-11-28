@@ -163,6 +163,7 @@ model Employee {
   aadhaarNumber         String?
   uanNumber             String?
   reportingManagerId    String?
+  assignedAssetIds      String[]           @default([])
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
   department            Department?        @relation(fields: [departmentId], references: [id])
@@ -716,6 +717,7 @@ enum AssetType {
 }
 
 enum AssetStatus {
+  AVAILABLE
   ASSIGNED
   RETURNED
   DAMAGED
@@ -726,13 +728,13 @@ model AssetAssignment {
   id                       String      @id @default(uuid())
   assetTag                 String      @unique
   assetType                AssetType   @default(LAPTOP)
-  reportDate               DateTime
+  reportDate               DateTime?
   userId                   String?
-  employeeName             String
-  employeeCode             String
-  department               String
-  designation              String
-  contactNumber            String
+  employeeName             String?
+  employeeCode             String?
+  department               String?
+  designation              String?
+  contactNumber            String?
   laptopBrand              String
   model                    String
   serialNumber             String      @unique
@@ -741,12 +743,12 @@ model AssetAssignment {
   keyboardReceived         Boolean     @default(false)
   simCardReceived          Boolean     @default(false)
   simCardNumber            String?
-  collectedAt              DateTime
+  collectedAt              DateTime?
   employeeSignature        String?
   employeeSignedDate       DateTime?
   authorizedRepresentative String?
   authorizedSignedDate     DateTime?
-  status                   AssetStatus @default(ASSIGNED)
+  status                   AssetStatus @default(AVAILABLE)
   returnedAt               DateTime?
   returnNotes              String?
   createdById              String?

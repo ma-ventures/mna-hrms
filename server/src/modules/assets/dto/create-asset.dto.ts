@@ -16,45 +16,6 @@ export class CreateAssetDto {
   @IsEnum(AssetType)
   assetType?: AssetType;
 
-  @ApiProperty({ example: '2026-11-28' })
-  @IsDateString()
-  reportDate: string;
-
-  @ApiPropertyOptional({ description: 'Linked User ID if selected from directory' })
-  @IsOptional()
-  @IsString()
-  userId?: string;
-
-  @ApiProperty({ example: 'Priya Menon' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
-  employeeName: string;
-
-  @ApiProperty({ example: 'EMP-005' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(40)
-  employeeCode: string;
-
-  @ApiProperty({ example: 'Sales & Leasing' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  department: string;
-
-  @ApiProperty({ example: 'Senior Sales Executive' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  designation: string;
-
-  @ApiProperty({ example: '+91 98765 43210' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(30)
-  contactNumber: string;
-
   @ApiProperty({ example: 'Dell' })
   @IsString()
   @IsNotEmpty()
@@ -73,9 +34,10 @@ export class CreateAssetDto {
   @MaxLength(100)
   serialNumber: string;
 
-  @ApiProperty({ example: true })
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
   @IsBoolean()
-  chargerReceived: boolean;
+  chargerReceived?: boolean;
 
   @ApiPropertyOptional({ example: false })
   @IsOptional()
@@ -98,9 +60,51 @@ export class CreateAssetDto {
   @MaxLength(60)
   simCardNumber?: string;
 
-  @ApiProperty({ example: '2026-11-28T10:30:00' })
+  // Optional immediate assignment fields
+  @ApiPropertyOptional({ example: '2026-11-28' })
+  @IsOptional()
   @IsDateString()
-  collectedAt: string;
+  reportDate?: string;
+
+  @ApiPropertyOptional({ description: 'Linked User ID if selected from directory' })
+  @IsOptional()
+  @IsString()
+  userId?: string;
+
+  @ApiPropertyOptional({ example: 'Priya Menon' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  employeeName?: string;
+
+  @ApiPropertyOptional({ example: 'EMP-005' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  employeeCode?: string;
+
+  @ApiPropertyOptional({ example: 'Sales & Leasing' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  department?: string;
+
+  @ApiPropertyOptional({ example: 'Senior Sales Executive' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  designation?: string;
+
+  @ApiPropertyOptional({ example: '+91 98765 43210' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  contactNumber?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-28T10:30:00' })
+  @IsOptional()
+  @IsDateString()
+  collectedAt?: string;
 
   @ApiPropertyOptional({ example: 'Priya Menon' })
   @IsOptional()

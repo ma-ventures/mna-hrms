@@ -5,12 +5,13 @@ import {
   Download,
   Eye,
   Laptop,
+  PackageCheck,
   Plus,
   Printer,
   RefreshCw,
-  RotateCcw,
   Search,
   Trash2,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
@@ -21,8 +22,9 @@ import { buildAssetReportHtml, downloadAssetReportFile } from './downloadAssetRe
 import type { AssetAssignment, AssetStatus, AssetType } from './types';
 
 function statusBadge(status: AssetStatus) {
+  if (status === 'AVAILABLE') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   if (status === 'ASSIGNED') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-  if (status === 'RETURNED') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  if (status === 'RETURNED') return 'bg-amber-50 text-amber-700 border-amber-200';
   return 'bg-rose-50 text-rose-700 border-rose-200';
 }
 
@@ -35,24 +37,18 @@ export function AssetsManagement() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [addInventoryOpen, setAddInventoryOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<AssetAssignment | null>(null);
   const [previewAsset, setPreviewAsset] = useState<AssetAssignment | null>(null);
   const [returnTarget, setReturnTarget] = useState<AssetAssignment | null>(null);
-  const [returnStatus, setReturnStatus] = useState<AssetStatus>('RETURNED');
+  const [returnStatus, setReturnStatus] = useState<AssetStatus>('AVAILABLE');
   const [returnNotes, setReturnNotes] = useState('');
 
   const todayDate = new Date().toISOString().slice(0, 10);
   const nowDateTime = new Date().toISOString().slice(0, 16);
 
-  const [form, setForm] = useState({
+  const [inventoryForm, setInventoryForm] = useState({
     assetType: 'LAPTOP' as AssetType,
-    reportDate: todayDate,
-    userId: '',
-    employeeName: '',
-    employeeCode: '',
-    department: '',
-    designation: '',
-    contactNumber: '',
     laptopBrand: '',
     model: '',
     serialNumber: '',
@@ -61,7 +57,22 @@ export function AssetsManagement() {
     keyboardReceived: false,
     simCardReceived: false,
     simCardNumber: '',
+  });
+
+  const [assignForm, setAssignForm] = useState({
+    reportDate: todayDate,
+    userId: '',
+    employeeName: '',
+    employeeCode: '',
+    department: '',
+    designation: '',
+    contactNumber: '',
     collectedAt: nowDateTime,
+    chargerReceived: true,
+    mouseReceived: false,
+    keyboardReceived: false,
+    simCardReceived: false,
+    simCardNumber: '',
     employeeSignature: '',
     employeeSignedDate: todayDate,
     authorizedRepresentative: '',
@@ -81,7 +92,7 @@ export function AssetsManagement() {
       setAssets(assetRows);
       setEmployees(empRows);
     } catch (err) {
-      notifyError(err, 'Failed to load asset records');
+      notifyError(err, 'Failed to load asset inventory');
     } finally {
       setLoading(false);
     }
@@ -94,17 +105,19 @@ export function AssetsManagement() {
   const stats = useMemo(
     () => ({
       total: assets.length,
+      available: assets.filter((a) => a.status === 'AVAILABLE').length,
       assigned: assets.filter((a) => a.status === 'ASSIGNED').length,
-      returned: assets.filter((a) => a.status === 'RETURNED').length,
-      flagged: assets.filter((a) => a.status === 'DAMAGED' || a.status === 'LOST').length,
+      flagged: assets.filter(
+        (a) => a.status === 'RETURNED' || a.status === 'DAMAGED' || a.status === 'LOST',
+      ).length,
     }),
     [assets],
   );
 
-  const handleSelectEmployee = (employeeRecordId: string) => {
+  const handleSelectEmployeeForAssign = (employeeRecordId: string) => {
     const emp = employees.find((e) => e.id === employeeRecordId);
     if (!emp) return;
-    setForm((prev) => ({
+    setAssignForm((prev) => ({
       ...prev,
       userId: emp.userId,
       employeeName: emp.user.name,
@@ -116,43 +129,24 @@ export function AssetsManagement() {
     }));
   };
 
-  const handleCreateSubmit = async (e: FormEvent) => {
+  const handleAddInventorySubmit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
       await assetsApi.create({
-        assetType: form.assetType,
-        reportDate: form.reportDate,
-        userId: form.userId || undefined,
-        employeeName: form.employeeName,
-        employeeCode: form.employeeCode,
-        department: form.department,
-        designation: form.designation,
-        contactNumber: form.contactNumber,
-        laptopBrand: form.laptopBrand,
-        model: form.model,
-        serialNumber: form.serialNumber,
-        chargerReceived: form.chargerReceived,
-        mouseReceived: form.mouseReceived,
-        keyboardReceived: form.keyboardReceived,
-        simCardReceived: form.simCardReceived,
-        simCardNumber: form.simCardNumber.trim() || undefined,
-        collectedAt: new Date(form.collectedAt).toISOString(),
-        employeeSignature: form.employeeSignature || undefined,
-        employeeSignedDate: form.employeeSignedDate || undefined,
-        authorizedRepresentative: form.authorizedRepresentative || undefined,
-        authorizedSignedDate: form.authorizedSignedDate || undefined,
+        assetType: inventoryForm.assetType,
+        laptopBrand: inventoryForm.laptopBrand,
+        model: inventoryForm.model,
+        serialNumber: inventoryForm.serialNumber,
+        chargerReceived: inventoryForm.chargerReceived,
+        mouseReceived: inventoryForm.mouseReceived,
+        keyboardReceived: inventoryForm.keyboardReceived,
+        simCardReceived: inventoryForm.simCardReceived,
+        simCardNumber: inventoryForm.simCardNumber.trim() || undefined,
       });
-      setCreateOpen(false);
-      setForm({
+      setAddInventoryOpen(false);
+      setInventoryForm({
         assetType: 'LAPTOP',
-        reportDate: todayDate,
-        userId: '',
-        employeeName: '',
-        employeeCode: '',
-        department: '',
-        designation: '',
-        contactNumber: '',
         laptopBrand: '',
         model: '',
         serialNumber: '',
@@ -161,16 +155,68 @@ export function AssetsManagement() {
         keyboardReceived: false,
         simCardReceived: false,
         simCardNumber: '',
-        collectedAt: new Date().toISOString().slice(0, 16),
-        employeeSignature: '',
-        employeeSignedDate: todayDate,
-        authorizedRepresentative: '',
-        authorizedSignedDate: todayDate,
       });
-      notifySuccess('Laptop Collection Report saved successfully.');
+      notifySuccess('Asset added to inventory (Unassigned).');
       await loadData();
     } catch (err) {
-      notifyError(err, 'Failed to save asset collection report');
+      notifyError(err, 'Failed to add asset to inventory');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openAssignModal = (asset: AssetAssignment) => {
+    setAssignTarget(asset);
+    setAssignForm({
+      reportDate: todayDate,
+      userId: '',
+      employeeName: '',
+      employeeCode: '',
+      department: '',
+      designation: '',
+      contactNumber: '',
+      collectedAt: new Date().toISOString().slice(0, 16),
+      chargerReceived: asset.chargerReceived,
+      mouseReceived: asset.mouseReceived,
+      keyboardReceived: asset.keyboardReceived,
+      simCardReceived: asset.simCardReceived,
+      simCardNumber: asset.simCardNumber ?? '',
+      employeeSignature: '',
+      employeeSignedDate: todayDate,
+      authorizedRepresentative: '',
+      authorizedSignedDate: todayDate,
+    });
+  };
+
+  const handleAssignSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!assignTarget) return;
+    setBusy(true);
+    try {
+      await assetsApi.assign(assignTarget.id, {
+        reportDate: assignForm.reportDate,
+        userId: assignForm.userId || undefined,
+        employeeName: assignForm.employeeName,
+        employeeCode: assignForm.employeeCode,
+        department: assignForm.department,
+        designation: assignForm.designation,
+        contactNumber: assignForm.contactNumber,
+        collectedAt: new Date(assignForm.collectedAt).toISOString(),
+        chargerReceived: assignForm.chargerReceived,
+        mouseReceived: assignForm.mouseReceived,
+        keyboardReceived: assignForm.keyboardReceived,
+        simCardReceived: assignForm.simCardReceived,
+        simCardNumber: assignForm.simCardNumber.trim() || undefined,
+        employeeSignature: assignForm.employeeSignature || undefined,
+        employeeSignedDate: assignForm.employeeSignedDate || undefined,
+        authorizedRepresentative: assignForm.authorizedRepresentative || undefined,
+        authorizedSignedDate: assignForm.authorizedSignedDate || undefined,
+      });
+      setAssignTarget(null);
+      notifySuccess(`Assigned ${assignTarget.assetTag} to ${assignForm.employeeName}.`);
+      await loadData();
+    } catch (err) {
+      notifyError(err, 'Failed to assign asset');
     } finally {
       setBusy(false);
     }
@@ -183,12 +229,19 @@ export function AssetsManagement() {
     try {
       await assetsApi.update(returnTarget.id, {
         status: returnStatus,
-        returnedAt: returnStatus === 'RETURNED' ? new Date().toISOString() : undefined,
+        returnedAt:
+          returnStatus === 'RETURNED' || returnStatus === 'AVAILABLE'
+            ? new Date().toISOString()
+            : undefined,
         returnNotes: returnNotes.trim() || undefined,
       });
       setReturnTarget(null);
       setReturnNotes('');
-      notifySuccess(`Asset status updated to ${returnStatus}.`);
+      notifySuccess(
+        returnStatus === 'AVAILABLE'
+          ? 'Asset returned to Available inventory pool.'
+          : `Asset status updated to ${returnStatus}.`,
+      );
       await loadData();
     } catch (err) {
       notifyError(err, 'Failed to update asset status');
@@ -217,10 +270,10 @@ export function AssetsManagement() {
       <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Assets Management &amp; Laptop Collection Reports
+            Asset Inventory &amp; Collection Reports
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Issue company laptops, record signed Laptop Collection Reports, track chargers, and manage returns.
+            Track all company assets (Assigned &amp; Unassigned), assign hardware to employees, and generate Laptop Collection Reports.
           </p>
         </div>
 
@@ -235,11 +288,11 @@ export function AssetsManagement() {
           </button>
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={() => setAddInventoryOpen(true)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs"
           >
             <Plus className="w-4 h-4" />
-            New Collection Report
+            Add Asset to Inventory
           </button>
         </div>
       </div>
@@ -248,7 +301,7 @@ export function AssetsManagement() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-            <span>Total Assets</span>
+            <span>Total Inventory</span>
             <Laptop className="w-4 h-4 text-slate-400" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
@@ -257,21 +310,21 @@ export function AssetsManagement() {
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-            <span>Currently Assigned</span>
+            <span>Available (Unassigned)</span>
+            <PackageCheck className="w-4 h-4 text-emerald-500" />
+          </div>
+          <div className="text-2xl font-extrabold text-emerald-700 mt-2">{stats.available}</div>
+        </div>
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <span>Assigned to Employees</span>
             <CheckCircle2 className="w-4 h-4 text-indigo-500" />
           </div>
           <div className="text-2xl font-extrabold text-indigo-700 mt-2">{stats.assigned}</div>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-            <span>Returned</span>
-            <RotateCcw className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-extrabold text-emerald-700 mt-2">{stats.returned}</div>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
-            <span>Damaged / Lost</span>
+            <span>Returned / Dam. / Lost</span>
             <AlertTriangle className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-2xl font-extrabold text-rose-600 mt-2">{stats.flagged}</div>
@@ -286,25 +339,27 @@ export function AssetsManagement() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search employee, brand, model, serial..."
+              placeholder="Search asset tag, brand, model, serial, employee..."
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs"
             />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {(['ALL', 'ASSIGNED', 'RETURNED', 'DAMAGED', 'LOST'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
-                  statusFilter === st
-                    ? 'bg-[#072b53] text-white border-[#072b53]'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+            {(['ALL', 'AVAILABLE', 'ASSIGNED', 'RETURNED', 'DAMAGED', 'LOST'] as const).map(
+              (st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                    statusFilter === st
+                      ? 'bg-[#072b53] text-white border-[#072b53]'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {st === 'AVAILABLE' ? 'UNASSIGNED' : st}
+                </button>
+              ),
+            )}
           </div>
         </div>
 
@@ -313,10 +368,9 @@ export function AssetsManagement() {
             <thead>
               <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
                 <th className="py-3 px-4">Asset Tag</th>
-                <th className="py-3 px-4">Employee</th>
                 <th className="py-3 px-4">Asset &amp; Serial</th>
                 <th className="py-3 px-4">Included Items</th>
-                <th className="py-3 px-4">Collected On</th>
+                <th className="py-3 px-4">Assigned To</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -324,14 +378,14 @@ export function AssetsManagement() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    Loading assets...
+                  <td colSpan={6} className="py-8 text-center text-slate-500">
+                    Loading asset inventory...
                   </td>
                 </tr>
               ) : assets.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
-                    No asset collection reports found.
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    No assets found in inventory.
                   </td>
                 </tr>
               ) : (
@@ -339,17 +393,6 @@ export function AssetsManagement() {
                   <tr key={asset.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">
                       {asset.assetTag}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {asset.employeeName}{' '}
-                        <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded ml-1">
-                          {asset.employeeCode}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {asset.department} &bull; {asset.designation}
-                      </div>
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-slate-800 dark:text-slate-200">
@@ -384,20 +427,26 @@ export function AssetsManagement() {
                             SIM{asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}
                           </span>
                         )}
-                        {!asset.chargerReceived &&
-                          !asset.mouseReceived &&
-                          !asset.keyboardReceived &&
-                          !asset.simCardReceived && (
-                            <span className="text-[10px] text-slate-400">Device only</span>
-                          )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
-                      {new Date(asset.collectedAt).toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
+                    <td className="py-3 px-4">
+                      {asset.employeeName ? (
+                        <>
+                          <div className="font-bold text-slate-900 dark:text-white">
+                            {asset.employeeName}{' '}
+                            <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded ml-1">
+                              {asset.employeeCode}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {asset.department} &bull; {asset.designation}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-[11px] italic text-slate-400">
+                          Unassigned (In Stock)
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <span
@@ -405,23 +454,35 @@ export function AssetsManagement() {
                           asset.status,
                         )}`}
                       >
-                        {asset.status}
+                        {asset.status === 'AVAILABLE' ? 'UNASSIGNED' : asset.status}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewAsset(asset)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        Report
-                      </button>
+                      {(asset.status === 'AVAILABLE' || asset.status === 'RETURNED') && (
+                        <button
+                          type="button"
+                          onClick={() => openAssignModal(asset)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-[11px] font-semibold"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          Assign
+                        </button>
+                      )}
+                      {asset.employeeName && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAsset(asset)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          Report
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
                           setReturnTarget(asset);
-                          setReturnStatus(asset.status === 'ASSIGNED' ? 'RETURNED' : asset.status);
+                          setReturnStatus(asset.status === 'ASSIGNED' ? 'AVAILABLE' : asset.status);
                           setReturnNotes(asset.returnNotes ?? '');
                         }}
                         className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
@@ -445,37 +506,197 @@ export function AssetsManagement() {
         </div>
       </div>
 
-      {/* Create Laptop Collection Report Modal */}
-      {createOpen && (
+      {/* Add Asset to Inventory Modal (Unassigned) */}
+      {addInventoryOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white dark:bg-[#0f172a] z-10">
+          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  MARK ANTHONY &amp; VENTURES &mdash; Laptop Collection Report
+                  Add Asset to Company Inventory
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  All fields from the physical handover form are saved to the database.
+                  Registers hardware as Unassigned (Available) so you can assign it anytime.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => setAddInventoryOpen(false)}
                 className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleCreateSubmit(e)} className="p-6 space-y-5 text-xs">
+            <form onSubmit={(e) => void handleAddInventorySubmit(e)} className="p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Asset Type *</label>
+                  <select
+                    value={inventoryForm.assetType}
+                    onChange={(e) =>
+                      setInventoryForm({ ...inventoryForm, assetType: e.target.value as AssetType })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  >
+                    <option value="LAPTOP">Laptop</option>
+                    <option value="MOUSE">Mouse</option>
+                    <option value="KEYBOARD">Keyboard</option>
+                    <option value="SIM_CARD">SIM Card</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">
+                    Brand / Carrier *
+                  </label>
+                  <input
+                    required
+                    placeholder="Dell / Apple / Logitech / Airtel"
+                    value={inventoryForm.laptopBrand}
+                    onChange={(e) =>
+                      setInventoryForm({ ...inventoryForm, laptopBrand: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Model *</label>
+                  <input
+                    required
+                    placeholder="Latitude 5440 / MX Master"
+                    value={inventoryForm.model}
+                    onChange={(e) => setInventoryForm({ ...inventoryForm, model: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">Serial Number *</label>
+                  <input
+                    required
+                    value={inventoryForm.serialNumber}
+                    onChange={(e) =>
+                      setInventoryForm({ ...inventoryForm, serialNumber: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="font-semibold text-slate-700">Included Accessories</div>
+                <div className="flex flex-wrap gap-4">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={inventoryForm.chargerReceived}
+                      onChange={(e) =>
+                        setInventoryForm({ ...inventoryForm, chargerReceived: e.target.checked })
+                      }
+                    />
+                    <span>Charger</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={inventoryForm.mouseReceived}
+                      onChange={(e) =>
+                        setInventoryForm({ ...inventoryForm, mouseReceived: e.target.checked })
+                      }
+                    />
+                    <span>Mouse</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={inventoryForm.keyboardReceived}
+                      onChange={(e) =>
+                        setInventoryForm({ ...inventoryForm, keyboardReceived: e.target.checked })
+                      }
+                    />
+                    <span>Keyboard</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={inventoryForm.simCardReceived}
+                      onChange={(e) =>
+                        setInventoryForm({ ...inventoryForm, simCardReceived: e.target.checked })
+                      }
+                    />
+                    <span>SIM Card</span>
+                  </label>
+                </div>
+                {(inventoryForm.simCardReceived || inventoryForm.assetType === 'SIM_CARD') && (
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">
+                      SIM Card / Mobile Number
+                    </label>
+                    <input
+                      placeholder="+91 98450 11212"
+                      value={inventoryForm.simCardNumber}
+                      onChange={(e) =>
+                        setInventoryForm({ ...inventoryForm, simCardNumber: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddInventoryOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {busy ? 'Saving...' : 'Add to Inventory'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Inventory Asset Modal */}
+      {assignTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white dark:bg-[#0f172a] z-10">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Assign Asset &bull; {assignTarget.assetTag} ({assignTarget.laptopBrand}{' '}
+                  {assignTarget.model})
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  S/N: {assignTarget.serialNumber} &bull; Generates the Laptop Collection Report
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssignTarget(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleAssignSubmit(e)} className="p-6 space-y-5 text-xs">
               {employees.length > 0 && (
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Quick Auto-Fill from Employee Directory (Optional)
+                    Select Employee from Directory
                   </label>
                   <select
                     defaultValue=""
-                    onChange={(e) => handleSelectEmployee(e.target.value)}
+                    onChange={(e) => handleSelectEmployeeForAssign(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                   >
                     <option value="">-- Select Employee to Auto-Fill --</option>
@@ -490,26 +711,12 @@ export function AssetsManagement() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Asset Type *</label>
-                  <select
-                    value={form.assetType}
-                    onChange={(e) => setForm({ ...form, assetType: e.target.value as AssetType })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="LAPTOP">Laptop</option>
-                    <option value="MOUSE">Mouse</option>
-                    <option value="KEYBOARD">Keyboard</option>
-                    <option value="SIM_CARD">SIM Card</option>
-                    <option value="OTHER">Other</option>
-                  </select>
-                </div>
-                <div>
                   <label className="block font-semibold text-slate-600 mb-1">Report Date *</label>
                   <input
                     type="date"
                     required
-                    value={form.reportDate}
-                    onChange={(e) => setForm({ ...form, reportDate: e.target.value })}
+                    value={assignForm.reportDate}
+                    onChange={(e) => setAssignForm({ ...assignForm, reportDate: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -517,8 +724,10 @@ export function AssetsManagement() {
                   <label className="block font-semibold text-slate-600 mb-1">Employee Name *</label>
                   <input
                     required
-                    value={form.employeeName}
-                    onChange={(e) => setForm({ ...form, employeeName: e.target.value })}
+                    value={assignForm.employeeName}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, employeeName: e.target.value })
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -526,9 +735,10 @@ export function AssetsManagement() {
                   <label className="block font-semibold text-slate-600 mb-1">Employee ID *</label>
                   <input
                     required
-                    placeholder="EMP-005"
-                    value={form.employeeCode}
-                    onChange={(e) => setForm({ ...form, employeeCode: e.target.value })}
+                    value={assignForm.employeeCode}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, employeeCode: e.target.value })
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -536,8 +746,8 @@ export function AssetsManagement() {
                   <label className="block font-semibold text-slate-600 mb-1">Department *</label>
                   <input
                     required
-                    value={form.department}
-                    onChange={(e) => setForm({ ...form, department: e.target.value })}
+                    value={assignForm.department}
+                    onChange={(e) => setAssignForm({ ...assignForm, department: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -545,8 +755,8 @@ export function AssetsManagement() {
                   <label className="block font-semibold text-slate-600 mb-1">Designation *</label>
                   <input
                     required
-                    value={form.designation}
-                    onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                    value={assignForm.designation}
+                    onChange={(e) => setAssignForm({ ...assignForm, designation: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -554,110 +764,25 @@ export function AssetsManagement() {
                   <label className="block font-semibold text-slate-600 mb-1">Contact Number *</label>
                   <input
                     required
-                    value={form.contactNumber}
-                    onChange={(e) => setForm({ ...form, contactNumber: e.target.value })}
+                    value={assignForm.contactNumber}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, contactNumber: e.target.value })
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">
-                    Brand / Carrier *
-                  </label>
-                  <input
-                    required
-                    placeholder="Dell / Logitech / Airtel"
-                    value={form.laptopBrand}
-                    onChange={(e) => setForm({ ...form, laptopBrand: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Model *</label>
-                  <input
-                    required
-                    placeholder="Latitude 5430 / MX Master / Postpaid SIM"
-                    value={form.model}
-                    onChange={(e) => setForm({ ...form, model: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Serial Number *</label>
-                  <input
-                    required
-                    value={form.serialNumber}
-                    onChange={(e) => setForm({ ...form, serialNumber: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div className="sm:col-span-2 lg:col-span-3 p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
-                  <div className="font-semibold text-slate-700">
-                    Accessories &amp; Peripherals Issued
-                  </div>
-                  <div className="flex flex-wrap gap-4">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.chargerReceived}
-                        onChange={(e) => setForm({ ...form, chargerReceived: e.target.checked })}
-                      />
-                      <span>Charger Received</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.mouseReceived}
-                        onChange={(e) => setForm({ ...form, mouseReceived: e.target.checked })}
-                      />
-                      <span>Mouse Received</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.keyboardReceived}
-                        onChange={(e) => setForm({ ...form, keyboardReceived: e.target.checked })}
-                      />
-                      <span>Keyboard Received</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={form.simCardReceived}
-                        onChange={(e) => setForm({ ...form, simCardReceived: e.target.checked })}
-                      />
-                      <span>SIM Card Received</span>
-                    </label>
-                  </div>
-                  {(form.simCardReceived || form.assetType === 'SIM_CARD') && (
-                    <div className="max-w-sm">
-                      <label className="block font-semibold text-slate-600 mb-1">
-                        SIM Card / Mobile Number
-                      </label>
-                      <input
-                        placeholder="e.g. +91 98765 43210 / ICCID"
-                        value={form.simCardNumber}
-                        onChange={(e) => setForm({ ...form, simCardNumber: e.target.value })}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                      />
-                    </div>
-                  )}
-                </div>
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 lg:col-span-3">
                   <label className="block font-semibold text-slate-600 mb-1">
                     Date &amp; Time of Collection *
                   </label>
                   <input
                     type="datetime-local"
                     required
-                    value={form.collectedAt}
-                    onChange={(e) => setForm({ ...form, collectedAt: e.target.value })}
+                    value={assignForm.collectedAt}
+                    onChange={(e) => setAssignForm({ ...assignForm, collectedAt: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200 text-[11px] text-slate-700 leading-relaxed">
-                <strong>Company Laptop Description:</strong> Received a company-issued laptop from the HR department for official business purposes. Verified the laptop&apos;s condition, asset details, and all accompanying accessories, including the charger and any assigned peripherals, at the time of handover...
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -666,9 +791,10 @@ export function AssetsManagement() {
                     Employee Signature
                   </label>
                   <input
-                    value={form.employeeSignature}
-                    onChange={(e) => setForm({ ...form, employeeSignature: e.target.value })}
-                    placeholder="Employee full name"
+                    value={assignForm.employeeSignature}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, employeeSignature: e.target.value })
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -678,8 +804,10 @@ export function AssetsManagement() {
                   </label>
                   <input
                     type="date"
-                    value={form.employeeSignedDate}
-                    onChange={(e) => setForm({ ...form, employeeSignedDate: e.target.value })}
+                    value={assignForm.employeeSignedDate}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, employeeSignedDate: e.target.value })
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -688,11 +816,10 @@ export function AssetsManagement() {
                     Authorized Representative
                   </label>
                   <input
-                    value={form.authorizedRepresentative}
+                    value={assignForm.authorizedRepresentative}
                     onChange={(e) =>
-                      setForm({ ...form, authorizedRepresentative: e.target.value })
+                      setAssignForm({ ...assignForm, authorizedRepresentative: e.target.value })
                     }
-                    placeholder="HR / IT Representative"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -702,8 +829,10 @@ export function AssetsManagement() {
                   </label>
                   <input
                     type="date"
-                    value={form.authorizedSignedDate}
-                    onChange={(e) => setForm({ ...form, authorizedSignedDate: e.target.value })}
+                    value={assignForm.authorizedSignedDate}
+                    onChange={(e) =>
+                      setAssignForm({ ...assignForm, authorizedSignedDate: e.target.value })
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -712,7 +841,7 @@ export function AssetsManagement() {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setCreateOpen(false)}
+                  onClick={() => setAssignTarget(null)}
                   className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
                 >
                   Cancel
@@ -722,7 +851,7 @@ export function AssetsManagement() {
                   disabled={busy}
                   className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold disabled:opacity-50"
                 >
-                  {busy ? 'Saving...' : 'Save Collection Report'}
+                  {busy ? 'Assigning...' : 'Assign Asset'}
                 </button>
               </div>
             </form>
@@ -754,14 +883,17 @@ export function AssetsManagement() {
                   onChange={(e) => setReturnStatus(e.target.value as AssetStatus)}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 >
-                  <option value="ASSIGNED">ASSIGNED</option>
+                  <option value="AVAILABLE">UNASSIGNED (Return to Available Pool)</option>
                   <option value="RETURNED">RETURNED</option>
+                  <option value="ASSIGNED">ASSIGNED</option>
                   <option value="DAMAGED">DAMAGED</option>
                   <option value="LOST">LOST</option>
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-600 mb-1">Return / Condition Notes</label>
+                <label className="block font-semibold text-slate-600 mb-1">
+                  Return / Condition Notes
+                </label>
                 <textarea
                   rows={3}
                   value={returnNotes}
@@ -798,7 +930,7 @@ export function AssetsManagement() {
             <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-sm font-bold">
-                  Laptop Collection Report &mdash; {previewAsset.employeeName}
+                  Collection Report &mdash; {previewAsset.employeeName}
                 </h2>
                 <p className="text-[11px] text-slate-200">
                   {previewAsset.assetTag} &bull; {previewAsset.laptopBrand} {previewAsset.model}

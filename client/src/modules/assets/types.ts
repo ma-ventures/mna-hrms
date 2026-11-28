@@ -1,18 +1,18 @@
 export type AssetType = 'LAPTOP' | 'MOUSE' | 'KEYBOARD' | 'SIM_CARD' | 'OTHER';
 
-export type AssetStatus = 'ASSIGNED' | 'RETURNED' | 'DAMAGED' | 'LOST';
+export type AssetStatus = 'AVAILABLE' | 'ASSIGNED' | 'RETURNED' | 'DAMAGED' | 'LOST';
 
 export interface AssetAssignment {
   id: string;
   assetTag: string;
   assetType: AssetType;
-  reportDate: string;
+  reportDate?: string | null;
   userId?: string | null;
-  employeeName: string;
-  employeeCode: string;
-  department: string;
-  designation: string;
-  contactNumber: string;
+  employeeName?: string | null;
+  employeeCode?: string | null;
+  department?: string | null;
+  designation?: string | null;
+  contactNumber?: string | null;
   laptopBrand: string;
   model: string;
   serialNumber: string;
@@ -21,7 +21,7 @@ export interface AssetAssignment {
   keyboardReceived: boolean;
   simCardReceived: boolean;
   simCardNumber?: string | null;
-  collectedAt: string;
+  collectedAt?: string | null;
   employeeSignature?: string | null;
   employeeSignedDate?: string | null;
   authorizedRepresentative?: string | null;
@@ -35,6 +35,29 @@ export interface AssetAssignment {
 
 export interface CreateAssetPayload {
   assetType?: AssetType;
+  laptopBrand: string;
+  model: string;
+  serialNumber: string;
+  chargerReceived?: boolean;
+  mouseReceived?: boolean;
+  keyboardReceived?: boolean;
+  simCardReceived?: boolean;
+  simCardNumber?: string;
+  reportDate?: string;
+  userId?: string;
+  employeeName?: string;
+  employeeCode?: string;
+  department?: string;
+  designation?: string;
+  contactNumber?: string;
+  collectedAt?: string;
+  employeeSignature?: string;
+  employeeSignedDate?: string;
+  authorizedRepresentative?: string;
+  authorizedSignedDate?: string;
+}
+
+export interface AssignAssetPayload {
   reportDate: string;
   userId?: string;
   employeeName: string;
@@ -42,15 +65,12 @@ export interface CreateAssetPayload {
   department: string;
   designation: string;
   contactNumber: string;
-  laptopBrand: string;
-  model: string;
-  serialNumber: string;
-  chargerReceived: boolean;
-  mouseReceived: boolean;
-  keyboardReceived: boolean;
-  simCardReceived: boolean;
-  simCardNumber?: string | null;
   collectedAt: string;
+  chargerReceived?: boolean;
+  mouseReceived?: boolean;
+  keyboardReceived?: boolean;
+  simCardReceived?: boolean;
+  simCardNumber?: string;
   employeeSignature?: string;
   employeeSignedDate?: string;
   authorizedRepresentative?: string;
