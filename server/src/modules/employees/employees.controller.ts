@@ -116,6 +116,17 @@ export class EmployeesController {
   }
 
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @Patch(':id/verify-kyc')
+  @ApiOperation({ summary: 'Manually mark an employee KYC as verified (HR / SuperAdmin)' })
+  verifyManualKyc(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.verifyManualKyc(id, user, this.extractMeta(req));
+  }
+
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @Patch('documents/:docId/verify')
   @ApiOperation({ summary: 'Verify an employee KYC document (HR / SuperAdmin)' })
   verifyDocument(

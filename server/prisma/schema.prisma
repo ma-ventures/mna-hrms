@@ -169,6 +169,9 @@ model Employee {
   uanNumber             String?
   reportingManagerId    String?
   assignedAssetIds      String[]             @default([])
+  kycVerified           Boolean              @default(false)
+  kycVerifiedById       String?
+  kycVerifiedAt         DateTime?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
   department            Department?          @relation(fields: [departmentId], references: [id])

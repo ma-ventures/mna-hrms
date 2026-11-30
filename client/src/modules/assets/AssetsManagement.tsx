@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,7 +15,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { notifyError, notifySuccess } from '../../services/toast';
+import { notifyError, notifyInfo, notifySuccess } from '../../services/toast';
 import { employeesApi } from '../employees/employees.api';
 import type { EmployeeRecord } from '../employees/types';
 import { assetsApi } from './assets.api';
@@ -29,6 +30,20 @@ function statusBadge(status: AssetStatus) {
 }
 
 export function AssetsManagement() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const prefillAssignEmployee = (
+    location.state as {
+      prefillAssignEmployee?: {
+        userId: string;
+        employeeName: string;
+        employeeCode?: string;
+        department?: string;
+        designation?: string;
+        contactNumber?: string;
+      };
+    } | null
+  )?.prefillAssignEmployee ?? null;
   const [assets, setAssets] = useState<AssetAssignment[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,6 +117,20 @@ export function AssetsManagement() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (loading || !prefillAssignEmployee) return;
+    const available = assets.find((a) => a.status === 'AVAILABLE' || a.status === 'RETURNED');
+    if (available) {
+      openAssignModal(available, prefillAssignEmployee);
+    } else {
+      notifyInfo(
+        `No available assets in inventory to assign to ${prefillAssignEmployee.employeeName}. Please add a new asset first.`,
+      );
+      setAddInventoryOpen(true);
+    }
+    navigate(location.pathname, { replace: true, state: null });
+  }, [loading, prefillAssignEmployee, assets, navigate, location.pathname]);
+
   const stats = useMemo(
     () => ({
       total: assets.length,
@@ -165,23 +194,33 @@ export function AssetsManagement() {
     }
   };
 
-  const openAssignModal = (asset: AssetAssignment) => {
+  const openAssignModal = (
+    asset: AssetAssignment,
+    prefill?: {
+      userId: string;
+      employeeName: string;
+      employeeCode?: string;
+      department?: string;
+      designation?: string;
+      contactNumber?: string;
+    },
+  ) => {
     setAssignTarget(asset);
     setAssignForm({
       reportDate: todayDate,
-      userId: '',
-      employeeName: '',
-      employeeCode: '',
-      department: '',
-      designation: '',
-      contactNumber: '',
+      userId: prefill?.userId ?? '',
+      employeeName: prefill?.employeeName ?? '',
+      employeeCode: prefill?.employeeCode ?? '',
+      department: prefill?.department ?? '',
+      designation: prefill?.designation ?? '',
+      contactNumber: prefill?.contactNumber ?? '',
       collectedAt: new Date().toISOString().slice(0, 16),
       chargerReceived: asset.chargerReceived,
       mouseReceived: asset.mouseReceived,
       keyboardReceived: asset.keyboardReceived,
       simCardReceived: asset.simCardReceived,
       simCardNumber: asset.simCardNumber ?? '',
-      employeeSignature: '',
+      employeeSignature: prefill?.employeeName ?? '',
       employeeSignedDate: todayDate,
       authorizedRepresentative: '',
       authorizedSignedDate: todayDate,
@@ -267,12 +306,17 @@ export function AssetsManagement() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Asset Inventory &amp; Collection Reports
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <div className="flex items-center gap-2.5">
+            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+              <Laptop className="w-5 h-5" />
+            </span>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+              Asset Inventory &amp; Collection Reports
+            </h1>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Track all company assets (Assigned &amp; Unassigned), assign hardware to employees, and generate Laptop Collection Reports.
           </p>
         </div>
@@ -280,18 +324,19 @@ export function AssetsManagement() {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white dark:bg-slate-900 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           <button
             type="button"
             onClick={() => setAddInventoryOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4 text-amber-400" />
             Add Asset to Inventory
           </button>
         </div>

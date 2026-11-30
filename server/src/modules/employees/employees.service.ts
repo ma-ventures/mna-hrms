@@ -15,6 +15,7 @@ import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
@@ -62,6 +63,7 @@ export class EmployeesService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async getDirectoryMeta() {
@@ -632,6 +634,52 @@ Mark Anthony Ventures`;
       return {};
     }
     return { userId: currentUser.id };
+  }
+
+  async verifyManualKyc(
+    id: string,
+    currentUser: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    const existing = await this.prisma.employee.findUnique({
+      where: { id },
+      include: EMPLOYEE_INCLUDE,
+    });
+    if (!existing) {
+      throw new NotFoundException('Employee record not found');
+    }
+
+    const updated = await this.prisma.employee.update({
+      where: { id },
+      data: {
+        kycVerified: true,
+        kycVerifiedById: currentUser.id,
+        kycVerifiedAt: new Date(),
+      },
+      include: EMPLOYEE_INCLUDE,
+    });
+
+    await this.auditService.log({
+      actorUserId: currentUser.id,
+      targetUserId: updated.userId,
+      actionType: 'EMPLOYEE_KYC_VERIFIED',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      newValuePayload: {
+        employeeRecordId: updated.id,
+        employeeId: updated.user.employeeId,
+        kycVerifiedBy: currentUser.name,
+      },
+    });
+
+    await this.notificationsService.notifyUser(updated.userId, {
+      title: 'KYC Verified',
+      message: `Your manual KYC verification has been completed by ${currentUser.name || 'HR'}.`,
+      type: 'EMPLOYEE_KYC_VERIFIED',
+      link: '/dashboard',
+    });
+
+    return this.sanitizeEmployee(updated, currentUser);
   }
 
   private async assertCanViewEmployee(
