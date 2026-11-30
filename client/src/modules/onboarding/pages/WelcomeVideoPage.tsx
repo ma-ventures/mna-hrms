@@ -22,6 +22,7 @@ import { buttonStyles } from '../components/ui/Button';
 
 const VIDEO_SRC = '/induction/welcome-to-ma-ventures.mp4';
 const POSTER_SRC = '/induction/welcome-to-ma-ventures-poster.jpg';
+const CAPTIONS_SRC = '/induction/welcome-to-ma-ventures.en.vtt';
 
 function formatClock(value: number): string {
   if (!Number.isFinite(value) || value < 0) return '0:00';
@@ -107,11 +108,13 @@ export function WelcomeVideoPage() {
     const total = Number.isFinite(video.duration) ? video.duration : 0;
     setDuration(total);
     setIsReady(true);
-    setHasCaptions(
-      Array.from(video.textTracks).some(
-        (track) => track.kind === 'captions' || track.kind === 'subtitles',
-      ),
+    const captionTracks = Array.from(video.textTracks).filter(
+      (track) => track.kind === 'captions' || track.kind === 'subtitles',
     );
+    captionTracks.forEach((track) => {
+      track.mode = 'hidden';
+    });
+    setHasCaptions(captionTracks.length > 0);
 
     if (resumeAppliedRef.current) return;
     resumeAppliedRef.current = true;
@@ -357,7 +360,14 @@ export function WelcomeVideoPage() {
                 event.preventDefault();
               }
             }}
-          />
+          >
+            <track
+              kind="captions"
+              src={CAPTIONS_SRC}
+              srcLang="en"
+              label="English"
+            />
+          </video>
 
           {!isPlaying && (
             <button
