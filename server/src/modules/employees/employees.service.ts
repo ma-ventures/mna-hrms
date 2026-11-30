@@ -11,6 +11,7 @@ import {
   Prisma,
   Role,
 } from '@prisma/client';
+import { randomInt } from 'crypto';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -161,6 +162,24 @@ export class EmployeesService {
     return this.sanitizeEmployee(employee, currentUser);
   }
 
+  async generateUniquePassword(): Promise<{ password: string }> {
+    const users = await this.prisma.user.findMany({
+      select: { passwordHash: true },
+    });
+
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const candidate = String(randomInt(100000, 1000000));
+      const matches = await Promise.all(
+        users.map((u) => bcrypt.compare(candidate, u.passwordHash)),
+      );
+      if (!matches.some(Boolean)) {
+        return { password: candidate };
+      }
+    }
+
+    return { password: String(randomInt(100000, 1000000)) };
+  }
+
   async createEmployee(
     dto: CreateEmployeeDto,
     actorUserId: string,
@@ -196,7 +215,8 @@ export class EmployeesService {
       select: { id: true },
     });
 
-    const plainPassword = dto.password?.trim() || '1234';
+    const plainPassword =
+      dto.password?.trim() || (await this.generateUniquePassword()).password;
     const passwordHash = await bcrypt.hash(plainPassword, 10);
     const currentYear = new Date().getUTCFullYear();
 
@@ -280,14 +300,14 @@ export class EmployeesService {
       },
     });
 
-    // Dispatch CRM & HRMS login credentials email in the background so UI responds immediately
+    // Dispatch HRMS login credentials email in the background so UI responds immediately
     if (this.mailService.isConfigured()) {
-      const subject = 'Your Mark Anthony Ventures CRM & HRMS Login Credentials';
+      const subject = 'Your Mark Anthony Ventures HRMS Login Credentials';
       const text = `Dear ${created.user.name},
 
 Welcome to Mark Anthony Ventures! Your employee account has been created.
 
-Here are your login credentials for both the CRM and HRMS portals:
+Here are your login credentials for the HRMS portal:
 - Employee ID: ${created.user.employeeId}
 - Email: ${created.user.email}
 - Password: ${plainPassword}

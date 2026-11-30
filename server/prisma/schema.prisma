@@ -225,6 +225,8 @@ enum LeaveType {
   SICK
   EARNED
   LOP
+  HALF_DAY
+  WFH
 }
 
 enum LeaveStatus {
@@ -246,6 +248,7 @@ enum AttendanceStatus {
   ABSENT
   ON_LEAVE
   LOP
+  WFH
 }
 
 // Leave Balance Ledger (Casual, Sick, Earned, LOP)

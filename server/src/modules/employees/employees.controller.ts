@@ -48,6 +48,14 @@ export class EmployeesController {
     return this.employeesService.findAll(user, query);
   }
 
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @RequirePermissions('employees:manage_all')
+  @Get('generate-password')
+  @ApiOperation({ summary: 'Generate a unique 6-digit password not present in the database' })
+  generateUniquePassword() {
+    return this.employeesService.generateUniquePassword();
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get employee dossier by employee ID or user ID' })
   findOne(

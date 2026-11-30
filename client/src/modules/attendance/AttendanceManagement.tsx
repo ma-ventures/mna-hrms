@@ -24,6 +24,8 @@ function statusBadge(status: AttendanceStatus) {
   switch (status) {
     case 'PRESENT':
       return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    case 'WFH':
+      return 'bg-sky-50 text-sky-700 border-sky-200';
     case 'HALF_DAY':
       return 'bg-amber-50 text-amber-700 border-amber-200';
     case 'ON_LEAVE':

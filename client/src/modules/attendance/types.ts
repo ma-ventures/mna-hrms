@@ -1,6 +1,6 @@
 export type PunchSource = 'FACIAL_DEVICE' | 'SITE_VISIT_GPS' | 'WEB';
 export type PunchDirection = 'IN' | 'OUT';
-export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'ON_LEAVE' | 'LOP';
+export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'ON_LEAVE' | 'LOP' | 'WFH';
 export type ApprovalDecision = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface AttendanceUserSummary {
