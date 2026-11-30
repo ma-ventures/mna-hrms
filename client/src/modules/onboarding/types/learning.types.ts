@@ -73,6 +73,13 @@ export interface ChapterProgressRecord {
   bestScore?: number;
 }
 
+/** The mandatory welcome session that gates the rest of the induction. */
+export interface WelcomeVideoProgress {
+  completed: boolean;
+  completedAt?: string;
+  watchedSeconds: number;
+}
+
 export interface ChapterView extends ChapterCatalogEntry {
   status: ChapterJourneyStatus;
   readingStatus: ReadingStatus;

@@ -26,6 +26,8 @@ export function useInductionLearning() {
     startReading: inductionLearningStore.startReading,
     markReadingComplete: inductionLearningStore.markReadingComplete,
     submitAssessment: inductionLearningStore.submitAssessment,
+    saveWelcomeVideoProgress: inductionLearningStore.saveWelcomeVideoProgress,
+    markWelcomeVideoComplete: inductionLearningStore.markWelcomeVideoComplete,
     markNotificationRead: inductionLearningStore.markNotificationRead,
     markAllNotificationsRead: inductionLearningStore.markAllNotificationsRead,
     resetProgress: inductionLearningStore.resetProgress,

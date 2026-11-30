@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { InductionLayout } from './components/layout/InductionLayout';
 import { InductionHomePage } from './pages/InductionHomePage';
+import { WelcomeVideoPage } from './pages/WelcomeVideoPage';
 import { ChapterReaderPage } from './pages/ChapterReaderPage';
 import { ChapterAssessmentPage } from './pages/ChapterAssessmentPage';
 import { AssessmentResultPage } from './pages/AssessmentResultPage';
@@ -12,8 +13,9 @@ import { NotFoundPage } from './pages/NotFoundPage';
  * Employee induction experience.
  *
  * The journey is intentionally linear and reading-first:
+ * - `/induction` opens the mandatory welcome video until it has been watched
  * - the sidebar lists every chapter and only unlocks the next one after a pass
- * - `/induction` opens the chapter the employee should work on next
+ * - once the welcome session is complete, `/induction` opens the next chapter
  * - reading completion opens the chapter assessment
  */
 export function InductionApp() {
@@ -21,6 +23,7 @@ export function InductionApp() {
     <Routes>
       <Route element={<InductionLayout />}>
         <Route index element={<InductionHomePage />} />
+        <Route path="welcome" element={<WelcomeVideoPage />} />
         <Route path="overview" element={<Navigate to="/induction" replace />} />
         <Route path="chapters" element={<Navigate to="/induction" replace />} />
         <Route path="chapters/:chapterNumber" element={<ChapterReaderPage />} />
