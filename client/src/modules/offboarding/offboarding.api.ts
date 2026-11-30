@@ -25,7 +25,12 @@ export const offboardingApi = {
 
   updateNoc: (
     id: string,
-    payload: { checkpoint: NocCheckpointType; status: NocStatus; remarks?: string },
+    payload: {
+      checkpoint: NocCheckpointType;
+      status: NocStatus;
+      remarks?: string;
+      verifiedAssetIds?: string[];
+    },
   ) => httpClient.patch<OffboardingRecord>(`/offboarding/${id}/noc`, payload),
 
   complete: (id: string) =>

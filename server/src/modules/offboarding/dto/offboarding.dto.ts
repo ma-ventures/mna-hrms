@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateOffboardingDto {
   @ApiPropertyOptional({ description: 'Target Employee ID (HR/Admin can specify; employees default to self)' })
@@ -75,4 +75,10 @@ export class UpdateNocDto {
   @IsString()
   @IsOptional()
   remarks?: string;
+
+  @ApiPropertyOptional({ description: 'Asset IDs manually checked/verified by HR before clearing Assets NOC' })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  verifiedAssetIds?: string[];
 }
