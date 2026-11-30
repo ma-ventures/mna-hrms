@@ -31,6 +31,7 @@ interface NavItem {
   path: string;
   icon: typeof LayoutDashboard;
   permissions?: string[];
+  hideWhenPermission?: string;
   badge?: string;
 }
 
@@ -73,6 +74,12 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         name: 'Offboarding & NOC',
         path: '/offboarding',
         icon: UserX,
+      },
+      {
+        name: 'Assets Management',
+        path: '/assets',
+        icon: Laptop,
+        hideWhenPermission: 'assets:manage_all',
       },
     ],
   },
@@ -278,6 +285,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 return item.path === '/official-letters';
               }
               if (user.role === 'SUPER_ADMIN' && item.path === '/official-letters') {
+                return false;
+              }
+              if (item.hideWhenPermission && hasPermission(item.hideWhenPermission)) {
                 return false;
               }
               return (

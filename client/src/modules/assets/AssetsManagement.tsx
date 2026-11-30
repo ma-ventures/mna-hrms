@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { notifyError, notifyInfo, notifySuccess } from '../../services/toast';
+import { useAuth } from '../auth';
 import { employeesApi } from '../employees/employees.api';
 import type { EmployeeRecord } from '../employees/types';
 import { assetsApi } from './assets.api';
@@ -30,6 +31,8 @@ function statusBadge(status: AssetStatus) {
 }
 
 export function AssetsManagement() {
+  const { hasPermission } = useAuth();
+  const canManageAssets = hasPermission('assets:manage_all');
   const location = useLocation();
   const navigate = useNavigate();
   const prefillAssignEmployee = (
@@ -97,6 +100,12 @@ export function AssetsManagement() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      if (!canManageAssets) {
+        const myAssets = await assetsApi.getMyAssets();
+        setAssets(myAssets);
+        setEmployees([]);
+        return;
+      }
       const [assetRows, empRows] = await Promise.all([
         assetsApi.list({
           search: search || undefined,
@@ -111,14 +120,14 @@ export function AssetsManagement() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [canManageAssets, search, statusFilter]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
   useEffect(() => {
-    if (loading || !prefillAssignEmployee) return;
+    if (loading || !prefillAssignEmployee || !canManageAssets) return;
     const available = assets.find((a) => a.status === 'AVAILABLE' || a.status === 'RETURNED');
     if (available) {
       openAssignModal(available, prefillAssignEmployee);
@@ -129,7 +138,7 @@ export function AssetsManagement() {
       setAddInventoryOpen(true);
     }
     navigate(location.pathname, { replace: true, state: null });
-  }, [loading, prefillAssignEmployee, assets, navigate, location.pathname]);
+  }, [loading, prefillAssignEmployee, canManageAssets, assets, navigate, location.pathname]);
 
   const stats = useMemo(
     () => ({
@@ -302,6 +311,115 @@ export function AssetsManagement() {
       setBusy(false);
     }
   };
+
+  if (!canManageAssets) {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+                <Laptop className="w-5 h-5" />
+              </span>
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+                My Assigned Assets
+              </h1>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Company IT hardware and accessories currently assigned to you.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void loadData()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          {loading ? (
+            <div className="p-10 text-center text-xs text-slate-500">
+              Loading your assigned assets...
+            </div>
+          ) : assets.length === 0 ? (
+            <div className="p-12 text-center space-y-2">
+              <Laptop className="w-8 h-8 text-slate-300 mx-auto" />
+              <div className="text-sm font-bold text-slate-800 dark:text-white">
+                No Assets Assigned
+              </div>
+              <p className="text-xs text-slate-500">
+                You currently do not have any company assets assigned to your account.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="py-3 px-4">Asset ID</th>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Brand &amp; Model</th>
+                    <th className="py-3 px-4">Serial Number</th>
+                    <th className="py-3 px-4">Accessories</th>
+                    <th className="py-3 px-4">Assigned On</th>
+                    <th className="py-3 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {assets.map((asset) => {
+                    const accessories = [
+                      asset.chargerReceived && 'Charger',
+                      asset.mouseReceived && 'Mouse',
+                      asset.keyboardReceived && 'Keyboard',
+                      asset.simCardReceived &&
+                        `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
+                    ].filter(Boolean);
+                    return (
+                      <tr key={asset.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        <td className="py-3.5 px-4 font-mono font-bold text-amber-800 whitespace-nowrap">
+                          {asset.assetTag}
+                        </td>
+                        <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {asset.assetType}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
+                          {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">
+                          {asset.serialNumber || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
+                          {accessories.length > 0 ? accessories.join(', ') : '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                          {asset.collectedAt || asset.reportDate
+                            ? new Date(asset.collectedAt || asset.reportDate!).toLocaleDateString(
+                                'en-IN',
+                                { day: '2-digit', month: 'short', year: 'numeric' },
+                              )
+                            : '—'}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            {asset.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">

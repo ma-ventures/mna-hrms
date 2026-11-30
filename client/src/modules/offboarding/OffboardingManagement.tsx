@@ -117,6 +117,12 @@ export function OffboardingManagement() {
   const [lwdModalRecord, setLwdModalRecord] = useState<OffboardingRecord | null>(null);
   const [overrideLwd, setOverrideLwd] = useState('');
   const [earlyRemarks, setEarlyRemarks] = useState('');
+  const [checkedAssetsByRecord, setCheckedAssetsByRecord] = useState<
+    Record<string, Record<string, boolean>>
+  >({});
+  const [assetCheckModalRecord, setAssetCheckModalRecord] = useState<OffboardingRecord | null>(
+    null,
+  );
 
   // In-app Confirmation Modal (replaces native browser confirm/alert)
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -295,6 +301,19 @@ export function OffboardingManagement() {
     }
   };
 
+  const toggleAssetCheck = (recordId: string, assetId: string) => {
+    setCheckedAssetsByRecord((prev) => {
+      const current = prev[recordId] ?? {};
+      return {
+        ...prev,
+        [recordId]: {
+          ...current,
+          [assetId]: !current[assetId],
+        },
+      };
+    });
+  };
+
   const handleToggleNoc = async (
     rec: OffboardingRecord,
     checkpoint: NocCheckpointType,
@@ -304,12 +323,39 @@ export function OffboardingManagement() {
     const nextStatus: NocStatus = currentStatus === 'CLEARED' ? 'PENDING' : 'CLEARED';
     const label = checkpoint === 'ASSETS' ? 'Assets Return & Clearance' : 'Experience Letter';
 
+    let verifiedAssetIds: string[] | undefined;
+    if (checkpoint === 'ASSETS' && nextStatus === 'CLEARED') {
+      const assigned = rec.assignedAssets ?? [];
+      if (assigned.length > 0) {
+        const checkedMap = checkedAssetsByRecord[rec.id] ?? {};
+        verifiedAssetIds = assigned.filter((a) => Boolean(checkedMap[a.id])).map((a) => a.id);
+        if (verifiedAssetIds.length !== assigned.length) {
+          notifyError('Please manually check all assigned assets one by one before marking completed.');
+          return;
+        }
+      }
+    }
+
     try {
       setBusyId(`${rec.id}-${checkpoint}`);
-      await offboardingApi.updateNoc(rec.id, { checkpoint, status: nextStatus });
+      await offboardingApi.updateNoc(rec.id, {
+        checkpoint,
+        status: nextStatus,
+        verifiedAssetIds,
+      });
+      if (checkpoint === 'ASSETS' && nextStatus === 'CLEARED') {
+        setCheckedAssetsByRecord((prev) => {
+          const next = { ...prev };
+          delete next[rec.id];
+          return next;
+        });
+        setAssetCheckModalRecord(null);
+      }
       notifySuccess(
         nextStatus === 'CLEARED'
-          ? `${label} marked as completed.`
+          ? checkpoint === 'ASSETS' && (rec.assignedAssets?.length ?? 0) > 0
+            ? `${label} completed and ${rec.assignedAssets?.length} asset(s) marked unassigned.`
+            : `${label} marked as completed.`
           : `${label} reverted to pending.`,
       );
       await loadOffboardings();
@@ -678,22 +724,33 @@ export function OffboardingManagement() {
                           </div>
 
                           {cp.key === 'ASSETS' && canUpdateNoc && rec.status === 'IN_NOTICE' && (
-                            <button
-                              type="button"
-                              disabled={busyId === `${rec.id}-${cp.key}`}
-                              onClick={() => void handleToggleNoc(rec, cp.key, cpStatus)}
-                              className={`w-full py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
-                                isCleared
-                                  ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                                  : 'bg-[#072b53] hover:bg-[#0a3869] text-white'
-                              }`}
-                            >
-                              {busyId === `${rec.id}-${cp.key}`
-                                ? 'Updating...'
-                                : isCleared
-                                ? 'Mark Pending'
-                                : 'Mark Cleared'}
-                            </button>
+                            !isCleared && (rec.assignedAssets?.length ?? 0) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setAssetCheckModalRecord(rec)}
+                                className="w-full py-1.5 rounded-lg text-[11px] font-bold bg-[#072b53] hover:bg-[#0a3869] text-white transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                                Assets Assigned ({rec.assignedAssets?.length ?? 0})
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === `${rec.id}-${cp.key}`}
+                                onClick={() => void handleToggleNoc(rec, cp.key, cpStatus)}
+                                className={`w-full py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                  isCleared
+                                    ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                                    : 'bg-[#072b53] hover:bg-[#0a3869] text-white'
+                                }`}
+                              >
+                                {busyId === `${rec.id}-${cp.key}`
+                                  ? 'Updating...'
+                                  : isCleared
+                                  ? 'Mark Pending'
+                                  : 'Mark Completed'}
+                              </button>
+                            )
                           )}
 
                           {cp.key === 'EXPERIENCE_LETTER' && isHr && !isCleared && rec.status === 'IN_NOTICE' && (
@@ -967,6 +1024,111 @@ export function OffboardingManagement() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Verify Returned Assets Modal */}
+      {assetCheckModalRecord && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Verify Returned Assets &mdash; {assetCheckModalRecord.user.name}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Manually check each asset one by one before marking completed. Checked assets will be unassigned.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssetCheckModalRecord(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-3 max-h-[60vh] overflow-y-auto">
+              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <span>Assigned Assets ({assetCheckModalRecord.assignedAssets?.length ?? 0})</span>
+                <span>
+                  {
+                    (assetCheckModalRecord.assignedAssets ?? []).filter(
+                      (a) => checkedAssetsByRecord[assetCheckModalRecord.id]?.[a.id],
+                    ).length
+                  }
+                  /{assetCheckModalRecord.assignedAssets?.length ?? 0} checked
+                </span>
+              </div>
+              <div className="space-y-2">
+                {(assetCheckModalRecord.assignedAssets ?? []).map((asset) => {
+                  const checked = Boolean(
+                    checkedAssetsByRecord[assetCheckModalRecord.id]?.[asset.id],
+                  );
+                  return (
+                    <label
+                      key={asset.id}
+                      className={`flex items-start gap-3 p-3 rounded-xl border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-emerald-50/70 border-emerald-300 text-emerald-950'
+                          : 'bg-slate-50/70 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100/70'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAssetCheck(assetCheckModalRecord.id, asset.id)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#072b53] focus:ring-[#072b53]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-xs text-amber-800">
+                            {asset.assetTag}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700">
+                            {asset.assetType}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                          {asset.laptopBrand} {asset.model} &bull; SN: {asset.serialNumber}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAssetCheckModalRecord(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  busyId === `${assetCheckModalRecord.id}-ASSETS` ||
+                  (assetCheckModalRecord.assignedAssets ?? []).some(
+                    (a) => !checkedAssetsByRecord[assetCheckModalRecord.id]?.[a.id],
+                  )
+                }
+                onClick={() =>
+                  void handleToggleNoc(
+                    assetCheckModalRecord,
+                    'ASSETS',
+                    assetCheckModalRecord.assetsNocStatus,
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer"
+              >
+                {busyId === `${assetCheckModalRecord.id}-ASSETS`
+                  ? 'Updating...'
+                  : 'Mark Completed'}
+              </button>
+            </div>
           </div>
         </div>
       )}
