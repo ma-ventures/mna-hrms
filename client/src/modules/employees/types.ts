@@ -53,6 +53,9 @@ export interface EmployeeRecord {
   aadhaarNumber?: string | null;
   uanNumber?: string | null;
   assignedAssetIds?: string[];
+  kycVerified?: boolean;
+  kycVerifiedById?: string | null;
+  kycVerifiedAt?: string | null;
   documents: EmployeeDocument[];
   user: {
     id: string;

@@ -6,10 +6,9 @@ import {
   Building2,
   Calendar,
   Copy,
-  CreditCard,
   Edit3,
-  FileText,
   Landmark,
+  Laptop,
   Mail,
   MapPin,
   Phone,
@@ -24,10 +23,11 @@ import {
 import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth, type UserRole } from '../auth';
+import { assetsApi } from '../assets/assets.api';
+import type { AssetAssignment } from '../assets/types';
 import { employeesApi } from './employees.api';
 import type {
   DepartmentOption,
-  DocumentType,
   EmployeeQrBadge,
   EmployeeRecord,
   TeamOption,
@@ -69,10 +69,11 @@ export function EmployeeDetailsPage() {
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [qrBadge, setQrBadge] = useState<EmployeeQrBadge | null>(null);
+  const [assignedAssets, setAssignedAssets] = useState<AssetAssignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'profile' | 'vault' | 'qr'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'assets' | 'vault' | 'qr'>('profile');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -99,12 +100,8 @@ export function EmployeeDetailsPage() {
     uanNumber: '',
   });
 
-  const [docForm, setDocForm] = useState({
-    docType: 'PAN' as DocumentType,
-    fileName: '',
-    fileUrl: '',
-  });
-  const [docBusy, setDocBusy] = useState(false);
+  const [kycConfirmOpen, setKycConfirmOpen] = useState(false);
+  const [kycBusy, setKycBusy] = useState(false);
   const [copiedVCard, setCopiedVCard] = useState(false);
 
   const isHrAdminOrSuper =
@@ -147,15 +144,22 @@ export function EmployeeDetailsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [empRes, metaRes, qrRes] = await Promise.all([
+      const [empRes, metaRes, qrRes, assetRows] = await Promise.all([
         employeesApi.getOne(id),
         employeesApi.getMeta(),
         employeesApi.getQrBadge(id).catch(() => null),
+        (isHrAdminOrSuper
+          ? assetsApi.list({ status: 'ASSIGNED' })
+          : assetsApi.getMyAssets()
+        ).catch(() => [] as AssetAssignment[]),
       ]);
       setEmployee(empRes);
       setDepartments(metaRes.departments);
       setTeams(metaRes.teams);
       setQrBadge(qrRes);
+      setAssignedAssets(
+        assetRows.filter((a) => a.userId === empRes.userId && a.status === 'ASSIGNED'),
+      );
       hydrateEditForm(empRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load employee details');
@@ -240,39 +244,18 @@ export function EmployeeDetailsPage() {
     }
   };
 
-  const handleAddDocument = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleVerifyManualKyc = async () => {
     if (!employee) return;
-    setDocBusy(true);
+    setKycBusy(true);
     try {
-      await employeesApi.addDocument(employee.id, docForm);
-      setDocForm({ docType: 'PAN', fileName: '', fileUrl: '' });
-      const refreshed = await employeesApi.getOne(employee.id);
-      setEmployee(refreshed);
-      notifySuccess('KYC document added to vault.');
+      const updated = await employeesApi.verifyManualKyc(employee.id);
+      setEmployee(updated);
+      setKycConfirmOpen(false);
+      notifySuccess(`KYC marked as verified for ${employee.user.name}.`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to add document';
-      setError(msg);
-      notifyError(msg);
+      notifyError(err, 'Failed to verify KYC');
     } finally {
-      setDocBusy(false);
-    }
-  };
-
-  const handleVerifyDoc = async (docId: string) => {
-    if (!employee) return;
-    setDocBusy(true);
-    try {
-      await employeesApi.verifyDocument(docId);
-      const refreshed = await employeesApi.getOne(employee.id);
-      setEmployee(refreshed);
-      notifySuccess('KYC document verified.');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to verify document';
-      setError(msg);
-      notifyError(msg);
-    } finally {
-      setDocBusy(false);
+      setKycBusy(false);
     }
   };
 
@@ -442,34 +425,50 @@ export function EmployeeDetailsPage() {
             </div>
             <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
               <div className="text-[10px] font-semibold uppercase text-slate-400">KYC Docs</div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
-                {employee.documents.filter((d) => d.isVerified).length}/{employee.documents.length}{' '}
-                Verified
+              <div className="mt-0.5">
+                {employee.kycVerified ||
+                (employee.documents.length > 0 &&
+                  employee.documents.every((d) => d.isVerified)) ? (
+                  <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700">
+                    <BadgeCheck className="w-4 h-4" />
+                    Verified
+                  </span>
+                ) : (
+                  <span className="text-sm font-bold text-amber-600">Not Verified</span>
+                )}
               </div>
             </div>
           </div>
         </div>
 
         {/* Section Tabs */}
-        <div className="mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-3">
-          {(['profile', 'vault', 'qr'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setActiveTab(tab)}
-              className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors ${
-                activeTab === tab
-                  ? 'border-[#072b53] text-[#072b53] dark:border-white dark:text-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {tab === 'profile'
-                ? 'Full Employee Dossier'
-                : tab === 'vault'
-                  ? `KYC Document Vault (${employee.documents.length})`
-                  : 'Digital ID & vCard QR'}
-            </button>
-          ))}
+        <div className="mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-3 overflow-x-auto">
+          {(['profile', 'assets', 'vault', 'qr'] as const).map((tab) => {
+            const assetCount = Math.max(
+              assignedAssets.length,
+              employee.assignedAssetIds?.length ?? 0,
+            );
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTab(tab)}
+                className={`px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                  activeTab === tab
+                    ? 'border-[#072b53] text-[#072b53] dark:border-white dark:text-white'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {tab === 'profile'
+                  ? 'Full Employee Dossier'
+                  : tab === 'assets'
+                    ? `Assigned Assets (${assetCount})`
+                    : tab === 'vault'
+                      ? 'KYC Document Vault'
+                      : 'Digital ID & vCard QR'}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -613,24 +612,17 @@ export function EmployeeDetailsPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500 inline-flex items-center gap-1">
-                  <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                  PAN Number
-                </dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                  {employee.panNumber ?? 'Restricted / Not set'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Aadhaar Number</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                  {employee.aadhaarNumber ?? 'Restricted / Not set'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">UAN Number</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                  {employee.uanNumber ?? 'Restricted / Not set'}
+                <dt className="text-slate-500">Manual KYC Status</dt>
+                <dd>
+                  {employee.kycVerified ? (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                      KYC Verified
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                      Pending Verification
+                    </span>
+                  )}
                 </dd>
               </div>
             </dl>
@@ -827,30 +819,6 @@ export function EmployeeDetailsPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">PAN Number</label>
-              <input
-                value={editForm.panNumber}
-                onChange={(e) => setEditForm({ ...editForm, panNumber: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">Aadhaar Number</label>
-              <input
-                value={editForm.aadhaarNumber}
-                onChange={(e) => setEditForm({ ...editForm, aadhaarNumber: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-slate-600 mb-1">UAN Number</label>
-              <input
-                value={editForm.uanNumber}
-                onChange={(e) => setEditForm({ ...editForm, uanNumber: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -873,116 +841,176 @@ export function EmployeeDetailsPage() {
         </form>
       )}
 
-      {/* Tab 2: KYC Document Vault */}
-      {activeTab === 'vault' && (
+      {/* Tab 2: Assigned Assets */}
+      {activeTab === 'assets' && (
         <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-4">
-          {canEdit && (
-            <form
-              onSubmit={(e) => void handleAddDocument(e)}
-              className="p-4 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
-            >
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Doc Type
-                </label>
-                <select
-                  value={docForm.docType}
-                  onChange={(e) =>
-                    setDocForm({ ...docForm, docType: e.target.value as DocumentType })
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                >
-                  <option value="PAN">PAN</option>
-                  <option value="AADHAAR">Aadhaar</option>
-                  <option value="DEGREE">Degree</option>
-                  <option value="OFFER_LETTER">Offer Letter</option>
-                  <option value="NDA">NDA</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  File Name
-                </label>
-                <input
-                  required
-                  placeholder="pan_card.pdf"
-                  value={docForm.fileName}
-                  onChange={(e) => setDocForm({ ...docForm, fileName: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Document URL
-                </label>
-                <input
-                  required
-                  placeholder="https://..."
-                  value={docForm.fileUrl}
-                  onChange={(e) => setDocForm({ ...docForm, fileUrl: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={docBusy}
-                className="px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50"
-              >
-                Add to Vault
-              </button>
-            </form>
-          )}
-
-          {employee.documents.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500">
-              No KYC documents uploaded (or restricted by RBAC).
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Laptop className="w-4 h-4 text-[#072b53]" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Assigned Company Assets
+              </h3>
             </div>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 dark:border-slate-800 rounded-lg">
-              {employee.documents.map((doc) => (
-                <div key={doc.id} className="p-3.5 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <FileText className="w-4 h-4 text-slate-500" />
-                    <div>
-                      <div className="font-semibold text-slate-900 dark:text-white">
-                        {doc.docType} &bull; {doc.fileName}
-                      </div>
-                      <a
-                        href={doc.fileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-indigo-600 hover:underline"
-                      >
-                        Open Document
-                      </a>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {doc.isVerified ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                        <BadgeCheck className="w-3.5 h-3.5" />
-                        Verified
-                      </span>
-                    ) : canVerifyKyc ? (
-                      <button
-                        type="button"
-                        disabled={docBusy}
-                        onClick={() => void handleVerifyDoc(doc.id)}
-                        className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700"
-                      >
-                        Verify KYC
-                      </button>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                        Pending HR Verification
-                      </span>
-                    )}
-                  </div>
-                </div>
+            {isHrAdminOrSuper && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate('/assets', {
+                    state: {
+                      prefillAssignEmployee: {
+                        userId: employee.userId,
+                        employeeName: employee.user.name,
+                        employeeCode: employee.user.employeeId,
+                        department: employee.department?.name || 'General',
+                        designation: employee.jobTitle || employee.user.role,
+                        contactNumber: employee.user.phone || '',
+                      },
+                    },
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-bold cursor-pointer"
+              >
+                Assign Assets
+              </button>
+            )}
+          </div>
+
+          {assignedAssets.length > 0 ? (
+            <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-900/60 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200/80 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Asset ID</th>
+                    <th className="py-2.5 px-3">Type</th>
+                    <th className="py-2.5 px-3">Brand &amp; Model</th>
+                    <th className="py-2.5 px-3">Serial Number</th>
+                    <th className="py-2.5 px-3">Accessories</th>
+                    <th className="py-2.5 px-3">Assigned On</th>
+                    <th className="py-2.5 px-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {assignedAssets.map((asset) => {
+                    const accessories = [
+                      asset.chargerReceived && 'Charger',
+                      asset.mouseReceived && 'Mouse',
+                      asset.keyboardReceived && 'Keyboard',
+                      asset.simCardReceived &&
+                        `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
+                    ].filter(Boolean);
+                    return (
+                      <tr key={asset.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-3 font-mono font-bold text-amber-800 whitespace-nowrap">
+                          {asset.assetTag}
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {asset.assetType}
+                        </td>
+                        <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
+                          {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || '—'}
+                        </td>
+                        <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-400">
+                          {asset.serialNumber || '—'}
+                        </td>
+                        <td className="py-3 px-3 text-slate-600 dark:text-slate-400">
+                          {accessories.length > 0 ? accessories.join(', ') : '—'}
+                        </td>
+                        <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                          {formatDate(asset.collectedAt || asset.reportDate)}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            {asset.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : employee.assignedAssetIds && employee.assignedAssetIds.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {employee.assignedAssetIds.map((tag) => (
+                <span
+                  key={tag}
+                  className="font-mono text-xs font-semibold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200"
+                >
+                  {tag}
+                </span>
               ))}
             </div>
+          ) : (
+            <div className="p-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg">
+              No assets currently assigned to this employee.
+            </div>
           )}
+        </div>
+      )}
+
+      {/* Tab 3: Manual KYC Status */}
+      {activeTab === 'vault' && (
+        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                  employee.kycVerified ||
+                  (employee.documents.length > 0 &&
+                    employee.documents.every((d) => d.isVerified))
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-amber-100 text-amber-700'
+                }`}
+              >
+                {employee.kycVerified ||
+                (employee.documents.length > 0 &&
+                  employee.documents.every((d) => d.isVerified)) ? (
+                  <BadgeCheck className="w-5 h-5" />
+                ) : (
+                  <Shield className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                  Manual KYC Verification
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {employee.kycVerified
+                    ? `KYC has been manually verified by HR${employee.kycVerifiedAt ? ` on ${formatDate(employee.kycVerifiedAt)}` : ''}.`
+                    : employee.documents.length > 0 &&
+                        employee.documents.every((d) => d.isVerified)
+                      ? 'KYC status is verified.'
+                      : 'KYC has not been verified yet. HR can mark manual KYC as verified after offline check.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {employee.kycVerified ||
+              (employee.documents.length > 0 &&
+                employee.documents.every((d) => d.isVerified)) ? (
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
+                  <BadgeCheck className="w-4 h-4" />
+                  KYC Verified
+                </span>
+              ) : (
+                <>
+                  <span className="inline-flex items-center text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
+                    Not Verified
+                  </span>
+                  {canVerifyKyc && (
+                    <button
+                      type="button"
+                      disabled={kycBusy}
+                      onClick={() => setKycConfirmOpen(true)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      Verify KYC
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1014,6 +1042,20 @@ export function EmployeeDetailsPage() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={kycConfirmOpen}
+        title="Verify Employee KYC"
+        message={
+          employee
+            ? `Are you sure you want to mark manual KYC as verified for ${employee.user.name} (${employee.user.employeeId})?`
+            : 'Mark KYC as verified?'
+        }
+        confirmLabel="Yes, Verify KYC"
+        tone="success"
+        onConfirm={handleVerifyManualKyc}
+        onCancel={() => setKycConfirmOpen(false)}
+      />
+
       <ConfirmDialog
         isOpen={archiveConfirmOpen}
         title="Archive Employee"

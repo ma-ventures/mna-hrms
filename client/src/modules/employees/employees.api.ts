@@ -40,6 +40,9 @@ export const employeesApi = {
     payload: { docType: DocumentType; fileName: string; fileUrl: string },
   ) => httpClient.post<EmployeeDocument>(`/employees/${employeeId}/documents`, payload),
 
+  verifyManualKyc: (id: string) =>
+    httpClient.patch<EmployeeRecord>(`/employees/${id}/verify-kyc`),
+
   verifyDocument: (docId: string) =>
     httpClient.patch<EmployeeDocument>(`/employees/documents/${docId}/verify`),
 };

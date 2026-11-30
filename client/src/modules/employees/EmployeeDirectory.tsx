@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
+  Eye,
   Plus,
   RefreshCw,
   Search,
@@ -56,6 +57,7 @@ export function EmployeeDirectory() {
     emergencyContactName: '',
     emergencyContactPhone: '',
   });
+  const [assetModalTarget, setAssetModalTarget] = useState<EmployeeRecord | null>(null);
 
   const isHrAdminOrSuper =
     user?.role === 'SUPER_ADMIN' ||
@@ -175,6 +177,20 @@ export function EmployeeDirectory() {
   };
 
   const [archiveTarget, setArchiveTarget] = useState<EmployeeRecord | null>(null);
+  const [kycConfirmTarget, setKycConfirmTarget] = useState<EmployeeRecord | null>(null);
+
+  const handleVerifyKyc = async () => {
+    if (!kycConfirmTarget) return;
+    const emp = kycConfirmTarget;
+    setKycConfirmTarget(null);
+    try {
+      await employeesApi.verifyManualKyc(emp.id);
+      notifySuccess(`KYC verified for ${emp.user.name}.`);
+      await loadDirectory();
+    } catch (err: any) {
+      notifyError(err, 'Failed to verify KYC');
+    }
+  };
 
   const handleArchive = (emp: EmployeeRecord) => {
     setArchiveTarget(emp);
@@ -198,14 +214,17 @@ export function EmployeeDirectory() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+          <div className="flex items-center gap-2.5">
+            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+              <Users className="w-5 h-5" />
+            </span>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Employee Directory &amp; KYC Vault
             </h1>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Centralized personnel dossiers, KYC verification vault, and digital QR ID badges.
           </p>
         </div>
@@ -213,8 +232,9 @@ export function EmployeeDirectory() {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            disabled={loading}
             onClick={() => void loadDirectory()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -226,9 +246,9 @@ export function EmployeeDirectory() {
                 setCreateError(null);
                 setCreateOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4 text-amber-400" />
               Add Employee
             </button>
           )}
@@ -409,47 +429,91 @@ export function EmployeeDirectory() {
                       </td>
                       <td className="py-3.5 px-4">
                         {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {emp.assignedAssetIds.map((tag) => (
+                          <div className="flex flex-wrap items-center gap-1 max-w-[230px]">
+                            {emp.assignedAssetIds.slice(0, 2).map((tag) => (
                               <span
                                 key={tag}
-                                className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                                className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap"
                               >
                                 {tag}
                               </span>
                             ))}
+                            {emp.assignedAssetIds.length > 2 && (
+                              <button
+                                type="button"
+                                onClick={() => setAssetModalTarget(emp)}
+                                title={`View all ${emp.assignedAssetIds.length} assigned assets`}
+                                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-[10px] font-bold whitespace-nowrap cursor-pointer transition-colors"
+                              >
+                                +{emp.assignedAssetIds.length - 2} more
+                              </button>
+                            )}
                           </div>
+                        ) : isHrAdminOrSuper ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate('/assets', {
+                                state: {
+                                  prefillAssignEmployee: {
+                                    userId: emp.userId,
+                                    employeeName: emp.user.name,
+                                    employeeCode: emp.user.employeeId,
+                                    department: emp.department?.name || 'General',
+                                    designation: emp.jobTitle || emp.user.role,
+                                    contactNumber: emp.user.phone || '',
+                                  },
+                                },
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                          >
+                            Assign Assets
+                          </button>
                         ) : (
                           <span className="text-[11px] text-slate-400">&mdash;</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4">
-                        {emp.documents.length > 0 ? (
-                          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                            {verifiedCount}/{emp.documents.length} Verified
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {emp.kycVerified || (emp.documents.length > 0 && verifiedCount === emp.documents.length) ? (
+                          <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                            KYC Verified
                           </span>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">Restricted / None</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-right space-x-2">
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/employees/${emp.id}`)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          View Dossier
-                        </button>
-                        {isHrAdminOrSuper && emp.userId !== user?.id && (
+                        ) : isHrAdminOrSuper ? (
                           <button
                             type="button"
-                            onClick={() => void handleArchive(emp)}
-                            title="Archive employee"
-                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center"
+                            onClick={() => setKycConfirmTarget(emp)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            Verify KYC
                           </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 whitespace-nowrap">Pending</span>
                         )}
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/employees/${emp.id}`)}
+                            title="View Profile"
+                            aria-label="View Profile"
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-[#072b53] hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          {isHrAdminOrSuper && emp.userId !== user?.id && (
+                            <button
+                              type="button"
+                              onClick={() => void handleArchive(emp)}
+                              title="Archive employee"
+                              aria-label="Archive employee"
+                              className="p-1.5 rounded-lg border border-rose-200/80 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -669,6 +733,89 @@ export function EmployeeDirectory() {
           </div>
         </div>
       )}
+      {assetModalTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Assigned Assets ({assetModalTarget.assignedAssetIds?.length ?? 0})
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {assetModalTarget.user.name} ({assetModalTarget.user.employeeId})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAssetModalTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 max-h-72 overflow-y-auto">
+              <div className="flex flex-wrap gap-2">
+                {(assetModalTarget.assignedAssetIds ?? []).map((tag) => (
+                  <span
+                    key={tag}
+                    className="font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div className="px-5 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 flex items-center justify-end gap-2">
+              {isHrAdminOrSuper && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const emp = assetModalTarget;
+                    setAssetModalTarget(null);
+                    navigate('/assets', {
+                      state: {
+                        prefillAssignEmployee: {
+                          userId: emp.userId,
+                          employeeName: emp.user.name,
+                          employeeCode: emp.user.employeeId,
+                          department: emp.department?.name || 'General',
+                          designation: emp.jobTitle || emp.user.role,
+                          contactNumber: emp.user.phone || '',
+                        },
+                      },
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-bold cursor-pointer"
+                >
+                  Assign Another Asset
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAssetModalTarget(null)}
+                className="px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={Boolean(kycConfirmTarget)}
+        title="Verify Employee KYC"
+        message={
+          kycConfirmTarget
+            ? `Are you sure you want to mark manual KYC as verified for ${kycConfirmTarget.user.name} (${kycConfirmTarget.user.employeeId})?`
+            : ''
+        }
+        confirmLabel="Yes, Verify KYC"
+        tone="success"
+        onConfirm={handleVerifyKyc}
+        onCancel={() => setKycConfirmTarget(null)}
+      />
+
       <ConfirmDialog
         isOpen={Boolean(archiveTarget)}
         title="Archive Employee"
