@@ -880,6 +880,11 @@ export function OffboardingManagement() {
                   <input
                     type="date"
                     required
+                    min={
+                      modalMode === 'RESIGNATION'
+                        ? new Date().toISOString().split('T')[0]
+                        : undefined
+                    }
                     value={resignationDate}
                     onChange={(e) => setResignationDate(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
@@ -983,6 +988,8 @@ export function OffboardingManagement() {
               <input
                 type="date"
                 required
+                min={lwdModalRecord.resignationDate.split('T')[0]}
+                max={addDaysISO(lwdModalRecord.resignationDate, 30)}
                 value={overrideLwd}
                 onChange={(e) => setOverrideLwd(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"

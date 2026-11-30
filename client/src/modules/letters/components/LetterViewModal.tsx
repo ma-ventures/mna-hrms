@@ -27,6 +27,7 @@ export function LetterViewModal({
   const navigate = useNavigate();
   const [emailModalOpen, setEmailModalOpen] = useState(false);
   const [updatingResponse, setUpdatingResponse] = useState(false);
+  const [responseConfirm, setResponseConfirm] = useState<'ACCEPTED' | 'REJECTED' | null>(null);
 
   if (!isOpen || !letter) return null;
 
@@ -47,8 +48,6 @@ export function LetterViewModal({
     const filename = `${prefix}_${letter.recipientName.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
     await downloadElementAsPdf('printable-letterhead', filename);
   };
-
-  const [responseConfirm, setResponseConfirm] = useState<'ACCEPTED' | 'REJECTED' | null>(null);
 
   const handleCandidateResponse = (response: 'ACCEPTED' | 'REJECTED') => {
     setResponseConfirm(response);

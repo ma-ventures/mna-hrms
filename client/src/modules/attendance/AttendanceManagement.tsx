@@ -474,6 +474,7 @@ export function AttendanceManagement() {
                 <input
                   type="date"
                   required
+                  max={new Date().toISOString().split('T')[0]}
                   value={regForm.attendanceDate}
                   onChange={(e) => setRegForm({ ...regForm, attendanceDate: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"

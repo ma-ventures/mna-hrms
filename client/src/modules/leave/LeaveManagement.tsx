@@ -586,8 +586,15 @@ export function LeaveManagement() {
                   <input
                     type="date"
                     required
+                    min={new Date().toISOString().split('T')[0]}
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setStartDate(val);
+                      if (endDate && val && endDate < val) {
+                        setEndDate(val);
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
@@ -598,6 +605,7 @@ export function LeaveManagement() {
                   <input
                     type="date"
                     required
+                    min={startDate || new Date().toISOString().split('T')[0]}
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
