@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { lettersApi } from './letters.api';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { recruitmentApi } from '../recruitment/recruitment.api';
 import { CreateLetterModal } from './components/CreateLetterModal';
 import { LetterViewModal } from './components/LetterViewModal';
@@ -77,10 +78,20 @@ export function LettersManagement() {
     }
   };
 
-  const handleRevoke = async (id: string) => {
-    if (!confirm('Are you sure you want to revoke this official letter? This action is logged.')) {
-      return;
-    }
+  const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null);
+  const [responseDialog, setResponseDialog] = useState<{
+    letter: OfficialLetter;
+    response: 'ACCEPTED' | 'REJECTED';
+  } | null>(null);
+
+  const handleRevoke = (id: string) => {
+    setRevokeTargetId(id);
+  };
+
+  const confirmRevoke = async () => {
+    if (!revokeTargetId) return;
+    const id = revokeTargetId;
+    setRevokeTargetId(null);
     try {
       await lettersApi.revokeLetter(id);
       notifySuccess('Official letter revoked.');
@@ -93,23 +104,18 @@ export function LettersManagement() {
     }
   };
 
-  const handleRecordResponse = async (
+  const handleRecordResponse = (
     letter: OfficialLetter,
     response: 'ACCEPTED' | 'REJECTED',
   ) => {
     if (respondingId) return;
-    let remarks: string | undefined;
-    if (response === 'REJECTED') {
-      const input = window.prompt(
-        `Candidate ${letter.recipientName} declined the offer. Optional remarks:`,
-      );
-      if (input === null) return;
-      remarks = input.trim() || undefined;
-    } else {
-      if (!window.confirm(`Mark ${letter.recipientName}'s offer letter as ACCEPTED?`)) {
-        return;
-      }
-    }
+    setResponseDialog({ letter, response });
+  };
+
+  const confirmRecordResponse = async (remarks?: string) => {
+    if (!responseDialog) return;
+    const { letter, response } = responseDialog;
+    setResponseDialog(null);
     try {
       setRespondingId(letter.id);
       await lettersApi.recordResponse(letter.id, response, remarks);
@@ -563,6 +569,38 @@ export function LettersManagement() {
             }, 1200);
           }
         }}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(revokeTargetId)}
+        title="Revoke Official Letter"
+        message="Are you sure you want to revoke this official letter? This action is logged."
+        confirmLabel="Revoke Letter"
+        tone="danger"
+        onConfirm={confirmRevoke}
+        onCancel={() => setRevokeTargetId(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(responseDialog)}
+        title={
+          responseDialog?.response === 'ACCEPTED'
+            ? 'Mark Offer Accepted'
+            : 'Mark Offer Declined'
+        }
+        message={
+          responseDialog
+            ? responseDialog.response === 'ACCEPTED'
+              ? `Mark ${responseDialog.letter.recipientName}'s offer letter as ACCEPTED?`
+              : `Candidate ${responseDialog.letter.recipientName} declined the offer.`
+            : ''
+        }
+        confirmLabel={responseDialog?.response === 'ACCEPTED' ? 'Mark Accepted' : 'Mark Declined'}
+        tone={responseDialog?.response === 'ACCEPTED' ? 'success' : 'danger'}
+        withInput={responseDialog?.response === 'REJECTED'}
+        inputLabel="Optional Remarks"
+        inputPlaceholder="Reason for declining..."
+        onConfirm={confirmRecordResponse}
+        onCancel={() => setResponseDialog(null)}
       />
     </div>
   );

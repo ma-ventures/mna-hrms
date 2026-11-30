@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import { LetterType, LetterStatus, Prisma } from '@prisma/client';
 import { CreateLetterDto } from './dto/create-letter.dto.js';
@@ -19,6 +20,7 @@ export class LettersService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async createLetter(dto: CreateLetterDto, actorUserId?: string, meta?: RequestMeta) {
@@ -450,6 +452,24 @@ export class LettersService {
           acceptedRecipients: result.accepted,
           sentAt: nowIso,
         },
+      });
+    }
+
+    const targetUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(letter.employeeCode ? [{ employeeId: letter.employeeCode }] : []),
+          { email: letter.recipientEmail.toLowerCase() },
+        ],
+      },
+      select: { id: true },
+    });
+    if (targetUser) {
+      await this.notificationsService.notifyUser(targetUser.id, {
+        title: `Official Letter Issued (${letter.refNumber})`,
+        message: `Your ${letter.letterType === LetterType.EXPERIENCE_LETTER ? 'Experience & Relieving Certificate' : 'Official Letter'} (${letter.refNumber}) has been emailed and is available in Official Letters.`,
+        type: 'OFFICIAL_LETTER_ISSUED',
+        link: '/official-letters',
       });
     }
 

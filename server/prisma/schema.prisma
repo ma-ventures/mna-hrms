@@ -438,8 +438,10 @@ model Candidate {
   mrRating        Float?
   mrFeedback      String?
   mrEvaluatedAt   DateTime?
-  rejectionReason    String?
-  confidentialNotes  String?
+  rejectionReason            String?
+  rejectionEmailScheduledFor DateTime?
+  rejectionEmailSentAt       DateTime?
+  confidentialNotes          String?
   hrVerifiedBy       String?
   hrVerifiedAt       DateTime?
   hrCoordinatorId    String?

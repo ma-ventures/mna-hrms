@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { GeneratePayrollDto } from './dto/generate-payroll.dto.js';
 import type { UpdatePayslipDto } from './dto/update-payslip.dto.js';
@@ -118,6 +119,7 @@ export class PayrollService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async listRuns() {
@@ -561,6 +563,21 @@ export class PayrollService {
       newValuePayload: { payrollRunId: runId, month: run.month, year: run.year },
     });
 
+    const slips = await this.prisma.payslip.findMany({
+      where: { payrollRunId: runId },
+      select: { userId: true },
+    });
+    await Promise.all(
+      slips.map((s) =>
+        this.notificationsService.notifyUser(s.userId, {
+          title: `Salary Paid — ${run.month}/${run.year}`,
+          message: `Payroll for ${run.month}/${run.year} has been marked as PAID.`,
+          type: 'PAYROLL_PAID',
+          link: '/official-letters',
+        }),
+      ),
+    );
+
     return updated;
   }
 
@@ -602,6 +619,21 @@ export class PayrollService {
         isPayslipVisible: visible,
       },
     });
+
+    const slips = await this.prisma.payslip.findMany({
+      where: { payrollRunId: runId },
+      select: { userId: true },
+    });
+    await Promise.all(
+      slips.map((s) =>
+        this.notificationsService.notifyUser(s.userId, {
+          title: `Salary Paid — ${run.month}/${run.year}`,
+          message: `Payroll for ${run.month}/${run.year} has been marked as PAID.`,
+          type: 'PAYROLL_PAID',
+          link: '/official-letters',
+        }),
+      ),
+    );
 
     return updated;
   }

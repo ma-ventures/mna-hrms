@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth } from '../auth';
 import { downloadPayslipFile, buildPayslipHtml } from './downloadPayslip';
 import { exportPayrollRunToExcel } from './exportPayrollExcel';
@@ -161,15 +162,16 @@ export function PayrollManagement() {
     }
   };
 
-  const handleLock = async () => {
+  const [payrollConfirm, setPayrollConfirm] = useState<'LOCK' | 'PAID' | null>(null);
+
+  const handleLock = () => {
     if (!activeRun) return;
-    if (
-      !window.confirm(
-        `Lock payroll for ${MONTHS[activeRun.month - 1]} ${activeRun.year}? Locked figures cannot be edited.`,
-      )
-    ) {
-      return;
-    }
+    setPayrollConfirm('LOCK');
+  };
+
+  const confirmLock = async () => {
+    if (!activeRun) return;
+    setPayrollConfirm(null);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -189,15 +191,14 @@ export function PayrollManagement() {
     }
   };
 
-  const handleMarkPaid = async () => {
+  const handleMarkPaid = () => {
     if (!activeRun) return;
-    if (
-      !window.confirm(
-        `Mark ${MONTHS[activeRun.month - 1]} ${activeRun.year} payroll as PAID?`,
-      )
-    ) {
-      return;
-    }
+    setPayrollConfirm('PAID');
+  };
+
+  const confirmMarkPaid = async () => {
+    if (!activeRun) return;
+    setPayrollConfirm(null);
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -719,6 +720,21 @@ export function PayrollManagement() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(payrollConfirm) && Boolean(activeRun)}
+        title={payrollConfirm === 'LOCK' ? 'Lock Payroll Run' : 'Mark Payroll as Paid'}
+        message={
+          activeRun
+            ? payrollConfirm === 'LOCK'
+              ? `Lock payroll for ${MONTHS[activeRun.month - 1]} ${activeRun.year}? Locked figures cannot be edited.`
+              : `Mark ${MONTHS[activeRun.month - 1]} ${activeRun.year} payroll as PAID?`
+            : ''
+        }
+        confirmLabel={payrollConfirm === 'LOCK' ? 'Lock Payroll' : 'Mark Paid'}
+        tone={payrollConfirm === 'LOCK' ? 'primary' : 'success'}
+        onConfirm={payrollConfirm === 'LOCK' ? confirmLock : confirmMarkPaid}
+        onCancel={() => setPayrollConfirm(null)}
+      />
     </div>
   );
 }

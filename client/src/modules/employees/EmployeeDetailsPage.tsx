@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth, type UserRole } from '../auth';
 import { employeesApi } from './employees.api';
 import type {
@@ -218,11 +219,18 @@ export function EmployeeDetailsPage() {
     }
   };
 
-  const handleArchive = async () => {
+  const [archiveConfirmOpen, setArchiveConfirmOpen] = useState(false);
+
+  const handleArchive = () => {
     if (!employee) return;
-    if (!confirm(`Archive ${employee.user.name} (${employee.user.employeeId})?`)) return;
+    setArchiveConfirmOpen(true);
+  };
+
+  const confirmArchive = async () => {
+    if (!employee) return;
     try {
       await employeesApi.archive(employee.id);
+      setArchiveConfirmOpen(false);
       notifySuccess(`${employee.user.name} archived successfully.`);
       navigate('/employees');
     } catch (err) {
@@ -1005,6 +1013,19 @@ export function EmployeeDetailsPage() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={archiveConfirmOpen}
+        title="Archive Employee"
+        message={
+          employee
+            ? `Archive ${employee.user.name} (${employee.user.employeeId})?`
+            : 'Archive this employee?'
+        }
+        confirmLabel="Archive"
+        tone="danger"
+        onConfirm={confirmArchive}
+        onCancel={() => setArchiveConfirmOpen(false)}
+      />
     </div>
   );
 }

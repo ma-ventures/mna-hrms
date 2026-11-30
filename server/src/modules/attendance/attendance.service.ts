@@ -19,6 +19,7 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { calculateDistanceMeters } from '../../shared/utils/geo.util.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { HardwarePunchDto } from './dto/hardware-punch.dto.js';
@@ -48,6 +49,7 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   /**
@@ -281,6 +283,16 @@ export class AttendanceService {
       newValuePayload: { regularizationId: created.id, attendanceDate: dto.attendanceDate },
     });
 
+    await this.notificationsService.notifyRoles(
+      [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.TEAM_LEADER],
+      {
+        title: 'Attendance Regularization Request',
+        message: `${created.user.name} (${created.user.employeeId}) requested attendance regularization for ${dto.attendanceDate}.`,
+        type: 'ATTENDANCE_REGULARIZATION',
+        link: '/attendance',
+      },
+    );
+
     return created;
   }
 
@@ -407,13 +419,20 @@ export class AttendanceService {
       newValuePayload: { regularizationId: id, decision: dto.decision },
     });
 
+    await this.notificationsService.notifyUser(reg.userId, {
+      title: `Attendance Regularization ${dto.decision}`,
+      message: `Your attendance regularization request was ${dto.decision.toLowerCase()}.${dto.remarks ? ` Remarks: ${dto.remarks}` : ''}`,
+      type: `ATTENDANCE_${dto.decision}`,
+      link: '/attendance',
+    });
+
     return updated;
   }
 
   /**
    * 09:45 AM Automated Latecomer Engine (Mon-Sat)
    */
-  @Cron('45 9 * * 1-6')
+  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * 1-6')
   async runLatecomerScan() {
     const today = this.toUtcDay(new Date());
     const tomorrow = new Date(today);
@@ -473,7 +492,7 @@ export class AttendanceService {
   /**
    * 00:05 AM Daily Midnight Reconciliation
    */
-  @Cron('5 0 * * *')
+  @Cron(process.env.CRON_ATTENDANCE_MIDNIGHT || '5 0 * * *')
   async runMidnightReconciliation() {
     const yesterday = this.toUtcDay(new Date());
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);

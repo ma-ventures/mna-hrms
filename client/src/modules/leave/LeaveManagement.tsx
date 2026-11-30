@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth } from '../auth';
 import { leaveApi } from './leave.api';
 import type {
@@ -162,17 +163,25 @@ export function LeaveManagement() {
     }
   };
 
-  const handleStageDecision = async (
+  const [decisionDialog, setDecisionDialog] = useState<{
+    req: LeaveRequest;
+    stage: 'TEAM_LEAD' | 'HR';
+    decision: 'APPROVED' | 'REJECTED';
+  } | null>(null);
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
+
+  const handleStageDecision = (
     req: LeaveRequest,
     stage: 'TEAM_LEAD' | 'HR',
     decision: 'APPROVED' | 'REJECTED',
   ) => {
-    const remarks = window.prompt(
-      `${stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'} ${decision.toLowerCase()} remarks (optional):`,
-      '',
-    );
-    if (remarks === null) return;
+    setDecisionDialog({ req, stage, decision });
+  };
 
+  const confirmStageDecision = async (remarks?: string) => {
+    if (!decisionDialog) return;
+    const { req, stage, decision } = decisionDialog;
+    setDecisionDialog(null);
     setActionBusyId(req.id);
     setError(null);
     try {
@@ -192,8 +201,14 @@ export function LeaveManagement() {
     }
   };
 
-  const handleCancel = async (id: string) => {
-    if (!window.confirm('Cancel this pending leave request?')) return;
+  const handleCancel = (id: string) => {
+    setCancelTargetId(id);
+  };
+
+  const confirmCancel = async () => {
+    if (!cancelTargetId) return;
+    const id = cancelTargetId;
+    setCancelTargetId(null);
     setActionBusyId(id);
     setError(null);
     try {
@@ -631,6 +646,36 @@ export function LeaveManagement() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(decisionDialog)}
+        title={
+          decisionDialog
+            ? `${decisionDialog.stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'} Leave ${decisionDialog.decision === 'APPROVED' ? 'Approval' : 'Rejection'}`
+            : ''
+        }
+        message={
+          decisionDialog
+            ? `${decisionDialog.decision === 'APPROVED' ? 'Approve' : 'Reject'} ${decisionDialog.req.user.name}'s ${decisionDialog.req.leaveType} leave request?`
+            : ''
+        }
+        confirmLabel={decisionDialog?.decision === 'APPROVED' ? 'Approve' : 'Reject'}
+        tone={decisionDialog?.decision === 'APPROVED' ? 'success' : 'danger'}
+        withInput={true}
+        inputLabel="Remarks (Optional)"
+        inputPlaceholder="Add approval or rejection remarks..."
+        onConfirm={confirmStageDecision}
+        onCancel={() => setDecisionDialog(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(cancelTargetId)}
+        title="Cancel Leave Request"
+        message="Cancel this pending leave request?"
+        confirmLabel="Cancel Request"
+        tone="danger"
+        onConfirm={confirmCancel}
+        onCancel={() => setCancelTargetId(null)}
+      />
     </div>
   );
 }

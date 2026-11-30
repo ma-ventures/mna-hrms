@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth, type UserRole } from '../auth';
 import { employeesApi } from './employees.api';
 import type {
@@ -173,14 +174,20 @@ export function EmployeeDirectory() {
     }
   };
 
-  const handleArchive = async (emp: EmployeeRecord) => {
-    if (!window.confirm(`Archive employee ${emp.user.name} (${emp.user.employeeId})?`)) {
-      return;
-    }
+  const [archiveTarget, setArchiveTarget] = useState<EmployeeRecord | null>(null);
+
+  const handleArchive = (emp: EmployeeRecord) => {
+    setArchiveTarget(emp);
+  };
+
+  const confirmArchive = async () => {
+    if (!archiveTarget) return;
     try {
-      await employeesApi.archive(emp.id);
+      await employeesApi.archive(archiveTarget.id);
+      const name = archiveTarget.user.name;
+      setArchiveTarget(null);
       await loadDirectory();
-      notifySuccess(`${emp.user.name} archived.`);
+      notifySuccess(`${name} archived.`);
     } catch (err: any) {
       const msg = err?.message || 'Failed to archive employee';
       setError(msg);
@@ -662,6 +669,19 @@ export function EmployeeDirectory() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(archiveTarget)}
+        title="Archive Employee"
+        message={
+          archiveTarget
+            ? `Archive employee ${archiveTarget.user.name} (${archiveTarget.user.employeeId})?`
+            : ''
+        }
+        confirmLabel="Archive"
+        tone="danger"
+        onConfirm={confirmArchive}
+        onCancel={() => setArchiveTarget(null)}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { LetterDocument } from './LetterDocument';
 import { SendEmailModal } from './SendEmailModal';
 import { lettersApi } from '../letters.api';
 import { notifyError, notifySuccess } from '../../../services/toast';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { downloadElementAsPdf } from '../utils/pdfExport';
 import type { OfficialLetter } from '../types';
 
@@ -47,20 +48,16 @@ export function LetterViewModal({
     await downloadElementAsPdf('printable-letterhead', filename);
   };
 
-  const handleCandidateResponse = async (response: 'ACCEPTED' | 'REJECTED') => {
-    let remarks: string | undefined;
-    if (response === 'REJECTED') {
-      const input = window.prompt(
-        `Enter reason for rejecting / closing ${letter.recipientName}'s candidature (optional):`,
-      );
-      if (input === null) return;
-      remarks = input.trim() || undefined;
-    } else {
-      if (!window.confirm(`Mark ${letter.recipientName}'s letter as ACCEPTED?`)) {
-        return;
-      }
-    }
+  const [responseConfirm, setResponseConfirm] = useState<'ACCEPTED' | 'REJECTED' | null>(null);
 
+  const handleCandidateResponse = (response: 'ACCEPTED' | 'REJECTED') => {
+    setResponseConfirm(response);
+  };
+
+  const confirmCandidateResponse = async (remarks?: string) => {
+    if (!responseConfirm) return;
+    const response = responseConfirm;
+    setResponseConfirm(null);
     try {
       setUpdatingResponse(true);
       const updated = await lettersApi.recordResponse(letter.id, response, remarks);
@@ -256,6 +253,22 @@ export function LetterViewModal({
         onSuccess={() => {
           onUpdated?.();
         }}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(responseConfirm)}
+        title={responseConfirm === 'ACCEPTED' ? 'Mark Letter Accepted' : 'Mark Letter Declined'}
+        message={
+          responseConfirm === 'ACCEPTED'
+            ? `Mark ${letter.recipientName}'s letter as ACCEPTED?`
+            : `Enter reason for rejecting / closing ${letter.recipientName}'s candidature (optional):`
+        }
+        confirmLabel={responseConfirm === 'ACCEPTED' ? 'Mark Accepted' : 'Mark Declined'}
+        tone={responseConfirm === 'ACCEPTED' ? 'success' : 'danger'}
+        withInput={responseConfirm === 'REJECTED'}
+        inputLabel="Optional Remarks"
+        inputPlaceholder="Enter reason..."
+        onConfirm={confirmCandidateResponse}
+        onCancel={() => setResponseConfirm(null)}
       />
     </>
   );
