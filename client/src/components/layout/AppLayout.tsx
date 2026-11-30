@@ -145,6 +145,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [selectedNotif, setSelectedNotif] = useState<PortalNotification | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -160,6 +161,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
         const items = res.items || [];
         if (seenNotifIdsRef.current === null) {
           seenNotifIdsRef.current = new Set(items.map((n) => n.id));
+          const initialUnread = items.filter((n) => !n.isRead);
+          if (initialUnread.length === 1) {
+            notifyInfo(`${initialUnread[0].title}: ${initialUnread[0].message}`);
+          } else if (initialUnread.length > 1) {
+            notifyInfo(
+              `You have ${initialUnread.length} unread notifications. Latest: ${initialUnread[0].title}`,
+            );
+          }
         } else {
           const freshUnread = items.filter(
             (n) => !n.isRead && !seenNotifIdsRef.current?.has(n.id),
@@ -539,7 +548,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                               );
                             }
                             setNotifOpen(false);
-                            if (n.link) navigate(n.link);
+                            setSelectedNotif({ ...n, isRead: true });
                           }}
                           className={`w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer ${
                             !n.isRead ? 'bg-amber-50/40 dark:bg-amber-500/5' : ''
@@ -579,6 +588,69 @@ export function AppLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+
+      {/* Notification Message Modal */}
+      {selectedNotif && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/50">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#072b53] text-amber-400 flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                    {selectedNotif.title}
+                  </h3>
+                  <p className="text-[10px] text-slate-400">
+                    {new Date(selectedNotif.createdAt).toLocaleString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedNotif(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                {selectedNotif.message}
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setSelectedNotif(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Close
+                </button>
+                {selectedNotif.link && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = selectedNotif.link!;
+                      setSelectedNotif(null);
+                      navigate(target);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Open Module
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Logout Confirmation Modal */}
       {logoutModalOpen && (

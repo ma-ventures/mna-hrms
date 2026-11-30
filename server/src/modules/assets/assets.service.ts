@@ -7,6 +7,7 @@ import {
 import { AssetStatus, AssetType, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AssignAssetDto } from './dto/assign-asset.dto.js';
 import type { CreateAssetDto } from './dto/create-asset.dto.js';
@@ -17,6 +18,7 @@ export class AssetsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async listAssets(search?: string, status?: AssetStatus) {
@@ -156,6 +158,15 @@ export class AssetsService {
       },
     });
 
+    if (linkedUserId) {
+      await this.notificationsService.notifyUser(linkedUserId, {
+        title: `Company Asset Assigned (${created.assetTag})`,
+        message: `${created.laptopBrand} ${created.model} (SN: ${created.serialNumber}) has been assigned to you.`,
+        type: 'ASSET_ASSIGNED',
+        link: '/dashboard',
+      });
+    }
+
     return created;
   }
 
@@ -218,6 +229,15 @@ export class AssetsService {
         employeeCode: updated.employeeCode,
       },
     });
+
+    if (linkedUserId) {
+      await this.notificationsService.notifyUser(linkedUserId, {
+        title: `Company Asset Assigned (${updated.assetTag})`,
+        message: `${updated.laptopBrand} ${updated.model} (SN: ${updated.serialNumber}) has been assigned to you.`,
+        type: 'ASSET_ASSIGNED',
+        link: '/dashboard',
+      });
+    }
 
     return updated;
   }

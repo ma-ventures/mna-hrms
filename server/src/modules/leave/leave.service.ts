@@ -16,6 +16,7 @@ import {
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { ApplyLeaveDto } from './dto/apply-leave.dto.js';
@@ -57,6 +58,7 @@ export class LeaveService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async getMyBalances(userId: string, year = new Date().getUTCFullYear()) {
@@ -273,6 +275,38 @@ export class LeaveService {
         totalDays,
       },
     });
+
+    if (requiresTeamLeadApproval) {
+      const applicantTeam = await this.prisma.user.findUnique({
+        where: { id: currentUser.id },
+        select: { teamId: true },
+      });
+      const tls = await this.prisma.user.findMany({
+        where: {
+          role: Role.TEAM_LEADER,
+          isArchived: false,
+          ...(applicantTeam?.teamId ? { teamId: applicantTeam.teamId } : {}),
+        },
+        select: { id: true },
+      });
+      await Promise.all(
+        tls.map((tl) =>
+          this.notificationsService.notifyUser(tl.id, {
+            title: 'New Leave Request (Team Lead Review)',
+            message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
+            type: 'LEAVE_PENDING',
+            link: '/leave',
+          }),
+        ),
+      );
+    } else {
+      await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], {
+        title: 'New Leave Request (HR Review)',
+        message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
+        type: 'LEAVE_PENDING',
+        link: '/leave',
+      });
+    }
 
     return created;
   }
@@ -511,6 +545,35 @@ export class LeaveService {
         remarks: dto.remarks ?? null,
       },
     });
+
+    if (result.status === LeaveStatus.REJECTED) {
+      await this.notificationsService.notifyUser(result.userId, {
+        title: `Leave Request Rejected (${stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'})`,
+        message: `Your ${result.leaveType} leave request was rejected.${dto.remarks ? ` Reason: ${dto.remarks}` : ''}`,
+        type: 'LEAVE_REJECTED',
+        link: '/leave',
+      });
+    } else if (result.status === LeaveStatus.APPROVED) {
+      await this.notificationsService.notifyUser(result.userId, {
+        title: 'Leave Request Approved',
+        message: `Your ${result.leaveType} leave request (${result.totalDays} day(s)) has been approved by HR.`,
+        type: 'LEAVE_APPROVED',
+        link: '/leave',
+      });
+    } else if (stage === 'TEAM_LEAD') {
+      await this.notificationsService.notifyUser(result.userId, {
+        title: 'Leave Approved by Team Lead',
+        message: `Your ${result.leaveType} leave request was approved by Team Lead and forwarded to HR for final approval.`,
+        type: 'LEAVE_PROGRESS',
+        link: '/leave',
+      });
+      await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], {
+        title: 'Leave Request Ready for HR Approval',
+        message: `${result.user.name}'s ${result.leaveType} leave (${result.totalDays} day(s)) was approved by Team Lead and awaits HR decision.`,
+        type: 'LEAVE_PENDING',
+        link: '/leave',
+      });
+    }
 
     return result;
   }

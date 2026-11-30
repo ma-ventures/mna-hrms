@@ -420,28 +420,30 @@ enum RoundEvaluationResult {
 }
 
 model Candidate {
-  id                 String                     @id @default(uuid())
-  fullName           String
-  email              String
-  phone              String
-  department         RecruitmentDepartment
-  appliedRole        String
-  visitDate          DateTime                   @default(now())
-  status             CandidateRecruitmentStatus @default(REGISTERED)
-  experienceYears    Float                      @default(0)
-  currentCompany     String?
-  expectedSalary     String?
-  tags               String[]                   @default([])
-  hrInterviewer      String?
-  hrRating           Float?
-  hrFeedback         String?
-  hrEvaluatedAt      DateTime?
-  mrInterviewer      String?
-  mrRating           Float?
-  mrFeedback         String?
-  mrEvaluatedAt      DateTime?
-  rejectionReason    String?
-  confidentialNotes  String?
+  id              String                     @id @default(uuid())
+  fullName        String
+  email           String
+  phone           String
+  department      RecruitmentDepartment
+  appliedRole     String
+  visitDate       DateTime                   @default(now())
+  status          CandidateRecruitmentStatus @default(REGISTERED)
+  experienceYears Float                      @default(0)
+  currentCompany  String?
+  expectedSalary  String?
+  tags            String[]                   @default([])
+  hrInterviewer   String?
+  hrRating        Float?
+  hrFeedback      String?
+  hrEvaluatedAt   DateTime?
+  mrInterviewer   String?
+  mrRating        Float?
+  mrFeedback      String?
+  mrEvaluatedAt   DateTime?
+  rejectionReason            String?
+  rejectionEmailScheduledFor DateTime?
+  rejectionEmailSentAt       DateTime?
+  confidentialNotes          String?
   hrVerifiedBy       String?
   hrVerifiedAt       DateTime?
   hrCoordinatorId    String?

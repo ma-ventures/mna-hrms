@@ -5,6 +5,7 @@ import {
   BadRequestException,
   ConflictException,
 } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -69,6 +70,8 @@ export class RecruitmentService {
       where: {
         role: 'TEAM_LEADER',
         isArchived: false,
+        employmentStatus: { in: ['ACTIVE', 'ON_NOTICE'] },
+        offboardingRequests: { none: { status: 'COMPLETED' } },
       },
       select: {
         id: true,
@@ -596,7 +599,10 @@ export class RecruitmentService {
       updateData.hrFeedback = dto.feedback;
       updateData.hrEvaluatedAt = new Date();
       if (dto.result === RoundEvaluationResult.REJECTED) {
+        const delayMins = Number(process.env.REJECTION_EMAIL_DELAY_MINUTES) || 60;
         updateData.rejectionReason = dto.rejectionReason;
+        updateData.rejectionEmailScheduledFor = new Date(Date.now() + delayMins * 60 * 1000);
+        updateData.rejectionEmailSentAt = null;
       }
     } else {
       updateData.mrInterviewer = dto.interviewerName;
@@ -604,7 +610,10 @@ export class RecruitmentService {
       updateData.mrFeedback = dto.feedback;
       updateData.mrEvaluatedAt = new Date();
       if (dto.result === RoundEvaluationResult.REJECTED) {
+        const delayMins = Number(process.env.REJECTION_EMAIL_DELAY_MINUTES) || 60;
         updateData.rejectionReason = dto.rejectionReason;
+        updateData.rejectionEmailScheduledFor = new Date(Date.now() + delayMins * 60 * 1000);
+        updateData.rejectionEmailSentAt = null;
       }
     }
 
@@ -727,18 +736,6 @@ export class RecruitmentService {
       }
     }
 
-    if (dto.result === RoundEvaluationResult.REJECTED) {
-      const stageLabel =
-        dto.round === InterviewRoundType.HR_ROUND ? 'HR Interview Round' : 'MR Interview Round';
-      await this.sendRejectionEmail(
-        updatedCandidate,
-        stageLabel,
-        dto.rejectionReason,
-        actor,
-        meta,
-      );
-    }
-
     return {
       candidate: updatedCandidate,
       evaluation,
@@ -752,12 +749,23 @@ export class RecruitmentService {
     meta?: RequestMeta,
   ) {
     const candidate = await this.getCandidateById(candidateId);
+    const isNewRejection =
+      (dto.status === CandidateRecruitmentStatus.REJECTED_HR ||
+        dto.status === CandidateRecruitmentStatus.REJECTED_MR) &&
+      candidate.status !== dto.status;
 
+    const delayMins = Number(process.env.REJECTION_EMAIL_DELAY_MINUTES) || 60;
     const updated = await this.prisma.candidate.update({
       where: { id: candidateId },
       data: {
         status: dto.status,
         rejectionReason: dto.rejectionReason ?? null,
+        ...(isNewRejection
+          ? {
+              rejectionEmailScheduledFor: new Date(Date.now() + delayMins * 60 * 1000),
+              rejectionEmailSentAt: null,
+            }
+          : {}),
       },
       include: {
         evaluations: {
@@ -787,25 +795,55 @@ export class RecruitmentService {
       });
     }
 
-    if (
-      (dto.status === CandidateRecruitmentStatus.REJECTED_HR ||
-        dto.status === CandidateRecruitmentStatus.REJECTED_MR) &&
-      candidate.status !== dto.status
-    ) {
+    return updated;
+  }
+
+  /**
+   * Runs every 5 minutes: dispatches candidate rejection emails 1 hour after
+   * HR or MR round rejection.
+   */
+  @Cron(process.env.CRON_RECRUITMENT_REJECTION_EMAIL || '*/5 * * * *')
+  async processDelayedRejectionEmails() {
+    if (!this.mailService.isConfigured()) return;
+
+    const dueCandidates = await this.prisma.candidate.findMany({
+      where: {
+        status: {
+          in: [
+            CandidateRecruitmentStatus.REJECTED_HR,
+            CandidateRecruitmentStatus.REJECTED_MR,
+          ],
+        },
+        rejectionEmailSentAt: null,
+        rejectionEmailScheduledFor: { lte: new Date() },
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        appliedRole: true,
+        status: true,
+        rejectionReason: true,
+      },
+    });
+
+    for (const c of dueCandidates) {
       const stageLabel =
-        dto.status === CandidateRecruitmentStatus.REJECTED_HR
+        c.status === CandidateRecruitmentStatus.REJECTED_HR
           ? 'HR Interview Round'
           : 'MR Interview Round';
-      await this.sendRejectionEmail(
-        updated,
-        stageLabel,
-        dto.rejectionReason ?? undefined,
-        actor,
-        meta,
-      );
-    }
 
-    return updated;
+      await this.sendRejectionEmail(
+        c,
+        stageLabel,
+        c.rejectionReason ?? undefined,
+      );
+
+      await this.prisma.candidate.update({
+        where: { id: c.id },
+        data: { rejectionEmailSentAt: new Date() },
+      });
+    }
   }
 
   private async sendRejectionEmail(

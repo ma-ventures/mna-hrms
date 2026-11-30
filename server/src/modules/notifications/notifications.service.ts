@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { AuditService } from '../audit/audit.service.js';
 
 export interface NotificationPayload {
   title: string;
@@ -13,14 +15,17 @@ export interface NotificationPayload {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
 
   async getMyNotifications(userId: string) {
     const [items, unreadCount] = await Promise.all([
       this.prisma.portalNotification.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
-        take: 25,
+        take: 30,
       }),
       this.prisma.portalNotification.count({
         where: { userId, isRead: false },
@@ -91,5 +96,41 @@ export class NotificationsService {
       this.logger.warn(`Failed to notify roles ${roles.join(',')}: ${err?.message}`);
       return [];
     }
+  }
+
+  /**
+   * Automatically delete old notifications older than NOTIFICATION_RETENTION_DAYS (default 14 days).
+   */
+  @Cron(process.env.CRON_NOTIFICATIONS_CLEANUP || '0 3 * * *')
+  async cleanupOldNotifications() {
+    const retentionDays = Math.max(1, Number(process.env.NOTIFICATION_RETENTION_DAYS) || 14);
+    const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+
+    const deleted = await this.prisma.portalNotification.deleteMany({
+      where: {
+        createdAt: { lte: cutoff },
+      },
+    });
+
+    if (deleted.count > 0) {
+      this.logger.log(`Auto-deleted ${deleted.count} old notification(s) older than ${retentionDays} days.`);
+      const admin = await this.prisma.user.findFirst({
+        where: { role: { in: [Role.SUPER_ADMIN, Role.HR_ADMIN] }, isArchived: false },
+        select: { id: true },
+      });
+      if (admin) {
+        await this.auditService.log({
+          actorUserId: admin.id,
+          actionType: 'NOTIFICATIONS_AUTO_CLEANED',
+          newValuePayload: {
+            deletedCount: deleted.count,
+            retentionDays,
+            cutoff: cutoff.toISOString(),
+          },
+        });
+      }
+    }
+
+    return { deletedCount: deleted.count };
   }
 }

@@ -10,6 +10,7 @@ import { Cron } from '@nestjs/schedule';
 import { EmploymentStatus, NocStatus, OffboardingStatus, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
@@ -57,6 +58,7 @@ export class OffboardingService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   private isHrOrAdmin(role?: string) {
@@ -206,6 +208,13 @@ Head of Human Resource /Finance
 Mark Anthony Ventures`,
     );
 
+    await this.notificationsService.notifyUser(created.userId, {
+      title: 'Employment Terminated',
+      message: `Your employment has been terminated effective ${this.formatDateDDMMYYYY(created.lastWorkingDay)}.`,
+      type: 'OFFBOARDING_TERMINATED',
+      link: '/offboarding',
+    });
+
     return created;
   }
 
@@ -344,6 +353,13 @@ Mark Anthony Ventures`;
       }
     }
 
+    await this.notificationsService.notifyUser(created.userId, {
+      title: 'Employment Terminated',
+      message: `Your employment has been terminated effective ${this.formatDateDDMMYYYY(created.lastWorkingDay)}.`,
+      type: 'OFFBOARDING_TERMINATED',
+      link: '/offboarding',
+    });
+
     return created;
   }
 
@@ -427,6 +443,13 @@ Head of Human Resource /Finance
 Mark Anthony Ventures`,
     );
 
+    await this.notificationsService.notifyUser(updated.userId, {
+      title: 'Notice Period / Last Working Day Updated',
+      message: `Your resignation notice has been updated. Last Working Day: ${this.formatDateDDMMYYYY(updated.lastWorkingDay)}.`,
+      type: 'OFFBOARDING_APPROVED',
+      link: '/offboarding',
+    });
+
     return updated;
   }
 
@@ -492,6 +515,13 @@ Mark Anthony Ventures`,
         remarks,
         clearedBy: currentUser.name,
       },
+    });
+
+    await this.notificationsService.notifyUser(updated.userId, {
+      title: `Offboarding Clearance Updated (${dto.checkpoint === NocCheckpointType.ASSETS ? 'Assets' : 'Experience Letter'})`,
+      message: `Your ${dto.checkpoint === NocCheckpointType.ASSETS ? 'Assets Return & Clearance' : 'Experience & Relieving Letter'} checkpoint was marked as ${dto.status}.`,
+      type: 'OFFBOARDING_NOC',
+      link: '/offboarding',
     });
 
     return updated;
@@ -574,6 +604,13 @@ Head of Human Resource /Finance
 Mark Anthony Ventures`,
     );
 
+    await this.notificationsService.notifyUser(updated.userId, {
+      title: 'Notice Period / Last Working Day Updated',
+      message: `Your resignation notice has been updated. Last Working Day: ${this.formatDateDDMMYYYY(updated.lastWorkingDay)}.`,
+      type: 'OFFBOARDING_APPROVED',
+      link: '/offboarding',
+    });
+
     return updated;
   }
 
@@ -629,6 +666,13 @@ Mark Anthony Ventures`,
       },
     });
 
+    await this.notificationsService.notifyUser(updated.userId, {
+      title: 'Offboarding Completed — 7-Day Letter Access',
+      message: `Your offboarding is complete. You have 7 days to download your official letters from the Official Letters tab.`,
+      type: 'OFFBOARDING_COMPLETED',
+      link: '/official-letters',
+    });
+
     return updated;
   }
 
@@ -636,7 +680,7 @@ Mark Anthony Ventures`,
    * Hourly check: automatically deactivate employee portal access 7 days
    * after offboarding is marked COMPLETED, while recording a SystemAuditLog entry.
    */
-  @Cron('0 * * * *')
+  @Cron(process.env.CRON_OFFBOARDING_EXPIRE_PORTAL || '0 * * * *')
   async deactivateExpiredOffboardedUsers() {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const expired = await this.prisma.offboardingRequest.findMany({
@@ -679,7 +723,7 @@ Mark Anthony Ventures`,
    * Daily 9:00 AM check: when an employee reaches their Last Working Day (notice period completed),
    * notify BOTH the employee and HR Admins to complete Assets & Experience Letter procedure.
    */
-  @Cron('0 9 * * *')
+  @Cron(process.env.CRON_OFFBOARDING_LAST_DAY_REMINDER || '0 9 * * *')
   async sendLastDayProcedureReminders() {
     if (!this.mailService.isConfigured()) return;
 
