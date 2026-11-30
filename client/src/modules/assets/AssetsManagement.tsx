@@ -804,6 +804,7 @@ export function AssetsManagement() {
                   </label>
                   <input
                     type="date"
+                    min={assignForm.reportDate || undefined}
                     value={assignForm.employeeSignedDate}
                     onChange={(e) =>
                       setAssignForm({ ...assignForm, employeeSignedDate: e.target.value })
@@ -829,6 +830,7 @@ export function AssetsManagement() {
                   </label>
                   <input
                     type="date"
+                    min={assignForm.reportDate || undefined}
                     value={assignForm.authorizedSignedDate}
                     onChange={(e) =>
                       setAssignForm({ ...assignForm, authorizedSignedDate: e.target.value })

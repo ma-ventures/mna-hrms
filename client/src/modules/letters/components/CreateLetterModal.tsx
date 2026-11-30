@@ -719,8 +719,15 @@ export function CreateLetterModal({
                     <input
                       type="date"
                       required
+                      max={relievingDate || undefined}
                       value={joiningDate}
-                      onChange={(e) => setJoiningDate(e.target.value)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setJoiningDate(val);
+                        if (relievingDate && val && relievingDate < val) {
+                          setRelievingDate(val);
+                        }
+                      }}
                       className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]"
                     />
                   </div>
@@ -732,6 +739,7 @@ export function CreateLetterModal({
                     <input
                       type="date"
                       required
+                      min={joiningDate || undefined}
                       value={relievingDate}
                       onChange={(e) => setRelievingDate(e.target.value)}
                       className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]"
