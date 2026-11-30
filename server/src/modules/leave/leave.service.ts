@@ -60,6 +60,14 @@ export class LeaveService {
   ) {}
 
   async getMyBalances(userId: string, year = new Date().getUTCFullYear()) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (user?.role === Role.SUPER_ADMIN) {
+      return [];
+    }
+
     await this.ensureUserBalances(userId, year);
     return this.prisma.leaveBalance.findMany({
       where: { userId, year },
@@ -75,6 +83,9 @@ export class LeaveService {
     const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
     if (!user) {
       throw new NotFoundException('Employee not found');
+    }
+    if (user.role === Role.SUPER_ADMIN) {
+      throw new BadRequestException('Leave balances do not apply to SuperAdmin.');
     }
 
     const entries: Array<{ leaveType: LeaveType; allocatedDays: number }> = [
@@ -193,6 +204,10 @@ export class LeaveService {
   }
 
   async applyLeave(currentUser: AuthenticatedUser, dto: ApplyLeaveDto, meta: RequestMeta) {
+    if (currentUser.role === AppRole.SUPER_ADMIN) {
+      throw new ForbiddenException('SuperAdmin is not an employee and cannot apply for leave.');
+    }
+
     const start = this.parseUtcDate(dto.startDate);
     const end = this.parseUtcDate(dto.endDate);
 

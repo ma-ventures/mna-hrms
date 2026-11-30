@@ -125,7 +125,11 @@ describe('EmployeesService', () => {
   });
 
   it('should reject duplicate employee email or employeeId with ConflictException', async () => {
-    prisma.user.findFirst.mockResolvedValue({ id: 'existing' });
+    prisma.user.findFirst.mockResolvedValue({
+      id: 'existing',
+      email: 'priya.sales@markanthony.in',
+      employeeId: 'EMP-005',
+    });
 
     await expect(
       service.createEmployee(

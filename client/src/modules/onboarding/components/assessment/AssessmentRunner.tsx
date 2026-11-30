@@ -108,7 +108,7 @@ export function AssessmentRunner({
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
             <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">
               Questions

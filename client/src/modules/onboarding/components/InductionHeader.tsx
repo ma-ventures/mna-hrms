@@ -163,7 +163,7 @@ export const InductionHeader: React.FC<InductionHeaderProps> = ({
             </button>
 
             {showNotifDropdown && (
-              <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white border border-[#E0D5CB] rounded-lg shadow-xl p-3 z-50">
+              <div className="absolute right-0 top-full mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white border border-[#E0D5CB] rounded-lg shadow-xl p-3 z-50">
                 <div className="flex items-center justify-between pb-2 border-b border-[#EFE7DE] mb-2 px-1">
                   <span className="text-xs font-bold text-[#2B1810] uppercase tracking-wide">
                     Induction Notifications ({unreadNotifsCount} new)

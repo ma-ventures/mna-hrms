@@ -791,6 +791,8 @@ model OffboardingRequest {
   @@index([userId, status])
   @@index([status])
   @@map("offboarding_requests")
+}
+
 // ============================================================================
 // Asset Management (Laptop Collection Report)
 // ============================================================================

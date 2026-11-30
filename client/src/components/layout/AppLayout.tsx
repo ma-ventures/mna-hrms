@@ -18,6 +18,7 @@ import {
   Moon,
   LogOut,
   UserX,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
@@ -129,7 +130,14 @@ const NAVIGATION_SECTIONS: NavSection[] = [
 ];
 
 export function AppLayout({ children }: { children: ReactNode }) {
-  const { user, logout, hasPermission } = useAuth();
+  const {
+    user,
+    logout,
+    hasPermission,
+    employeeMode,
+    canSwitchToEmployeeMode,
+    toggleEmployeeMode,
+  } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -211,7 +219,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     : 'MA';
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[#f4f6fa] dark:bg-[#091020] text-slate-800 dark:text-slate-100 flex font-sans antialiased">
+    <div className="h-dvh w-full overflow-hidden bg-[#f4f6fa] dark:bg-[#091020] text-slate-800 dark:text-slate-100 flex font-sans antialiased">
       {/* Mobile Backdrop */}
       {mobileOpen && (
         <div
@@ -224,7 +232,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           SIDEBAR - Fixed height with Independent Scroll
           ==================================================== */}
       <aside
-        className={`fixed inset-y-0 left-0 lg:static h-screen bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden shadow-lg lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        className={`fixed inset-y-0 left-0 lg:static h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden shadow-lg lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
           } ${collapsed ? 'w-20' : 'w-[264px]'}`}
       >
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
@@ -259,6 +267,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
             const visibleItems = section.items.filter((item) => {
               if (user.isOffboardedGraceAccess) {
                 return item.path === '/official-letters';
+              }
+              if (user.role === 'SUPER_ADMIN' && item.path === '/official-letters') {
+                return false;
               }
               return (
                 !item.permissions ||
@@ -320,7 +331,49 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Sidebar Footer with User Profile & Logout (Pinned to Bottom) */}
-        <div className="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a]">
+        <div className="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] space-y-2">
+          {canSwitchToEmployeeMode && (
+            <button
+              type="button"
+              onClick={() => {
+                const enteringEmployeeMode = !employeeMode;
+                toggleEmployeeMode();
+                if (
+                  enteringEmployeeMode &&
+                  !['/dashboard', '/attendance', '/leave', '/official-letters'].includes(
+                    location.pathname,
+                  )
+                ) {
+                  navigate('/dashboard');
+                }
+                setMobileOpen(false);
+              }}
+              title={
+                employeeMode
+                  ? `Switch back to ${roleConfig.title}`
+                  : `Switch to Employee (${user.employeeId ?? 'Self'})`
+              }
+              className={`w-full flex items-center ${
+                collapsed ? 'justify-center px-2' : 'justify-between px-3'
+              } py-2 rounded-lg text-[11.5px] font-bold border transition-colors cursor-pointer ${
+                employeeMode
+                  ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
+                  : 'bg-[#072b53]/5 text-[#072b53] border-[#072b53]/15 hover:bg-[#072b53]/10 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                {!collapsed && (
+                  <span className="truncate">
+                    {employeeMode
+                      ? `Back to ${roleConfig.title}`
+                      : `Employee View (${user.employeeId ?? 'Self'})`}
+                  </span>
+                )}
+              </span>
+            </button>
+          )}
+
           <div
             className={`p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center ${collapsed ? 'justify-center' : 'gap-3'
               }`}
@@ -339,7 +392,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     {user.name}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
-                    {roleConfig.title}
+                    {employeeMode
+                      ? `Employee (${user.employeeId ?? 'Self'})`
+                      : roleConfig.title}
                   </div>
                 </div>
                 <button
@@ -372,7 +427,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {/* ====================================================
           MAIN WORKSPACE (Fixed height with Independent Scroll)
           ==================================================== */}
-      <div className="flex-1 h-screen flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
 
         {/* Top Navbar Header (Non-scrolling) */}
         <header className="h-16 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200">
@@ -438,7 +493,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden">
+                <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden">
                   <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <div>
                       <h4 className="text-xs font-bold text-slate-900 dark:text-white">

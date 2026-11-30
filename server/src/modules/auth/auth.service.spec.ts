@@ -17,6 +17,9 @@ describe('AuthService', () => {
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+    offboardingRequest: {
+      findFirst: ReturnType<typeof vi.fn>;
+    };
   };
   let jwtService: {
     signAsync: ReturnType<typeof vi.fn>;
@@ -38,6 +41,9 @@ describe('AuthService', () => {
         findUnique: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
+      },
+      offboardingRequest: {
+        findFirst: vi.fn().mockResolvedValue(null),
       },
     };
     jwtService = {

@@ -9,6 +9,7 @@ import {
   EmploymentStatus,
   PayrollRunStatus,
   Prisma,
+  Role,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -142,6 +143,14 @@ export class PayrollService {
   }
 
   async getMyPayslips(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true },
+    });
+    if (user?.role === Role.SUPER_ADMIN) {
+      return [];
+    }
+
     return this.prisma.payslip.findMany({
       where: {
         userId,
@@ -255,6 +264,7 @@ export class PayrollService {
     const employees = await this.prisma.user.findMany({
       where: {
         isArchived: false,
+        role: { not: Role.SUPER_ADMIN },
         employmentStatus: { in: [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE] },
         employee: { isNot: null },
       },

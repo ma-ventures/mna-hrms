@@ -19,7 +19,7 @@ import { TrainingProgressCard } from './components/TrainingProgressCard';
 import logoImg from '../../assets/malogo.png';
 
 export function Dashboard() {
-  const { user } = useAuth();
+  const { user, employeeMode } = useAuth();
   const [activeRange, setActiveRange] = useState<'today' | 'week' | 'month' | 'year'>('month');
   const [personalView, setPersonalView] = useState(false);
 
@@ -39,7 +39,11 @@ export function Dashboard() {
 
   // Dynamic Metrics based on active Role
   const getCards = () => {
-    if (user.role === 'EMPLOYEE' || personalView) {
+    if (
+      user.role === 'EMPLOYEE' ||
+      employeeMode ||
+      (user.role !== 'SUPER_ADMIN' && personalView)
+    ) {
       return [
         {
           title: 'My Monthly Attendance',
@@ -225,31 +229,33 @@ export function Dashboard() {
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
             Wednesday, November 25, 2026
           </p>
-          
+
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            onClick={() => setPersonalView(!personalView)}
-            className={`px-4 py-2.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer ${personalView
-              ? 'bg-slate-900 text-white dark:bg-slate-700'
-              : 'bg-[#072b53] hover:bg-[#041c38] dark:bg-[#1e3a8a] text-white'
-              }`}
-          >
-            {personalView ? 'Switch to Org Dashboard' : 'My Personal Dashboard'}
-          </button>
-        </div>
+        {user.role !== 'SUPER_ADMIN' && user.role !== 'EMPLOYEE' && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => setPersonalView(!personalView)}
+              className={`px-4 py-2.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer ${personalView
+                ? 'bg-slate-900 text-white dark:bg-slate-700'
+                : 'bg-[#072b53] hover:bg-[#041c38] dark:bg-[#1e3a8a] text-white'
+                }`}
+            >
+              {personalView ? 'Switch to Org Dashboard' : 'My Personal Dashboard'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Date Filter Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {(['today', 'week', 'month', 'year'] as const).map((r) => (
             <button
               key={r}
               onClick={() => setActiveRange(r)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition capitalize cursor-pointer ${activeRange === r
+              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition capitalize cursor-pointer ${activeRange === r
                 ? 'bg-[#072b53] dark:bg-[#1e3a8a] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
@@ -259,7 +265,7 @@ export function Dashboard() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
           <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
             <Calendar className="w-3.5 h-3.5 text-slate-400" /> 11/01/2026
           </span>
@@ -272,7 +278,7 @@ export function Dashboard() {
 
       {/* Setup Milestone Progress Banner (Clean MNA Style, Non-Truncated) */}
       {(user.role === 'SUPER_ADMIN' || user.role === 'HR_ADMIN') && (
-        <div className="bg-white dark:bg-[#111c35] border border-slate-200 dark:border-slate-800 rounded-lg p-6 shadow-xs">
+        <div className="bg-white dark:bg-[#111c35] border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div className="flex items-center gap-3">
               <img
@@ -380,14 +386,14 @@ export function Dashboard() {
       </div>
 
       {/* Induction & Training Progress — updates live from the Training Document module */}
-      <TrainingProgressCard />
+      {user.role !== 'SUPER_ADMIN' && <TrainingProgressCard />}
 
       {/* Spacious Attendance Sync Feeds & Real-Time Stream */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Real-Time Live Feed Table */}
         <div className="lg:col-span-2 bg-white dark:bg-[#111c35] rounded-lg border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
               <div>
                 <h3 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight">
                   Live Attendance &amp; Gate-Lock Sync
@@ -396,7 +402,7 @@ export function Dashboard() {
                   First-In, Last-Out logic with 10-minute double-swipe debounce protection
                 </p>
               </div>
-              <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+              <span className="self-start sm:self-auto shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                 Face-Scan Webhook Active
               </span>
             </div>

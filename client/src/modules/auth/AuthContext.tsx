@@ -6,6 +6,9 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
+  employeeMode: boolean;
+  canSwitchToEmployeeMode: boolean;
+  toggleEmployeeMode: () => void;
   hasPermission: (permission: string) => boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -17,6 +20,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [employeeMode, setEmployeeMode] = useState<boolean>(
+    () => sessionStorage.getItem('mna_employee_mode') === '1',
+  );
 
   useEffect(() => {
     const savedUser = localStorage.getItem('mna_user');
@@ -102,6 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setUser(profile);
       setToken(accessToken);
+      setEmployeeMode(false);
+      sessionStorage.removeItem('mna_employee_mode');
       localStorage.setItem('mna_user', JSON.stringify(profile));
     } finally {
       setLoading(false);
@@ -112,19 +120,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authApi.logout().catch(() => {});
     setUser(null);
     setToken(null);
+    setEmployeeMode(false);
+    sessionStorage.removeItem('mna_employee_mode');
     localStorage.removeItem('mna_user');
     localStorage.removeItem('mna_token');
     localStorage.removeItem('mna_refresh_token');
   };
 
+  const canSwitchToEmployeeMode =
+    user?.role === 'HR_ADMIN' ||
+    user?.role === 'HR_COORDINATOR' ||
+    user?.role === 'TEAM_LEADER';
+
+  const toggleEmployeeMode = () => {
+    if (!canSwitchToEmployeeMode) return;
+    setEmployeeMode((prev) => {
+      const next = !prev;
+      if (next) {
+        sessionStorage.setItem('mna_employee_mode', '1');
+      } else {
+        sessionStorage.removeItem('mna_employee_mode');
+      }
+      return next;
+    });
+  };
+
   const hasPermission = (permission: string): boolean => {
     if (!user) return false;
+    if (canSwitchToEmployeeMode && employeeMode) return false;
     if (user.role === 'SUPER_ADMIN') return true;
     return Array.isArray(user.permissions) && user.permissions.includes(permission);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, hasPermission, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        employeeMode: Boolean(canSwitchToEmployeeMode && employeeMode),
+        canSwitchToEmployeeMode,
+        toggleEmployeeMode,
+        hasPermission,
+        login,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

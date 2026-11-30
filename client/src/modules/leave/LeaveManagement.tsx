@@ -233,17 +233,19 @@ export function LeaveManagement() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setFormError(null);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Apply Leave
-          </button>
+          {user?.role !== 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              onClick={() => {
+                setFormError(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Apply Leave
+            </button>
+          )}
         </div>
       </div>
 
@@ -254,25 +256,27 @@ export function LeaveManagement() {
       )}
 
       {/* LOP Policy Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700">
-              Loss of Pay (LOP)
-            </span>
-            <span className="text-[11px] font-semibold text-slate-400">
-              {new Date().getUTCFullYear()}
-            </span>
+      <div className={`grid grid-cols-1 sm:grid-cols-2 ${user?.role === 'SUPER_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
+        {user?.role !== 'SUPER_ADMIN' && (
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700">
+                Loss of Pay (LOP)
+              </span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                {new Date().getUTCFullYear()}
+              </span>
+            </div>
+            <div className="mt-4">
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                {balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Approved LOP Days (Salary Deducted)
+              </p>
+            </div>
           </div>
-          <div className="mt-4">
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Approved LOP Days (Salary Deducted)
-            </p>
-          </div>
-        </div>
+        )}
 
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">

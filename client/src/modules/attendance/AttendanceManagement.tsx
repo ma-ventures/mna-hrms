@@ -190,16 +190,18 @@ export function AttendanceManagement() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setRegError(null);
-              setRegModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Request Regularization
-          </button>
+          {user?.role !== 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              onClick={() => {
+                setRegError(null);
+                setRegModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Request Regularization
+            </button>
+          )}
           {isHrAdminOrSuper && (
             <button
               type="button"

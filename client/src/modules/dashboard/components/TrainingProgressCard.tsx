@@ -19,7 +19,7 @@ export function TrainingProgressCard() {
 
   return (
     <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-[#111c35]">
-      <div className="flex flex-col gap-3 border-b border-slate-100 px-6 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-100 px-4 sm:px-6 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
             <GraduationCap className="h-5 w-5" />
@@ -39,7 +39,7 @@ export function TrainingProgressCard() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${isCompleted
               ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
@@ -56,7 +56,7 @@ export function TrainingProgressCard() {
           <button
             type="button"
             onClick={() => navigate('/training')}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#072b53] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#041c38] dark:bg-[#1e3a8a] dark:hover:bg-[#1e40af] cursor-pointer"
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg bg-[#072b53] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#041c38] dark:bg-[#1e3a8a] dark:hover:bg-[#1e40af] cursor-pointer"
           >
             <FileText className="h-3.5 w-3.5" />
             Open Training Document
@@ -65,7 +65,7 @@ export function TrainingProgressCard() {
         </div>
       </div>
 
-      <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid gap-5 sm:gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div>
           <div className="flex items-end justify-between gap-4">
             <div>
@@ -94,7 +94,7 @@ export function TrainingProgressCard() {
             />
           </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-3">
+          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
               <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -192,7 +192,7 @@ export function TrainingProgressCard() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-slate-100 px-6 py-3 text-[10px] font-medium text-slate-400 dark:border-slate-800 dark:text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 border-t border-slate-100 px-4 sm:px-6 py-3 text-[10px] font-medium text-slate-400 dark:border-slate-800 dark:text-slate-500 sm:flex-row sm:items-center sm:justify-between">
         <span>
           {summary.lastAttempt
             ? `Last assessment: Chapter ${summary.lastAttempt.chapterNumber} · ${summary.lastAttempt.score}% (${summary.lastAttempt.passed ? 'passed' : 'not passed'})`

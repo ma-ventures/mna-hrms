@@ -18,7 +18,7 @@ export function InductionLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="induction-shell flex h-screen w-full overflow-hidden antialiased">
+    <div className="induction-shell flex h-dvh w-full overflow-hidden antialiased">
       <InductionSidebar
         employee={employee}
         summary={summary}

@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { EmploymentStatus, NocStatus, OffboardingStatus } from '@prisma/client';
+import { EmploymentStatus, NocStatus, OffboardingStatus, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
@@ -117,6 +117,9 @@ export class OffboardingService {
 
     if (!targetEmployee) {
       throw new NotFoundException('Employee profile not found for offboarding.');
+    }
+    if (targetEmployee.user.role === Role.SUPER_ADMIN) {
+      throw new BadRequestException('Offboarding does not apply to SuperAdmin.');
     }
 
     const existingActive = await this.prisma.offboardingRequest.findFirst({

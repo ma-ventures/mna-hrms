@@ -13,6 +13,7 @@ import {
   Prisma,
   PunchDirection,
   PunchSource,
+  Role,
 } from '@prisma/client';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -64,11 +65,14 @@ export class AttendanceService {
 
     const user = await this.prisma.user.findUnique({
       where: { employeeId: dto.employeeId },
-      select: { id: true, employeeId: true, isArchived: true, employmentStatus: true },
+      select: { id: true, employeeId: true, role: true, isArchived: true, employmentStatus: true },
     });
 
     if (!user || user.isArchived || user.employmentStatus === EmploymentStatus.ARCHIVED) {
       throw new NotFoundException(`Active employee "${dto.employeeId}" not found`);
+    }
+    if (user.role === Role.SUPER_ADMIN) {
+      throw new BadRequestException('SuperAdmin is not an employee and does not record attendance.');
     }
 
     const punchTime = dto.timestamp ? new Date(dto.timestamp) : new Date();
@@ -94,6 +98,10 @@ export class AttendanceService {
    * Stream 2: Field Sales CRM Mobile GPS Site Visit Punch (<= 300m Geofence)
    */
   async recordSiteVisitPunch(currentUser: AuthenticatedUser, dto: SitePunchDto) {
+    if (currentUser.role === AppRole.SUPER_ADMIN) {
+      throw new ForbiddenException('SuperAdmin is not an employee and does not record attendance.');
+    }
+
     const distanceMeters = calculateDistanceMeters(
       dto.latitude,
       dto.longitude,
@@ -241,6 +249,12 @@ export class AttendanceService {
     dto: RegularizeAttendanceDto,
     meta: RequestMeta,
   ) {
+    if (currentUser.role === AppRole.SUPER_ADMIN) {
+      throw new ForbiddenException(
+        'SuperAdmin is not an employee and cannot request attendance regularization.',
+      );
+    }
+
     const day = this.toUtcDay(new Date(dto.attendanceDate));
 
     const created = await this.prisma.attendanceRegularization.create({
@@ -406,7 +420,11 @@ export class AttendanceService {
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
 
     const activeUsers = await this.prisma.user.findMany({
-      where: { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE },
+      where: {
+        isArchived: false,
+        employmentStatus: EmploymentStatus.ACTIVE,
+        role: { not: Role.SUPER_ADMIN },
+      },
       select: { id: true, employeeId: true },
     });
 
@@ -465,7 +483,11 @@ export class AttendanceService {
   async reconcileAllForDate(targetDate?: string | Date) {
     const day = this.toUtcDay(targetDate ? new Date(targetDate) : new Date());
     const activeUsers = await this.prisma.user.findMany({
-      where: { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE },
+      where: {
+        isArchived: false,
+        employmentStatus: EmploymentStatus.ACTIVE,
+        role: { not: Role.SUPER_ADMIN },
+      },
       select: { id: true },
     });
 

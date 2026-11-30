@@ -108,6 +108,7 @@ export class EmployeesService {
       ...scopeWhere,
       user: {
         isArchived: false,
+        role: { not: Role.SUPER_ADMIN },
         ...statusWhere,
         ...(scopeWhere.user as Prisma.UserWhereInput | undefined),
         ...(query.teamId ? { teamId: query.teamId } : {}),

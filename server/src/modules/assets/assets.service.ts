@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AssetStatus, AssetType, Prisma } from '@prisma/client';
+import { AssetStatus, AssetType, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -61,12 +61,24 @@ export class AssetsService {
   }
 
   private async resolveUserId(userId?: string, employeeCode?: string): Promise<string | null> {
-    if (userId?.trim()) return userId.trim();
+    if (userId?.trim()) {
+      const target = await this.prisma.user.findUnique({
+        where: { id: userId.trim() },
+        select: { id: true, role: true },
+      });
+      if (target?.role === Role.SUPER_ADMIN) {
+        throw new BadRequestException('Assets cannot be assigned to SuperAdmin.');
+      }
+      return userId.trim();
+    }
     if (!employeeCode?.trim()) return null;
     const matched = await this.prisma.user.findUnique({
       where: { employeeId: employeeCode.trim() },
-      select: { id: true },
+      select: { id: true, role: true },
     });
+    if (matched?.role === Role.SUPER_ADMIN) {
+      throw new BadRequestException('Assets cannot be assigned to SuperAdmin.');
+    }
     return matched?.id ?? null;
   }
 
