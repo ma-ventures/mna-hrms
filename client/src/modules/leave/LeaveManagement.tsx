@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   CalendarDays,
   CheckCircle2,
-  Clock,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -41,9 +42,19 @@ const LEAVE_TYPE_META: Record<
     bg: 'bg-emerald-50 border-emerald-200',
   },
   LOP: {
-    label: 'Loss of Pay (LOP)',
+    label: 'Leave (LOP)',
     accent: 'text-amber-700',
     bg: 'bg-amber-50 border-amber-200',
+  },
+  HALF_DAY: {
+    label: 'Half Day (0.5d Cut)',
+    accent: 'text-orange-700',
+    bg: 'bg-orange-50 border-orange-200',
+  },
+  WFH: {
+    label: 'Work From Home (No Cut)',
+    accent: 'text-sky-700',
+    bg: 'bg-sky-50 border-sky-200',
   },
 };
 
@@ -73,8 +84,44 @@ function formatDate(iso: string) {
   });
 }
 
+function toIsoDate(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function buildMonthGrid(year: number, month: number) {
+  const firstDay = new Date(Date.UTC(year, month - 1, 1));
+  const startWeekday = firstDay.getUTCDay(); // 0 = Sun
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const cells: Array<{ dateStr: string; day: number } | null> = [];
+  for (let i = 0; i < startWeekday; i += 1) {
+    cells.push(null);
+  }
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    cells.push({ dateStr: toIsoDate(year, month, d), day: d });
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push(null);
+  }
+  return cells;
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 export function LeaveManagement() {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, employeeMode } = useAuth();
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [calendarItems, setCalendarItems] = useState<LeaveRequest[]>([]);
@@ -84,9 +131,19 @@ export function LeaveManagement() {
 
   const [activeTab, setActiveTab] = useState<'requests' | 'calendar'>('requests');
   const [statusFilter, setStatusFilter] = useState<'ALL' | LeaveStatus>('ALL');
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date().getUTCMonth() + 1);
+  const [calendarYear, setCalendarYear] = useState(() => new Date().getUTCFullYear());
+  const [calSelectStart, setCalSelectStart] = useState('');
+  const [calSelectEnd, setCalSelectEnd] = useState('');
+  const [dayModalData, setDayModalData] = useState<{
+    dateStr: string;
+    leaves: LeaveRequest[];
+  } | null>(null);
 
   // Apply modal state
   const [modalOpen, setModalOpen] = useState(false);
+  const [leaveType, setLeaveType] = useState<LeaveType>('LOP');
+  const [durationMode, setDurationMode] = useState<'SINGLE' | 'RANGE'>('SINGLE');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
@@ -101,7 +158,7 @@ export function LeaveManagement() {
       const [balRes, reqRes, calRes] = await Promise.all([
         leaveApi.getMyBalances(now.getUTCFullYear()),
         leaveApi.getRequests(statusFilter === 'ALL' ? undefined : { status: statusFilter }),
-        leaveApi.getCalendar(now.getUTCMonth() + 1, now.getUTCFullYear()),
+        leaveApi.getCalendar(calendarMonth, calendarYear),
       ]);
       setBalances(balRes);
       setRequests(reqRes);
@@ -111,47 +168,104 @@ export function LeaveManagement() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, calendarMonth, calendarYear]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
+  const effectiveEndDate =
+    leaveType === 'HALF_DAY' || durationMode === 'SINGLE' ? startDate : endDate;
+
   const requestedDays = useMemo(() => {
-    if (!startDate || !endDate) return 0;
+    if (!startDate || !effectiveEndDate) return 0;
     const s = new Date(startDate);
-    const e = new Date(endDate);
+    const e = new Date(effectiveEndDate);
     if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
     return Math.floor((e.getTime() - s.getTime()) / 86_400_000) + 1;
-  }, [startDate, endDate]);
+  }, [startDate, effectiveEndDate]);
+
+  const myBookedRequests = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.userId === user?.id && (r.status === 'PENDING' || r.status === 'APPROVED'),
+      ),
+    [requests, user?.id],
+  );
+
+  const hasBookedOverlap = useCallback(
+    (sDate: string, eDate: string) =>
+      myBookedRequests.some(
+        (r) => sDate <= r.endDate.slice(0, 10) && eDate >= r.startDate.slice(0, 10),
+      ),
+    [myBookedRequests],
+  );
 
   const canActAsTeamLead =
-    user?.role === 'TEAM_LEADER' || user?.role === 'SUPER_ADMIN';
+    !employeeMode &&
+    (user?.role === 'TEAM_LEADER' || user?.role === 'SUPER_ADMIN');
 
   const canActAsHr =
-    user?.role === 'HR_ADMIN' ||
-    user?.role === 'HR_COORDINATOR' ||
-    user?.role === 'SUPER_ADMIN' ||
-    (hasPermission('leave:approve_all') && user?.role !== 'TEAM_LEADER');
+    !employeeMode &&
+    (user?.role === 'HR_ADMIN' ||
+      user?.role === 'HR_COORDINATOR' ||
+      user?.role === 'SUPER_ADMIN' ||
+      (hasPermission('leave:approve_all') && user?.role !== 'TEAM_LEADER'));
+
+  const isEmployeePortalView = employeeMode || (!canActAsTeamLead && !canActAsHr);
+  const canApplyLeave = isEmployeePortalView && user?.role !== 'SUPER_ADMIN';
+
+  const visibleRequests = useMemo(() => {
+    if (isEmployeePortalView) return requests.filter((r) => r.userId === user?.id);
+    if (canActAsTeamLead && user?.role === 'TEAM_LEADER') {
+      return requests.filter((r) => r.userId !== user?.id);
+    }
+    return requests;
+  }, [isEmployeePortalView, canActAsTeamLead, requests, user?.id, user?.role]);
+
+  const visibleCalendarItems = useMemo(() => {
+    if (isEmployeePortalView) return calendarItems.filter((c) => c.userId === user?.id);
+    if (canActAsTeamLead && user?.role === 'TEAM_LEADER') {
+      return calendarItems.filter((c) => c.userId !== user?.id);
+    }
+    return calendarItems;
+  }, [isEmployeePortalView, canActAsTeamLead, calendarItems, user?.id, user?.role]);
 
   const handleApplySubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!startDate || !endDate) {
-      setFormError('Please select both start and end dates.');
+    if (!startDate || !effectiveEndDate) {
+      setFormError('Please select the date(s).');
       return;
     }
     if (requestedDays <= 0) {
       setFormError('End date must be on or after start date.');
       return;
     }
+    if (hasBookedOverlap(startDate, effectiveEndDate)) {
+      const msg =
+        'One or more selected dates already have a pending or approved Leave / WFH / Half Day.';
+      setFormError(msg);
+      notifyError(msg);
+      return;
+    }
     setSubmitting(true);
     try {
-      await leaveApi.applyLeave({ leaveType: 'LOP', startDate, endDate, reason });
+      await leaveApi.applyLeave({
+        leaveType,
+        startDate,
+        endDate: effectiveEndDate,
+        reason,
+      });
       setModalOpen(false);
+      setLeaveType('LOP');
+      setDurationMode('SINGLE');
       setStartDate('');
       setEndDate('');
       setReason('');
+      setCalSelectStart('');
+      setCalSelectEnd('');
       await loadData();
       notifySuccess('Leave request submitted.');
     } catch (err: any) {
@@ -224,6 +338,64 @@ export function LeaveManagement() {
     }
   };
 
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const monthCells = useMemo(
+    () => buildMonthGrid(calendarYear, calendarMonth),
+    [calendarYear, calendarMonth],
+  );
+
+  const calSelectedDays = useMemo(() => {
+    if (!calSelectStart || !calSelectEnd) return 0;
+    const s = new Date(calSelectStart);
+    const e = new Date(calSelectEnd);
+    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+    return Math.floor((e.getTime() - s.getTime()) / 86_400_000) + 1;
+  }, [calSelectStart, calSelectEnd]);
+
+  const shiftCalendarMonth = (delta: number) => {
+    let nextMonth = calendarMonth + delta;
+    let nextYear = calendarYear;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    setCalendarMonth(nextMonth);
+    setCalendarYear(nextYear);
+  };
+
+  const openApplyFromCalendar = (sDate: string, eDate: string) => {
+    setFormError(null);
+    setDurationMode(eDate && eDate > sDate ? 'RANGE' : 'SINGLE');
+    setStartDate(sDate);
+    setEndDate(eDate);
+    setModalOpen(true);
+  };
+
+  const handleCalendarDayClick = (dateStr: string) => {
+    if (!canApplyLeave) return;
+    if (dateStr < todayStr) return;
+    if (hasBookedOverlap(dateStr, dateStr)) return;
+
+    if (!calSelectStart || calSelectStart !== calSelectEnd || dateStr < calSelectStart) {
+      setCalSelectStart(dateStr);
+      setCalSelectEnd(dateStr);
+      return;
+    }
+    if (dateStr === calSelectStart) {
+      openApplyFromCalendar(calSelectStart, calSelectEnd);
+      return;
+    }
+    if (hasBookedOverlap(calSelectStart, dateStr)) {
+      notifyError('Selected range includes dates that already have a pending or approved leave/WFH.');
+      return;
+    }
+    setCalSelectEnd(dateStr);
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -252,7 +424,7 @@ export function LeaveManagement() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          {user?.role !== 'SUPER_ADMIN' && (
+          {canApplyLeave && (
             <button
               type="button"
               onClick={() => {
@@ -303,7 +475,7 @@ export function LeaveManagement() {
           </span>
           <div className="mt-4">
             <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {requests.filter((r) => r.status === 'PENDING').length}
+              {visibleRequests.filter((r) => r.status === 'PENDING').length}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Awaiting TL / HR approval</p>
           </div>
@@ -315,7 +487,7 @@ export function LeaveManagement() {
           </span>
           <div className="mt-4">
             <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {requests.filter((r) => r.status === 'APPROVED').length}
+              {visibleRequests.filter((r) => r.status === 'APPROVED').length}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Synced to Attendance as LOP</p>
           </div>
@@ -326,7 +498,7 @@ export function LeaveManagement() {
             Leave &amp; Salary Policy
           </span>
           <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-2 leading-relaxed">
-            No paid leave quotas apply. Every approved leave day is treated as Loss of Pay (LOP) and deducted from monthly salary.
+            <strong>Half Day:</strong> 0.5 day salary cut &bull; <strong>Leave (LOP):</strong> full day salary cut &bull; <strong>Work From Home:</strong> no salary deduction.
           </p>
         </div>
       </div>
@@ -343,7 +515,7 @@ export function LeaveManagement() {
                 : 'text-slate-600 hover:bg-slate-100'
                 }`}
             >
-              Leave Requests ({requests.length})
+              Leave Requests ({visibleRequests.length})
             </button>
             <button
               type="button"
@@ -354,7 +526,7 @@ export function LeaveManagement() {
                 }`}
             >
               <CalendarDays className="w-3.5 h-3.5" />
-              Team Leave Calendar ({calendarItems.length})
+              Leave Calendar ({visibleCalendarItems.length})
             </button>
           </div>
 
@@ -383,12 +555,12 @@ export function LeaveManagement() {
               <div className="p-8 text-center text-xs text-slate-500">
                 Loading leave requests...
               </div>
-            ) : requests.length === 0 ? (
+            ) : visibleRequests.length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">
                 No leave requests found for this view.
               </div>
             ) : (
-              requests.map((req) => {
+              visibleRequests.map((req) => {
                 const isOwn = req.userId === user?.id;
                 const showTeamLeadActions =
                   req.status === 'PENDING' &&
@@ -398,6 +570,7 @@ export function LeaveManagement() {
 
                 const showHrActions =
                   req.status === 'PENDING' &&
+                  req.teamLeadStatus === 'APPROVED' &&
                   req.hrStatus === 'PENDING' &&
                   canActAsHr &&
                   (!isOwn || user?.role === 'SUPER_ADMIN');
@@ -521,37 +694,272 @@ export function LeaveManagement() {
             )}
           </div>
         ) : (
-          <div className="p-6">
-            {calendarItems.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                No scheduled leaves for the current month.
+          <div className="p-6 space-y-5">
+            {/* Calendar Controls & Legend */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => shiftCalendarMonth(-1)}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  title="Previous Month"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white min-w-[140px] text-center">
+                  {MONTH_NAMES[calendarMonth - 1]} {calendarYear}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => shiftCalendarMonth(1)}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  title="Next Month"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = new Date();
+                    setCalendarMonth(now.getUTCMonth() + 1);
+                    setCalendarYear(now.getUTCFullYear());
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Today
+                </button>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {calendarItems.map((item) => (
+
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                  Approved Leave
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  Pending Approval
+                </span>
+                {canApplyLeave && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#072b53]" />
+                    Selected Date / Range
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Selection Action Bar for Employee Leave Application */}
+            {canApplyLeave && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                {calSelectStart ? (
+                  <>
+                    <div className="text-xs text-slate-700 dark:text-slate-200">
+                      <span className="font-bold text-[#072b53] dark:text-amber-400">
+                        Selected: {formatDate(calSelectStart)}
+                        {calSelectEnd && calSelectEnd !== calSelectStart
+                          ? ` – ${formatDate(calSelectEnd)}`
+                          : ''}
+                      </span>{' '}
+                      <span className="text-slate-500">
+                        ({calSelectedDays} {calSelectedDays === 1 ? 'day' : 'days'}) &bull;{' '}
+                        {calSelectStart === calSelectEnd
+                          ? 'Click another date to select a range, or click Apply Leave.'
+                          : 'Ready to submit.'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCalSelectStart('');
+                          setCalSelectEnd('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-white cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openApplyFromCalendar(calSelectStart, calSelectEnd || calSelectStart)
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-amber-400" />
+                        Apply Leave
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Click any today or upcoming date on the calendar to select a single day or date interval and apply for leave.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 7-Column Month Grid */}
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              <div className="grid grid-cols-7 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div
-                    key={item.id}
-                    className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2"
+                    key={d}
+                    className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">
-                        {item.user.name}
-                      </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(item.status)}`}>
-                        {item.status}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-600">
-                      <Clock className="w-3.5 h-3.5 text-slate-400" />
-                      {formatDate(item.startDate)} &ndash; {formatDate(item.endDate)} ({item.totalDays}d)
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      {LEAVE_TYPE_META[item.leaveType].label} &bull; {item.user.team?.name ?? 'Org'}
-                    </div>
+                    {d}
                   </div>
                 ))}
               </div>
-            )}
+              <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800/80">
+                {monthCells.map((cell, idx) => {
+                  if (!cell) {
+                    return (
+                      <div
+                        key={`empty-${idx}`}
+                        className="min-h-[92px] bg-slate-50/40 dark:bg-slate-950/30"
+                      />
+                    );
+                  }
+
+                  const { dateStr, day } = cell;
+                  const isToday = dateStr === todayStr;
+                  const isPast = dateStr < todayStr;
+                  const isSelected =
+                    Boolean(calSelectStart) &&
+                    dateStr >= calSelectStart &&
+                    dateStr <= (calSelectEnd || calSelectStart);
+
+                  const dayLeaves = visibleCalendarItems.filter((item) => {
+                    const s = item.startDate.slice(0, 10);
+                    const e = item.endDate.slice(0, 10);
+                    return dateStr >= s && dateStr <= e;
+                  });
+                  const myLeaves = dayLeaves.filter((item) => item.userId === user?.id);
+                  const myApproved = myLeaves.some((l) => l.status === 'APPROVED');
+                  const myPending = myLeaves.some((l) => l.status === 'PENDING');
+                  const myApprovedWfh = myLeaves.some(
+                    (l) => l.status === 'APPROVED' && l.leaveType === 'WFH',
+                  );
+                  const isBooked = myLeaves.length > 0;
+                  const canSelect = canApplyLeave && !isPast && !isBooked;
+                  const canViewDayModal = (canActAsHr || canActAsTeamLead) && dayLeaves.length > 0;
+
+                  return (
+                    <button
+                      key={dateStr}
+                      type="button"
+                      disabled={!canSelect && !canViewDayModal}
+                      onClick={() =>
+                        canViewDayModal
+                          ? setDayModalData({ dateStr, leaves: dayLeaves })
+                          : handleCalendarDayClick(dateStr)
+                      }
+                      title={
+                        canViewDayModal
+                          ? `${dayLeaves.length} employee(s) on leave — click to view details`
+                          : myLeaves.length > 0
+                            ? myLeaves
+                                .map(
+                                  (l) =>
+                                    `${l.status}: ${formatDate(l.startDate)} - ${formatDate(l.endDate)} (${l.reason})`,
+                                )
+                                .join('\n')
+                            : canSelect
+                              ? 'Click to select date for leave'
+                              : undefined
+                      }
+                      className={`min-h-[92px] p-2 text-left flex flex-col justify-between transition-colors ${
+                        isSelected
+                          ? 'bg-[#072b53]/10 ring-2 ring-inset ring-[#072b53]'
+                          : myApprovedWfh
+                            ? 'bg-sky-100/90 dark:bg-sky-950/35'
+                            : myApproved
+                              ? 'bg-emerald-100/90 dark:bg-emerald-950/40'
+                              : myPending
+                                ? 'bg-amber-100/70 dark:bg-amber-950/30'
+                                : canSelect || canViewDayModal
+                                  ? 'bg-white dark:bg-[#0f172a] hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                  : 'bg-slate-50/50 dark:bg-slate-900/40'
+                      } ${canSelect || canViewDayModal ? 'cursor-pointer' : 'cursor-default'}`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span
+                          className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                            isSelected
+                              ? 'bg-[#072b53] text-white'
+                              : isToday
+                                ? 'bg-amber-500 text-white'
+                                : isPast
+                                  ? 'text-slate-400'
+                                  : 'text-slate-800 dark:text-slate-200'
+                          }`}
+                        >
+                          {day}
+                        </span>
+                        {myApproved && (
+                          <span
+                            className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white ${
+                              myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
+                            }`}
+                          >
+                            Approved
+                          </span>
+                        )}
+                        {!myApproved && myPending && (
+                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                            Pending
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-1 mt-1.5 w-full">
+                        {isEmployeePortalView ? (
+                          myLeaves.slice(0, 1).map((l) => {
+                            const typeLabel =
+                              l.leaveType === 'WFH'
+                                ? 'WFH'
+                                : l.leaveType === 'HALF_DAY'
+                                  ? 'Half Day'
+                                  : 'Leave';
+                            return (
+                              <div
+                                key={l.id}
+                                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded truncate border ${
+                                  l.status === 'APPROVED'
+                                    ? l.leaveType === 'WFH'
+                                      ? 'bg-sky-200/80 text-sky-900 border-sky-300'
+                                      : 'bg-emerald-200/80 text-emerald-900 border-emerald-300'
+                                    : 'bg-amber-200/70 text-amber-900 border-amber-300'
+                                }`}
+                              >
+                                {typeLabel} {l.status === 'APPROVED' ? 'Approved' : 'Pending'}
+                              </div>
+                            );
+                          })
+                        ) : dayLeaves.length > 3 ? (
+                          <div className="inline-flex items-center justify-center w-full px-2 py-1 rounded-md bg-[#072b53] text-white text-[10px] font-bold">
+                            {dayLeaves.length} on leave
+                          </div>
+                        ) : (
+                          dayLeaves.map((l) => (
+                            <div
+                              key={l.id}
+                              className={`text-[10px] font-medium px-1.5 py-0.5 rounded truncate border ${
+                                l.status === 'APPROVED'
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}
+                            >
+                              {l.user.name.split(' ')[0]} ({l.status})
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -578,14 +986,110 @@ export function LeaveManagement() {
                 </div>
               )}
 
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-                <span className="font-bold">Loss of Pay (LOP):</span> Salary for approved leave days will be deducted proportionally.
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Request Type
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { key: 'HALF_DAY', title: 'Half Day', sub: '0.5d salary cut' },
+                      { key: 'LOP', title: 'Leave (LOP)', sub: 'Full salary cut' },
+                      { key: 'WFH', title: 'Work From Home', sub: 'No salary cut' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => {
+                        setLeaveType(opt.key);
+                        if (opt.key === 'HALF_DAY') {
+                          setDurationMode('SINGLE');
+                          if (startDate) setEndDate(startDate);
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        leaveType === opt.key
+                          ? 'bg-[#072b53] border-[#072b53] text-white shadow-xs'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{opt.title}</div>
+                      <div
+                        className={`text-[10px] mt-0.5 ${
+                          leaveType === opt.key ? 'text-amber-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {opt.sub}
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div
+                className={`p-3 rounded-lg border text-xs ${
+                  leaveType === 'WFH'
+                    ? 'bg-sky-50 border-sky-200 text-sky-800'
+                    : leaveType === 'HALF_DAY'
+                      ? 'bg-orange-50 border-orange-200 text-orange-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                {leaveType === 'WFH' ? (
+                  <>
+                    <span className="font-bold">Work From Home (WFH):</span> Marked as working from home with <strong>no salary deduction</strong> once approved.
+                  </>
+                ) : leaveType === 'HALF_DAY' ? (
+                  <>
+                    <span className="font-bold">Half Day Leave:</span> Deducts <strong>0.5 day salary</strong> per selected day once approved.
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold">Leave (Loss of Pay):</span> Full day salary for approved leave days will be deducted proportionally.
+                  </>
+                )}
+              </div>
+
+              {(leaveType === 'LOP' || leaveType === 'WFH') && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Duration
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDurationMode('SINGLE');
+                        if (startDate) setEndDate(startDate);
+                      }}
+                      className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                        durationMode === 'SINGLE'
+                          ? 'bg-[#072b53] border-[#072b53] text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      1 Day
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDurationMode('RANGE')}
+                      className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                        durationMode === 'RANGE'
+                          ? 'bg-[#072b53] border-[#072b53] text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      More than 1 Day
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {leaveType === 'HALF_DAY' || durationMode === 'SINGLE' ? (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Start Date
+                    {leaveType === 'HALF_DAY' ? 'Which Day (Half Day)' : 'Select Date'}
                   </label>
                   <input
                     type="date"
@@ -595,31 +1099,55 @@ export function LeaveManagement() {
                     onChange={(e) => {
                       const val = e.target.value;
                       setStartDate(val);
-                      if (endDate && val && endDate < val) {
-                        setEndDate(val);
-                      }
+                      setEndDate(val);
                     }}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    End Date
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    min={startDate || new Date().toISOString().split('T')[0]}
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
-                  />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Start Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={new Date().toISOString().split('T')[0]}
+                      value={startDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStartDate(val);
+                        if (endDate && val && endDate < val) {
+                          setEndDate(val);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      End Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={startDate || new Date().toISOString().split('T')[0]}
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {requestedDays > 0 && (
                 <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-lg">
-                  Total Duration: {requestedDays} {requestedDays === 1 ? 'day' : 'days'}
+                  {leaveType === 'HALF_DAY'
+                    ? `Total Duration: ${requestedDays} ${requestedDays === 1 ? 'day' : 'days'} (${requestedDays * 0.5} day salary deduction)`
+                    : leaveType === 'WFH'
+                      ? `Total Duration: ${requestedDays} ${requestedDays === 1 ? 'day' : 'days'} (0 salary deduction)`
+                      : `Total Duration: ${requestedDays} ${requestedDays === 1 ? 'day' : 'days'} (${requestedDays} day salary deduction)`}
                 </div>
               )}
 
@@ -658,6 +1186,78 @@ export function LeaveManagement() {
           </div>
         </div>
       )}
+      {/* Day Leave Details Modal (TL / HR / Super Admin) */}
+      {dayModalData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Employees on Leave &mdash; {formatDate(dayModalData.dateStr)}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Total: {dayModalData.leaves.length}{' '}
+                  {dayModalData.leaves.length === 1 ? 'employee' : 'employees'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDayModalData(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+              {dayModalData.leaves.map((l) => (
+                <div key={l.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        {l.user.name}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {l.user.employeeId}
+                      </span>
+                      {l.user.team?.name && (
+                        <span className="text-[10px] text-slate-500">
+                          &bull; {l.user.team.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${LEAVE_TYPE_META[l.leaveType].bg} ${LEAVE_TYPE_META[l.leaveType].accent}`}
+                      >
+                        {LEAVE_TYPE_META[l.leaveType].label}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(l.status)}`}
+                      >
+                        {l.status}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                    {formatDate(l.startDate)} &ndash; {formatDate(l.endDate)} ({l.totalDays}d)
+                    {l.reason ? ` • ${l.reason}` : ''}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="px-6 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDayModalData(null)}
+                className="px-4 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ConfirmDialog
         isOpen={Boolean(decisionDialog)}
         title={

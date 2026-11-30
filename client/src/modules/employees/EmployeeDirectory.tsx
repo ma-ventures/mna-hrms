@@ -40,13 +40,14 @@ export function EmployeeDirectory() {
   // Create Employee Modal
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [loadingPassword, setLoadingPassword] = useState(false);
   const prefillAppliedRef = useRef(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [form, setForm] = useState({
     employeeId: '',
     name: '',
     email: '',
-    password: '1234',
+    password: '',
     role: 'EMPLOYEE' as UserRole,
     phone: '',
     departmentId: '',
@@ -90,6 +91,25 @@ export function EmployeeDirectory() {
   useEffect(() => {
     void loadDirectory();
   }, [loadDirectory]);
+
+  const fillUniquePassword = useCallback(async () => {
+    setLoadingPassword(true);
+    try {
+      const res = await employeesApi.generatePassword();
+      setForm((prev) => ({ ...prev, password: res.password }));
+    } catch {
+      const fallback = String(Math.floor(100000 + Math.random() * 900000));
+      setForm((prev) => ({ ...prev, password: prev.password || fallback }));
+    } finally {
+      setLoadingPassword(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (createOpen && !form.password) {
+      void fillUniquePassword();
+    }
+  }, [createOpen, form.password, fillUniquePassword]);
 
   // Pre-fill Add Employee modal once when navigated from an Accepted Offer Letter
   useEffect(() => {
@@ -154,7 +174,7 @@ export function EmployeeDirectory() {
         employeeId: '',
         name: '',
         email: '',
-        password: '1234',
+        password: '',
         role: 'EMPLOYEE',
         phone: '',
         departmentId: '',
@@ -576,17 +596,28 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Initial Password * (Default: 1234)
+                    Initial Password * (6-Digit Unique)
                   </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={4}
-                    placeholder="1234"
-                    value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      required
+                      minLength={6}
+                      placeholder={loadingPassword ? 'Generating...' : '6-digit password'}
+                      value={form.password}
+                      onChange={(e) => setForm({ ...form, password: e.target.value })}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={loadingPassword}
+                      onClick={() => void fillUniquePassword()}
+                      title="Generate new 6-digit unique password"
+                      className="p-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingPassword ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

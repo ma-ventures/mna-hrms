@@ -1,4 +1,4 @@
-export type LeaveType = 'CASUAL' | 'SICK' | 'EARNED' | 'LOP';
+export type LeaveType = 'CASUAL' | 'SICK' | 'EARNED' | 'LOP' | 'HALF_DAY' | 'WFH';
 
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
