@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Route, Routes, Navigate } from 'react-router-dom';
+import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { AuthProvider, useAuth, Login, type UserRole } from './modules/auth';
@@ -11,8 +11,11 @@ import { EmployeeDirectory, EmployeeDetailsPage } from './modules/employees';
 import { AttendanceManagement } from './modules/attendance';
 import { SettingsManagement } from './modules/settings';
 import { RecruitmentPipeline } from './modules/recruitment/RecruitmentPipeline';
+import { WalkInPublicForm } from './modules/recruitment/WalkInPublicForm';
 import { PayrollManagement, MyPayslips } from './modules/payroll';
 import { LettersManagement } from './modules/letters';
+import { OffboardingManagement } from './modules/offboarding';
+import { AssetsManagement } from './modules/assets';
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -25,6 +28,7 @@ function ProtectedRoute({
   requiredPermissions?: string[];
 }) {
   const { user, loading, hasPermission } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -36,6 +40,10 @@ function ProtectedRoute({
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (user.isOffboardedGraceAccess && location.pathname !== '/official-letters') {
+    return <Navigate to="/official-letters" replace />;
   }
 
   if (allowedRoles || requiredPermissions) {
@@ -76,6 +84,7 @@ function AppRoutes() {
         element={user ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />}
       />
       <Route path="/login" element={<Login />} />
+      <Route path="/walk-in" element={<WalkInPublicForm />} />
 
       {/* Authenticated Routes wrapped in AppLayout */}
       <Route
@@ -168,6 +177,24 @@ function AppRoutes() {
             requiredPermissions={['letters:release']}
           >
             <LettersManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/offboarding"
+        element={
+          <ProtectedRoute>
+            <OffboardingManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/assets"
+        element={
+          <ProtectedRoute
+            requiredPermissions={['assets:manage_all']}
+          >
+            <AssetsManagement />
           </ProtectedRoute>
         }
       />

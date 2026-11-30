@@ -63,7 +63,11 @@ model User {
   lockedPayrollRuns      PayrollRun[]             @relation("PayrollLocker")
   paidPayrollRuns        PayrollRun[]             @relation("PayrollPayer")
   payslips               Payslip[]
+  assetAssignments       AssetAssignment[]
   createdLetters         OfficialLetter[]         @relation("LetterCreator")
+  offboardingRequests    OffboardingRequest[]     @relation("OffboardingUser")
+  initiatedOffboardings  OffboardingRequest[]     @relation("OffboardingInitiator")
+  portalNotifications    PortalNotification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -162,12 +166,14 @@ model Employee {
   aadhaarNumber         String?
   uanNumber             String?
   reportingManagerId    String?
+  assignedAssetIds      String[]           @default([])
   createdAt             DateTime           @default(now())
   updatedAt             DateTime           @updatedAt
   department            Department?        @relation(fields: [departmentId], references: [id])
   user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   documents             EmployeeDocument[]
   officialLetters       OfficialLetter[]
+  offboardingRequests   OffboardingRequest[]
 
   @@map("employees")
 }
@@ -432,9 +438,14 @@ model Candidate {
   mrRating        Float?
   mrFeedback      String?
   mrEvaluatedAt   DateTime?
-  rejectionReason String?
-  teamLeaderId    String?
-  teamLeaderName  String?
+  rejectionReason    String?
+  confidentialNotes  String?
+  hrVerifiedBy       String?
+  hrVerifiedAt       DateTime?
+  hrCoordinatorId    String?
+  registrationSource String                     @default("HR_PORTAL")
+  teamLeaderId       String?
+  teamLeaderName     String?
   teamLeader      User?                      @relation("CandidateTeamLeader", fields: [teamLeaderId], references: [id], onDelete: SetNull)
   createdAt       DateTime                   @default(now())
   updatedAt       DateTime                   @updatedAt
@@ -458,6 +469,21 @@ model RoundEvaluation {
   evaluatedAt     DateTime              @default(now())
 
   @@map("round_evaluations")
+}
+
+model PortalNotification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("GENERAL")
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@map("portal_notifications")
 }
 
 enum PunchSource {
@@ -697,7 +723,128 @@ model OfficialLetter {
 
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
   employee  Employee?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  createdBy  User?      @relation("LetterCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy User?      @relation("LetterCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@map("official_letters")
+}
+
+// ==========================================
+// Offboarding & 1-Month Notice Period NOC
+// ==========================================
+
+enum OffboardingStatus {
+  PENDING_APPROVAL
+  IN_NOTICE
+  COMPLETED
+  WITHDRAWN
+}
+
+enum NocStatus {
+  PENDING
+  CLEARED
+}
+
+model OffboardingRequest {
+  id                  String            @id @default(uuid())
+  userId              String
+  user                User              @relation("OffboardingUser", fields: [userId], references: [id], onDelete: Cascade)
+  employeeId          String
+  employee            Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  initiatedById       String?
+  initiatedBy         User?             @relation("OffboardingInitiator", fields: [initiatedById], references: [id], onDelete: SetNull)
+  offboardingType     String            @default("RESIGNATION")
+  status              OffboardingStatus @default(PENDING_APPROVAL)
+  resignationDate     DateTime          @default(now())
+  lastWorkingDay      DateTime
+  lastDayNotifiedAt   DateTime?
+  noticePeriodDays    Int               @default(30)
+  reason              String
+  handoverNotes       String?
+  earlyReleaseRemarks String?
+  approvedAt          DateTime?
+  completedAt         DateTime?
+  withdrawnAt         DateTime?
+
+  handoverNocStatus   NocStatus         @default(PENDING)
+  handoverClearedBy   String?
+  handoverClearedAt   DateTime?
+  handoverRemarks     String?
+
+  assetsNocStatus     NocStatus         @default(PENDING)
+  assetsClearedBy     String?
+  assetsClearedAt     DateTime?
+  assetsRemarks       String?
+
+  financeNocStatus    NocStatus         @default(PENDING)
+  financeClearedBy    String?
+  financeClearedAt    DateTime?
+  financeRemarks      String?
+
+  hrNocStatus         NocStatus         @default(PENDING)
+  hrClearedBy         String?
+  hrClearedAt         DateTime?
+  hrRemarks           String?
+
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([userId, status])
+  @@index([status])
+  @@map("offboarding_requests")
+// ============================================================================
+// Asset Management (Laptop Collection Report)
+// ============================================================================
+
+enum AssetType {
+  LAPTOP
+  MOUSE
+  KEYBOARD
+  SIM_CARD
+  OTHER
+}
+
+enum AssetStatus {
+  AVAILABLE
+  ASSIGNED
+  RETURNED
+  DAMAGED
+  LOST
+}
+
+model AssetAssignment {
+  id                       String      @id @default(uuid())
+  assetTag                 String      @unique
+  assetType                AssetType   @default(LAPTOP)
+  reportDate               DateTime?
+  userId                   String?
+  employeeName             String?
+  employeeCode             String?
+  department               String?
+  designation              String?
+  contactNumber            String?
+  laptopBrand              String
+  model                    String
+  serialNumber             String      @unique
+  chargerReceived          Boolean     @default(true)
+  mouseReceived            Boolean     @default(false)
+  keyboardReceived         Boolean     @default(false)
+  simCardReceived          Boolean     @default(false)
+  simCardNumber            String?
+  collectedAt              DateTime?
+  employeeSignature        String?
+  employeeSignedDate       DateTime?
+  authorizedRepresentative String?
+  authorizedSignedDate     DateTime?
+  status                   AssetStatus @default(AVAILABLE)
+  returnedAt               DateTime?
+  returnNotes              String?
+  createdById              String?
+  createdAt                DateTime    @default(now())
+  updatedAt                DateTime    @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([employeeCode])
+  @@index([status])
+  @@map("asset_assignments")
 }
