@@ -5,6 +5,7 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
 enum Role {
   SUPER_ADMIN
   HR_ADMIN
@@ -44,36 +45,37 @@ model User {
   roleId         String?
   roleDefinition RoleDefinition? @relation(fields: [roleId], references: [id], onDelete: SetNull)
 
-  employee               Employee?
-  actorAudits            SystemAuditLog[]   @relation("AuditActor")
-  targetAudits           SystemAuditLog[]   @relation("AuditTarget")
-  leaveBalances          LeaveBalance[]
-  leaveRequests          LeaveRequest[]     @relation("LeaveApplicant")
-  teamLeadLeaveApprovals LeaveRequest[]     @relation("LeaveTeamLeadApprover")
-  hrLeaveApprovals       LeaveRequest[]     @relation("LeaveHrApprover")
-  attendanceMaster       AttendanceMaster[]
-  attendanceRawLogs      AttendanceRawLog[]
-  siteVisits             SiteVisit[]
-  regularizations        AttendanceRegularization[] @relation("RegularizationApplicant")
+  employee                Employee?
+  actorAudits             SystemAuditLog[]           @relation("AuditActor")
+  targetAudits            SystemAuditLog[]           @relation("AuditTarget")
+  leaveBalances           LeaveBalance[]
+  leaveRequests           LeaveRequest[]             @relation("LeaveApplicant")
+  teamLeadLeaveApprovals  LeaveRequest[]             @relation("LeaveTeamLeadApprover")
+  hrLeaveApprovals        LeaveRequest[]             @relation("LeaveHrApprover")
+  attendanceMaster        AttendanceMaster[]
+  attendanceRawLogs       AttendanceRawLog[]
+  siteVisits              SiteVisit[]
+  regularizations         AttendanceRegularization[] @relation("RegularizationApplicant")
   reviewedRegularizations AttendanceRegularization[] @relation("RegularizationReviewer")
-  inductionProgress      InductionProgress[]
-  inductionNotifications InductionNotification[]
-  assignedCandidates     Candidate[]              @relation("CandidateTeamLeader")
-  generatedPayrollRuns   PayrollRun[]             @relation("PayrollGenerator")
-  lockedPayrollRuns      PayrollRun[]             @relation("PayrollLocker")
-  paidPayrollRuns        PayrollRun[]             @relation("PayrollPayer")
-  payslips               Payslip[]
-  assetAssignments       AssetAssignment[]
-  createdLetters         OfficialLetter[]         @relation("LetterCreator")
-  offboardingRequests    OffboardingRequest[]     @relation("OffboardingUser")
-  initiatedOffboardings  OffboardingRequest[]     @relation("OffboardingInitiator")
-  portalNotifications    PortalNotification[]
+  inductionProgress       InductionProgress[]
+  inductionNotifications  InductionNotification[]
+  assignedCandidates      Candidate[]                @relation("CandidateTeamLeader")
+  generatedPayrollRuns    PayrollRun[]               @relation("PayrollGenerator")
+  lockedPayrollRuns       PayrollRun[]               @relation("PayrollLocker")
+  paidPayrollRuns         PayrollRun[]               @relation("PayrollPayer")
+  payslips                Payslip[]
+  assetAssignments        AssetAssignment[]
+  createdLetters          OfficialLetter[]           @relation("LetterCreator")
+  offboardingRequests     OffboardingRequest[]       @relation("OffboardingUser")
+  initiatedOffboardings   OffboardingRequest[]       @relation("OffboardingInitiator")
+  portalNotifications     PortalNotification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@map("users")
 }
+
 // Dynamic RBAC: Manageable Roles & Granular Permissions
 model RoleDefinition {
   id          String           @id @default(uuid())
@@ -147,14 +149,14 @@ enum DocumentType {
 }
 
 model Employee {
-  id                    String             @id @default(uuid())
-  userId                String             @unique
+  id                    String               @id @default(uuid())
+  userId                String               @unique
   departmentId          String?
   jobTitle              String?
   hireDate              DateTime?
   salary                Float?
   gender                String?
-  dateOfBirth           DateTime?          @db.Date
+  dateOfBirth           DateTime?            @db.Date
   bloodGroup            String?
   address               String?
   emergencyContactName  String?
@@ -166,11 +168,11 @@ model Employee {
   aadhaarNumber         String?
   uanNumber             String?
   reportingManagerId    String?
-  assignedAssetIds      String[]           @default([])
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
-  department            Department?        @relation(fields: [departmentId], references: [id])
-  user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignedAssetIds      String[]             @default([])
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  department            Department?          @relation(fields: [departmentId], references: [id])
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   documents             EmployeeDocument[]
   officialLetters       OfficialLetter[]
   offboardingRequests   OffboardingRequest[]
@@ -194,6 +196,7 @@ model EmployeeDocument {
   @@index([employeeId])
   @@map("employee_documents")
 }
+
 // Tier 2: Enterprise Security & Impersonation Audit Logs (Strictly Append-Only)
 model SystemAuditLog {
   id              String   @id @default(uuid())
@@ -392,7 +395,6 @@ model InductionNotification {
   @@map("induction_notifications")
 }
 
-
 enum RecruitmentDepartment {
   DIGITAL
   SALES
@@ -448,11 +450,11 @@ model Candidate {
   registrationSource String                     @default("HR_PORTAL")
   teamLeaderId       String?
   teamLeaderName     String?
-  teamLeader      User?                      @relation("CandidateTeamLeader", fields: [teamLeaderId], references: [id], onDelete: SetNull)
-  createdAt       DateTime                   @default(now())
-  updatedAt       DateTime                   @updatedAt
-  evaluations     RoundEvaluation[]
-  officialLetters OfficialLetter[]
+  teamLeader         User?                      @relation("CandidateTeamLeader", fields: [teamLeaderId], references: [id], onDelete: SetNull)
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  evaluations        RoundEvaluation[]
+  officialLetters    OfficialLetter[]
 
   @@index([teamLeaderId])
   @@map("candidates")
@@ -674,7 +676,6 @@ model Payslip {
 // Official Corporate Letters & Certificates
 // ==========================================
 
-
 enum LetterType {
   OFFER_LETTER
   EXPERIENCE_LETTER
@@ -688,40 +689,39 @@ enum LetterStatus {
 }
 
 model OfficialLetter {
-
-  id              String       @id @default(uuid())
-  refNumber       String       @unique
-  letterType      LetterType   @default(OFFER_LETTER)
-  status          LetterStatus @default(ISSUED)
-  recipientName   String
-  recipientEmail  String
-  recipientPhone  String?
-  designation     String
-  department      String
-  annualGrossCtc  Float?
-  monthlyGross    Float?
-  joiningDate     DateTime?
-  workLocation    String?
-  probationMonths Int?
-  validUntil      DateTime?
-  ceoName         String       @default("Mark Anthony Fegradoe")
-  ceoTitle        String       @default("Founder & Chief Executive Officer")
-  headOfHrName    String       @default("Shilpa Kumari P")
-  headOfHrTitle   String       @default("Head of Finance and Human Resources")
-  customNotes     String?
-  candidateId     String?
-  employeeId      String?
-  createdById     String?
-  employeeCode    String?
-  recipientGender String?
-  relievingDate   DateTime?
-  emailSentAt     DateTime?
-  emailSentTo     String?
+  id                String       @id @default(uuid())
+  refNumber         String       @unique
+  letterType        LetterType   @default(OFFER_LETTER)
+  status            LetterStatus @default(ISSUED)
+  recipientName     String
+  recipientEmail    String
+  recipientPhone    String?
+  designation       String
+  department        String
+  annualGrossCtc    Float?
+  monthlyGross      Float?
+  joiningDate       DateTime?
+  workLocation      String?
+  probationMonths   Int?
+  validUntil        DateTime?
+  ceoName           String       @default("Mark Anthony Fegradoe")
+  ceoTitle          String       @default("Founder & Chief Executive Officer")
+  headOfHrName      String       @default("Shilpa Kumari P")
+  headOfHrTitle     String       @default("Head of Finance and Human Resources")
+  customNotes       String?
+  candidateId       String?
+  employeeId        String?
+  createdById       String?
+  employeeCode      String?
+  recipientGender   String?
+  relievingDate     DateTime?
+  emailSentAt       DateTime?
+  emailSentTo       String?
   candidateResponse String?
-  respondedAt     DateTime?
-  responseRemarks String?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  respondedAt       DateTime?
+  responseRemarks   String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
   employee  Employee?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)
@@ -767,28 +767,28 @@ model OffboardingRequest {
   completedAt         DateTime?
   withdrawnAt         DateTime?
 
-  handoverNocStatus   NocStatus         @default(PENDING)
-  handoverClearedBy   String?
-  handoverClearedAt   DateTime?
-  handoverRemarks     String?
+  handoverNocStatus NocStatus @default(PENDING)
+  handoverClearedBy String?
+  handoverClearedAt DateTime?
+  handoverRemarks   String?
 
-  assetsNocStatus     NocStatus         @default(PENDING)
-  assetsClearedBy     String?
-  assetsClearedAt     DateTime?
-  assetsRemarks       String?
+  assetsNocStatus NocStatus @default(PENDING)
+  assetsClearedBy String?
+  assetsClearedAt DateTime?
+  assetsRemarks   String?
 
-  financeNocStatus    NocStatus         @default(PENDING)
-  financeClearedBy    String?
-  financeClearedAt    DateTime?
-  financeRemarks      String?
+  financeNocStatus NocStatus @default(PENDING)
+  financeClearedBy String?
+  financeClearedAt DateTime?
+  financeRemarks   String?
 
-  hrNocStatus         NocStatus         @default(PENDING)
-  hrClearedBy         String?
-  hrClearedAt         DateTime?
-  hrRemarks           String?
+  hrNocStatus NocStatus @default(PENDING)
+  hrClearedBy String?
+  hrClearedAt DateTime?
+  hrRemarks   String?
 
-  createdAt           DateTime          @default(now())
-  updatedAt           DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId, status])
   @@index([status])
