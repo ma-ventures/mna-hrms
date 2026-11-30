@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   LockKeyhole,
   LogOut,
+  Play,
   Trophy,
   X,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import type {
   ChapterView,
   EmployeeProfile,
   InductionSummary,
+  WelcomeVideoProgress,
 } from '../../types/learning.types';
 import { getInitials } from '../../utils/chapterStatus';
 
@@ -22,6 +24,7 @@ interface InductionSidebarProps {
   summary: InductionSummary;
   learningChapters: ChapterView[];
   finalAssessment: ChapterView;
+  welcomeVideo: WelcomeVideoProgress;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -31,6 +34,7 @@ export function InductionSidebar({
   summary,
   learningChapters,
   finalAssessment,
+  welcomeVideo,
   mobileOpen,
   onCloseMobile,
 }: InductionSidebarProps) {
@@ -59,10 +63,21 @@ export function InductionSidebar({
     onCloseMobile();
   };
 
+  const openWelcome = () => {
+    navigate('/induction/welcome');
+    onCloseMobile();
+  };
+
+  const welcomeLocked = !welcomeVideo.completed;
+  const welcomeActive =
+    location.pathname === '/induction/welcome' ||
+    (location.pathname === '/induction' && welcomeLocked);
+
   const finalActive =
     location.pathname.startsWith('/induction/final-assessment') ||
     location.pathname === '/induction/chapters/21' ||
     location.pathname.startsWith('/induction/chapters/21/');
+  const finalLocked = welcomeLocked || !finalAssessment.isUnlocked;
 
   return (
     <>
@@ -109,13 +124,70 @@ export function InductionSidebar({
               style={{ width: `${summary.overallPercentage}%` }}
             />
           </div>
-          <p className="mt-1.5 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-            {summary.completedChapters} of {summary.totalLearningChapters} chapters complete
+          <p
+            className={`mt-1.5 text-[10.5px] font-medium ${
+              welcomeLocked
+                ? 'text-amber-600 dark:text-amber-400'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {welcomeLocked
+              ? 'Watch the welcome session to unlock the handbook'
+              : `${summary.completedChapters} of ${summary.totalLearningChapters} chapters complete`}
           </p>
         </div>
 
         {/* Chapters */}
         <nav ref={navRef} className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+          <div className="mb-4">
+            <p className="mb-1.5 px-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+              Getting started
+            </p>
+            <button
+              type="button"
+              onClick={openWelcome}
+              data-active={welcomeActive ? 'true' : undefined}
+              aria-current={welcomeActive ? 'page' : undefined}
+              className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
+                welcomeActive
+                  ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                  : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
+                  welcomeVideo.completed
+                    ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                    : welcomeActive
+                      ? 'bg-white/15 text-amber-300'
+                      : 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400'
+                }`}
+              >
+                {welcomeVideo.completed ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="ml-0.5 h-3 w-3 fill-current" />
+                )}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12px] font-semibold leading-5">
+                  Welcome session
+                </span>
+                <span
+                  className={`mt-0.5 block text-[9.5px] font-medium ${
+                    welcomeActive
+                      ? 'text-blue-100'
+                      : welcomeVideo.completed
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {welcomeVideo.completed ? 'Completed' : 'Watch to unlock'}
+                </span>
+              </span>
+            </button>
+          </div>
+
           {MODULE_GROUPS.map((group) => (
             <div key={group.moduleNumber} className="mb-4 last:mb-0">
               <p className="mb-1.5 px-2 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
@@ -133,20 +205,22 @@ export function InductionSidebar({
                   const active =
                     location.pathname === chapterPath ||
                     location.pathname.startsWith(`${chapterPath}/`);
-                  const locked = !chapter.isUnlocked;
-                  const failed = chapter.status === 'assessment_failed';
+                  const locked = !chapter.isUnlocked || welcomeLocked;
+                  const failed = !welcomeLocked && chapter.status === 'assessment_failed';
 
-                  const helper = chapter.completed
-                    ? chapter.bestScore
-                      ? `Passed · ${chapter.bestScore}%`
-                      : 'Completed'
-                    : failed
-                      ? 'Retake assessment'
-                      : locked
-                        ? 'Locked'
-                        : chapter.readingStatus === 'reading'
-                          ? 'In progress'
-                          : `${chapter.estimatedMinutes} min`;
+                  const helper = welcomeLocked
+                    ? 'Watch welcome first'
+                    : chapter.completed
+                      ? chapter.bestScore
+                        ? `Passed · ${chapter.bestScore}%`
+                        : 'Completed'
+                      : failed
+                        ? 'Retake assessment'
+                        : locked
+                          ? 'Locked'
+                          : chapter.readingStatus === 'reading'
+                            ? 'In progress'
+                            : `${chapter.estimatedMinutes} min`;
 
                   return (
                     <button
@@ -156,7 +230,13 @@ export function InductionSidebar({
                       onClick={() => openChapter(chapter.chapterNumber)}
                       data-active={active ? 'true' : undefined}
                       aria-current={active ? 'page' : undefined}
-                      title={locked ? 'Pass the previous assessment to unlock' : chapter.title}
+                      title={
+                        welcomeLocked
+                          ? 'Watch the welcome session first'
+                          : locked
+                            ? 'Pass the previous assessment to unlock'
+                            : chapter.title
+                      }
                       className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                         active
                           ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
@@ -219,14 +299,14 @@ export function InductionSidebar({
             </p>
             <button
               type="button"
-              disabled={!finalAssessment.isUnlocked}
+              disabled={finalLocked}
               onClick={openFinalAssessment}
               data-active={finalActive ? 'true' : undefined}
               aria-current={finalActive ? 'page' : undefined}
               className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                 finalActive
                   ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
-                  : finalAssessment.isUnlocked
+                  : !finalLocked
                     ? 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
                     : 'cursor-not-allowed opacity-55'
               }`}
@@ -235,7 +315,7 @@ export function InductionSidebar({
                 className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
                   finalAssessment.completed
                     ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
-                    : finalAssessment.isUnlocked
+                    : !finalLocked
                       ? finalActive
                         ? 'bg-white/15 text-amber-300'
                         : 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400'
@@ -244,7 +324,7 @@ export function InductionSidebar({
               >
                 {finalAssessment.completed ? (
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : finalAssessment.isUnlocked ? (
+                ) : !finalLocked ? (
                   <Trophy className="h-3.5 w-3.5" />
                 ) : (
                   <LockKeyhole className="h-3 w-3" />
@@ -260,7 +340,7 @@ export function InductionSidebar({
                       ? 'text-blue-100'
                       : finalAssessment.completed
                         ? 'text-emerald-600 dark:text-emerald-400'
-                        : finalAssessment.isUnlocked
+                        : !finalLocked
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-slate-400 dark:text-slate-500'
                   }`}
@@ -269,9 +349,11 @@ export function InductionSidebar({
                     ? finalAssessment.bestScore
                       ? `Passed · ${finalAssessment.bestScore}%`
                       : 'Completed'
-                    : finalAssessment.isUnlocked
-                      ? 'Ready when you are'
-                      : `Complete ${summary.totalLearningChapters} chapters`}
+                    : welcomeLocked
+                      ? 'Watch welcome first'
+                      : finalAssessment.isUnlocked
+                        ? 'Ready when you are'
+                        : `Complete ${summary.totalLearningChapters} chapters`}
                 </span>
               </span>
             </button>

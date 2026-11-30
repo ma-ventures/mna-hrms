@@ -13,10 +13,18 @@ import type { ChapterView, InductionSummary } from '../../types/learning.types';
 interface InductionTopbarProps {
   chapters: ChapterView[];
   summary: InductionSummary;
+  welcomeComplete: boolean;
   onOpenMobileSidebar: () => void;
 }
 
-function getHeading(pathname: string, chapters: ChapterView[]) {
+function getHeading(pathname: string, chapters: ChapterView[], welcomeComplete: boolean) {
+  if (
+    pathname === '/induction/welcome' ||
+    (pathname === '/induction' && !welcomeComplete)
+  ) {
+    return { title: 'Welcome to MA Ventures', caption: 'Mandatory welcome session' };
+  }
+
   if (pathname === '/induction' || pathname === '/induction/overview') {
     return { title: 'Employee Induction', caption: 'Read. Reflect. Pass the quiz.' };
   }
@@ -48,11 +56,12 @@ function getHeading(pathname: string, chapters: ChapterView[]) {
 export function InductionTopbar({
   chapters,
   summary,
+  welcomeComplete,
   onOpenMobileSidebar,
 }: InductionTopbarProps) {
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
-  const heading = getHeading(location.pathname, chapters);
+  const heading = getHeading(location.pathname, chapters, welcomeComplete);
 
   return (
     <header className="z-10 shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0f172a]/95">

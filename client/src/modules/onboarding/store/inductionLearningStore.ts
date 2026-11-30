@@ -14,6 +14,7 @@ import type {
   ChapterView,
   InductionNotification,
   InductionSummary,
+  WelcomeVideoProgress,
 } from '../types/learning.types';
 
 interface PersistedInductionState {
@@ -21,6 +22,9 @@ interface PersistedInductionState {
   chapters: Record<number, ChapterProgressRecord>;
   attempts: AssessmentAttempt[];
   notificationsRead: string[];
+  welcomeVideoCompleted: boolean;
+  welcomeVideoCompletedAt?: string;
+  welcomeVideoWatchedSeconds: number;
 }
 
 export interface InductionSnapshot {
@@ -31,6 +35,7 @@ export interface InductionSnapshot {
   referenceChapter: ChapterCatalogEntry;
   summary: InductionSummary;
   notifications: InductionNotification[];
+  welcomeVideo: WelcomeVideoProgress;
 }
 
 type Listener = () => void;
@@ -51,6 +56,8 @@ function createInitialState(): PersistedInductionState {
     chapters,
     attempts: [],
     notificationsRead: [],
+    welcomeVideoCompleted: false,
+    welcomeVideoWatchedSeconds: 0,
   };
 }
 
@@ -157,6 +164,12 @@ function loadState(): PersistedInductionState {
         )
       : [];
 
+    const watchedSeconds =
+      typeof parsed.welcomeVideoWatchedSeconds === 'number' &&
+      Number.isFinite(parsed.welcomeVideoWatchedSeconds)
+        ? Math.max(0, Math.floor(parsed.welcomeVideoWatchedSeconds))
+        : 0;
+
     return {
       version: INDUCTION_CONFIG.storeVersion,
       chapters,
@@ -164,6 +177,12 @@ function loadState(): PersistedInductionState {
       notificationsRead: Array.isArray(parsed.notificationsRead)
         ? parsed.notificationsRead.filter((id): id is string => typeof id === 'string')
         : [],
+      welcomeVideoCompleted: Boolean(parsed.welcomeVideoCompleted),
+      welcomeVideoCompletedAt:
+        typeof parsed.welcomeVideoCompletedAt === 'string'
+          ? parsed.welcomeVideoCompletedAt
+          : undefined,
+      welcomeVideoWatchedSeconds: watchedSeconds,
     };
   } catch {
     return seed;
@@ -429,6 +448,12 @@ function buildSnapshot(state: PersistedInductionState): InductionSnapshot {
     totalAttempts: state.attempts.length,
   };
 
+  const welcomeVideo: WelcomeVideoProgress = {
+    completed: state.welcomeVideoCompleted,
+    completedAt: state.welcomeVideoCompletedAt,
+    watchedSeconds: state.welcomeVideoWatchedSeconds,
+  };
+
   return {
     state,
     chapters,
@@ -437,6 +462,7 @@ function buildSnapshot(state: PersistedInductionState): InductionSnapshot {
     referenceChapter,
     summary,
     notifications: buildNotifications(state, summary),
+    welcomeVideo,
   };
 }
 
@@ -601,6 +627,34 @@ class InductionLearningStore {
     });
 
     return attempt;
+  };
+
+  /**
+   * Persist how far the employee has watched the mandatory welcome session.
+   * Progress only moves forward so a refresh can never be used to skip ahead.
+   */
+  saveWelcomeVideoProgress = (seconds: number): void => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return;
+    const nextSeconds = Math.floor(seconds);
+    if (nextSeconds <= this.state.welcomeVideoWatchedSeconds) return;
+    this.commit({
+      ...this.state,
+      welcomeVideoWatchedSeconds: nextSeconds,
+    });
+  };
+
+  markWelcomeVideoComplete = (watchedSeconds?: number): void => {
+    if (this.state.welcomeVideoCompleted) return;
+    const watched =
+      typeof watchedSeconds === 'number' && Number.isFinite(watchedSeconds)
+        ? Math.floor(watchedSeconds)
+        : this.state.welcomeVideoWatchedSeconds;
+    this.commit({
+      ...this.state,
+      welcomeVideoCompleted: true,
+      welcomeVideoCompletedAt: new Date().toISOString(),
+      welcomeVideoWatchedSeconds: Math.max(this.state.welcomeVideoWatchedSeconds, watched),
+    });
   };
 
   markNotificationRead = (notificationId: string): void => {

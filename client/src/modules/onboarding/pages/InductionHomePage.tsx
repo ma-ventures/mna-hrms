@@ -1,13 +1,19 @@
 import { Navigate } from 'react-router-dom';
 import { useInductionLearning } from '../hooks/useInductionLearning';
+import { WelcomeVideoPage } from './WelcomeVideoPage';
 
 /**
- * `/induction` is a reading-first experience. Send the employee straight to
- * the chapter they should work on next, so the sidebar and reader are always
- * the first thing they see.
+ * `/induction` opens with the mandatory welcome session. Once that has been
+ * watched in full, the employee is sent straight to the chapter they should
+ * work on next.
  */
 export function InductionHomePage() {
-  const { summary } = useInductionLearning();
+  const { summary, welcomeVideo } = useInductionLearning();
+
+  if (!welcomeVideo.completed) {
+    return <WelcomeVideoPage />;
+  }
+
   const current = summary.currentChapter;
 
   if (current) {
