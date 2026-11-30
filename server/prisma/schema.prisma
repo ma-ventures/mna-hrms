@@ -73,6 +73,8 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([role, isArchived, employmentStatus])
+  @@index([teamId])
   @@map("users")
 }
 
@@ -177,6 +179,7 @@ model Employee {
   officialLetters       OfficialLetter[]
   offboardingRequests   OffboardingRequest[]
 
+  @@index([departmentId])
   @@map("employees")
 }
 
@@ -420,42 +423,46 @@ enum RoundEvaluationResult {
 }
 
 model Candidate {
-  id              String                     @id @default(uuid())
-  fullName        String
-  email           String
-  phone           String
-  department      RecruitmentDepartment
-  appliedRole     String
-  visitDate       DateTime                   @default(now())
-  status          CandidateRecruitmentStatus @default(REGISTERED)
-  experienceYears Float                      @default(0)
-  currentCompany  String?
-  expectedSalary  String?
-  tags            String[]                   @default([])
-  hrInterviewer   String?
-  hrRating        Float?
-  hrFeedback      String?
-  hrEvaluatedAt   DateTime?
-  mrInterviewer   String?
-  mrRating        Float?
-  mrFeedback      String?
-  mrEvaluatedAt   DateTime?
+  id                         String                     @id @default(uuid())
+  fullName                   String
+  email                      String
+  phone                      String
+  department                 RecruitmentDepartment
+  appliedRole                String
+  visitDate                  DateTime                   @default(now())
+  status                     CandidateRecruitmentStatus @default(REGISTERED)
+  experienceYears            Float                      @default(0)
+  currentCompany             String?
+  expectedSalary             String?
+  tags                       String[]                   @default([])
+  hrInterviewer              String?
+  hrRating                   Float?
+  hrFeedback                 String?
+  hrEvaluatedAt              DateTime?
+  mrInterviewer              String?
+  mrRating                   Float?
+  mrFeedback                 String?
+  mrEvaluatedAt              DateTime?
   rejectionReason            String?
   rejectionEmailScheduledFor DateTime?
   rejectionEmailSentAt       DateTime?
   confidentialNotes          String?
-  hrVerifiedBy       String?
-  hrVerifiedAt       DateTime?
-  hrCoordinatorId    String?
-  registrationSource String                     @default("HR_PORTAL")
-  teamLeaderId       String?
-  teamLeaderName     String?
-  teamLeader         User?                      @relation("CandidateTeamLeader", fields: [teamLeaderId], references: [id], onDelete: SetNull)
-  createdAt          DateTime                   @default(now())
-  updatedAt          DateTime                   @updatedAt
-  evaluations        RoundEvaluation[]
-  officialLetters    OfficialLetter[]
+  hrVerifiedBy               String?
+  hrVerifiedAt               DateTime?
+  hrCoordinatorId            String?
+  registrationSource         String                     @default("HR_PORTAL")
+  teamLeaderId               String?
+  teamLeaderName             String?
+  teamLeader                 User?                      @relation("CandidateTeamLeader", fields: [teamLeaderId], references: [id], onDelete: SetNull)
+  createdAt                  DateTime                   @default(now())
+  updatedAt                  DateTime                   @updatedAt
+  evaluations                RoundEvaluation[]
+  officialLetters            OfficialLetter[]
 
+  @@index([department])
+  @@index([status, createdAt])
+  @@index([visitDate])
+  @@index([createdAt])
   @@index([teamLeaderId])
   @@map("candidates")
 }

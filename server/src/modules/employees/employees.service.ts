@@ -50,8 +50,31 @@ const EMPLOYEE_INCLUDE = {
   },
 } satisfies Prisma.EmployeeInclude;
 
+const EMPLOYEE_DIRECTORY_INCLUDE = {
+  department: { select: { id: true, name: true } },
+  user: {
+    select: {
+      id: true,
+      employeeId: true,
+      email: true,
+      name: true,
+      phone: true,
+      role: true,
+      employmentStatus: true,
+      dateOfJoining: true,
+      isArchived: true,
+      teamId: true,
+      team: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.EmployeeInclude;
+
 type EmployeeWithRelations = Prisma.EmployeeGetPayload<{
   include: typeof EMPLOYEE_INCLUDE;
+}>;
+
+type EmployeeDirectoryWithRelations = Prisma.EmployeeGetPayload<{
+  include: typeof EMPLOYEE_DIRECTORY_INCLUDE;
 }>;
 
 @Injectable()
@@ -127,8 +150,9 @@ export class EmployeesService {
 
     const rows = await this.prisma.employee.findMany({
       where,
-      include: EMPLOYEE_INCLUDE,
+      include: EMPLOYEE_DIRECTORY_INCLUDE,
       orderBy: { user: { employeeId: 'asc' } },
+      take: 500,
     });
 
     return rows.map((emp) => this.sanitizeEmployee(emp, currentUser));
@@ -665,7 +689,7 @@ Mark Anthony Ventures`;
    * Security Guardrail: Compensation & KYC data restricted to SUPER_ADMIN, HR_ADMIN, or self.
    */
   private sanitizeEmployee(
-    emp: EmployeeWithRelations,
+    emp: EmployeeWithRelations | EmployeeDirectoryWithRelations,
     currentUser: AuthenticatedUser,
   ) {
     const canViewSensitive =

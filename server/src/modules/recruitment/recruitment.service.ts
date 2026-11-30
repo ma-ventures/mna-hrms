@@ -234,12 +234,8 @@ export class RecruitmentService {
 
     const list = await this.prisma.candidate.findMany({
       where,
-      include: {
-        evaluations: {
-          orderBy: { evaluatedAt: 'desc' },
-        },
-      },
       orderBy: { createdAt: 'desc' },
+      take: 500,
     });
 
     if (actor?.role === 'TEAM_LEADER') {
