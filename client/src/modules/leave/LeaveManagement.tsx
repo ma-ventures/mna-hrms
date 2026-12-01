@@ -13,6 +13,8 @@ import {
 import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth } from '../auth';
+import { employeesApi } from '../employees/employees.api';
+import type { EmployeeRecord } from '../employees/types';
 import { leaveApi } from './leave.api';
 import type {
   ApprovalDecision,
@@ -125,6 +127,7 @@ export function LeaveManagement() {
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [calendarItems, setCalendarItems] = useState<LeaveRequest[]>([]);
+  const [myProfile, setMyProfile] = useState<EmployeeRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
@@ -155,14 +158,18 @@ export function LeaveManagement() {
     setError(null);
     try {
       const now = new Date();
-      const [balRes, reqRes, calRes] = await Promise.all([
+      const [balRes, reqRes, calRes, profileRes] = await Promise.all([
         leaveApi.getMyBalances(now.getUTCFullYear()),
         leaveApi.getRequests(statusFilter === 'ALL' ? undefined : { status: statusFilter }),
         leaveApi.getCalendar(calendarMonth, calendarYear),
+        user?.role !== 'SUPER_ADMIN'
+          ? employeesApi.getMyProfile().catch(() => null)
+          : Promise.resolve(null),
       ]);
       setBalances(balRes);
       setRequests(reqRes);
       setCalendarItems(calRes);
+      setMyProfile(profileRes);
     } catch (err: any) {
       setError(err?.message || 'Failed to load leave records');
     } finally {
@@ -174,16 +181,43 @@ export function LeaveManagement() {
     void loadData();
   }, [loadData]);
 
+  const myWeekOffDay = useMemo(() => {
+    const deptAndTeam = `${myProfile?.department?.name ?? ''} ${myProfile?.user?.team?.name ?? ''}`.toLowerCase();
+    // Monday (1) is week off for Sales; Sunday (0) is week off for Digital / other departments
+    return deptAndTeam.includes('sales') ? 1 : 0;
+  }, [myProfile]);
+
+  const isDateWeekOff = useCallback(
+    (dateStr: string) => {
+      const d = new Date(`${dateStr}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.getUTCDay() === myWeekOffDay;
+    },
+    [myWeekOffDay],
+  );
+
+  const countWorkingDays = useCallback(
+    (sDate: string, eDate: string) => {
+      const s = new Date(`${sDate}T00:00:00Z`);
+      const e = new Date(`${eDate}T00:00:00Z`);
+      if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
+      let count = 0;
+      const cur = new Date(s);
+      while (cur <= e) {
+        if (cur.getUTCDay() !== myWeekOffDay) count += 1;
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+      return count;
+    },
+    [myWeekOffDay],
+  );
+
   const effectiveEndDate =
     leaveType === 'HALF_DAY' || durationMode === 'SINGLE' ? startDate : endDate;
 
   const requestedDays = useMemo(() => {
     if (!startDate || !effectiveEndDate) return 0;
-    const s = new Date(startDate);
-    const e = new Date(effectiveEndDate);
-    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
-    return Math.floor((e.getTime() - s.getTime()) / 86_400_000) + 1;
-  }, [startDate, effectiveEndDate]);
+    return countWorkingDays(startDate, effectiveEndDate);
+  }, [startDate, effectiveEndDate, countWorkingDays]);
 
   const myBookedRequests = useMemo(
     () =>
@@ -347,11 +381,8 @@ export function LeaveManagement() {
 
   const calSelectedDays = useMemo(() => {
     if (!calSelectStart || !calSelectEnd) return 0;
-    const s = new Date(calSelectStart);
-    const e = new Date(calSelectEnd);
-    if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e < s) return 0;
-    return Math.floor((e.getTime() - s.getTime()) / 86_400_000) + 1;
-  }, [calSelectStart, calSelectEnd]);
+    return countWorkingDays(calSelectStart, calSelectEnd);
+  }, [calSelectStart, calSelectEnd, countWorkingDays]);
 
   const shiftCalendarMonth = (delta: number) => {
     let nextMonth = calendarMonth + delta;
@@ -378,6 +409,7 @@ export function LeaveManagement() {
   const handleCalendarDayClick = (dateStr: string) => {
     if (!canApplyLeave) return;
     if (dateStr < todayStr) return;
+    if (isDateWeekOff(dateStr)) return;
     if (hasBookedOverlap(dateStr, dateStr)) return;
 
     if (!calSelectStart || calSelectStart !== calSelectEnd || dateStr < calSelectStart) {
@@ -739,6 +771,12 @@ export function LeaveManagement() {
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
                   Pending Approval
                 </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-violet-500" />
+                  {isEmployeePortalView || user?.role === 'TEAM_LEADER'
+                    ? `Week Off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`
+                    : 'Week Off (Mon: Sales / Sun: Digital)'}
+                </span>
                 {canApplyLeave && (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#072b53]" />
@@ -834,6 +872,19 @@ export function LeaveManagement() {
                     const e = item.endDate.slice(0, 10);
                     return dateStr >= s && dateStr <= e;
                   });
+                  const dayOfWeek = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+                  const isMyWeekOff =
+                    (isEmployeePortalView || user?.role === 'TEAM_LEADER') &&
+                    dayOfWeek === myWeekOffDay;
+                  const orgWeekOffLabel =
+                    !isEmployeePortalView && user?.role !== 'TEAM_LEADER'
+                      ? dayOfWeek === 1
+                        ? 'Sales Off'
+                        : dayOfWeek === 0
+                          ? 'Digital Off'
+                          : null
+                      : null;
+
                   const myLeaves = dayLeaves.filter((item) => item.userId === user?.id);
                   const myApproved = myLeaves.some((l) => l.status === 'APPROVED');
                   const myPending = myLeaves.some((l) => l.status === 'PENDING');
@@ -841,7 +892,7 @@ export function LeaveManagement() {
                     (l) => l.status === 'APPROVED' && l.leaveType === 'WFH',
                   );
                   const isBooked = myLeaves.length > 0;
-                  const canSelect = canApplyLeave && !isPast && !isBooked;
+                  const canSelect = canApplyLeave && !isPast && !isBooked && !isMyWeekOff;
                   const canViewDayModal = (canActAsHr || canActAsTeamLead) && dayLeaves.length > 0;
 
                   return (
@@ -857,16 +908,18 @@ export function LeaveManagement() {
                       title={
                         canViewDayModal
                           ? `${dayLeaves.length} employee(s) on leave — click to view details`
-                          : myLeaves.length > 0
-                            ? myLeaves
-                                .map(
-                                  (l) =>
-                                    `${l.status}: ${formatDate(l.startDate)} - ${formatDate(l.endDate)} (${l.reason})`,
-                                )
-                                .join('\n')
-                            : canSelect
-                              ? 'Click to select date for leave'
-                              : undefined
+                          : isMyWeekOff
+                            ? `Week Off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`
+                            : myLeaves.length > 0
+                              ? myLeaves
+                                  .map(
+                                    (l) =>
+                                      `${l.status}: ${formatDate(l.startDate)} - ${formatDate(l.endDate)} (${l.reason})`,
+                                  )
+                                  .join('\n')
+                              : canSelect
+                                ? 'Click to select date for leave'
+                                : undefined
                       }
                       className={`min-h-[92px] p-2 text-left flex flex-col justify-between transition-colors ${
                         isSelected
@@ -877,9 +930,11 @@ export function LeaveManagement() {
                               ? 'bg-emerald-100/90 dark:bg-emerald-950/40'
                               : myPending
                                 ? 'bg-amber-100/70 dark:bg-amber-950/30'
-                                : canSelect || canViewDayModal
-                                  ? 'bg-white dark:bg-[#0f172a] hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                                  : 'bg-slate-50/50 dark:bg-slate-900/40'
+                                : isMyWeekOff
+                                  ? 'bg-violet-100/80 dark:bg-violet-950/35'
+                                  : canSelect || canViewDayModal
+                                    ? 'bg-white dark:bg-[#0f172a] hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                    : 'bg-slate-50/50 dark:bg-slate-900/40'
                       } ${canSelect || canViewDayModal ? 'cursor-pointer' : 'cursor-default'}`}
                     >
                       <div className="flex items-center justify-between w-full">
@@ -889,14 +944,16 @@ export function LeaveManagement() {
                               ? 'bg-[#072b53] text-white'
                               : isToday
                                 ? 'bg-amber-500 text-white'
-                                : isPast
-                                  ? 'text-slate-400'
-                                  : 'text-slate-800 dark:text-slate-200'
+                                : isMyWeekOff
+                                  ? 'text-violet-700 dark:text-violet-300'
+                                  : isPast
+                                    ? 'text-slate-400'
+                                    : 'text-slate-800 dark:text-slate-200'
                           }`}
                         >
                           {day}
                         </span>
-                        {myApproved && (
+                        {myApproved ? (
                           <span
                             className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white ${
                               myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
@@ -904,12 +961,19 @@ export function LeaveManagement() {
                           >
                             Approved
                           </span>
-                        )}
-                        {!myApproved && myPending && (
+                        ) : myPending ? (
                           <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
                             Pending
                           </span>
-                        )}
+                        ) : isMyWeekOff ? (
+                          <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-violet-200/80 text-violet-900 border border-violet-300">
+                            Week Off
+                          </span>
+                        ) : orgWeekOffLabel ? (
+                          <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-200">
+                            {orgWeekOffLabel}
+                          </span>
+                        ) : null}
                       </div>
 
                       <div className="space-y-1 mt-1.5 w-full">

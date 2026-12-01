@@ -19,6 +19,7 @@ import {
   LogOut,
   UserX,
   ArrowLeftRight,
+  CreditCard,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
@@ -80,6 +81,11 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         path: '/assets',
         icon: Laptop,
         hideWhenPermission: 'assets:manage_all',
+      },
+      {
+        name: 'My ID Card',
+        path: '/my-id-card',
+        icon: CreditCard,
       },
     ],
   },
@@ -284,7 +290,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               if (user.isOffboardedGraceAccess) {
                 return item.path === '/official-letters';
               }
-              if (user.role === 'SUPER_ADMIN' && item.path === '/official-letters') {
+              if (
+                user.role === 'SUPER_ADMIN' &&
+                (item.path === '/official-letters' || item.path === '/my-id-card')
+              ) {
                 return false;
               }
               if (item.hideWhenPermission && hasPermission(item.hideWhenPermission)) {
