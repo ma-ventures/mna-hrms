@@ -55,7 +55,7 @@ describe('SettingsService', () => {
   it('should prevent deleting a department that still has employees', async () => {
     prisma.department.findUnique.mockResolvedValue({
       id: 'd-1',
-      name: 'Sales & Leasing',
+      name: 'Sales',
       _count: { employees: 5 },
     });
 

@@ -83,7 +83,7 @@ export class CreateAssetDto {
   @MaxLength(40)
   employeeCode?: string;
 
-  @ApiPropertyOptional({ example: 'Sales & Leasing' })
+  @ApiPropertyOptional({ example: 'Sales' })
   @IsOptional()
   @IsString()
   @MaxLength(100)

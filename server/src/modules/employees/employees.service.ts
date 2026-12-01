@@ -806,6 +806,71 @@ Mark Anthony Ventures`;
     };
   }
 
+  async verifyIdCard(employeeCode: string, meta?: RequestMeta) {
+    const code = employeeCode.trim();
+    const emp = await this.prisma.employee.findFirst({
+      where: {
+        user: {
+          employeeId: { equals: code, mode: 'insensitive' },
+        },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            employeeId: true,
+            name: true,
+            email: true,
+            phone: true,
+            employmentStatus: true,
+            isArchived: true,
+            role: true,
+          },
+        },
+        department: {
+          select: { name: true },
+        },
+      },
+    });
+
+    if (!emp) {
+      throw new NotFoundException('Employee ID card not found.');
+    }
+
+    const isActive = Boolean(
+      !emp.user.isArchived &&
+        (emp.user.employmentStatus === EmploymentStatus.ACTIVE ||
+          emp.user.employmentStatus === EmploymentStatus.ON_NOTICE),
+    );
+
+    await this.auditService.log({
+      actorUserId: emp.userId,
+      targetUserId: emp.userId,
+      actionType: 'ID_CARD_QR_SCAN',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: {
+        employeeCode: emp.user.employeeId,
+        isActive,
+        status: emp.user.employmentStatus,
+        scannedAt: new Date().toISOString(),
+      },
+    });
+
+    return {
+      employeeCode: emp.user.employeeId,
+      name: emp.user.name || '',
+      designation: emp.jobTitle || '',
+      department: emp.department?.name || null,
+      email: emp.user.email || null,
+      phone: emp.user.phone || null,
+      profileImage: emp.photoUrl || null,
+      joiningDate: emp.hireDate,
+      isActive,
+      status: emp.user.employmentStatus,
+    };
+  }
+
   private maskValue(value: string) {
     if (value.length <= 4) return 'XXXX';
     return `${'X'.repeat(value.length - 4)}${value.slice(-4)}`;
