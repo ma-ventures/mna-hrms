@@ -1,24 +1,335 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import { MailService } from '../../shared/mail/mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+
+const LEARNING_CHAPTER_NUMBERS = Array.from(
+  { length: 18 },
+  (_, index) => index + 1,
+);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function latestTimestamp(first: unknown, second: unknown): string | undefined {
+  const firstValue = typeof first === 'string' ? first : undefined;
+  const secondValue = typeof second === 'string' ? second : undefined;
+  if (!firstValue) return secondValue;
+  if (!secondValue) return firstValue;
+  return firstValue > secondValue ? firstValue : secondValue;
+}
+
+function earliestTimestamp(
+  first: unknown,
+  second: unknown,
+): string | undefined {
+  const firstValue = typeof first === 'string' ? first : undefined;
+  const secondValue = typeof second === 'string' ? second : undefined;
+  if (!firstValue) return secondValue;
+  if (!secondValue) return firstValue;
+  return firstValue < secondValue ? firstValue : secondValue;
+}
+
+function mergeChapterRecord(
+  existing: unknown,
+  incoming: unknown,
+): Record<string, unknown> {
+  const previous = isRecord(existing) ? existing : {};
+  const next = isRecord(incoming) ? incoming : {};
+  const readingRank: Record<string, number> = {
+    not_started: 0,
+    reading: 1,
+    read: 2,
+  };
+  const oldReadingStatus =
+    typeof previous.readingStatus === 'string'
+      ? previous.readingStatus
+      : 'not_started';
+  const newReadingStatus =
+    typeof next.readingStatus === 'string' ? next.readingStatus : 'not_started';
+
+  return {
+    ...previous,
+    ...next,
+    readingStatus:
+      (readingRank[oldReadingStatus] ?? 0) >
+      (readingRank[newReadingStatus] ?? 0)
+        ? oldReadingStatus
+        : newReadingStatus,
+    readingCompletedAt:
+      earliestTimestamp(previous.readingCompletedAt, next.readingCompletedAt) ??
+      null,
+    completed: previous.completed === true || next.completed === true,
+    completedAt:
+      earliestTimestamp(previous.completedAt, next.completedAt) ?? null,
+    lastAccessedAt:
+      latestTimestamp(previous.lastAccessedAt, next.lastAccessedAt) ?? null,
+    lastScore:
+      typeof next.lastAccessedAt === 'string' &&
+      (typeof previous.lastAccessedAt !== 'string' ||
+        next.lastAccessedAt >= previous.lastAccessedAt)
+        ? typeof next.lastScore === 'number'
+          ? next.lastScore
+          : 0
+        : typeof previous.lastScore === 'number'
+          ? previous.lastScore
+          : 0,
+    bestScore: Math.max(
+      typeof previous.bestScore === 'number' ? previous.bestScore : 0,
+      typeof next.bestScore === 'number' ? next.bestScore : 0,
+    ),
+  };
+}
+
+function mergeLearningState(
+  existing: unknown,
+  incoming: unknown,
+): Prisma.InputJsonValue {
+  const previous: Record<string, unknown> = isRecord(existing) ? existing : {};
+  const next: Record<string, unknown> = isRecord(incoming) ? incoming : {};
+  const oldChapters = isRecord(previous.chapters) ? previous.chapters : {};
+  const newChapters = isRecord(next.chapters) ? next.chapters : {};
+  const chapters: Record<string, unknown> = {};
+
+  for (const chapterNumber of new Set([
+    ...Object.keys(oldChapters),
+    ...Object.keys(newChapters),
+  ])) {
+    chapters[chapterNumber] = mergeChapterRecord(
+      oldChapters[chapterNumber],
+      newChapters[chapterNumber],
+    );
+  }
+
+  const oldAttempts = Array.isArray(previous.attempts) ? previous.attempts : [];
+  const newAttempts = Array.isArray(next.attempts) ? next.attempts : [];
+  const attempts = new Map<string, unknown>();
+  for (const attempt of [...oldAttempts, ...newAttempts]) {
+    if (isRecord(attempt) && typeof attempt.id === 'string') {
+      attempts.set(attempt.id, attempt);
+    }
+  }
+
+  const notificationsRead = Array.from(
+    new Set([
+      ...(Array.isArray(previous.notificationsRead)
+        ? previous.notificationsRead.filter(
+            (id): id is string => typeof id === 'string',
+          )
+        : []),
+      ...(Array.isArray(next.notificationsRead)
+        ? next.notificationsRead.filter(
+            (id): id is string => typeof id === 'string',
+          )
+        : []),
+    ]),
+  );
+  const oldWatched =
+    typeof previous.welcomeVideoWatchedSeconds === 'number'
+      ? previous.welcomeVideoWatchedSeconds
+      : 0;
+  const newWatched =
+    typeof next.welcomeVideoWatchedSeconds === 'number'
+      ? next.welcomeVideoWatchedSeconds
+      : 0;
+
+  return {
+    ...previous,
+    ...next,
+    version: 1,
+    chapters,
+    attempts: Array.from(attempts.values())
+      .sort((first, second) => {
+        const firstAt =
+          isRecord(first) && typeof first.attemptedAt === 'string'
+            ? first.attemptedAt
+            : '';
+        const secondAt =
+          isRecord(second) && typeof second.attemptedAt === 'string'
+            ? second.attemptedAt
+            : '';
+        return secondAt.localeCompare(firstAt);
+      })
+      .slice(0, 500),
+    notificationsRead,
+    welcomeVideoCompleted:
+      previous.welcomeVideoCompleted === true ||
+      next.welcomeVideoCompleted === true,
+    welcomeVideoCompletedAt:
+      earliestTimestamp(
+        previous.welcomeVideoCompletedAt,
+        next.welcomeVideoCompletedAt,
+      ) ?? null,
+    welcomeVideoWatchedSeconds: Math.max(oldWatched, newWatched),
+  } as Prisma.InputJsonValue;
+}
+
+function isWelcomeVideoComplete(state: unknown): boolean {
+  return isRecord(state) && state.welcomeVideoCompleted === true;
+}
+
+function isInductionComplete(state: unknown): boolean {
+  if (!isRecord(state) || state.welcomeVideoCompleted !== true) {
+    return false;
+  }
+
+  const chapters = state.chapters;
+  if (!isRecord(chapters)) return false;
+
+  const isChapterComplete = (chapterNumber: number) => {
+    const chapter = chapters[String(chapterNumber)];
+    return isRecord(chapter) && chapter.completed === true;
+  };
+
+  return (
+    LEARNING_CHAPTER_NUMBERS.every(isChapterComplete) && isChapterComplete(21)
+  );
+}
 
 @Injectable()
 export class OnboardingService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(OnboardingService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+    private readonly mailService: MailService,
+  ) {}
+
+  async getLearningState(userId: string) {
+    const saved = await this.prisma.inductionLearningState.findUnique({
+      where: { userId },
+      select: { state: true, updatedAt: true },
+    });
+
+    return {
+      state: saved?.state ?? null,
+      updatedAt: saved?.updatedAt ?? null,
+    };
+  }
+
+  async saveLearningState(
+    user: AuthenticatedUser,
+    state: Record<string, unknown>,
+  ) {
+    const serialized = JSON.stringify(state);
+    if (
+      state.version !== 1 ||
+      !isRecord(state.chapters) ||
+      !Array.isArray(state.attempts) ||
+      typeof state.welcomeVideoCompleted !== 'boolean' ||
+      typeof state.welcomeVideoWatchedSeconds !== 'number' ||
+      !Number.isFinite(state.welcomeVideoWatchedSeconds) ||
+      state.welcomeVideoWatchedSeconds < 0 ||
+      state.welcomeVideoWatchedSeconds > 60 * 60 ||
+      !state.attempts.every(
+        (attempt) => isRecord(attempt) && attempt.employeeId === user.id,
+      ) ||
+      !serialized ||
+      serialized.length > 1_000_000
+    ) {
+      throw new BadRequestException(
+        'The induction progress payload is invalid.',
+      );
+    }
+
+    const inputState = JSON.parse(serialized) as Prisma.InputJsonValue;
+    const existing = await this.prisma.inductionLearningState.findUnique({
+      where: { userId: user.id },
+      select: { state: true },
+    });
+    const mergedState = mergeLearningState(existing?.state ?? null, inputState);
+    const saved = await this.prisma.inductionLearningState.upsert({
+      where: { userId: user.id },
+      update: { state: mergedState },
+      create: { userId: user.id, state: mergedState },
+    });
+
+    if (isWelcomeVideoComplete(saved.state)) {
+      const claim = await this.prisma.inductionLearningState.updateMany({
+        where: { userId: user.id, welcomeSessionNotifiedAt: null },
+        data: { welcomeSessionNotifiedAt: new Date() },
+      });
+      if (claim.count > 0) {
+        await this.sendMilestoneNotification(
+          user,
+          'Welcome session complete',
+          'You completed the MA Ventures welcome session. Your induction handbook is ready.',
+        );
+      }
+    }
+
+    if (isInductionComplete(saved.state)) {
+      const claim = await this.prisma.inductionLearningState.updateMany({
+        where: { userId: user.id, completionNotifiedAt: null },
+        data: { completionNotifiedAt: new Date() },
+      });
+      if (claim.count > 0) {
+        await this.sendMilestoneNotification(
+          user,
+          'Induction completed',
+          'Congratulations! You completed all induction chapters and the final assessment.',
+        );
+      }
+    }
+
+    return { state: saved.state, updatedAt: saved.updatedAt };
+  }
+
+  private async sendMilestoneNotification(
+    user: AuthenticatedUser,
+    title: string,
+    message: string,
+  ) {
+    await this.notificationsService.notifyUser(user.id, {
+      title,
+      message,
+      type: 'INDUCTION_PROGRESS',
+      link: '/induction',
+    });
+
+    if (!user.email) {
+      this.logger.warn(
+        `Skipped induction milestone email for user ${user.id}: email is missing.`,
+      );
+      return;
+    }
+    if (!this.mailService.isConfigured()) {
+      this.logger.warn(
+        `Skipped induction milestone email for user ${user.id}: SMTP is not configured.`,
+      );
+      return;
+    }
+
+    void this.mailService
+      .sendMail({
+        to: user.email,
+        subject: `MA Ventures Induction: ${title}`,
+        text: `${user.name},\n\n${message}\n\nYou can view your induction progress from the HRMS dashboard.\n\nMA Ventures HR`,
+      })
+      .catch((error: unknown) => {
+        this.logger.error(
+          `Failed to send induction milestone email for user ${user.id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      });
+  }
 
   /**
    * Retrieves employee induction details
    */
-  async getEmployeeInduction(emailOrId?: string) {
-    const user = await this.prisma.user.findFirst({
-      where: emailOrId
-        ? {
-            OR: [
-              { email: emailOrId },
-              { id: emailOrId },
-              { employeeId: emailOrId },
-            ],
-          }
-        : { email: 'rahul.sharma@maventures.com' },
+  async getEmployeeInduction(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
       include: {
         employee: {
           include: {
@@ -29,34 +340,33 @@ export class OnboardingService {
     });
 
     if (!user) {
-      return {
-        id: 'emp-1042',
-        employeeCode: 'MA-2026-089',
-        fullName: 'Rahul Sharma',
-        department: 'Real Estate Advisory & Investments',
-        designation: 'Senior Investment Advisor',
-        joiningDate: '10 Feb 2026',
-        email: 'rahul.sharma@maventures.com',
-        profileImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
-      };
+      throw new NotFoundException('Employee profile not found');
     }
 
     return {
       id: user.id,
       employeeCode: user.employeeId || 'MA-2026-089',
       fullName: user.name,
-      department: user.employee?.department?.name || 'Real Estate Advisory & Investments',
+      department:
+        user.employee?.department?.name || 'Real Estate Advisory & Investments',
       designation: user.employee?.jobTitle || 'Senior Investment Advisor',
-      joiningDate: user.dateOfJoining ? user.dateOfJoining.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '10 Feb 2026',
+      joiningDate: user.dateOfJoining
+        ? user.dateOfJoining.toLocaleDateString('en-GB', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          })
+        : '10 Feb 2026',
       email: user.email,
-      profileImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
+      profileImage:
+        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=250',
     };
   }
 
   /**
    * Retrieves all 7 core sessions with chapter IDs and calculated completion status
    */
-  async getInductionSessions(userId?: string) {
+  async getInductionSessions(userId: string) {
     const employee = await this.getEmployeeInduction(userId);
     const sessions = await this.prisma.inductionSession.findMany({
       orderBy: { orderIndex: 'asc' },
@@ -119,7 +429,7 @@ export class OnboardingService {
   /**
    * Retrieves all 22 chapters with individual user progress
    */
-  async getInductionChapters(userId?: string) {
+  async getInductionChapters(userId: string) {
     const employee = await this.getEmployeeInduction(userId);
     const chapters = await this.prisma.inductionChapter.findMany({
       orderBy: { orderIndex: 'asc' },
@@ -132,8 +442,11 @@ export class OnboardingService {
 
     return chapters.map((c) => {
       const prog = c.progress[0];
-      const rawStatus = prog?.status?.toLowerCase() || (c.isResource ? 'locked' : 'not_started');
-      const progressPercentage = prog?.progressPercentage ?? (rawStatus === 'completed' ? 100 : 0);
+      const rawStatus =
+        prog?.status?.toLowerCase() ||
+        (c.isResource ? 'locked' : 'not_started');
+      const progressPercentage =
+        prog?.progressPercentage ?? (rawStatus === 'completed' ? 100 : 0);
 
       return {
         id: c.id,
@@ -153,20 +466,30 @@ export class OnboardingService {
   /**
    * Dynamically calculates induction metrics from live progress records
    */
-  async getInductionProgress(userId?: string) {
+  async getInductionProgress(userId: string) {
     const employee = await this.getEmployeeInduction(userId);
     const chapters = await this.getInductionChapters(employee.id);
     const sessions = await this.getInductionSessions(employee.id);
 
     const totalChapters = chapters.length;
-    const completedChapters = chapters.filter((c) => c.status === 'completed').length;
-    const completedSessions = sessions.filter((s) => s.status === 'completed').length;
+    const completedChapters = chapters.filter(
+      (c) => c.status === 'completed',
+    ).length;
+    const completedSessions = sessions.filter(
+      (s) => s.status === 'completed',
+    ).length;
     const totalSessions = sessions.length;
 
-    const overallPercentage = Math.round((completedChapters / totalChapters) * 100);
+    const overallPercentage = Math.round(
+      (completedChapters / totalChapters) * 100,
+    );
 
-    const nextChapter = chapters.find((c) => c.status !== 'completed' && !c.isResource) || chapters[0];
-    const currentSessionId = nextChapter ? nextChapter.sessionId : sessions[0].id;
+    const nextChapter =
+      chapters.find((c) => c.status !== 'completed' && !c.isResource) ||
+      chapters[0];
+    const currentSessionId = nextChapter
+      ? nextChapter.sessionId
+      : sessions[0].id;
 
     let status = 'Not Started';
     if (completedChapters === totalChapters) status = 'Completed';
@@ -190,8 +513,9 @@ export class OnboardingService {
   /**
    * Retrieves active announcements / reminders
    */
-  async getNotifications(userId?: string) {
+  async getNotifications(userId: string) {
     const notifications = await this.prisma.inductionNotification.findMany({
+      where: { userId },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -210,9 +534,9 @@ export class OnboardingService {
   /**
    * Marks a notification as read
    */
-  async markNotificationRead(id: string) {
+  async markNotificationRead(id: string, userId: string) {
     await this.prisma.inductionNotification.updateMany({
-      where: { id },
+      where: { id, userId },
       data: { read: true },
     });
     return { success: true };
@@ -221,7 +545,12 @@ export class OnboardingService {
   /**
    * Updates chapter progress dynamically (e.g. marking complete)
    */
-  async updateChapterProgress(chapterId: string, status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'LOCKED', progressPercentage = 100, userId?: string) {
+  async updateChapterProgress(
+    chapterId: string,
+    status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'LOCKED',
+    userId: string,
+    progressPercentage = 100,
+  ) {
     const employee = await this.getEmployeeInduction(userId);
     const chapter = await this.prisma.inductionChapter.findUnique({
       where: { id: chapterId },
