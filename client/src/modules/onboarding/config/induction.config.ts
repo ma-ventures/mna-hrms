@@ -27,7 +27,7 @@ const FALLBACK_EMPLOYEE: EmployeeProfile = {
   fullName: 'Rahul Sharma',
   firstName: 'Rahul',
   department: 'Real Estate Advisory & Investments',
-  designation: 'Senior Investment Advisor',
+  designation: 'Senior Sales Executive',
   email: 'rahul.sharma@maventures.com',
   joiningDate: '10 Feb 2026',
 };

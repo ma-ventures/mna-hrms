@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { httpClient } from '../../services/httpClient';
 import {
   LayoutDashboard,
   Users,
@@ -231,6 +232,23 @@ export function AppLayout({ children }: { children: ReactNode }) {
     navigate('/login');
   };
 
+  const [jobTitle, setJobTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    httpClient
+      .get<{ jobTitle?: string; employee?: { jobTitle?: string } }>('/employees/me')
+      .then((data) => {
+        if (active) {
+          setJobTitle(data?.jobTitle || data?.employee?.jobTitle || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
+
   const userInitials = user.name
     ? user.name
       .split(' ')
@@ -429,8 +447,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
                     {employeeMode
-                      ? `Employee (${user.employeeId ?? 'Self'})`
-                      : roleConfig.title}
+                      ? `${jobTitle || 'Employee'} (${user.employeeId ?? 'Self'})`
+                      : jobTitle || roleConfig.title}
                   </div>
                 </div>
                 <button

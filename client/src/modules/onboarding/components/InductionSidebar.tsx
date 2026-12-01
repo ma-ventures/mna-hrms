@@ -194,7 +194,7 @@ export const InductionSidebar: React.FC<InductionSidebarProps> = ({
                   {employee?.employeeCode || 'MA-2026-089'}
                 </p>
                 <p className="text-[10px] text-stone-400 truncate">
-                  {employee?.designation || 'Senior Investment Advisor'}
+                  {employee?.designation || 'Team Member'}
                 </p>
               </div>
             </div>
