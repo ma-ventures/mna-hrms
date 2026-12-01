@@ -73,6 +73,16 @@ export interface ChapterProgressRecord {
   bestScore?: number;
 }
 
+export interface PersistedInductionState {
+  version: number;
+  chapters: Record<number, ChapterProgressRecord>;
+  attempts: AssessmentAttempt[];
+  notificationsRead: string[];
+  welcomeVideoCompleted: boolean;
+  welcomeVideoCompletedAt?: string;
+  welcomeVideoWatchedSeconds: number;
+}
+
 /** The mandatory welcome session that gates the rest of the induction. */
 export interface WelcomeVideoProgress {
   completed: boolean;

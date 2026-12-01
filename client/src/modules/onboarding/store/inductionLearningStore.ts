@@ -14,18 +14,9 @@ import type {
   ChapterView,
   InductionNotification,
   InductionSummary,
+  PersistedInductionState,
   WelcomeVideoProgress,
 } from '../types/learning.types';
-
-interface PersistedInductionState {
-  version: number;
-  chapters: Record<number, ChapterProgressRecord>;
-  attempts: AssessmentAttempt[];
-  notificationsRead: string[];
-  welcomeVideoCompleted: boolean;
-  welcomeVideoCompletedAt?: string;
-  welcomeVideoWatchedSeconds: number;
-}
 
 export interface InductionSnapshot {
   state: PersistedInductionState;
@@ -130,69 +121,77 @@ function sanitizeRecord(value: unknown): ChapterProgressRecord {
   };
 }
 
-function loadState(): PersistedInductionState {
+function storageKey(employeeId: string): string {
+  return `${INDUCTION_CONFIG.storageKey}:${employeeId}`;
+}
+
+function sanitizePersistedState(value: unknown): PersistedInductionState | null {
+  const seed = createInitialState();
+  if (
+    !isRecord(value) ||
+    value.version !== INDUCTION_CONFIG.storeVersion ||
+    !isRecord(value.chapters)
+  ) {
+    return null;
+  }
+
+  const chapters = { ...seed.chapters };
+  for (const [key, record] of Object.entries(value.chapters)) {
+    const chapterNumber = Number(key);
+    if (chapters[chapterNumber]) {
+      chapters[chapterNumber] = sanitizeRecord(record);
+    }
+  }
+
+  const attempts = Array.isArray(value.attempts)
+    ? value.attempts
+      .map(sanitizeAttempt)
+      .filter((attempt): attempt is AssessmentAttempt => attempt !== null)
+      .sort(
+        (first, second) =>
+          new Date(second.attemptedAt).getTime() - new Date(first.attemptedAt).getTime(),
+      )
+    : [];
+
+  const watchedSeconds =
+    typeof value.welcomeVideoWatchedSeconds === 'number' &&
+    Number.isFinite(value.welcomeVideoWatchedSeconds)
+      ? Math.max(0, Math.floor(value.welcomeVideoWatchedSeconds))
+      : 0;
+
+  return {
+    version: INDUCTION_CONFIG.storeVersion,
+    chapters,
+    attempts,
+    notificationsRead: Array.isArray(value.notificationsRead)
+      ? value.notificationsRead.filter((id): id is string => typeof id === 'string')
+      : [],
+    welcomeVideoCompleted: Boolean(value.welcomeVideoCompleted),
+    welcomeVideoCompletedAt:
+      typeof value.welcomeVideoCompletedAt === 'string'
+        ? value.welcomeVideoCompletedAt
+        : undefined,
+    welcomeVideoWatchedSeconds: watchedSeconds,
+  };
+}
+
+function loadState(employeeId: string): PersistedInductionState {
   const seed = createInitialState();
   if (typeof window === 'undefined') return seed;
 
   try {
-    const raw = window.localStorage.getItem(INDUCTION_CONFIG.storageKey);
+    const raw = window.localStorage.getItem(storageKey(employeeId));
     if (!raw) return seed;
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      !isRecord(parsed) ||
-      parsed.version !== INDUCTION_CONFIG.storeVersion ||
-      !isRecord(parsed.chapters)
-    ) {
-      return seed;
-    }
-
-    const chapters = { ...seed.chapters };
-    for (const [key, value] of Object.entries(parsed.chapters)) {
-      const chapterNumber = Number(key);
-      if (chapters[chapterNumber]) {
-        chapters[chapterNumber] = sanitizeRecord(value);
-      }
-    }
-
-    const attempts = Array.isArray(parsed.attempts)
-      ? parsed.attempts
-        .map(sanitizeAttempt)
-        .filter((attempt): attempt is AssessmentAttempt => attempt !== null)
-        .sort(
-          (first, second) =>
-            new Date(second.attemptedAt).getTime() - new Date(first.attemptedAt).getTime(),
-        )
-      : [];
-
-    const watchedSeconds =
-      typeof parsed.welcomeVideoWatchedSeconds === 'number' &&
-      Number.isFinite(parsed.welcomeVideoWatchedSeconds)
-        ? Math.max(0, Math.floor(parsed.welcomeVideoWatchedSeconds))
-        : 0;
-
-    return {
-      version: INDUCTION_CONFIG.storeVersion,
-      chapters,
-      attempts,
-      notificationsRead: Array.isArray(parsed.notificationsRead)
-        ? parsed.notificationsRead.filter((id): id is string => typeof id === 'string')
-        : [],
-      welcomeVideoCompleted: Boolean(parsed.welcomeVideoCompleted),
-      welcomeVideoCompletedAt:
-        typeof parsed.welcomeVideoCompletedAt === 'string'
-          ? parsed.welcomeVideoCompletedAt
-          : undefined,
-      welcomeVideoWatchedSeconds: watchedSeconds,
-    };
+    return sanitizePersistedState(JSON.parse(raw)) ?? seed;
   } catch {
     return seed;
   }
 }
 
-function persist(state: PersistedInductionState) {
+function persist(state: PersistedInductionState, employeeId: string) {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(INDUCTION_CONFIG.storageKey, JSON.stringify(state));
+    window.localStorage.setItem(storageKey(employeeId), JSON.stringify(state));
   } catch {
     // Private browsing or quota limits: keep the in-memory session working.
   }
@@ -467,7 +466,8 @@ function buildSnapshot(state: PersistedInductionState): InductionSnapshot {
 }
 
 class InductionLearningStore {
-  private state: PersistedInductionState = loadState();
+  private activeEmployeeId = getEmployeeId();
+  private state: PersistedInductionState = loadState(this.activeEmployeeId);
   private snapshot: InductionSnapshot = buildSnapshot(this.state);
   private listeners = new Set<Listener>();
   private storageBound = false;
@@ -484,6 +484,21 @@ class InductionLearningStore {
   };
 
   getSnapshot = (): InductionSnapshot => this.snapshot;
+
+  switchEmployee = (employeeId: string): void => {
+    if (!employeeId || employeeId === this.activeEmployeeId) return;
+    this.activeEmployeeId = employeeId;
+    this.commit(loadState(employeeId), false);
+  };
+
+  restoreState = (state: unknown): void => {
+    const sanitized = sanitizePersistedState(state);
+    if (!sanitized) {
+      throw new Error('The saved induction progress has an unsupported format.');
+    }
+    if (JSON.stringify(sanitized) === JSON.stringify(this.state)) return;
+    this.commit(sanitized);
+  };
 
   getChapter = (chapterNumber: number): ChapterView | null =>
     this.snapshot.chapters.find(
@@ -683,7 +698,7 @@ class InductionLearningStore {
   };
 
   refreshFromStorage = (): void => {
-    this.commit(loadState(), false);
+    this.commit(loadState(this.activeEmployeeId), false);
   };
 
   private requireChapter(chapterNumber: number): ChapterView {
@@ -711,7 +726,7 @@ class InductionLearningStore {
   private commit(nextState: PersistedInductionState, shouldPersist = true) {
     this.state = nextState;
     this.snapshot = buildSnapshot(nextState);
-    if (shouldPersist) persist(nextState);
+    if (shouldPersist) persist(nextState, this.activeEmployeeId);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(UPDATE_EVENT));
     }
@@ -722,8 +737,8 @@ class InductionLearningStore {
     if (this.storageBound || typeof window === 'undefined') return;
     this.storageBound = true;
     window.addEventListener('storage', (event) => {
-      if (event.key === INDUCTION_CONFIG.storageKey) {
-        this.commit(loadState(), false);
+      if (event.key === storageKey(this.activeEmployeeId)) {
+        this.commit(loadState(this.activeEmployeeId), false);
       }
     });
   }
