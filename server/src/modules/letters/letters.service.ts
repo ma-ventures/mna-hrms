@@ -36,6 +36,8 @@ export class LettersService {
         ? 'OL'
         : letterType === LetterType.EXPERIENCE_LETTER
         ? 'EL'
+        : letterType === LetterType.RELIEVING_LETTER
+        ? 'RL'
         : 'IL';
     const refNumber = `MAV/HR/${prefix}/${year}/${String(count + 1).padStart(4, '0')}`;
 
@@ -120,6 +122,8 @@ export class LettersService {
           ? 'OFFER_LETTER_GENERATED'
           : letterType === LetterType.EXPERIENCE_LETTER
           ? 'EXPERIENCE_LETTER_GENERATED'
+          : letterType === LetterType.RELIEVING_LETTER
+          ? 'RELIEVING_LETTER_GENERATED'
           : 'INTERNSHIP_LETTER_GENERATED';
 
       await this.auditService.log({
@@ -334,9 +338,12 @@ export class LettersService {
 
     const recipient = dto?.recipientEmail?.trim() || letter.recipientEmail;
     const isExperience = letter.letterType === LetterType.EXPERIENCE_LETTER;
+    const isRelieving = letter.letterType === LetterType.RELIEVING_LETTER;
     const defaultSubject = isExperience
-      ? `Experience & Relieving Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
-      : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`;
+      ? `Experience & Relieving Letters — ${letter.recipientName} (Ref: ${letter.refNumber})`
+      : isRelieving
+        ? `Relieving Letter — ${letter.recipientName} (Ref: ${letter.refNumber})`
+        : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`;
     const subject = dto?.subject?.trim() || defaultSubject;
 
     // 1. Prepare PDF Attachment
@@ -357,9 +364,36 @@ export class LettersService {
     }
 
     const safeRecipientName = letter.recipientName.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const defaultPrefix = isExperience ? 'Experience_Letter' : 'Offer_Letter';
+    const defaultPrefix = isExperience
+      ? 'Experience_Letter'
+      : isRelieving
+        ? 'Relieving_Letter'
+        : 'Offer_Letter';
     const attachmentFileName =
       dto?.pdfFileName?.trim() || `${defaultPrefix}_${safeRecipientName}.pdf`;
+
+    const attachments: Array<{ filename: string; content: Buffer; contentType: string }> = [
+      {
+        filename: attachmentFileName,
+        content: pdfBuffer,
+        contentType: 'application/pdf',
+      },
+    ];
+
+    if (dto?.secondaryPdfBase64) {
+      const cleanSec = dto.secondaryPdfBase64
+        .replace(/^data:[^,]+,/, '')
+        .replace(/\s+/g, '');
+      const decodedSec = Buffer.from(cleanSec, 'base64');
+      if (decodedSec.length > 100 && decodedSec.subarray(0, 4).toString('ascii') === '%PDF') {
+        attachments.push({
+          filename:
+            dto.secondaryPdfFileName?.trim() || `Relieving_Letter_${safeRecipientName}.pdf`,
+          content: decodedSec,
+          contentType: 'application/pdf',
+        });
+      }
+    }
 
     // 2. Prepare Email Body (Exact structure requested by user)
     const text = this.buildOfferLetterEmailText(letter, dto?.customMessage);
@@ -372,13 +406,7 @@ export class LettersService {
       subject,
       html,
       text,
-      attachments: [
-        {
-          filename: attachmentFileName,
-          content: pdfBuffer,
-          contentType: 'application/pdf',
-        },
-      ],
+      attachments,
     });
 
     const now = new Date();

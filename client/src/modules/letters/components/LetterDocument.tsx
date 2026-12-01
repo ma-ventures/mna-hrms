@@ -42,6 +42,7 @@ export function LetterDocument({
 
   const isOffer = letter.letterType === 'OFFER_LETTER' || !letter.letterType;
   const isExperience = letter.letterType === 'EXPERIENCE_LETTER';
+  const isRelieving = letter.letterType === 'RELIEVING_LETTER';
 
   const pronouns = getPronouns(letter.recipientGender);
   const empIdDisplay = letter.employeeCode?.trim() || 'MNA000';
@@ -66,7 +67,7 @@ export function LetterDocument({
       }}
     >
       {/* Subtle Watermark */}
-      {(showWatermark || isExperience || isOffer) && (
+      {(showWatermark || isExperience || isOffer || isRelieving) && (
         <div
           className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none"
           style={{ opacity: 0.08 }}
@@ -198,12 +199,16 @@ export function LetterDocument({
               fontSize: '14px',
               fontWeight: 700,
               color: '#111827',
-              marginBottom: isExperience ? '22px' : '18px',
-              textDecoration: isExperience ? 'underline' : 'none',
+              marginBottom: isExperience || isRelieving ? '22px' : '18px',
+              textDecoration: isExperience || isRelieving ? 'underline' : 'none',
               textUnderlineOffset: '3px',
             }}
           >
-            {isOffer ? 'Letter Of Intent' : 'EXPERIENCE & RELIEVING CERTIFICATE'}
+            {isOffer
+              ? 'Letter Of Intent'
+              : isRelieving
+                ? 'RELIEVING LETTER'
+                : 'TO WHOMSOEVER IT MAY CONCERN'}
           </div>
 
           {isOffer && (
@@ -352,76 +357,141 @@ export function LetterDocument({
 
           {isExperience && (
             <>
-              {/* Right-Aligned Date & EMP. ID. */}
+              {/* Ref No, Date & EMP. ID. */}
               <div
-                className="text-right"
+                className="flex items-start justify-between gap-4"
                 style={{
                   fontSize: '12.5px',
                   color: '#111827',
                   marginBottom: '22px',
                   lineHeight: 1.5,
+                  paddingBottom: '8px',
+                  borderBottom: '1px solid #e5e7eb',
                 }}
               >
                 <div>
-                  <strong style={{ fontWeight: 700 }}>Date:</strong> {issueDateSlash}
+                  <strong style={{ fontWeight: 700 }}>Ref No:</strong>{' '}
+                  <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                    {letter.refNumber || 'MAV/HR/EL/2026/0001'}
+                  </span>
                 </div>
-                <div>
-                  <strong style={{ fontWeight: 700 }}>EMP. ID.:</strong> {empIdDisplay}
+                <div className="text-right">
+                  <div>
+                    <strong style={{ fontWeight: 700 }}>Date:</strong> {issueDateSlash}
+                  </div>
+                  <div>
+                    <strong style={{ fontWeight: 700 }}>EMP. ID.:</strong> {empIdDisplay}
+                  </div>
                 </div>
               </div>
 
-              <div style={{ color: '#111827', fontSize: '13px', lineHeight: 1.6 }}>
+              <div style={{ color: '#111827', fontSize: '13px', lineHeight: 1.65 }}>
                 <p style={{ marginBottom: '14px' }}>
                   This is to certify that{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {pronouns.prefix} {letter.recipientName || 'Employee Name'}
-                  </strong>
-                  , Employee ID <strong style={{ fontWeight: 700 }}>{empIdDisplay}</strong>, was
-                  employed with <strong style={{ fontWeight: 700 }}>M&amp;A Ventures</strong> from{' '}
-                  <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong> to{' '}
+                  </strong>{' '}
+                  (Employee ID: <strong style={{ fontWeight: 700 }}>{empIdDisplay}</strong>) was
+                  employed with <strong style={{ fontWeight: 700 }}>Mark Anthony Ventures</strong>{' '}
+                  from <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong> to{' '}
                   <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>.
                 </p>
 
                 <p style={{ marginBottom: '14px' }}>
-                  During the period of employment, the employee served as{' '}
+                  At the time of separation, {pronouns.subj} last held the designation of{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {letter.designation || 'Designation'}
                   </strong>{' '}
                   in the{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {letter.department || 'Department'}
+                  </strong>{' '}
+                  department.
+                </p>
+
+                <p style={{ marginBottom: '14px' }}>
+                  During their tenure, we found them to be sincere, hardworking, and professional.
+                </p>
+
+                <p style={{ marginBottom: '14px' }}>
+                  We wish {pronouns.obj}{' '}
+                  <strong style={{ fontWeight: 700 }}>
+                    success and prosperity in all future endeavors.
                   </strong>
-                  .
                 </p>
 
                 <p style={{ marginBottom: '14px' }}>
-                  During {pronouns.poss} tenure with the organization, {pronouns.subj} was
-                  responsible for carrying out the duties and responsibilities assigned to{' '}
-                  {pronouns.obj} as per {pronouns.poss} role and contributed to the organization to
-                  the best of {pronouns.poss} abilities.
+                  This Experience Certificate is issued upon the employee&apos;s request for
+                  verification and employment record purposes.
                 </p>
+              </div>
+            </>
+          )}
 
+          {isRelieving && (
+            <>
+              {/* Ref No, Date & EMP. ID. */}
+              <div
+                className="flex items-start justify-between gap-4"
+                style={{
+                  fontSize: '12.5px',
+                  color: '#111827',
+                  marginBottom: '22px',
+                  lineHeight: 1.5,
+                  paddingBottom: '8px',
+                  borderBottom: '1px solid #e5e7eb',
+                }}
+              >
+                <div>
+                  <strong style={{ fontWeight: 700 }}>Ref No:</strong>{' '}
+                  <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                    {letter.refNumber || 'MAV/HR/RL/2026/0001'}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <div>
+                    <strong style={{ fontWeight: 700 }}>Date:</strong> {issueDateSlash}
+                  </div>
+                  <div>
+                    <strong style={{ fontWeight: 700 }}>EMP. ID.:</strong> {empIdDisplay}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ color: '#111827', fontSize: '13px', lineHeight: 1.65 }}>
                 <p style={{ marginBottom: '14px' }}>
-                  We further confirm that{' '}
+                  Dear{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {pronouns.prefix} {letter.recipientName || 'Employee Name'}
-                  </strong>{' '}
-                  has been relieved from {pronouns.poss} duties with effect from{' '}
-                  <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>, following
-                  completion of the required formalities and handover process.
-                </p>
-
-                <p style={{ marginBottom: '14px' }}>
-                  We appreciate the services rendered by the employee during {pronouns.poss} tenure
-                  with the organization and wish {pronouns.obj}{' '}
-                  <strong style={{ fontWeight: 700 }}>
-                    success and prosperity in all their future endeavors.
                   </strong>
+                  ,
                 </p>
 
                 <p style={{ marginBottom: '14px' }}>
-                  This certificate is being issued upon the employee&apos;s request for whatever
-                  purpose it may serve.
+                  With reference to your resignation and subsequent separation from{' '}
+                  <strong style={{ fontWeight: 700 }}>Mark Anthony Ventures</strong>, we hereby
+                  confirm that you have been relieved from your duties as{' '}
+                  <strong style={{ fontWeight: 700 }}>
+                    {letter.designation || 'Designation'}
+                  </strong>{' '}
+                  in the{' '}
+                  <strong style={{ fontWeight: 700 }}>
+                    {letter.department || 'Department'}
+                  </strong>{' '}
+                  department with effect from the close of business hours on{' '}
+                  <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>.
+                </p>
+
+                <p style={{ marginBottom: '14px' }}>
+                  We confirm that you have completed all required handover formalities, asset
+                  returns, and exit clearance procedures with the organization.
+                </p>
+
+                <p style={{ marginBottom: '14px' }}>
+                  We thank you for your contributions during your tenure with us (from{' '}
+                  <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong> to{' '}
+                  <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>) and wish you
+                  all the best in your future endeavors.
                 </p>
               </div>
             </>
@@ -430,11 +500,15 @@ export function LetterDocument({
           {/* ====================================================
               3. SIGNATORY & BLUE CIRCULAR STAMP (Exact Match)
               ==================================================== */}
-          <div style={{ marginTop: isExperience ? '28px' : '16px', fontSize: '13px', color: '#111827' }}>
-            {isOffer && <div style={{ marginBottom: '14px' }}>Yours Sincerely</div>}
-            <div style={{ fontWeight: 700, marginBottom: '12px' }}>
-              {isOffer ? 'For M and A Ventures' : 'For M&A Ventures'}
-            </div>
+          <div
+            className="flex items-end justify-between gap-4"
+            style={{ marginTop: isExperience ? '28px' : '16px', fontSize: '13px', color: '#111827' }}
+          >
+            <div>
+              {isOffer && <div style={{ marginBottom: '14px' }}>Yours Sincerely</div>}
+              <div style={{ fontWeight: 700, marginBottom: '12px' }}>
+                {isOffer ? 'For M and A Ventures' : 'For Mark Anthony Ventures'}
+              </div>
 
             {/* Official Blue Circular Stamp with Signature Inside */}
             <div style={{ margin: '8px 0 14px 4px' }}>
@@ -523,6 +597,7 @@ export function LetterDocument({
 
             <div style={{ marginTop: '14px', fontSize: '12.5px', color: '#111827' }}>{hrName}</div>
             <div style={{ marginTop: '8px', fontSize: '12.5px', color: '#1f2937' }}>{hrTitle}</div>
+            </div>
           </div>
         </div>
       </div>

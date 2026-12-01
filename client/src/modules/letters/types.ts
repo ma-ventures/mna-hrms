@@ -1,4 +1,8 @@
-export type LetterType = 'OFFER_LETTER' | 'EXPERIENCE_LETTER' | 'INTERNSHIP_LETTER';
+export type LetterType =
+  | 'OFFER_LETTER'
+  | 'EXPERIENCE_LETTER'
+  | 'RELIEVING_LETTER'
+  | 'INTERNSHIP_LETTER';
 
 export type LetterStatus = 'DRAFT' | 'ISSUED' | 'REVOKED';
 
@@ -95,6 +99,8 @@ export interface SendEmailPayload {
   subject?: string;
   pdfBase64?: string;
   pdfFileName?: string;
+  secondaryPdfBase64?: string;
+  secondaryPdfFileName?: string;
 }
 
 export interface SendEmailResponse {

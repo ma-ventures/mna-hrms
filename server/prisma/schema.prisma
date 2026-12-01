@@ -686,6 +686,7 @@ model Payslip {
 enum LetterType {
   OFFER_LETTER
   EXPERIENCE_LETTER
+  RELIEVING_LETTER
   INTERNSHIP_LETTER
 }
 

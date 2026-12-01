@@ -33,6 +33,12 @@ export class AssetsController {
     return this.assetsService.getMyAssets(user.id, user.employeeId);
   }
 
+  @Get('team')
+  @ApiOperation({ summary: 'List assets assigned to members of the Team Lead’s team' })
+  getTeamAssets(@CurrentUser() user: AuthenticatedUser) {
+    return this.assetsService.getTeamAssets(user.id);
+  }
+
   @RequirePermissions('assets:manage_all')
   @Get()
   @ApiQuery({ name: 'search', required: false })

@@ -31,8 +31,9 @@ function statusBadge(status: AssetStatus) {
 }
 
 export function AssetsManagement() {
-  const { hasPermission } = useAuth();
+  const { user, hasPermission, employeeMode } = useAuth();
   const canManageAssets = hasPermission('assets:manage_all');
+  const isTlPortal = user?.role === 'TEAM_LEADER' && !employeeMode;
   const location = useLocation();
   const navigate = useNavigate();
   const prefillAssignEmployee = (
@@ -51,6 +52,35 @@ export function AssetsManagement() {
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [tlEmployeeModal, setTlEmployeeModal] = useState<{
+    employeeName: string;
+    employeeCode: string;
+    assets: AssetAssignment[];
+  } | null>(null);
+
+  const teamEmployeeGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; employeeName: string; employeeCode: string; assets: AssetAssignment[] }
+    >();
+    for (const asset of assets) {
+      const key = asset.userId || asset.employeeCode || asset.employeeName || asset.id;
+      const existing = map.get(key);
+      if (existing) {
+        existing.assets.push(asset);
+      } else {
+        map.set(key, {
+          key,
+          employeeName: asset.employeeName || '—',
+          employeeCode: asset.employeeCode || '',
+          assets: [asset],
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.employeeName.localeCompare(b.employeeName),
+    );
+  }, [assets]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
@@ -101,8 +131,10 @@ export function AssetsManagement() {
     setLoading(true);
     try {
       if (!canManageAssets) {
-        const myAssets = await assetsApi.getMyAssets();
-        setAssets(myAssets);
+        const rows = isTlPortal
+          ? await assetsApi.getTeamAssets()
+          : await assetsApi.getMyAssets();
+        setAssets(rows);
         setEmployees([]);
         return;
       }
@@ -120,7 +152,7 @@ export function AssetsManagement() {
     } finally {
       setLoading(false);
     }
-  }, [canManageAssets, search, statusFilter]);
+  }, [canManageAssets, isTlPortal, search, statusFilter]);
 
   useEffect(() => {
     void loadData();
@@ -322,11 +354,13 @@ export function AssetsManagement() {
                 <Laptop className="w-5 h-5" />
               </span>
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                My Assigned Assets
+                {isTlPortal ? 'Team Assigned Assets' : 'My Assigned Assets'}
               </h1>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Company IT hardware and accessories currently assigned to you.
+              {isTlPortal
+                ? 'Company IT hardware and accessories currently assigned to your team members.'
+                : 'Company IT hardware and accessories currently assigned to you.'}
             </p>
           </div>
 
@@ -357,6 +391,42 @@ export function AssetsManagement() {
               </p>
             </div>
           ) : (
+            isTlPortal ? (
+              <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {teamEmployeeGroups.map((group) => (
+                  <button
+                    key={group.key}
+                    type="button"
+                    onClick={() => setTlEmployeeModal(group)}
+                    className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800/80 hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md p-4 transition-all group flex flex-col justify-between gap-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-slate-900 dark:text-white truncate group-hover:text-amber-800 dark:group-hover:text-amber-400 transition-colors">
+                          {group.employeeName}
+                        </div>
+                        {group.employeeCode && (
+                          <div className="font-mono text-[11px] text-slate-500 mt-0.5">
+                            {group.employeeCode}
+                          </div>
+                        )}
+                      </div>
+                      <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-200/70 dark:border-amber-800/60 flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0">
+                        <Laptop className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        Assets Assigned
+                      </span>
+                      <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-300 text-xs font-bold">
+                        {group.assets.length}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -415,8 +485,107 @@ export function AssetsManagement() {
                 </tbody>
               </table>
             </div>
+            )
           )}
         </div>
+
+      {tlEmployeeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setTlEmployeeModal(null)}
+        >
+          <div
+            className="w-full max-w-4xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {tlEmployeeModal.employeeName}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {tlEmployeeModal.employeeCode ? `${tlEmployeeModal.employeeCode} · ` : ''}
+                  {tlEmployeeModal.assets.length} asset{tlEmployeeModal.assets.length === 1 ? '' : 's'} assigned
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTlEmployeeModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-x-auto max-h-[70vh] overflow-y-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  <tr>
+                    <th className="py-3 px-4">Asset ID</th>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Brand &amp; Model</th>
+                    <th className="py-3 px-4">Serial Number</th>
+                    <th className="py-3 px-4">Accessories</th>
+                    <th className="py-3 px-4">Assigned On</th>
+                    <th className="py-3 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {tlEmployeeModal.assets.map((asset) => {
+                    const accessories = [
+                      asset.chargerReceived && 'Charger',
+                      asset.mouseReceived && 'Mouse',
+                      asset.keyboardReceived && 'Keyboard',
+                      asset.simCardReceived &&
+                        `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
+                    ].filter(Boolean);
+                    return (
+                      <tr key={asset.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                        <td className="py-3.5 px-4 font-mono font-bold text-amber-800 whitespace-nowrap">
+                          {asset.assetTag}
+                        </td>
+                        <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                          {asset.assetType}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
+                          {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">
+                          {asset.serialNumber || '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
+                          {accessories.length > 0 ? accessories.join(', ') : '—'}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                          {asset.collectedAt || asset.reportDate
+                            ? new Date(asset.collectedAt || asset.reportDate!).toLocaleDateString(
+                                'en-IN',
+                                { day: '2-digit', month: 'short', year: 'numeric' },
+                              )
+                            : '—'}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                            {asset.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-800 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setTlEmployeeModal(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     );
   }

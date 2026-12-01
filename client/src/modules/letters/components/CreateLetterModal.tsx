@@ -55,7 +55,7 @@ export function CreateLetterModal({
   const [employeeDropdownOpen, setEmployeeDropdownOpen] = useState(false);
 
   // Form State
-  const [letterType, setLetterType] = useState<'OFFER_LETTER' | 'EXPERIENCE_LETTER'>('OFFER_LETTER');
+  const [letterType, setLetterType] = useState<'OFFER_LETTER' | 'EXPERIENCE_LETTER' | 'RELIEVING_LETTER'>('OFFER_LETTER');
   const [candidateId, setCandidateId] = useState<string>(preSelectedCandidate?.id || '');
   const [employeeId, setEmployeeId] = useState<string>('');
   const [employeeCode, setEmployeeCode] = useState<string>('MNA001');
@@ -126,9 +126,11 @@ export function CreateLetterModal({
     };
   }, [isOpen, letterType, candidateQuery]);
 
-  // Debounced search for Employees by Employee ID or Name (Experience Letter)
+  // Debounced search for Employees by Employee ID or Name (Experience / Relieving Letter)
   useEffect(() => {
-    if (!isOpen || letterType !== 'EXPERIENCE_LETTER') return;
+    if (!isOpen || (letterType !== 'EXPERIENCE_LETTER' && letterType !== 'RELIEVING_LETTER')) {
+      return;
+    }
     const q = employeeQuery.trim();
     if (!q) {
       setEmployeeList([]);
@@ -267,9 +269,18 @@ export function CreateLetterModal({
         annualGrossCtc: letterType === 'OFFER_LETTER' ? Number(annualGrossCtc) || undefined : undefined,
         monthlyGross: letterType === 'OFFER_LETTER' ? Number(monthlyGross) || undefined : undefined,
         joiningDate: joiningDate || undefined,
-        relievingDate: letterType === 'EXPERIENCE_LETTER' ? relievingDate || undefined : undefined,
-        employeeCode: letterType === 'EXPERIENCE_LETTER' ? employeeCode.trim() || undefined : undefined,
-        recipientGender: letterType === 'EXPERIENCE_LETTER' ? recipientGender : undefined,
+        relievingDate:
+          letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER'
+            ? relievingDate || undefined
+            : undefined,
+        employeeCode:
+          letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER'
+            ? employeeCode.trim() || undefined
+            : undefined,
+        recipientGender:
+          letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER'
+            ? recipientGender
+            : undefined,
         workLocation: workLocation || 'Bangalore, Karnataka',
         reportingManager: letterType === 'OFFER_LETTER' ? reportingManager.trim() || undefined : undefined,
         probationMonths: Number(probationMonths) || 3,
@@ -299,7 +310,12 @@ export function CreateLetterModal({
 
   // Preview object synthesized from live form state
   const livePreviewData: Partial<OfficialLetter> = {
-    refNumber: letterType === 'EXPERIENCE_LETTER' ? 'MAV/HR/EL/2026/PREVIEW' : 'MAV/HR/OL/2026/PREVIEW',
+    refNumber:
+      letterType === 'EXPERIENCE_LETTER'
+        ? 'MAV/HR/EL/2026/PREVIEW'
+        : letterType === 'RELIEVING_LETTER'
+          ? 'MAV/HR/RL/2026/PREVIEW'
+          : 'MAV/HR/OL/2026/PREVIEW',
     letterType,
     status: 'ISSUED',
     recipientName: recipientName || 'Recipient Name',
@@ -439,8 +455,8 @@ export function CreateLetterModal({
               </div>
             )}
 
-            {/* Debounced Search & Import from Employees (Experience Letter) */}
-            {letterType === 'EXPERIENCE_LETTER' && (
+            {/* Debounced Search & Import from Employees (Experience / Relieving Letter) */}
+            {(letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER') && (
               <div className="relative p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
@@ -519,28 +535,39 @@ export function CreateLetterModal({
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                   Document Type
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setLetterType('OFFER_LETTER')}
-                    className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       letterType === 'OFFER_LETTER'
                         ? 'bg-[#072b53] text-white shadow-xs'
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
-                    Job Offer Letter
+                    Job Offer
                   </button>
                   <button
                     type="button"
                     onClick={() => setLetterType('EXPERIENCE_LETTER')}
-                    className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       letterType === 'EXPERIENCE_LETTER'
                         ? 'bg-[#072b53] text-white shadow-xs'
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
-                    Experience Letter
+                    Experience
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLetterType('RELIEVING_LETTER')}
+                    className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      letterType === 'RELIEVING_LETTER'
+                        ? 'bg-[#072b53] text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    Relieving
                   </button>
                 </div>
               </div>

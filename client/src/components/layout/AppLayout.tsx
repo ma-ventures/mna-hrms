@@ -291,10 +291,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 return item.path === '/official-letters';
               }
               if (
-                user.role === 'SUPER_ADMIN' &&
-                (item.path === '/official-letters' || item.path === '/my-id-card')
+                (user.role === 'SUPER_ADMIN' ||
+                  user.role === 'HR_ADMIN' ||
+                  user.role === 'HR_COORDINATOR' ||
+                  user.role === 'TEAM_LEADER') &&
+                !employeeMode
               ) {
-                return false;
+                if (item.path === '/official-letters' || item.path === '/my-id-card') {
+                  return false;
+                }
+                if (user.role === 'TEAM_LEADER' && item.path === '/recruitment') {
+                  return true;
+                }
               }
               if (item.hideWhenPermission && hasPermission(item.hideWhenPermission)) {
                 return false;

@@ -10,6 +10,8 @@ import type {
 export const assetsApi = {
   getMyAssets: () => httpClient.get<AssetAssignment[]>('/assets/my'),
 
+  getTeamAssets: () => httpClient.get<AssetAssignment[]>('/assets/team'),
+
   list: (params?: { search?: string; status?: AssetStatus }) =>
     httpClient.get<AssetAssignment[]>('/assets', { params }),
 
