@@ -98,7 +98,12 @@ Mark Anthony Ventures`
 
   if (!isOpen || !letter) return null;
 
-  const pdfFileName = `${isExperience ? 'Experience_Letter' : 'Offer_Letter'}_${letter.recipientName.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+  const safeName = letter.recipientName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const isRelieving = letter.letterType === 'RELIEVING_LETTER';
+  const pdfFileName = `${
+    isExperience ? 'Experience_Letter' : isRelieving ? 'Relieving_Letter' : 'Offer_Letter'
+  }_${safeName}.pdf`;
+  const relievingFileName = `Relieving_Letter_${safeName}.pdf`;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -108,8 +113,12 @@ Mark Anthony Ventures`
     try {
       // 1. Try to render exact pixel-perfect base64 PDF from rendered DOM
       let pdfBase64: string | undefined;
+      let secondaryPdfBase64: string | undefined;
       try {
         pdfBase64 = await exportElementToPdfBase64('email-pdf-letterhead');
+        if (isExperience) {
+          secondaryPdfBase64 = await exportElementToPdfBase64('email-pdf-relieving-letterhead');
+        }
       } catch {
         // Fallback: server will generate PDF via pdfkit
       }
@@ -126,6 +135,12 @@ Mark Anthony Ventures`
         customMessage: messageBody.trim(),
         pdfBase64,
         pdfFileName,
+        ...(isExperience && secondaryPdfBase64
+          ? {
+              secondaryPdfBase64,
+              secondaryPdfFileName: relievingFileName,
+            }
+          : {}),
       });
 
       setSuccessResult(res);
@@ -411,6 +426,17 @@ Mark Anthony Ventures`
         }}
       >
         <LetterDocument id="email-pdf-letterhead" letter={letter} showWatermark={false} />
+        {isExperience && (
+          <LetterDocument
+            id="email-pdf-relieving-letterhead"
+            letter={{
+              ...letter,
+              letterType: 'RELIEVING_LETTER',
+              refNumber: (letter.refNumber || '').replace('/EL/', '/RL/'),
+            }}
+            showWatermark={false}
+          />
+        )}
       </div>
     </div>
   );

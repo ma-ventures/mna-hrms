@@ -21,18 +21,25 @@ export class NotificationsService {
   ) {}
 
   async getMyNotifications(userId: string) {
-    const [items, unreadCount] = await Promise.all([
-      this.prisma.portalNotification.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-      }),
-      this.prisma.portalNotification.count({
-        where: { userId, isRead: false },
-      }),
-    ]);
+    try {
+      const [items, unreadCount] = await Promise.all([
+        this.prisma.portalNotification.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        }),
+        this.prisma.portalNotification.count({
+          where: { userId, isRead: false },
+        }),
+      ]);
 
-    return { items, unreadCount };
+      return { items, unreadCount };
+    } catch (err) {
+      this.logger.warn(
+        `Transient notification fetch failure for user ${userId}: ${(err as Error).message}`,
+      );
+      return { items: [], unreadCount: 0 };
+    }
   }
 
   async markRead(userId: string, id: string) {

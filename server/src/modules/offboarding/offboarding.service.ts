@@ -145,7 +145,22 @@ export class OffboardingService {
     const where: any = {};
 
     if (!isHr) {
-      where.userId = currentUser.id;
+      if (currentUser.role === 'TEAM_LEADER') {
+        const actor = await this.prisma.user.findUnique({
+          where: { id: currentUser.id },
+          select: { teamId: true },
+        });
+        if (actor?.teamId) {
+          where.OR = [
+            { userId: currentUser.id },
+            { user: { teamId: actor.teamId } },
+          ];
+        } else {
+          where.userId = currentUser.id;
+        }
+      } else {
+        where.userId = currentUser.id;
+      }
     }
 
     if (status) {

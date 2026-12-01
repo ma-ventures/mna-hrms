@@ -55,7 +55,7 @@ export function CreateLetterModal({
   const [employeeDropdownOpen, setEmployeeDropdownOpen] = useState(false);
 
   // Form State
-  const [letterType, setLetterType] = useState<'OFFER_LETTER' | 'EXPERIENCE_LETTER'>('OFFER_LETTER');
+  const [letterType, setLetterType] = useState<'OFFER_LETTER' | 'EXPERIENCE_LETTER' | 'RELIEVING_LETTER'>('OFFER_LETTER');
   const [candidateId, setCandidateId] = useState<string>(preSelectedCandidate?.id || '');
   const [employeeId, setEmployeeId] = useState<string>('');
   const [employeeCode, setEmployeeCode] = useState<string>('MNA001');
@@ -82,7 +82,11 @@ export function CreateLetterModal({
     return new Date().toISOString().split('T')[0];
   });
   const [workLocation, setWorkLocation] = useState('Bangalore, Karnataka');
+  const [reportingManager, setReportingManager] = useState('');
   const [probationMonths, setProbationMonths] = useState(3);
+  const [noticePeriodProbation, setNoticePeriodProbation] = useState('15 days');
+  const [noticePeriodConfirmed, setNoticePeriodConfirmed] = useState('30 days');
+  const [salaryPayoutDate, setSalaryPayoutDate] = useState('7th of every month');
   const [customNotes, setCustomNotes] = useState('');
 
   // Dual Signatories
@@ -122,9 +126,11 @@ export function CreateLetterModal({
     };
   }, [isOpen, letterType, candidateQuery]);
 
-  // Debounced search for Employees by Employee ID or Name (Experience Letter)
+  // Debounced search for Employees by Employee ID or Name (Experience / Relieving Letter)
   useEffect(() => {
-    if (!isOpen || letterType !== 'EXPERIENCE_LETTER') return;
+    if (!isOpen || (letterType !== 'EXPERIENCE_LETTER' && letterType !== 'RELIEVING_LETTER')) {
+      return;
+    }
     const q = employeeQuery.trim();
     if (!q) {
       setEmployeeList([]);
@@ -263,11 +269,24 @@ export function CreateLetterModal({
         annualGrossCtc: letterType === 'OFFER_LETTER' ? Number(annualGrossCtc) || undefined : undefined,
         monthlyGross: letterType === 'OFFER_LETTER' ? Number(monthlyGross) || undefined : undefined,
         joiningDate: joiningDate || undefined,
-        relievingDate: letterType === 'EXPERIENCE_LETTER' ? relievingDate || undefined : undefined,
-        employeeCode: letterType === 'EXPERIENCE_LETTER' ? employeeCode.trim() || undefined : undefined,
-        recipientGender: letterType === 'EXPERIENCE_LETTER' ? recipientGender : undefined,
+        relievingDate:
+          letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER'
+            ? relievingDate || undefined
+            : undefined,
+        employeeCode:
+          letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER'
+            ? employeeCode.trim() || undefined
+            : undefined,
+        recipientGender:
+          letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER'
+            ? recipientGender
+            : undefined,
         workLocation: workLocation || 'Bangalore, Karnataka',
+        reportingManager: letterType === 'OFFER_LETTER' ? reportingManager.trim() || undefined : undefined,
         probationMonths: Number(probationMonths) || 3,
+        noticePeriodProbation: letterType === 'OFFER_LETTER' ? noticePeriodProbation.trim() || '15 days' : undefined,
+        noticePeriodConfirmed: letterType === 'OFFER_LETTER' ? noticePeriodConfirmed.trim() || '30 days' : undefined,
+        salaryPayoutDate: letterType === 'OFFER_LETTER' ? salaryPayoutDate.trim() || '7th of every month' : undefined,
         ceoName,
         ceoTitle,
         headOfHrName,
@@ -291,7 +310,12 @@ export function CreateLetterModal({
 
   // Preview object synthesized from live form state
   const livePreviewData: Partial<OfficialLetter> = {
-    refNumber: letterType === 'EXPERIENCE_LETTER' ? 'MAV/HR/EL/2026/PREVIEW' : 'MAV/HR/OL/2026/PREVIEW',
+    refNumber:
+      letterType === 'EXPERIENCE_LETTER'
+        ? 'MAV/HR/EL/2026/PREVIEW'
+        : letterType === 'RELIEVING_LETTER'
+          ? 'MAV/HR/RL/2026/PREVIEW'
+          : 'MAV/HR/OL/2026/PREVIEW',
     letterType,
     status: 'ISSUED',
     recipientName: recipientName || 'Recipient Name',
@@ -306,7 +330,11 @@ export function CreateLetterModal({
     employeeCode,
     recipientGender,
     workLocation,
+    reportingManager,
     probationMonths: Number(probationMonths) || 3,
+    noticePeriodProbation,
+    noticePeriodConfirmed,
+    salaryPayoutDate,
     ceoName,
     ceoTitle,
     headOfHrName,
@@ -427,8 +455,8 @@ export function CreateLetterModal({
               </div>
             )}
 
-            {/* Debounced Search & Import from Employees (Experience Letter) */}
-            {letterType === 'EXPERIENCE_LETTER' && (
+            {/* Debounced Search & Import from Employees (Experience / Relieving Letter) */}
+            {(letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER') && (
               <div className="relative p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
@@ -507,28 +535,39 @@ export function CreateLetterModal({
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                   Document Type
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setLetterType('OFFER_LETTER')}
-                    className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       letterType === 'OFFER_LETTER'
                         ? 'bg-[#072b53] text-white shadow-xs'
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
-                    Job Offer Letter
+                    Job Offer
                   </button>
                   <button
                     type="button"
                     onClick={() => setLetterType('EXPERIENCE_LETTER')}
-                    className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                    className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       letterType === 'EXPERIENCE_LETTER'
                         ? 'bg-[#072b53] text-white shadow-xs'
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
                     }`}
                   >
-                    Experience Letter
+                    Experience
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLetterType('RELIEVING_LETTER')}
+                    className={`px-2.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      letterType === 'RELIEVING_LETTER'
+                        ? 'bg-[#072b53] text-white shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    Relieving
                   </button>
                 </div>
               </div>
@@ -594,6 +633,94 @@ export function CreateLetterModal({
                   </select>
                 </div>
               </div>
+
+              {letterType === 'OFFER_LETTER' && (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Work Location
+                      </label>
+                      <input
+                        type="text"
+                        value={workLocation}
+                        onChange={(e) => setWorkLocation(e.target.value)}
+                        placeholder="Bangalore, Karnataka"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Reporting Manager
+                      </label>
+                      <input
+                        type="text"
+                        value={reportingManager}
+                        onChange={(e) => setReportingManager(e.target.value)}
+                        placeholder="e.g. Dhinesh Kumar / Team Lead"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Probation (Months)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={probationMonths}
+                        onChange={(e) => setProbationMonths(Number(e.target.value))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Probation Notice
+                      </label>
+                      <input
+                        type="text"
+                        value={noticePeriodProbation}
+                        onChange={(e) => setNoticePeriodProbation(e.target.value)}
+                        placeholder="15 days"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Confirmed Notice
+                      </label>
+                      <input
+                        type="text"
+                        value={noticePeriodConfirmed}
+                        onChange={(e) => setNoticePeriodConfirmed(e.target.value)}
+                        placeholder="30 days"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Payout Date
+                      </label>
+                      <input
+                        type="text"
+                        value={salaryPayoutDate}
+                        onChange={(e) => setSalaryPayoutDate(e.target.value)}
+                        placeholder="7th of every month"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <strong>Auto-filled Schedule:</strong> 9 hours/day flexible completion &bull;{' '}
+                    <strong>Weekly Off:</strong>{' '}
+                    <span className="font-bold text-[#072b53] dark:text-amber-400">
+                      {department.toUpperCase().includes('SALES') ? 'Monday' : 'Sunday'}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Remuneration (Simply Gross Salary) */}
               {letterType === 'OFFER_LETTER' && (

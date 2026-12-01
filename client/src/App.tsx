@@ -164,6 +164,7 @@ function AppRoutes() {
         path="/recruitment"
         element={
           <ProtectedRoute
+            allowedRoles={['TEAM_LEADER']}
             requiredPermissions={['recruitment:manage_all', 'recruitment:question_bank_manage']}
           >
             <RecruitmentPipeline />
