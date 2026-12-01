@@ -709,7 +709,11 @@ model OfficialLetter {
   monthlyGross      Float?
   joiningDate       DateTime?
   workLocation      String?
+  reportingManager  String?
   probationMonths   Int?
+  noticePeriodProbation String?
+  noticePeriodConfirmed String?
+  salaryPayoutDate  String?
   validUntil        DateTime?
   ceoName           String       @default("Mark Anthony Fegradoe")
   ceoTitle          String       @default("Founder & Chief Executive Officer")

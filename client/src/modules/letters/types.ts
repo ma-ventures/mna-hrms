@@ -19,7 +19,11 @@ export interface OfficialLetter {
   employeeCode?: string;
   recipientGender?: string;
   workLocation: string;
+  reportingManager?: string;
   probationMonths: number;
+  noticePeriodProbation?: string;
+  noticePeriodConfirmed?: string;
+  salaryPayoutDate?: string;
   validUntil?: string;
   ceoName: string;
   ceoTitle: string;
@@ -62,7 +66,11 @@ export interface CreateLetterPayload {
   employeeCode?: string;
   recipientGender?: string;
   workLocation?: string;
+  reportingManager?: string;
   probationMonths?: number;
+  noticePeriodProbation?: string;
+  noticePeriodConfirmed?: string;
+  salaryPayoutDate?: string;
   validUntil?: string;
   ceoName?: string;
   ceoTitle?: string;

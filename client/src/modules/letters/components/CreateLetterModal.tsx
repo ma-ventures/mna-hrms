@@ -82,7 +82,11 @@ export function CreateLetterModal({
     return new Date().toISOString().split('T')[0];
   });
   const [workLocation, setWorkLocation] = useState('Bangalore, Karnataka');
+  const [reportingManager, setReportingManager] = useState('');
   const [probationMonths, setProbationMonths] = useState(3);
+  const [noticePeriodProbation, setNoticePeriodProbation] = useState('15 days');
+  const [noticePeriodConfirmed, setNoticePeriodConfirmed] = useState('30 days');
+  const [salaryPayoutDate, setSalaryPayoutDate] = useState('7th of every month');
   const [customNotes, setCustomNotes] = useState('');
 
   // Dual Signatories
@@ -267,7 +271,11 @@ export function CreateLetterModal({
         employeeCode: letterType === 'EXPERIENCE_LETTER' ? employeeCode.trim() || undefined : undefined,
         recipientGender: letterType === 'EXPERIENCE_LETTER' ? recipientGender : undefined,
         workLocation: workLocation || 'Bangalore, Karnataka',
+        reportingManager: letterType === 'OFFER_LETTER' ? reportingManager.trim() || undefined : undefined,
         probationMonths: Number(probationMonths) || 3,
+        noticePeriodProbation: letterType === 'OFFER_LETTER' ? noticePeriodProbation.trim() || '15 days' : undefined,
+        noticePeriodConfirmed: letterType === 'OFFER_LETTER' ? noticePeriodConfirmed.trim() || '30 days' : undefined,
+        salaryPayoutDate: letterType === 'OFFER_LETTER' ? salaryPayoutDate.trim() || '7th of every month' : undefined,
         ceoName,
         ceoTitle,
         headOfHrName,
@@ -306,7 +314,11 @@ export function CreateLetterModal({
     employeeCode,
     recipientGender,
     workLocation,
+    reportingManager,
     probationMonths: Number(probationMonths) || 3,
+    noticePeriodProbation,
+    noticePeriodConfirmed,
+    salaryPayoutDate,
     ceoName,
     ceoTitle,
     headOfHrName,
@@ -594,6 +606,94 @@ export function CreateLetterModal({
                   </select>
                 </div>
               </div>
+
+              {letterType === 'OFFER_LETTER' && (
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Work Location
+                      </label>
+                      <input
+                        type="text"
+                        value={workLocation}
+                        onChange={(e) => setWorkLocation(e.target.value)}
+                        placeholder="Bangalore, Karnataka"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Reporting Manager
+                      </label>
+                      <input
+                        type="text"
+                        value={reportingManager}
+                        onChange={(e) => setReportingManager(e.target.value)}
+                        placeholder="e.g. Dhinesh Kumar / Team Lead"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Probation (Months)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={probationMonths}
+                        onChange={(e) => setProbationMonths(Number(e.target.value))}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Probation Notice
+                      </label>
+                      <input
+                        type="text"
+                        value={noticePeriodProbation}
+                        onChange={(e) => setNoticePeriodProbation(e.target.value)}
+                        placeholder="15 days"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Confirmed Notice
+                      </label>
+                      <input
+                        type="text"
+                        value={noticePeriodConfirmed}
+                        onChange={(e) => setNoticePeriodConfirmed(e.target.value)}
+                        placeholder="30 days"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Payout Date
+                      </label>
+                      <input
+                        type="text"
+                        value={salaryPayoutDate}
+                        onChange={(e) => setSalaryPayoutDate(e.target.value)}
+                        placeholder="7th of every month"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800">
+                    <strong>Auto-filled Schedule:</strong> 9 hours/day flexible completion &bull;{' '}
+                    <strong>Weekly Off:</strong>{' '}
+                    <span className="font-bold text-[#072b53] dark:text-amber-400">
+                      {department.toUpperCase().includes('SALES') ? 'Monday' : 'Sunday'}
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Remuneration (Simply Gross Salary) */}
               {letterType === 'OFFER_LETTER' && (

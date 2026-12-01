@@ -322,7 +322,6 @@ export function EmployeeIdCardStudio({
       </div>
       <div class="front-footer">
         <span>Joined: ${joined}</span>
-        <span>HR Authorized</span>
       </div>
     </div>
 
