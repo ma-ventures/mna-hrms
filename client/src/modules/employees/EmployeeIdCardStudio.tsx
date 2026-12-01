@@ -1,0 +1,669 @@
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+import QRCode from 'qrcode';
+import {
+  BadgeCheck,
+  Camera,
+  Copy,
+  CreditCard,
+  Download,
+  Mail,
+  Phone,
+  Printer,
+  QrCode,
+  ShieldCheck,
+} from 'lucide-react';
+import { notifyError, notifySuccess } from '../../services/toast';
+import { employeesApi } from './employees.api';
+import type { EmployeeQrBadge, EmployeeRecord } from './types';
+
+function formatDate(value?: string | null) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  return parsed.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function getInitials(name: string) {
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+}
+
+function resizeImageFileToDataUrl(file: File, maxSize = 320): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function EmployeeIdCardStudio({
+  employee,
+  qrBadge,
+  canEditPhoto = true,
+  onPhotoUpdated,
+}: {
+  employee: EmployeeRecord;
+  qrBadge: EmployeeQrBadge | null;
+  canEditPhoto?: boolean;
+  onPhotoUpdated?: (updated: EmployeeRecord) => void;
+}) {
+  const [cardMode, setCardMode] = useState<'DIGITAL' | 'PHYSICAL'>('DIGITAL');
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [photoUrl, setPhotoUrl] = useState<string>(employee.photoUrl ?? '');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [copiedVCard, setCopiedVCard] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const digitalCardRef = useRef<HTMLDivElement>(null);
+  const physicalCardsRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const loggedViewRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setPhotoUrl(employee.photoUrl ?? '');
+  }, [employee.photoUrl]);
+
+  const vCardText =
+    qrBadge?.vCard ??
+    [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      `FN:${employee.user.name}`,
+      `ORG:Mark Anthony Ventures;${employee.department?.name ?? ''}`,
+      `TITLE:${employee.jobTitle ?? ''}`,
+      `TEL:${employee.user.phone ?? ''}`,
+      `EMAIL:${employee.user.email}`,
+      'END:VCARD',
+    ].join('\n');
+
+  useEffect(() => {
+    let active = true;
+    QRCode.toDataURL(vCardText, {
+      width: 240,
+      margin: 1,
+      color: { dark: '#072b53', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [vCardText]);
+
+  useEffect(() => {
+    const key = `${employee.id}:${cardMode}`;
+    if (loggedViewRef.current.has(key)) return;
+    loggedViewRef.current.add(key);
+    void employeesApi.logIdCardAction(employee.id, { mode: cardMode, action: 'VIEWED' }).catch(() => {});
+  }, [employee.id, cardMode]);
+
+  const copyVCard = async () => {
+    try {
+      await navigator.clipboard.writeText(vCardText);
+      setCopiedVCard(true);
+      setTimeout(() => setCopiedVCard(false), 2000);
+      notifySuccess('vCard details copied to clipboard.');
+    } catch {
+      notifyError('Unable to copy vCard.');
+    }
+  };
+
+  const handlePhotoFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      notifyError('Please select a valid image file (PNG, JPG, WEBP).');
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await resizeImageFileToDataUrl(file, 320);
+      const updated = await employeesApi.update(employee.id, { photoUrl: dataUrl });
+      setPhotoUrl(updated.photoUrl ?? dataUrl);
+      onPhotoUpdated?.(updated);
+      notifySuccess('Employee ID card photo updated.');
+    } catch (err) {
+      notifyError(err, 'Failed to upload employee photo');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleDownloadDigitalPng = async () => {
+    if (!digitalCardRef.current) return;
+    setBusy(true);
+    try {
+      const canvas = await html2canvas(digitalCardRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: null,
+      });
+      const link = document.createElement('a');
+      link.download = `${employee.user.employeeId}-digital-id.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      await employeesApi
+        .logIdCardAction(employee.id, { mode: 'DIGITAL', action: 'DOWNLOADED' })
+        .catch(() => {});
+      notifySuccess('Live Digital ID Card downloaded.');
+    } catch (err) {
+      notifyError(err, 'Failed to download Digital ID Card');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadPhysicalPdf = async () => {
+    if (!physicalCardsRef.current) return;
+    setBusy(true);
+    try {
+      const canvas = await html2canvas(physicalCardsRef.current, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const imgProps = pdf.getImageProperties(imgData);
+      const maxW = pageW - 24;
+      const maxH = pageH - 36;
+      const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
+      const renderW = imgProps.width * ratio;
+      const renderH = imgProps.height * ratio;
+      const x = (pageW - renderW) / 2;
+      const y = 20;
+
+      pdf.setFontSize(11);
+      pdf.setTextColor(7, 43, 83);
+      pdf.text(
+        `Mark Anthony Ventures — Physical Employee ID Card (${employee.user.employeeId})`,
+        14,
+        13,
+      );
+      pdf.addImage(imgData, 'PNG', x, y, renderW, renderH);
+      pdf.save(`${employee.user.employeeId}-physical-id-card.pdf`);
+
+      await employeesApi
+        .logIdCardAction(employee.id, { mode: 'PHYSICAL', action: 'DOWNLOADED' })
+        .catch(() => {});
+      notifySuccess('Physical ID Card PDF downloaded.');
+    } catch (err) {
+      notifyError(err, 'Failed to download Physical ID Card PDF');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePrintPhysical = async () => {
+    const win = window.open('', '_blank', 'width=900,height=650');
+    if (!win) {
+      notifyError('Please allow pop-ups to print the Physical ID Card.');
+      return;
+    }
+
+    const initials = getInitials(employee.user.name);
+    const dept = employee.department?.name || 'General';
+    const roleTitle = employee.jobTitle || employee.user.role;
+    const joined = formatDate(employee.hireDate ?? employee.user.dateOfJoining);
+
+    win.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Physical ID Card — ${employee.user.employeeId}</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
+    body { margin: 24px; background: #f8fafc; color: #0f172a; }
+    .sheet { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; }
+    .card {
+      width: 54mm;
+      height: 85.6mm;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      page-break-inside: avoid;
+    }
+    .front-header {
+      background: #072b53;
+      color: #ffffff;
+      padding: 10px 10px 12px;
+      text-align: center;
+      border-bottom: 3px solid #f59e0b;
+    }
+    .brand { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; }
+    .subbrand { font-size: 7px; color: #cbd5e1; margin-top: 2px; }
+    .front-body { padding: 10px; text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .avatar {
+      width: 76px; height: 76px; border-radius: 999px; background: #072b53; color: #fbbf24;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px;
+      border: 2px solid #f59e0b; margin-bottom: 8px; overflow: hidden;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .name { font-size: 12px; font-weight: 800; color: #0f172a; }
+    .title { font-size: 9px; color: #475569; margin-top: 2px; font-weight: 600; }
+    .dept { font-size: 8.5px; color: #64748b; margin-top: 2px; }
+    .emp-pill {
+      margin-top: 8px; font-family: monospace; font-size: 9.5px; font-weight: 800;
+      background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 2px 8px; border-radius: 999px;
+    }
+    .front-footer {
+      padding: 6px 10px; background: #f1f5f9; border-top: 1px solid #e2e8f0;
+      display: flex; justify-content: space-between; font-size: 7.5px; color: #475569;
+    }
+    .back-body { padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 100%; }
+    .qr-wrap { text-align: center; }
+    .qr-wrap img { width: 92px; height: 92px; border: 1px solid #e2e8f0; padding: 3px; border-radius: 6px; }
+    .meta-table { width: 100%; font-size: 8px; border-top: 1px dashed #cbd5e1; padding-top: 6px; }
+    .meta-row { display: flex; justify-content: space-between; margin-bottom: 3px; gap: 6px; }
+    .meta-label { color: #64748b; font-weight: 700; }
+    .meta-val { color: #0f172a; font-weight: 600; text-align: right; }
+    .policy { font-size: 7px; color: #64748b; text-align: center; line-height: 1.35; border-top: 1px solid #e2e8f0; padding-top: 6px; }
+    @media print {
+      body { margin: 0; background: #ffffff; }
+      .card { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="card">
+      <div class="front-header">
+        <div class="brand">Mark Anthony Ventures</div>
+        <div class="subbrand">Official Employee Identity Card</div>
+      </div>
+      <div class="front-body">
+        <div class="avatar">${photoUrl ? `<img src="${photoUrl}" alt="${employee.user.name}" />` : initials}</div>
+        <div class="name">${employee.user.name}</div>
+        <div class="title">${roleTitle}</div>
+        <div class="dept">${dept}</div>
+        <div class="emp-pill">${employee.user.employeeId}</div>
+      </div>
+      <div class="front-footer">
+        <span>Joined: ${joined}</span>
+        <span>HR Authorized</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="front-header">
+        <div class="brand">Mark Anthony Ventures</div>
+        <div class="subbrand">Verification &amp; Emergency Details</div>
+      </div>
+      <div class="back-body">
+        <div class="qr-wrap">
+          ${qrDataUrl ? `<img src="${qrDataUrl}" alt="Employee QR" />` : ''}
+          <div style="font-size: 7.5px; color: #475569; margin-top: 3px;">Scan for Verified vCard</div>
+        </div>
+        <div class="meta-table">
+          <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${employee.user.phone || '—'}</span></div>
+          <div class="meta-row"><span class="meta-label">Blood Group:</span><span class="meta-val">${employee.bloodGroup || '—'}</span></div>
+          <div class="meta-row"><span class="meta-label">Emergency:</span><span class="meta-val">${employee.emergencyContactPhone || employee.emergencyContactName || '—'}</span></div>
+        </div>
+        <div class="policy">
+          This card is the property of Mark Anthony Ventures. If found, please return to HR Administration.
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>window.onload = () => { window.print(); };</script>
+</body>
+</html>`);
+    win.document.close();
+
+    await employeesApi
+      .logIdCardAction(employee.id, { mode: 'PHYSICAL', action: 'PRINTED' })
+      .catch(() => {});
+    notifySuccess('Print preview opened for Physical ID Card.');
+  };
+
+  const initials = getInitials(employee.user.name);
+  const statusColor =
+    employee.user.employmentStatus === 'ACTIVE'
+      ? 'bg-emerald-500 text-white'
+      : employee.user.employmentStatus === 'ON_NOTICE'
+        ? 'bg-amber-500 text-white'
+        : 'bg-rose-500 text-white';
+
+  return (
+    <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5">
+      {/* Mode Switcher */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCardMode('DIGITAL')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              cardMode === 'DIGITAL'
+                ? 'bg-[#072b53] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <QrCode className="w-3.5 h-3.5 text-amber-400" />
+            Live Digital ID Card
+          </button>
+          <button
+            type="button"
+            onClick={() => setCardMode('PHYSICAL')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              cardMode === 'PHYSICAL'
+                ? 'bg-[#072b53] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+            Physical ID Card (Print / PDF)
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {canEditPhoto && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handlePhotoFileChange(e)}
+              />
+              <button
+                type="button"
+                disabled={uploadingPhoto}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                {uploadingPhoto
+                  ? 'Uploading...'
+                  : photoUrl
+                    ? 'Change Photo'
+                    : 'Upload Employee Photo'}
+              </button>
+            </>
+          )}
+          {cardMode === 'DIGITAL' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => void copyVCard()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                {copiedVCard ? 'Copied!' : 'Copy vCard'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDownloadDigitalPng()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5 text-amber-400" />
+                Download Digital ID (PNG)
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDownloadPhysicalPdf()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePrintPhysical()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-amber-400" />
+                Print Physical ID Card
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Live Digital ID Card View */}
+      {cardMode === 'DIGITAL' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 flex justify-center">
+            <div
+              ref={digitalCardRef}
+              className="w-full max-w-md rounded-2xl overflow-hidden bg-gradient-to-br from-[#072b53] via-[#0b396b] to-[#051d3a] text-white shadow-xl border border-[#1a497d]"
+            >
+              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
+                <div>
+                  <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-400">
+                    Mark Anthony Ventures
+                  </div>
+                  <div className="text-[10px] text-slate-300">Live Digital Employee Pass</div>
+                </div>
+                <span
+                  className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${statusColor}`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  {employee.user.employmentStatus}
+                </span>
+              </div>
+
+              <div className="p-6 flex items-center justify-between gap-4">
+                <div className="space-y-3 min-w-0 flex-1">
+                  <div className="flex items-center gap-3">
+                    {photoUrl ? (
+                      <img
+                        src={photoUrl}
+                        alt={employee.user.name}
+                        className="w-20 h-20 rounded-2xl object-cover border-2 border-amber-400 shrink-0 shadow-md"
+                      />
+                    ) : (
+                      <div className="w-20 h-20 rounded-2xl bg-amber-400 text-[#072b53] font-black text-xl flex items-center justify-center shrink-0 shadow-md">
+                        {initials}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h3 className="text-base font-extrabold text-white truncate">
+                        {employee.user.name}
+                      </h3>
+                      <p className="text-xs text-amber-300 font-semibold truncate">
+                        {employee.jobTitle || employee.user.role}
+                      </p>
+                      <p className="text-[11px] text-slate-300 truncate">
+                        {employee.department?.name || 'General'}
+                        {employee.user.team?.name ? ` • ${employee.user.team.name}` : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 text-[11px] text-slate-200 pt-1">
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="truncate">{employee.user.email}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>{employee.user.phone || 'Not provided'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white p-2 rounded-xl shrink-0 text-center shadow-md">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt="Employee vCard QR"
+                      className="w-24 h-24 object-contain"
+                    />
+                  ) : (
+                    <QrCode className="w-24 h-24 text-[#072b53]" />
+                  )}
+                  <div className="font-mono text-[10px] font-black text-[#072b53] mt-1">
+                    {employee.user.employeeId}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-3 bg-black/25 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-300">
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  KYC: {employee.kycVerified ? 'Verified' : 'Pending'}
+                </span>
+                <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-3 text-xs">
+            <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <BadgeCheck className="w-4 h-4 text-emerald-600" />
+              Scannable vCard Payload
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Scanning the QR code on any smartphone instantly imports {employee.user.name}&apos;s verified contact card.
+            </p>
+            <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-[11px] overflow-x-auto">
+              {vCardText}
+            </pre>
+          </div>
+        </div>
+      ) : (
+        /* Physical ID Card (CR80 Front & Back Preview) */
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500">
+            Standard CR80 (54mm &times; 85.6mm) front &amp; back layout ready for physical card printing or PDF export.
+          </p>
+          <div
+            ref={physicalCardsRef}
+            className="flex flex-wrap items-center justify-center gap-8 p-6 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
+          >
+            {/* Front Side */}
+            <div className="w-[230px] h-[365px] rounded-xl overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
+              <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
+                <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
+                  Mark Anthony Ventures
+                </div>
+                <div className="text-[9px] text-slate-300 mt-0.5">
+                  Official Employee Identity Card
+                </div>
+              </div>
+              <div className="p-4 flex-1 flex flex-col items-center justify-center text-center">
+                {photoUrl ? (
+                  <img
+                    src={photoUrl}
+                    alt={employee.user.name}
+                    className="w-24 h-24 rounded-full object-cover border-2 border-amber-400 mb-3 shadow-xs"
+                  />
+                ) : (
+                  <div className="w-24 h-24 rounded-full bg-[#072b53] text-amber-400 border-2 border-amber-400 font-black text-2xl flex items-center justify-center mb-3 shadow-xs">
+                    {initials}
+                  </div>
+                )}
+                <div className="text-sm font-extrabold text-slate-900">{employee.user.name}</div>
+                <div className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                  {employee.jobTitle || employee.user.role}
+                </div>
+                <div className="text-[10px] text-slate-500 mt-0.5">
+                  {employee.department?.name || 'General'}
+                </div>
+                <span className="mt-3 font-mono text-[11px] font-extrabold px-3 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300">
+                  {employee.user.employeeId}
+                </span>
+              </div>
+              <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-[9px] font-semibold text-slate-600">
+                <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
+                <span>HR Authorized</span>
+              </div>
+            </div>
+
+            {/* Back Side */}
+            <div className="w-[230px] h-[365px] rounded-xl overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
+              <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
+                <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
+                  Mark Anthony Ventures
+                </div>
+                <div className="text-[9px] text-slate-300 mt-0.5">
+                  Verification &amp; Emergency Details
+                </div>
+              </div>
+              <div className="p-4 flex-1 flex flex-col items-center justify-between">
+                <div className="text-center">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt="Physical Card QR"
+                      className="w-28 h-28 border border-slate-200 rounded-lg p-1 mx-auto"
+                    />
+                  ) : (
+                    <QrCode className="w-28 h-28 text-[#072b53] mx-auto" />
+                  )}
+                  <div className="text-[9px] text-slate-500 mt-1">Scan for Verified vCard</div>
+                </div>
+                <div className="w-full space-y-1.5 text-[10px] border-t border-dashed border-slate-300 pt-2.5">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-bold text-slate-500">Phone:</span>
+                    <span className="font-semibold text-slate-900">{employee.user.phone || '—'}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-bold text-slate-500">Blood Group:</span>
+                    <span className="font-semibold text-slate-900">{employee.bloodGroup || '—'}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-bold text-slate-500">Emergency:</span>
+                    <span className="font-semibold text-slate-900 text-right truncate">
+                      {employee.emergencyContactPhone || employee.emergencyContactName || '—'}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-[8.5px] text-slate-500 text-center leading-relaxed border-t border-slate-200 pt-2">
+                  This card is the property of Mark Anthony Ventures. If found, please return to HR Administration.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

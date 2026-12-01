@@ -396,10 +396,11 @@ Mark Anthony Ventures`;
         dto.role !== undefined ||
         dto.departmentId !== undefined ||
         dto.teamId !== undefined ||
-        dto.jobTitle !== undefined)
+        dto.jobTitle !== undefined ||
+        dto.photoUrl !== undefined)
     ) {
       throw new ForbiddenException(
-        'Only HR Admin or SuperAdmin can modify role, department, team, job title, or salary',
+        'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, salary, or ID photo',
       );
     }
 
@@ -455,6 +456,7 @@ Mark Anthony Ventures`;
           ...(dto.panNumber !== undefined ? { panNumber: dto.panNumber } : {}),
           ...(dto.aadhaarNumber !== undefined ? { aadhaarNumber: dto.aadhaarNumber } : {}),
           ...(dto.uanNumber !== undefined ? { uanNumber: dto.uanNumber } : {}),
+          ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl } : {}),
         },
         include: EMPLOYEE_INCLUDE,
       });
@@ -609,17 +611,58 @@ Mark Anthony Ventures`;
       bloodGroup: employee.bloodGroup,
       emergencyContactName: employee.emergencyContactName,
       emergencyContactPhone: employee.emergencyContactPhone,
+      photoUrl: employee.photoUrl ?? null,
       vCard: [
         'BEGIN:VCARD',
         'VERSION:3.0',
         `FN:${employee.user.name}`,
-        `ORG:Mark Anthony Realty;${employee.department?.name ?? ''}`,
+        `ORG:Mark Anthony Ventures;${employee.department?.name ?? ''}`,
         `TITLE:${employee.jobTitle ?? ''}`,
         `TEL:${employee.user.phone ?? ''}`,
         `EMAIL:${employee.user.email}`,
         'END:VCARD',
       ].join('\n'),
     };
+  }
+
+  async logIdCardAction(
+    id: string,
+    body: { mode?: 'DIGITAL' | 'PHYSICAL'; action?: 'VIEWED' | 'DOWNLOADED' | 'PRINTED' },
+    currentUser: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    const employee = await this.prisma.employee.findFirst({
+      where: { OR: [{ id }, { userId: id }] },
+      include: EMPLOYEE_INCLUDE,
+    });
+
+    if (!employee) {
+      throw new NotFoundException('Employee not found');
+    }
+
+    await this.assertCanViewEmployee(employee, currentUser);
+
+    const mode = body.mode === 'PHYSICAL' ? 'PHYSICAL' : 'DIGITAL';
+    const action =
+      body.action === 'DOWNLOADED' || body.action === 'PRINTED' ? body.action : 'VIEWED';
+    const actionType = `${mode}_ID_CARD_${action}`;
+
+    await this.auditService.log({
+      actorUserId: currentUser.id,
+      targetUserId: employee.userId,
+      actionType,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      newValuePayload: {
+        employeeRecordId: employee.id,
+        employeeId: employee.user.employeeId,
+        employeeName: employee.user.name,
+        mode,
+        action,
+      },
+    });
+
+    return { logged: true, actionType };
   }
 
   private async buildDirectoryWhere(

@@ -74,6 +74,17 @@ export class EmployeesController {
     return this.employeesService.getQrBadge(id, user);
   }
 
+  @Post(':id/id-card-audit')
+  @ApiOperation({ summary: 'Record audit log for Digital or Physical ID Card view/print/download' })
+  logIdCardAction(
+    @Param('id') id: string,
+    @Body() body: { mode?: 'DIGITAL' | 'PHYSICAL'; action?: 'VIEWED' | 'DOWNLOADED' | 'PRINTED' },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.logIdCardAction(id, body, user, this.extractMeta(req));
+  }
+
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
   @RequirePermissions('employees:manage_all')
   @Post()

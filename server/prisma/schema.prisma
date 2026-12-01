@@ -173,6 +173,7 @@ model Employee {
   kycVerified           Boolean              @default(false)
   kycVerifiedById       String?
   kycVerifiedAt         DateTime?
+  photoUrl              String?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
   department            Department?          @relation(fields: [departmentId], references: [id])

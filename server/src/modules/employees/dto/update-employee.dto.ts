@@ -16,6 +16,11 @@ export class UpdateEmployeeDto {
   @IsOptional()
   name?: string;
 
+  @ApiPropertyOptional({ description: 'Employee profile / ID card photo (data URL or HTTPS URL)' })
+  @IsString()
+  @IsOptional()
+  photoUrl?: string;
+
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()

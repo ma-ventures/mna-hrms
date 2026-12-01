@@ -207,6 +207,35 @@ export class LeaveService {
     });
   }
 
+  private isSalesDepartment(deptName?: string | null, teamName?: string | null): boolean {
+    const combined = `${deptName ?? ''} ${teamName ?? ''}`.toLowerCase();
+    return combined.includes('sales');
+  }
+
+  private async getWeekOffDayForUser(userId: string): Promise<number> {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        team: { select: { name: true } },
+        employee: { select: { department: { select: { name: true } } } },
+      },
+    });
+    // 1 = Monday (Sales), 0 = Sunday (Digital / other departments)
+    return this.isSalesDepartment(u?.employee?.department?.name, u?.team?.name) ? 1 : 0;
+  }
+
+  private countWorkingDaysExcludingWeekOff(start: Date, end: Date, weekOffDay: number): number {
+    let count = 0;
+    const cursor = new Date(start);
+    while (cursor <= end) {
+      if (cursor.getUTCDay() !== weekOffDay) {
+        count += 1;
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return count;
+  }
+
   async applyLeave(currentUser: AuthenticatedUser, dto: ApplyLeaveDto, meta: RequestMeta) {
     if (currentUser.role === AppRole.SUPER_ADMIN) {
       throw new ForbiddenException('SuperAdmin is not an employee and cannot apply for leave.');
@@ -219,7 +248,13 @@ export class LeaveService {
       throw new BadRequestException('End date cannot be before start date');
     }
 
-    const rawDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    const weekOffDay = await this.getWeekOffDayForUser(currentUser.id);
+    const workingDaysInRange = this.countWorkingDaysExcludingWeekOff(start, end, weekOffDay);
+    if (workingDaysInRange <= 0) {
+      throw new BadRequestException(
+        `Selected date(s) fall on your weekly off (${weekOffDay === 1 ? 'Monday' : 'Sunday'}). No leave application is required.`,
+      );
+    }
     const year = start.getUTCFullYear();
 
     const overlapping = await this.prisma.leaveRequest.findFirst({
@@ -243,7 +278,10 @@ export class LeaveService {
       requestedType === LeaveType.HALF_DAY || requestedType === LeaveType.WFH
         ? requestedType
         : LeaveType.LOP;
-    const totalDays = effectiveLeaveType === LeaveType.HALF_DAY ? rawDays * 0.5 : rawDays;
+    const totalDays =
+      effectiveLeaveType === LeaveType.HALF_DAY
+        ? workingDaysInRange * 0.5
+        : workingDaysInRange;
 
     const requiresTeamLeadApproval = currentUser.role === AppRole.EMPLOYEE;
 
@@ -501,27 +539,43 @@ export class LeaveService {
           attendanceRemarks = 'Approved Work From Home (no salary deduction)';
         }
 
+        const applicantMeta = await tx.user.findUnique({
+          where: { id: current.userId },
+          select: {
+            team: { select: { name: true } },
+            employee: { select: { department: { select: { name: true } } } },
+          },
+        });
+        const weekOffDay = this.isSalesDepartment(
+          applicantMeta?.employee?.department?.name,
+          applicantMeta?.team?.name,
+        )
+          ? 1
+          : 0;
+
         const cursor = new Date(current.startDate);
         while (cursor <= current.endDate) {
           const day = new Date(cursor);
-          await tx.attendanceMaster.upsert({
-            where: {
-              userId_attendanceDate: {
+          if (day.getUTCDay() !== weekOffDay) {
+            await tx.attendanceMaster.upsert({
+              where: {
+                userId_attendanceDate: {
+                  userId: current.userId,
+                  attendanceDate: day,
+                },
+              },
+              update: {
+                status: attendanceStatus,
+                remarks: attendanceRemarks,
+              },
+              create: {
                 userId: current.userId,
                 attendanceDate: day,
+                status: attendanceStatus,
+                remarks: attendanceRemarks,
               },
-            },
-            update: {
-              status: attendanceStatus,
-              remarks: attendanceRemarks,
-            },
-            create: {
-              userId: current.userId,
-              attendanceDate: day,
-              status: attendanceStatus,
-              remarks: attendanceRemarks,
-            },
-          });
+            });
+          }
           cursor.setUTCDate(cursor.getUTCDate() + 1);
         }
       }

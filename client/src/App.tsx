@@ -7,7 +7,7 @@ import { Dashboard } from './modules/dashboard/Dashboard';
 import { AppLayout } from './components/layout/AppLayout';
 import { inductionRoutes } from './modules/onboarding/routes/induction.routes';
 import { LeaveManagement } from './modules/leave';
-import { EmployeeDirectory, EmployeeDetailsPage } from './modules/employees';
+import { EmployeeDirectory, EmployeeDetailsPage, MyIdCardPage } from './modules/employees';
 import { AttendanceManagement } from './modules/attendance';
 import { SettingsManagement } from './modules/settings';
 import { RecruitmentPipeline } from './modules/recruitment/RecruitmentPipeline';
@@ -185,6 +185,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <OffboardingManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/my-id-card"
+        element={
+          <ProtectedRoute>
+            <MyIdCardPage />
           </ProtectedRoute>
         }
       />
