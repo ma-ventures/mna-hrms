@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { EmploymentStatus, NocStatus, OffboardingStatus, Role } from '@prisma/client';
+import { AssetStatus, EmploymentStatus, NocStatus, OffboardingStatus, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -78,6 +78,68 @@ export class OffboardingService {
     return `${dd}-${mm}-${yyyy}`;
   }
 
+  private async releaseAssignedAssetsForUser(
+    userId: string,
+    actorUserId: string,
+    meta: RequestMeta,
+    returnNotes: string,
+  ) {
+    const assignedAssets = await this.prisma.assetAssignment.findMany({
+      where: { userId, status: AssetStatus.ASSIGNED },
+      select: { id: true, assetTag: true, serialNumber: true },
+    });
+
+    if (assignedAssets.length === 0) {
+      return [];
+    }
+
+    const now = new Date();
+    await this.prisma.assetAssignment.updateMany({
+      where: {
+        id: { in: assignedAssets.map((a) => a.id) },
+        status: AssetStatus.ASSIGNED,
+      },
+      data: {
+        status: AssetStatus.AVAILABLE,
+        userId: null,
+        employeeName: null,
+        employeeCode: null,
+        department: null,
+        designation: null,
+        contactNumber: null,
+        reportDate: null,
+        collectedAt: null,
+        employeeSignature: null,
+        employeeSignedDate: null,
+        authorizedRepresentative: null,
+        authorizedSignedDate: null,
+        returnedAt: now,
+        returnNotes,
+      },
+    });
+
+    await this.prisma.employee.updateMany({
+      where: { userId },
+      data: { assignedAssetIds: [] },
+    });
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: userId,
+      actionType: 'ASSET_RETURNED',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      newValuePayload: {
+        releasedAssetIds: assignedAssets.map((a) => a.id),
+        releasedAssetTags: assignedAssets.map((a) => a.assetTag),
+        status: AssetStatus.AVAILABLE,
+        returnNotes,
+      },
+    });
+
+    return assignedAssets;
+  }
+
   async listOffboardings(currentUser: AuthenticatedUser, status?: OffboardingStatus) {
     const isHr = this.isHrOrAdmin(currentUser.role);
     const where: any = {};
@@ -90,11 +152,45 @@ export class OffboardingService {
       where.status = status;
     }
 
-    return this.prisma.offboardingRequest.findMany({
+    const rows = await this.prisma.offboardingRequest.findMany({
       where,
       include: OFFBOARDING_INCLUDE,
       orderBy: { createdAt: 'desc' },
     });
+
+    if (rows.length === 0) return [];
+
+    const userIds = Array.from(new Set(rows.map((r) => r.userId)));
+    const assigned = await this.prisma.assetAssignment.findMany({
+      where: {
+        userId: { in: userIds },
+        status: AssetStatus.ASSIGNED,
+      },
+      select: {
+        id: true,
+        userId: true,
+        assetTag: true,
+        assetType: true,
+        laptopBrand: true,
+        model: true,
+        serialNumber: true,
+        status: true,
+      },
+      orderBy: { assetTag: 'asc' },
+    });
+
+    const assetsByUserId = new Map<string, typeof assigned>();
+    for (const asset of assigned) {
+      if (!asset.userId) continue;
+      const list = assetsByUserId.get(asset.userId) ?? [];
+      list.push(asset);
+      assetsByUserId.set(asset.userId, list);
+    }
+
+    return rows.map((row) => ({
+      ...row,
+      assignedAssets: assetsByUserId.get(row.userId) ?? [],
+    }));
   }
 
   async initiateOffboarding(
@@ -484,6 +580,27 @@ Mark Anthony Ventures`,
 
     const data: Record<string, any> = {};
     if (dto.checkpoint === NocCheckpointType.ASSETS) {
+      if (cleared) {
+        const assignedAssets = await this.prisma.assetAssignment.findMany({
+          where: { userId: existing.userId, status: AssetStatus.ASSIGNED },
+          select: { id: true, assetTag: true },
+        });
+        if (assignedAssets.length > 0) {
+          const verifiedSet = new Set(dto.verifiedAssetIds ?? []);
+          const missing = assignedAssets.filter((a) => !verifiedSet.has(a.id));
+          if (missing.length > 0) {
+            throw new BadRequestException(
+              `Please manually check and verify all assigned assets (${missing.map((m) => m.assetTag).join(', ')}) before marking Assets clearance completed.`,
+            );
+          }
+          await this.releaseAssignedAssetsForUser(
+            existing.userId,
+            currentUser.id,
+            meta,
+            remarks || `Returned during offboarding clearance by ${currentUser.name}`,
+          );
+        }
+      }
       data.assetsNocStatus = cleared ? NocStatus.CLEARED : NocStatus.PENDING;
       data.assetsClearedBy = actorName;
       data.assetsClearedAt = now;
@@ -561,6 +678,12 @@ Mark Anthony Ventures`,
 
     const now = new Date();
     const deactivateAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    await this.releaseAssignedAssetsForUser(
+      existing.userId,
+      currentUser.id,
+      meta,
+      `Released on offboarding completion by ${currentUser.name}`,
+    );
     const updated = await this.prisma.offboardingRequest.update({
       where: { id },
       data: {

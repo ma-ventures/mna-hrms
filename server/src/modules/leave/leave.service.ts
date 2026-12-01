@@ -29,6 +29,8 @@ const DEFAULT_ALLOCATIONS: Record<LeaveType, number> = {
   [LeaveType.SICK]: 0,
   [LeaveType.EARNED]: 0,
   [LeaveType.LOP]: 0,
+  [LeaveType.HALF_DAY]: 0,
+  [LeaveType.WFH]: 0,
 };
 
 const LEAVE_REQUEST_INCLUDE = {
@@ -217,7 +219,7 @@ export class LeaveService {
       throw new BadRequestException('End date cannot be before start date');
     }
 
-    const totalDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+    const rawDays = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
     const year = start.getUTCFullYear();
 
     const overlapping = await this.prisma.leaveRequest.findFirst({
@@ -236,8 +238,12 @@ export class LeaveService {
 
     await this.ensureUserBalances(currentUser.id, year);
 
-    // Company policy: no paid leave quotas; all leave requests are Loss of Pay (LOP)
-    const effectiveLeaveType = LeaveType.LOP;
+    const requestedType = dto.leaveType ?? LeaveType.LOP;
+    const effectiveLeaveType =
+      requestedType === LeaveType.HALF_DAY || requestedType === LeaveType.WFH
+        ? requestedType
+        : LeaveType.LOP;
+    const totalDays = effectiveLeaveType === LeaveType.HALF_DAY ? rawDays * 0.5 : rawDays;
 
     const requiresTeamLeadApproval = currentUser.role === AppRole.EMPLOYEE;
 
@@ -285,6 +291,7 @@ export class LeaveService {
         where: {
           role: Role.TEAM_LEADER,
           isArchived: false,
+          employmentStatus: 'ACTIVE',
           ...(applicantTeam?.teamId ? { teamId: applicantTeam.teamId } : {}),
         },
         select: { id: true },
@@ -300,12 +307,15 @@ export class LeaveService {
         ),
       );
     } else {
-      await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], {
-        title: 'New Leave Request (HR Review)',
-        message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
-        type: 'LEAVE_PENDING',
-        link: '/leave',
-      });
+      await this.notificationsService.notifyRoles(
+        [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
+        {
+          title: 'New Leave Request (HR Review)',
+          message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
+          type: 'LEAVE_PENDING',
+          link: '/leave',
+        },
+      );
     }
 
     return created;
@@ -374,6 +384,12 @@ export class LeaveService {
 
     if (request.userId === currentUser.id && currentUser.role !== AppRole.SUPER_ADMIN) {
       throw new ForbiddenException('You cannot submit HR approval for your own leave request');
+    }
+
+    if (request.teamLeadStatus !== ApprovalDecision.APPROVED) {
+      throw new BadRequestException(
+        'Team Lead must approve this leave request before HR can review it.',
+      );
     }
 
     return this.applyStageDecision(request.id, 'HR', currentUser.id, dto, meta);
@@ -452,28 +468,38 @@ export class LeaveService {
       }
 
       if (nextOverallStatus === LeaveStatus.APPROVED) {
-        const year = current.startDate.getUTCFullYear();
-        const lopBalance = await tx.leaveBalance.findUnique({
-          where: {
-            userId_leaveType_year: {
-              userId: current.userId,
-              leaveType: LeaveType.LOP,
-              year,
-            },
-          },
-        });
-
-        if (lopBalance) {
-          await tx.leaveBalance.update({
-            where: { id: lopBalance.id },
-            data: {
-              usedDays: { increment: current.totalDays },
+        if (current.leaveType !== LeaveType.WFH) {
+          const year = current.startDate.getUTCFullYear();
+          const lopBalance = await tx.leaveBalance.findUnique({
+            where: {
+              userId_leaveType_year: {
+                userId: current.userId,
+                leaveType: LeaveType.LOP,
+                year,
+              },
             },
           });
+
+          if (lopBalance) {
+            await tx.leaveBalance.update({
+              where: { id: lopBalance.id },
+              data: {
+                usedDays: { increment: current.totalDays },
+              },
+            });
+          }
         }
 
-        // Sync every approved leave date into attendance_master as LOP for salary deduction
-        const attendanceStatus = AttendanceStatus.LOP;
+        // Sync every approved leave date into attendance_master
+        let attendanceStatus: AttendanceStatus = AttendanceStatus.LOP;
+        let attendanceRemarks = 'Approved LOP leave (salary deducted)';
+        if (current.leaveType === LeaveType.HALF_DAY) {
+          attendanceStatus = AttendanceStatus.HALF_DAY;
+          attendanceRemarks = 'Approved Half Day leave (0.5 day salary deducted)';
+        } else if (current.leaveType === LeaveType.WFH) {
+          attendanceStatus = AttendanceStatus.WFH;
+          attendanceRemarks = 'Approved Work From Home (no salary deduction)';
+        }
 
         const cursor = new Date(current.startDate);
         while (cursor <= current.endDate) {
@@ -487,13 +513,13 @@ export class LeaveService {
             },
             update: {
               status: attendanceStatus,
-              remarks: 'Approved LOP leave (salary deducted)',
+              remarks: attendanceRemarks,
             },
             create: {
               userId: current.userId,
               attendanceDate: day,
               status: attendanceStatus,
-              remarks: 'Approved LOP leave (salary deducted)',
+              remarks: attendanceRemarks,
             },
           });
           cursor.setUTCDate(cursor.getUTCDate() + 1);
@@ -567,12 +593,15 @@ export class LeaveService {
         type: 'LEAVE_PROGRESS',
         link: '/leave',
       });
-      await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], {
-        title: 'Leave Request Ready for HR Approval',
-        message: `${result.user.name}'s ${result.leaveType} leave (${result.totalDays} day(s)) was approved by Team Lead and awaits HR decision.`,
-        type: 'LEAVE_PENDING',
-        link: '/leave',
-      });
+      await this.notificationsService.notifyRoles(
+        [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
+        {
+          title: 'Leave Request Ready for HR Approval',
+          message: `${result.user.name}'s ${result.leaveType} leave (${result.totalDays} day(s)) was approved by Team Lead and awaits HR decision.`,
+          type: 'LEAVE_PENDING',
+          link: '/leave',
+        },
+      );
     }
 
     return result;
@@ -612,7 +641,12 @@ export class LeaveService {
       currentUser.role === AppRole.HR_ADMIN ||
       currentUser.role === AppRole.HR_COORDINATOR
     ) {
-      return {};
+      return {
+        OR: [
+          { userId: currentUser.id },
+          { teamLeadStatus: ApprovalDecision.APPROVED },
+        ],
+      };
     }
 
     if (currentUser.role === AppRole.TEAM_LEADER) {
@@ -642,24 +676,30 @@ export class LeaveService {
       currentUser.role === AppRole.HR_ADMIN ||
       currentUser.role === AppRole.HR_COORDINATOR
     ) {
-      return {};
-    }
-
-    const actor = await this.prisma.user.findUnique({
-      where: { id: currentUser.id },
-      select: { teamId: true },
-    });
-
-    if (actor?.teamId) {
       return {
         OR: [
           { userId: currentUser.id },
-          {
-            user: { teamId: actor.teamId },
-            status: LeaveStatus.APPROVED,
-          },
+          { teamLeadStatus: ApprovalDecision.APPROVED },
         ],
       };
+    }
+
+    if (currentUser.role === AppRole.TEAM_LEADER) {
+      const actor = await this.prisma.user.findUnique({
+        where: { id: currentUser.id },
+        select: { teamId: true },
+      });
+
+      if (actor?.teamId) {
+        return {
+          OR: [
+            { userId: currentUser.id },
+            {
+              user: { teamId: actor.teamId },
+            },
+          ],
+        };
+      }
     }
 
     return { userId: currentUser.id };

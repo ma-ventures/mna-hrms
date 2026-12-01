@@ -306,7 +306,7 @@ export class PayrollService {
       let lopDays = 0;
 
       for (const st of statuses) {
-        if (st === AttendanceStatus.PRESENT) {
+        if (st === AttendanceStatus.PRESENT || st === AttendanceStatus.WFH) {
           presentDays += 1;
         } else if (st === AttendanceStatus.HALF_DAY) {
           halfDays += 1;

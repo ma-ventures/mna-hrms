@@ -191,9 +191,7 @@ function AppRoutes() {
       <Route
         path="/assets"
         element={
-          <ProtectedRoute
-            requiredPermissions={['assets:manage_all']}
-          >
+          <ProtectedRoute>
             <AssetsManagement />
           </ProtectedRoute>
         }

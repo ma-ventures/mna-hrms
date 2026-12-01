@@ -3,6 +3,16 @@ export type OffboardingType = 'RESIGNATION' | 'TERMINATION';
 export type NocStatus = 'PENDING' | 'CLEARED';
 export type NocCheckpointType = 'ASSETS' | 'EXPERIENCE_LETTER';
 
+export interface AssignedAssetSummary {
+  id: string;
+  assetTag: string;
+  assetType: string;
+  laptopBrand: string;
+  model: string;
+  serialNumber: string;
+  status: string;
+}
+
 export interface OffboardingRecord {
   id: string;
   userId: string;
@@ -54,6 +64,7 @@ export interface OffboardingRecord {
     name: string;
     email: string;
   } | null;
+  assignedAssets?: AssignedAssetSummary[];
 }
 
 export interface CreateOffboardingPayload {
