@@ -69,7 +69,7 @@ function resizeImageFileToDataUrl(file: File, maxSize = 320): Promise<string> {
 
 export function EmployeeIdCardStudio({
   employee,
-  qrBadge,
+  qrBadge: _qrBadge,
   canEditPhoto = true,
   onPhotoUpdated,
 }: {
@@ -93,18 +93,9 @@ export function EmployeeIdCardStudio({
     setPhotoUrl(employee.photoUrl ?? '');
   }, [employee.photoUrl]);
 
-  const vCardText =
-    qrBadge?.vCard ??
-    [
-      'BEGIN:VCARD',
-      'VERSION:3.0',
-      `FN:${employee.user.name}`,
-      `ORG:Mark Anthony Ventures;${employee.department?.name ?? ''}`,
-      `TITLE:${employee.jobTitle ?? ''}`,
-      `TEL:${employee.user.phone ?? ''}`,
-      `EMAIL:${employee.user.email}`,
-      'END:VCARD',
-    ].join('\n');
+  const vCardText = `${window.location.origin}/verify-id/${encodeURIComponent(
+    employee.user.employeeId,
+  )}`;
 
   useEffect(() => {
     let active = true;
@@ -333,7 +324,7 @@ export function EmployeeIdCardStudio({
       <div class="back-body">
         <div class="qr-wrap">
           ${qrDataUrl ? `<img src="${qrDataUrl}" alt="Employee QR" />` : ''}
-          <div style="font-size: 7.5px; color: #475569; margin-top: 3px;">Scan for Verified vCard</div>
+          <div style="font-size: 7.5px; color: #475569; margin-top: 3px;">Scan to Verify ID</div>
         </div>
         <div class="meta-table">
           <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${employee.user.phone || '—'}</span></div>
@@ -610,9 +601,8 @@ export function EmployeeIdCardStudio({
                   {employee.user.employeeId}
                 </span>
               </div>
-              <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-[9px] font-semibold text-slate-600">
+              <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-center text-[9px] font-semibold text-slate-600">
                 <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
-                <span>HR Authorized</span>
               </div>
             </div>
 
@@ -637,7 +627,7 @@ export function EmployeeIdCardStudio({
                   ) : (
                     <QrCode className="w-28 h-28 text-[#072b53] mx-auto" />
                   )}
-                  <div className="text-[9px] text-slate-500 mt-1">Scan for Verified vCard</div>
+                  <div className="text-[9px] text-slate-500 mt-1">Scan to Verify ID</div>
                 </div>
                 <div className="w-full space-y-1.5 text-[10px] border-t border-dashed border-slate-300 pt-2.5">
                   <div className="flex justify-between gap-2">
@@ -656,7 +646,7 @@ export function EmployeeIdCardStudio({
                   </div>
                 </div>
                 <div className="text-[8.5px] text-slate-500 text-center leading-relaxed border-t border-slate-200 pt-2">
-                  This card is the property of Mark Anthony Ventures. If found, please return to HR Administration.
+                  This card is the property of Mark Anthony Ventures.
                 </div>
               </div>
             </div>

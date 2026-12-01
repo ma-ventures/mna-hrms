@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class UpsertOrgUnitDto {
-  @ApiProperty({ example: 'Sales & Leasing' })
+  @ApiProperty({ example: 'Sales' })
   @IsString()
   @IsNotEmpty()
   name: string;

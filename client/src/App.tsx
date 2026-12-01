@@ -8,6 +8,7 @@ import { AppLayout } from './components/layout/AppLayout';
 import { inductionRoutes } from './modules/onboarding/routes/induction.routes';
 import { LeaveManagement } from './modules/leave';
 import { EmployeeDirectory, EmployeeDetailsPage, MyIdCardPage } from './modules/employees';
+import { VerifyIdCardPage } from './modules/employees/VerifyIdCardPage';
 import { AttendanceManagement } from './modules/attendance';
 import { SettingsManagement } from './modules/settings';
 import { RecruitmentPipeline } from './modules/recruitment/RecruitmentPipeline';
@@ -85,6 +86,7 @@ function AppRoutes() {
       />
       <Route path="/login" element={<Login />} />
       <Route path="/walk-in" element={<WalkInPublicForm />} />
+      <Route path="/verify-id/:employeeCode" element={<VerifyIdCardPage />} />
 
       {/* Authenticated Routes wrapped in AppLayout */}
       <Route
