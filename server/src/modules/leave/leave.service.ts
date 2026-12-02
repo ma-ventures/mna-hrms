@@ -359,6 +359,26 @@ export class LeaveService {
       );
     }
 
+    if (process.env.HR_WHATSAPP_PHONE) {
+      const recipients = process.env.HR_WHATSAPP_PHONE.split(',')
+        .map((n) => n.trim())
+        .filter(Boolean);
+      for (const phone of recipients) {
+        void this.whatsAppService.sendTemplate(
+          phone,
+          'leave_request',
+          [
+            created.leaveType,
+            String(totalDays),
+            created.user.name,
+            created.user.employeeId,
+            dto.reason || 'No reason provided',
+          ],
+          'en',
+        );
+      }
+    }
+
     return created;
   }
 
@@ -637,9 +657,17 @@ export class LeaveService {
         type: 'LEAVE_REJECTED',
         link: '/leave',
       });
-      void this.whatsAppService.sendText(
+      void this.whatsAppService.sendTemplate(
         result.user.phone,
-        `Hi ${result.user.name}, ${rejectMsg}`,
+        'leave_status_update',
+        [
+          result.user.name,
+          result.leaveType,
+          String(result.totalDays),
+          `rejected by ${stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'}`,
+          dto.remarks || 'Please check HRMS for details.',
+        ],
+        'en',
       );
     } else if (result.status === LeaveStatus.APPROVED) {
       const approveMsg = `Your ${result.leaveType} leave request (${result.totalDays} day(s)) has been approved by HR.`;
@@ -649,9 +677,17 @@ export class LeaveService {
         type: 'LEAVE_APPROVED',
         link: '/leave',
       });
-      void this.whatsAppService.sendText(
+      void this.whatsAppService.sendTemplate(
         result.user.phone,
-        `Hi ${result.user.name}, ${approveMsg}`,
+        'leave_status_update',
+        [
+          result.user.name,
+          result.leaveType,
+          String(result.totalDays),
+          'approved by HR',
+          dto.remarks || 'Please check HRMS for details.',
+        ],
+        'en',
       );
     } else if (stage === 'TEAM_LEAD') {
       await this.notificationsService.notifyUser(result.userId, {

@@ -56,4 +56,61 @@ export class WhatsAppService {
       return false;
     }
   }
+
+  async sendTemplate(
+    rawPhone: string | null | undefined,
+    templateName: string,
+    bodyParams: string[],
+    languageCode = 'en',
+  ): Promise<boolean> {
+    const to = this.normalizePhone(rawPhone);
+    if (!to || !this.phoneNumberId || !this.accessToken) {
+      return false;
+    }
+
+    try {
+      const res = await fetch(
+        `https://graph.facebook.com/v25.0/${this.phoneNumberId}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            to,
+            type: 'template',
+            template: {
+              name: templateName,
+              language: { code: languageCode },
+              ...(bodyParams.length > 0
+                ? {
+                    components: [
+                      {
+                        type: 'body',
+                        parameters: bodyParams.map((text) => ({ type: 'text', text })),
+                      },
+                    ],
+                  }
+                : {}),
+            },
+          }),
+        },
+      );
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        this.logger.warn(`WhatsApp sendTemplate(${templateName}) failed (${res.status}): ${errText}`);
+        return false;
+      }
+
+      return true;
+    } catch (err) {
+      this.logger.warn(
+        `WhatsApp sendTemplate(${templateName}) error: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
+  }
 }
