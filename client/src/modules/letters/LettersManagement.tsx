@@ -25,6 +25,17 @@ export function LettersManagement() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const preSelectedCandidateId = searchParams.get('candidateId');
+  const preSelectedEmployeeId = searchParams.get('employeeId');
+  const preSelectedLetterType = searchParams.get('letterType') as
+    | 'OFFER_LETTER'
+    | 'EXPERIENCE_LETTER'
+    | 'RELIEVING_LETTER'
+    | null;
+  const preSelectedEmploymentType = searchParams.get('employmentType') as
+    | 'FULL_TIME'
+    | 'INTERN'
+    | null;
+  const nextAction = searchParams.get('nextAction');
   const prefillExperience = (location.state as any)?.prefillExperienceFromOffboarding || null;
 
   const [letters, setLetters] = useState<OfficialLetter[]>([]);
@@ -48,10 +59,10 @@ export function LettersManagement() {
     if (preSelectedCandidateId) {
       loadPreSelectedCandidate(preSelectedCandidateId);
     }
-    if (prefillExperience) {
+    if (prefillExperience || preSelectedEmployeeId) {
       setCreateModalOpen(true);
     }
-  }, [preSelectedCandidateId, prefillExperience]);
+  }, [preSelectedCandidateId, preSelectedEmployeeId, prefillExperience]);
 
   const loadLetters = async () => {
     try {
@@ -512,6 +523,9 @@ export function LettersManagement() {
         isOpen={createModalOpen}
         preSelectedCandidate={preSelectedCandidate}
         prefillExperience={prefillExperience}
+        initialEmployeeId={preSelectedEmployeeId}
+        initialLetterType={preSelectedLetterType}
+        initialEmploymentType={preSelectedEmploymentType}
         onClose={() => setCreateModalOpen(false)}
         onSuccess={(created) => {
           setCreateModalOpen(false);
@@ -519,7 +533,9 @@ export function LettersManagement() {
             setReturnToOffboarding(true);
             setOffboardingEmailSent(false);
           }
-          navigate(location.pathname, { replace: true, state: null });
+          if (!(nextAction === 'PPO_OFFER' && created.letterType === 'EXPERIENCE_LETTER')) {
+            navigate(location.pathname, { replace: true, state: null });
+          }
           loadLetters();
           setEmailLetter(created);
         }}
@@ -558,6 +574,17 @@ export function LettersManagement() {
         }}
         onSuccess={() => {
           loadLetters();
+          if (nextAction === 'PPO_OFFER' && emailLetter?.letterType === 'EXPERIENCE_LETTER' && preSelectedEmployeeId) {
+            setTimeout(() => {
+              setEmailLetter(null);
+              navigate(
+                `/letters?employeeId=${preSelectedEmployeeId}&letterType=OFFER_LETTER&employmentType=FULL_TIME`,
+                { replace: true, state: null },
+              );
+              setCreateModalOpen(true);
+            }, 1200);
+            return;
+          }
           if (returnToOffboarding) {
             setOffboardingEmailSent(true);
             offboardingRedirectTimerRef.current = setTimeout(() => {

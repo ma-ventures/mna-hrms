@@ -46,6 +46,11 @@ export class UpdateEmployeeDto {
   @IsOptional()
   jobTitle?: string;
 
+  @ApiPropertyOptional({ enum: ['FULL_TIME', 'INTERN'] })
+  @IsString()
+  @IsOptional()
+  employmentType?: string;
+
   @ApiPropertyOptional()
   @IsNumber()
   @Min(0)

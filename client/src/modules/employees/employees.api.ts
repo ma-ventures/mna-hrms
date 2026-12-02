@@ -57,4 +57,15 @@ export const employeesApi = {
 
   verifyDocument: (docId: string) =>
     httpClient.patch<EmployeeDocument>(`/employees/documents/${docId}/verify`),
+
+  notifyInternCompleted: (id: string) =>
+    httpClient.post<{ success: boolean; notifiedCount: number }>(
+      `/employees/${id}/intern-complete-notify`,
+    ),
+
+  convertInternToFullTime: (id: string, payload: { jobTitle: string; salary: number }) =>
+    httpClient.post<EmployeeRecord>(`/employees/${id}/intern-convert`, payload),
+
+  rejectInternPpo: (id: string, reason?: string) =>
+    httpClient.post<{ success: boolean }>(`/employees/${id}/intern-reject-ppo`, { reason }),
 };

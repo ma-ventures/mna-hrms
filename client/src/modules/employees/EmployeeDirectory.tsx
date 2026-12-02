@@ -53,6 +53,7 @@ export function EmployeeDirectory() {
     departmentId: '',
     teamId: '',
     jobTitle: '',
+    employmentType: 'FULL_TIME' as 'FULL_TIME' | 'INTERN',
     salary: '',
     bloodGroup: '',
     emergencyContactName: '',
@@ -163,6 +164,7 @@ export function EmployeeDirectory() {
         departmentId: form.departmentId || undefined,
         teamId: form.teamId || undefined,
         jobTitle: form.jobTitle.trim() || undefined,
+        employmentType: form.employmentType,
         salary: form.salary ? Number(form.salary) : undefined,
         bloodGroup: form.bloodGroup.trim() || undefined,
         emergencyContactName: form.emergencyContactName.trim() || undefined,
@@ -180,6 +182,7 @@ export function EmployeeDirectory() {
         departmentId: '',
         teamId: '',
         jobTitle: '',
+    employmentType: 'FULL_TIME' as 'FULL_TIME' | 'INTERN',
         salary: '',
         bloodGroup: '',
         emergencyContactName: '',
@@ -695,7 +698,27 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Monthly Gross Salary (INR)
+                    Employment Type
+                  </label>
+                  <select
+                    value={form.employmentType}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
+                      })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="FULL_TIME">Full-Time</option>
+                    <option value="INTERN">Intern</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {form.employmentType === 'INTERN'
+                      ? 'Monthly Stipend (INR)'
+                      : 'Monthly Gross Salary (INR)'}
                   </label>
                   <input
                     type="number"

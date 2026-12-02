@@ -12,6 +12,7 @@ import {
   Role,
 } from '@prisma/client';
 import { randomInt } from 'crypto';
+import { Cron } from '@nestjs/schedule';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -241,6 +242,7 @@ export class EmployeesService {
           userId: user.id,
           departmentId: dto.departmentId,
           jobTitle: dto.jobTitle,
+          employmentType: dto.employmentType || 'FULL_TIME',
           hireDate: dto.hireDate ? new Date(dto.hireDate) : new Date(),
           salary: dto.salary,
           gender: dto.gender,
@@ -437,6 +439,7 @@ Mark Anthony Ventures`;
         data: {
           ...(dto.departmentId !== undefined ? { departmentId: dto.departmentId } : {}),
           ...(dto.jobTitle !== undefined ? { jobTitle: dto.jobTitle } : {}),
+          ...(dto.employmentType !== undefined ? { employmentType: dto.employmentType } : {}),
           ...(dto.salary !== undefined ? { salary: dto.salary } : {}),
           ...(dto.gender !== undefined ? { gender: dto.gender } : {}),
           ...(dto.dateOfBirth !== undefined ? { dateOfBirth: new Date(dto.dateOfBirth) } : {}),
@@ -869,6 +872,168 @@ Mark Anthony Ventures`;
       isActive,
       status: emp.user.employmentStatus,
     };
+  }
+
+  @Cron('0 9 * * *')
+  async checkCompletedInternships() {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - 3);
+
+    const interns = await this.prisma.employee.findMany({
+      where: {
+        employmentType: 'INTERN',
+        hireDate: { lte: cutoff },
+        user: {
+          isArchived: false,
+          employmentStatus: { in: [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE] },
+        },
+      },
+      include: {
+        user: { select: { id: true, name: true, employeeId: true, teamId: true } },
+      },
+    });
+
+    for (const intern of interns) {
+      const alreadyNotified = await this.prisma.systemAuditLog.findFirst({
+        where: {
+          targetUserId: intern.userId,
+          actionType: 'INTERNSHIP_COMPLETED_NOTIFIED',
+        },
+      });
+      if (alreadyNotified) continue;
+      await this.notifyInternCompleted(intern.id, intern.userId).catch((err) => {
+        this.logger.warn(`Failed to notify internship completion for ${intern.id}: ${(err as Error).message}`);
+      });
+    }
+  }
+
+  async notifyInternCompleted(id: string, actorUserId: string, meta?: RequestMeta) {
+    const emp = await this.prisma.employee.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, name: true, employeeId: true, teamId: true } } },
+    });
+    if (!emp) throw new NotFoundException('Employee not found');
+
+    const recipients = await this.prisma.user.findMany({
+      where: {
+        isArchived: false,
+        OR: [
+          { role: { in: [Role.HR_ADMIN, Role.HR_COORDINATOR] } },
+          ...(emp.user.teamId
+            ? [{ role: Role.TEAM_LEADER, teamId: emp.user.teamId }]
+            : []),
+        ],
+      },
+      select: { id: true },
+    });
+
+    await Promise.all(
+      recipients.map((r) =>
+        this.notificationsService.notifyUser(r.id, {
+          title: 'Internship Completed',
+          message: `${emp.user.name} (${emp.user.employeeId}) has completed their internship. Review for PPO conversion or completion certificate.`,
+          type: 'INTERNSHIP_COMPLETED',
+          link: `/employees/${emp.id}`,
+        }),
+      ),
+    );
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: emp.userId,
+      actionType: 'INTERNSHIP_COMPLETED_NOTIFIED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: {
+        employeeId: emp.id,
+        employeeCode: emp.user.employeeId,
+        notifiedCount: recipients.length,
+      },
+    });
+
+    return { success: true, notifiedCount: recipients.length };
+  }
+
+  async convertInternToFullTime(
+    id: string,
+    dto: { jobTitle: string; salary: number },
+    actorUserId: string,
+    meta?: RequestMeta,
+  ) {
+    const emp = await this.prisma.employee.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, name: true, employeeId: true, employmentStatus: true } } },
+    });
+    if (!emp) throw new NotFoundException('Employee not found');
+
+    const updated = await this.prisma.employee.update({
+      where: { id },
+      data: {
+        jobTitle: dto.jobTitle.trim(),
+        salary: Number(dto.salary),
+        employmentType: 'FULL_TIME',
+      },
+      include: EMPLOYEE_INCLUDE,
+    });
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: emp.userId,
+      actionType: 'INTERN_CONVERTED_TO_FULL_TIME',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      oldValuePayload: { jobTitle: emp.jobTitle, salary: emp.salary },
+      newValuePayload: { jobTitle: updated.jobTitle, salary: updated.salary },
+    });
+
+    return updated;
+  }
+
+  async rejectInternPpo(
+    id: string,
+    reason: string | undefined,
+    actorUserId: string,
+    meta?: RequestMeta,
+  ) {
+    const emp = await this.prisma.employee.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, name: true, employeeId: true, employmentStatus: true } } },
+    });
+    if (!emp) throw new NotFoundException('Employee not found');
+
+    const now = new Date();
+    const existingOffboarding = await this.prisma.offboardingRequest.findFirst({
+      where: { userId: emp.userId, status: { in: ['PENDING_APPROVAL', 'IN_NOTICE'] } },
+    });
+    if (!existingOffboarding) {
+      await this.prisma.offboardingRequest.create({
+        data: {
+          userId: emp.userId,
+          employeeId: emp.id,
+          resignationDate: now,
+          lastWorkingDay: now,
+          reason: reason || 'Internship completed — PPO not offered',
+          status: 'IN_NOTICE',
+        },
+      });
+    }
+
+    await this.prisma.user.update({
+      where: { id: emp.userId },
+      data: { employmentStatus: EmploymentStatus.ON_NOTICE },
+    });
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: emp.userId,
+      actionType: 'INTERN_PPO_REJECTED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      oldValuePayload: { employmentStatus: emp.user.employmentStatus },
+      newValuePayload: { employmentStatus: EmploymentStatus.INACTIVE, reason: reason || null },
+    });
+
+    return { success: true };
   }
 
   private maskValue(value: string) {

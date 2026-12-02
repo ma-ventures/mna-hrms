@@ -84,6 +84,7 @@ export function EmployeeDetailsPage() {
     departmentId: '',
     teamId: '',
     jobTitle: '',
+    employmentType: 'FULL_TIME' as 'FULL_TIME' | 'INTERN',
     salary: '',
     gender: '',
     dateOfBirth: '',
@@ -112,6 +113,15 @@ export function EmployeeDetailsPage() {
     hasPermission('documents:vault_all');
   const isSelf = Boolean(employee && user?.id === employee.userId);
   const canEdit = isHrAdminOrSuper || isSelf;
+  const isIntern = Boolean(
+    (employee as { employmentType?: string } | null)?.employmentType === 'INTERN' ||
+      (employee?.jobTitle || '').toLowerCase().includes('intern'),
+  );
+  const canManageIntern = isHrAdminOrSuper || user?.role === 'HR_COORDINATOR';
+  const [internBusy, setInternBusy] = useState(false);
+  const [convertModalOpen, setConvertModalOpen] = useState(false);
+  const [convertJobTitle, setConvertJobTitle] = useState('');
+  const [convertSalary, setConvertSalary] = useState('');
 
   const hydrateEditForm = (emp: EmployeeRecord) => {
     setEditForm({
@@ -121,6 +131,7 @@ export function EmployeeDetailsPage() {
       departmentId: emp.departmentId ?? '',
       teamId: emp.user.teamId ?? '',
       jobTitle: emp.jobTitle ?? '',
+      employmentType: ((emp as { employmentType?: string }).employmentType === 'INTERN' ? 'INTERN' : 'FULL_TIME'),
       salary: emp.salary != null ? String(emp.salary) : '',
       gender: emp.gender ?? '',
       dateOfBirth: toDateInputValue(emp.dateOfBirth),
@@ -200,6 +211,7 @@ export function EmployeeDetailsPage() {
         payload.departmentId = editForm.departmentId || undefined;
         payload.teamId = editForm.teamId || undefined;
         payload.jobTitle = editForm.jobTitle.trim() || undefined;
+        payload.employmentType = editForm.employmentType;
         if (editForm.salary.trim() !== '') {
           payload.salary = Number(editForm.salary);
         }
@@ -327,6 +339,41 @@ export function EmployeeDetailsPage() {
               <Edit3 className="w-3.5 h-3.5" />
               Edit Details
             </button>
+          )}
+
+          {isIntern && canManageIntern && !employee.user.isArchived && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setConvertJobTitle(employee.jobTitle || 'Executive');
+                  setConvertSalary(String(employee.salary || ''));
+                  setConvertModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs"
+              >
+                Convert to Full-Time (PPO)
+              </button>
+              <button
+                type="button"
+                disabled={internBusy}
+                onClick={async () => {
+                  if (!window.confirm('Reject PPO, mark intern inactive for asset collection, and issue Internship Completion Certificate?')) return;
+                  try {
+                    setInternBusy(true);
+                    await employeesApi.rejectInternPpo(employee.id, 'PPO not offered');
+                    navigate('/offboarding');
+                  } catch {
+                    setSaveMessage('Failed to process PPO rejection.');
+                  } finally {
+                    setInternBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-50"
+              >
+                Reject PPO &amp; Issue Certificate
+              </button>
+            </>
           )}
 
           {isHrAdminOrSuper && employee.userId !== user?.id && !employee.user.isArchived && (
@@ -723,7 +770,27 @@ export function EmployeeDetailsPage() {
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">
-                    Monthly Gross (INR)
+                    Employment Type
+                  </label>
+                  <select
+                    value={editForm.employmentType}
+                    onChange={(e) =>
+                      setEditForm({
+                        ...editForm,
+                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
+                      })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="FULL_TIME">Full-Time</option>
+                    <option value="INTERN">Intern</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-600 mb-1">
+                    {editForm.employmentType === 'INTERN'
+                      ? 'Monthly Stipend (INR)'
+                      : 'Monthly Gross (INR)'}
                   </label>
                   <input
                     type="number"
@@ -1053,6 +1120,83 @@ export function EmployeeDetailsPage() {
         onConfirm={confirmArchive}
         onCancel={() => setArchiveConfirmOpen(false)}
       />
+
+      {convertModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setConvertModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Convert Intern to Full-Time (PPO)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Update the employee&apos;s full-time designation and monthly gross salary, then release their official Full-Time Offer Letter.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Full-Time Designation
+                </label>
+                <input
+                  type="text"
+                  value={convertJobTitle}
+                  onChange={(e) => setConvertJobTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                  placeholder="e.g. Sales Executive / Frontend Developer"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Monthly Gross Salary (₹)
+                </label>
+                <input
+                  type="number"
+                  value={convertSalary}
+                  onChange={(e) => setConvertSalary(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                  placeholder="e.g. 35000"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConvertModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={internBusy || !convertJobTitle.trim() || !Number(convertSalary)}
+                onClick={async () => {
+                  try {
+                    setInternBusy(true);
+                    const updated = await employeesApi.convertInternToFullTime(employee.id, {
+                      jobTitle: convertJobTitle.trim(),
+                      salary: Number(convertSalary),
+                    });
+                    setEmployee(updated);
+                    setConvertModalOpen(false);
+                    navigate(`/letters?employeeId=${employee.id}&letterType=EXPERIENCE_LETTER&employmentType=INTERN&nextAction=PPO_OFFER`);
+                  } catch {
+                    setSaveMessage('Failed to convert intern to full-time.');
+                  } finally {
+                    setInternBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
+              >
+                {internBusy ? 'Converting...' : 'Convert & Release Offer Letter'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
