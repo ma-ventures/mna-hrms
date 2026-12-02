@@ -215,7 +215,18 @@ export function MyPayslips() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {letter.letterType.replace(/_/g, ' ')}
+                            {(() => {
+                              const isIntern =
+                                letter.probationMonths === 0 ||
+                                (letter.designation || '').toLowerCase().includes('intern');
+                              if (letter.letterType === 'OFFER_LETTER') {
+                                return isIntern ? 'INTERNSHIP OFFER LETTER' : 'OFFER LETTER';
+                              }
+                              if (letter.letterType === 'EXPERIENCE_LETTER') {
+                                return isIntern ? 'COMPLETION CERTIFICATE' : 'EXPERIENCE LETTER';
+                              }
+                              return letter.letterType.replace(/_/g, ' ');
+                            })()}
                           </h2>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                             {letter.status}
