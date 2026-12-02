@@ -1,3 +1,4 @@
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
@@ -307,29 +308,22 @@ export function PayrollManagement() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <select
-            value={month}
-            onChange={(e) => void handleSelectMonthYear(Number(e.target.value), year)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
-          >
-            {MONTHS.map((label, idx) => (
-              <option key={label} value={idx + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <SelectDropdown
+            value={String(month)}
+            onChange={(val) => void handleSelectMonthYear(Number(val), year)}
+            className="w-36"
+            options={MONTHS.map((label, idx) => ({ value: String(idx + 1), label }))}
+          />
 
-          <select
-            value={year}
-            onChange={(e) => void handleSelectMonthYear(month, Number(e.target.value))}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
-          >
-            {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <SelectDropdown
+            value={String(year)}
+            onChange={(val) => void handleSelectMonthYear(month, Number(val))}
+            className="w-24"
+            options={[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => ({
+              value: String(y),
+              label: String(y),
+            }))}
+          />
 
           {(!activeRun || activeRun.status === 'DRAFT') && (
             <button

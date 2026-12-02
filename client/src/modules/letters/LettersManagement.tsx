@@ -1,3 +1,4 @@
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -273,25 +274,27 @@ export function LettersManagement() {
 
         {/* Filter Dropdowns */}
         <div className="flex items-center gap-2.5">
-          <select
+          <SelectDropdown
             value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value as any)}
-            className="px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-          >
-            <option value="ALL">All Document Types</option>
-            <option value="OFFER_LETTER">Offer Letters</option>
-            <option value="EXPERIENCE_LETTER">Experience Letters</option>
-          </select>
+            onChange={(val) => setSelectedType(val as any)}
+            className="w-44"
+            options={[
+              { value: 'ALL', label: 'All Document Types' },
+              { value: 'OFFER_LETTER', label: 'Offer Letters' },
+              { value: 'EXPERIENCE_LETTER', label: 'Experience Letters' },
+            ]}
+          />
 
-          <select
+          <SelectDropdown
             value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value as any)}
-            className="px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="ISSUED">Issued</option>
-            <option value="REVOKED">Revoked</option>
-          </select>
+            onChange={(val) => setSelectedStatus(val as any)}
+            className="w-36"
+            options={[
+              { value: 'ALL', label: 'All Statuses' },
+              { value: 'ISSUED', label: 'Issued' },
+              { value: 'REVOKED', label: 'Revoked' },
+            ]}
+          />
         </div>
       </div>
 
