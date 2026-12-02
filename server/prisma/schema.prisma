@@ -879,3 +879,13 @@ model AssetAssignment {
   @@index([status])
   @@map("asset_assignments")
 }
+
+model CompanyHoliday {
+  id          String   @id @default(uuid())
+  date        DateTime @unique @db.Date
+  title       String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@map("company_holidays")
+}

@@ -244,6 +244,48 @@ export function LeaveManagement() {
     !employeeMode &&
     (user?.role === 'HR_ADMIN' ||
       user?.role === 'HR_COORDINATOR' ||
+      user?.role === 'SUPER_ADMIN');
+  const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
+  const [holidayDate, setHolidayDate] = useState('');
+  const [holidayTitle, setHolidayTitle] = useState('');
+  const [holidayBusy, setHolidayBusy] = useState(false);
+  const [holidayModalDate, setHolidayModalDate] = useState<string | null>(null);
+  const [holidayEndDate, setHolidayEndDate] = useState<string>('');
+  const [dayInfoModal, setDayInfoModal] = useState<{
+    dateStr: string;
+    title: string;
+    subtitle: string;
+  } | null>(null);
+  const [confirmDeleteHoliday, setConfirmDeleteHoliday] = useState<{
+    id: string;
+    date: string;
+    title: string;
+  } | null>(null);
+
+  const loadHolidays = async () => {
+    try {
+      const list = await leaveApi.getHolidays();
+      setHolidays(list || []);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    void loadHolidays();
+  }, []);
+
+  const holidayMap = useMemo(() => {
+    const map = new Map<string, { id: string; date: string; title: string }>();
+    for (const h of holidays) {
+      const key = String(h.date).slice(0, 10);
+      map.set(key, h);
+    }
+    return map;
+  }, [holidays]);
+    !employeeMode &&
+    (user?.role === 'HR_ADMIN' ||
+      user?.role === 'HR_COORDINATOR' ||
       user?.role === 'SUPER_ADMIN' ||
       (hasPermission('leave:approve_all') && user?.role !== 'TEAM_LEADER'));
 
@@ -838,6 +880,69 @@ export function LeaveManagement() {
 
             {/* 7-Column Month Grid */}
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+              {canActAsHr && (
+                <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
+                    Announce Holiday:
+                  </span>
+                  <input
+                    type="date"
+                    value={holidayDate}
+                    onChange={(e) => setHolidayDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={holidayTitle}
+                    onChange={(e) => setHolidayTitle(e.target.value)}
+                    placeholder="Holiday name (e.g. Diwali)"
+                    className="px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs min-w-[180px]"
+                  />
+                  <button
+                    type="button"
+                    disabled={holidayBusy || !holidayDate || !holidayTitle.trim()}
+                    onClick={async () => {
+                      try {
+                        setHolidayBusy(true);
+                        await leaveApi.createHoliday({
+                          date: holidayDate,
+                          title: holidayTitle.trim(),
+                        });
+                        setHolidayDate('');
+                        setHolidayTitle('');
+                        await loadHolidays();
+                        notifySuccess('Company holiday marked on calendar.');
+                      } catch {
+                        notifyError('Failed to mark holiday.');
+                      } finally {
+                        setHolidayBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold"
+                  >
+                    Mark Holiday
+                  </button>
+                  {holidays.length > 0 && (
+                    <div className="w-full flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
+                      {holidays.map((h) => (
+                        <span
+                          key={h.id}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 border border-purple-200 text-[11px] font-medium"
+                        >
+                          <span>{String(h.date).slice(0, 10)} · {h.title}</span>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteHoliday(h)}
+                            className="text-purple-700 hover:text-rose-600 font-bold"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-7 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div
@@ -886,27 +991,47 @@ export function LeaveManagement() {
                       : null;
 
                   const myLeaves = dayLeaves.filter((item) => item.userId === user?.id);
+                  const dayHoliday = holidayMap.get(dateStr);
                   const myApproved = myLeaves.some((l) => l.status === 'APPROVED');
                   const myPending = myLeaves.some((l) => l.status === 'PENDING');
                   const myApprovedWfh = myLeaves.some(
                     (l) => l.status === 'APPROVED' && l.leaveType === 'WFH',
                   );
                   const isBooked = myLeaves.length > 0;
-                  const canSelect = canApplyLeave && !isPast && !isBooked && !isMyWeekOff;
+                  const canSelect = canApplyLeave && !isPast && !isBooked && !isMyWeekOff && !dayHoliday;
                   const canViewDayModal = (canActAsHr || canActAsTeamLead) && dayLeaves.length > 0;
 
                   return (
                     <button
                       key={dateStr}
                       type="button"
-                      disabled={!canSelect && !canViewDayModal}
+                      disabled={!canSelect && !canViewDayModal && !canActAsHr && !dayHoliday && !isMyWeekOff}
                       onClick={() =>
                         canViewDayModal
                           ? setDayModalData({ dateStr, leaves: dayLeaves })
-                          : handleCalendarDayClick(dateStr)
+                          : canActAsHr
+                            ? (() => {
+                                setHolidayModalDate(dateStr);
+                                setHolidayEndDate(dateStr);
+                              })()
+                            : dayHoliday
+                              ? setDayInfoModal({
+                                  dateStr,
+                                  title: 'Company Holiday',
+                                  subtitle: dayHoliday.title,
+                                })
+                              : isMyWeekOff
+                                ? setDayInfoModal({
+                                    dateStr,
+                                    title: 'Week Off',
+                                    subtitle: `Scheduled Week Off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`,
+                                  })
+                                : handleCalendarDayClick(dateStr)
                       }
                       title={
-                        canViewDayModal
+                        dayHoliday
+                          ? `Company Holiday: ${dayHoliday.title}`
+                          : canViewDayModal
                           ? `${dayLeaves.length} employee(s) on leave — click to view details`
                           : isMyWeekOff
                             ? `Week Off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`
@@ -921,8 +1046,10 @@ export function LeaveManagement() {
                                 ? 'Click to select date for leave'
                                 : undefined
                       }
-                      className={`min-h-[92px] p-2 text-left flex flex-col justify-between transition-colors ${
-                        isSelected
+                      className={`min-h-[52px] sm:min-h-[92px] p-1 sm:p-2 text-left flex flex-col justify-between transition-colors ${
+                        dayHoliday
+                          ? 'bg-purple-100/90 dark:bg-purple-950/40 ring-1 ring-inset ring-purple-300'
+                          : isSelected
                           ? 'bg-[#072b53]/10 ring-2 ring-inset ring-[#072b53]'
                           : myApprovedWfh
                             ? 'bg-sky-100/90 dark:bg-sky-950/35'
@@ -965,14 +1092,27 @@ export function LeaveManagement() {
                           <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
                             Pending
                           </span>
+                        ) : dayHoliday ? (
+                          <>
+                            <span className="hidden sm:inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-200 text-purple-900 truncate max-w-full">
+                              {dayHoliday.title}
+                            </span>
+                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-purple-600 inline-block" />
+                          </>
                         ) : isMyWeekOff ? (
-                          <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-violet-200/80 text-violet-900 border border-violet-300">
-                            Week Off
-                          </span>
+                          <>
+                            <span className="hidden sm:inline-block text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-violet-200/80 text-violet-900 border border-violet-300">
+                              Week Off
+                            </span>
+                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-violet-500 inline-block" />
+                          </>
                         ) : orgWeekOffLabel ? (
-                          <span className="text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-200">
-                            {orgWeekOffLabel}
-                          </span>
+                          <>
+                            <span className="hidden sm:inline-block text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-200">
+                              {orgWeekOffLabel}
+                            </span>
+                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-violet-400 inline-block" />
+                          </>
                         ) : null}
                       </div>
 
@@ -1352,6 +1492,160 @@ export function LeaveManagement() {
         onConfirm={confirmCancel}
         onCancel={() => setCancelTargetId(null)}
       />
+
+      {holidayModalDate && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setHolidayModalDate(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              Mark Company Holiday
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Start Date
+                </label>
+                <input
+                  type="date"
+                  value={holidayModalDate}
+                  onChange={(e) => {
+                    setHolidayModalDate(e.target.value);
+                    if (holidayEndDate < e.target.value) setHolidayEndDate(e.target.value);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  End Date
+                </label>
+                <input
+                  type="date"
+                  min={holidayModalDate}
+                  value={holidayEndDate || holidayModalDate}
+                  onChange={(e) => setHolidayEndDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Holiday Name
+              </label>
+              <input
+                type="text"
+                value={holidayTitle}
+                onChange={(e) => setHolidayTitle(e.target.value)}
+                placeholder="e.g. Diwali, Republic Day"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                autoFocus
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setHolidayModalDate(null);
+                  setHolidayTitle('');
+                }}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={holidayBusy || !holidayTitle.trim()}
+                onClick={async () => {
+                  try {
+                    setHolidayBusy(true);
+                    const endDateVal = holidayEndDate || holidayModalDate;
+                    await leaveApi.createHoliday({
+                      date: holidayModalDate,
+                      endDate: endDateVal !== holidayModalDate ? endDateVal : undefined,
+                      title: holidayTitle.trim(),
+                    });
+                    setHolidayModalDate(null);
+                    setHolidayEndDate('');
+                    setHolidayTitle('');
+                    await loadHolidays();
+                    notifySuccess(
+                      endDateVal !== holidayModalDate
+                        ? 'Multi-day company holiday marked on calendar.'
+                        : 'Company holiday marked on calendar.',
+                    );
+                  } catch {
+                    notifyError('Failed to mark holiday.');
+                  } finally {
+                    setHolidayBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold"
+              >
+                {holidayBusy ? 'Saving...' : 'Mark Holiday'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmDeleteHoliday)}
+        title="Remove Company Holiday"
+        message={
+          confirmDeleteHoliday
+            ? `Are you sure you want to remove "${confirmDeleteHoliday.title}" (${String(confirmDeleteHoliday.date).slice(0, 10)})?`
+            : 'Are you sure you want to remove this holiday?'
+        }
+        confirmLabel="Yes, Remove"
+        tone="danger"
+        onConfirm={async () => {
+          if (!confirmDeleteHoliday) return;
+          const target = confirmDeleteHoliday;
+          setConfirmDeleteHoliday(null);
+          try {
+            await leaveApi.deleteHoliday(target.id);
+            await loadHolidays();
+            notifySuccess('Holiday removed.');
+          } catch {
+            notifyError('Failed to remove holiday.');
+          }
+        }}
+        onCancel={() => setConfirmDeleteHoliday(null)}
+      />
+
+      {dayInfoModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setDayInfoModal(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              {dayInfoModal.title}
+            </h3>
+            <p className="text-xs font-mono text-slate-500">{dayInfoModal.dateStr}</p>
+            <p className="text-sm font-semibold text-purple-800 dark:text-purple-300">
+              {dayInfoModal.subtitle}
+            </p>
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setDayInfoModal(null)}
+                className="px-4 py-2 rounded-lg bg-[#072b53] text-white text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

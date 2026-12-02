@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -121,6 +122,34 @@ export class LeaveController {
     @Req() req: Request,
   ) {
     return this.leaveService.cancelLeave(id, user, this.extractMeta(req));
+  }
+
+  @Get('holidays')
+  @ApiOperation({ summary: 'List all declared company holidays' })
+  getHolidays() {
+    return this.leaveService.getHolidays();
+  }
+
+  @Roles(AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.SUPER_ADMIN)
+  @Post('holidays')
+  @ApiOperation({ summary: 'Declare a company holiday (HR Admin / Coordinator / Super Admin)' })
+  createHoliday(
+    @Body() body: { date: string; endDate?: string; title: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.leaveService.createHoliday(body, user.id, this.extractMeta(req));
+  }
+
+  @Roles(AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.SUPER_ADMIN)
+  @Delete('holidays/:id')
+  @ApiOperation({ summary: 'Remove a declared company holiday' })
+  deleteHoliday(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.leaveService.deleteHoliday(id, user.id, this.extractMeta(req));
   }
 
   private extractMeta(req: Request): RequestMeta {
