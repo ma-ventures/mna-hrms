@@ -48,7 +48,7 @@ export function AssessmentRunner({
   );
   const allAnswered = answeredCount === total;
   const passMark = getPassingMark(total);
-  const questionProgress = total > 0 ? Math.round(((currentIndex + 1) / total) * 100) : 0;
+  const questionProgress = total > 0 ? Math.round((answeredCount / total) * 100) : 0;
 
   const selectAnswer = (questionId: string, optionKey: string) => {
     setAnswers((current) => ({ ...current, [questionId]: optionKey }));

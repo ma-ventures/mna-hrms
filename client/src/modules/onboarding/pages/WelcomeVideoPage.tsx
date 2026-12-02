@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   CheckCircle2,
-  Clock3,
   Expand,
   LockKeyhole,
   Minimize2,
@@ -226,10 +225,42 @@ export function WelcomeVideoPage() {
     setCurrentTime(target);
   };
 
+  const [seekNotice, setSeekNotice] = useState<string | null>(null);
+  const seekNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const preventContextMenu = (e: MouseEvent) => e.preventDefault();
+    const preventDevTools = (e: KeyboardEvent) => {
+      const key = e.key.toUpperCase();
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'J', 'C'].includes(key)) ||
+        ((e.ctrlKey || e.metaKey) && key === 'U')
+      ) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', preventContextMenu);
+    document.addEventListener('keydown', preventDevTools);
+    return () => {
+      document.removeEventListener('contextmenu', preventContextMenu);
+      document.removeEventListener('keydown', preventDevTools);
+    };
+  }, []);
+
+  const showSeekNotice = () => {
+    setSeekNotice('Forward seeking is disabled — please watch the full welcome video.');
+    if (seekNoticeTimerRef.current) window.clearTimeout(seekNoticeTimerRef.current);
+    seekNoticeTimerRef.current = window.setTimeout(() => setSeekNotice(null), 3000);
+  };
+
   const seekTo = (value: number) => {
     const video = videoRef.current;
     if (!video) return;
     const maxSeekTime = isComplete ? duration : maxWatched;
+    if (!isComplete && value > maxSeekTime + 0.5) {
+      showSeekNotice();
+    }
     const target = Math.min(maxSeekTime, Math.max(0, value));
     allowedSeekTargetRef.current = target;
     video.currentTime = target;
@@ -292,30 +323,13 @@ export function WelcomeVideoPage() {
           your first weeks and introduces the people and purpose behind the journey ahead.
         </p>
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[10.5px] font-semibold text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <Clock3 className="h-3.5 w-3.5 text-amber-500" />
-            {duration > 0 ? `${formatClock(duration)} video` : 'Short welcome video'}
-          </span>
-          {isComplete ? (
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-              Completed · rewatch anytime
-            </span>
-          ) : (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-                Must watch in full
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <LockKeyhole className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
-                Forward seeking disabled
-              </span>
-            </>
-          )}
-        </div>
       </header>
+
+      {seekNotice && (
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+          {seekNotice}
+        </div>
+      )}
 
       <div
         ref={stageRef}
@@ -368,6 +382,21 @@ export function WelcomeVideoPage() {
               label="English"
             />
           </video>
+
+          {error && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-6">
+              <div className="w-full max-w-md">
+                <ErrorState
+                  title="Video not available"
+                  message={`${error} Please contact HR.`}
+                  onRetry={() => {
+                    setError(null);
+                    videoRef.current?.load();
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {!isPlaying && (
             <button
@@ -428,9 +457,9 @@ export function WelcomeVideoPage() {
             <input
               type="range"
               min={0}
-              max={Math.max(1, maxSeekTime)}
+              max={Math.max(1, duration)}
               step={0.1}
-              value={Math.min(currentTime, maxSeekTime)}
+              value={Math.min(currentTime, Math.max(1, duration))}
               onChange={(event) => seekTo(Number(event.currentTarget.value))}
               disabled={!isReady || maxSeekTime <= 0}
               aria-label="Video position; seeking is limited to watched content"
@@ -477,19 +506,6 @@ export function WelcomeVideoPage() {
           </div>
         </div>
       </div>
-
-      {error && (
-        <div className="mt-4">
-          <ErrorState
-            title="Welcome video unavailable"
-            message={error}
-            onRetry={() => {
-              setError(null);
-              videoRef.current?.load();
-            }}
-          />
-        </div>
-      )}
 
       {isComplete ? (
         <section className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/30 sm:p-6">

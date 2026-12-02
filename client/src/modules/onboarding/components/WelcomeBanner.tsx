@@ -48,7 +48,7 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 pt-1.5 text-[11px]">
             <div className="induction-hero-chip flex items-center gap-1.5 px-3 py-1.5 rounded-lg">
               <Briefcase className="induction-hero-accent w-3.5 h-3.5" />
-              <span className="induction-hero-title font-medium">{employee?.designation || 'Senior Investment Advisor'}</span>
+              <span className="induction-hero-title font-medium">{employee?.designation || 'Team Member'}</span>
             </div>
 
             <div className="induction-hero-chip flex items-center gap-1.5 px-3 py-1.5 rounded-lg">
