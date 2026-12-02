@@ -1,3 +1,4 @@
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -652,35 +653,23 @@ export function EmployeeDirectory() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Department
                   </label>
-                  <select
+                  <SelectDropdown
                     value={form.departmentId}
-                    onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">Select Department</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, departmentId: val })}
+                    placeholder="Select Department"
+                    options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Team
                   </label>
-                  <select
+                  <SelectDropdown
                     value={form.teamId}
-                    onChange={(e) => setForm({ ...form, teamId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">Select Team</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, teamId: val })}
+                    placeholder="Select Team"
+                    options={teams.map((t) => ({ value: t.id, label: t.name }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

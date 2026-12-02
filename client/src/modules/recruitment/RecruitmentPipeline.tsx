@@ -1,3 +1,4 @@
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo } from 'react';
 import {
   Users,
@@ -438,33 +439,35 @@ export function RecruitmentPipeline() {
           {/* Department Filter (Only Digital or Sales) */}
           <div className="flex items-center gap-1.5">
             <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-            <select
+            <SelectDropdown
               value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value as any)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-            >
-              <option value="ALL">All Departments (Digital + Sales)</option>
-              <option value="DIGITAL">Digital Department</option>
-              <option value="SALES">Sales Department</option>
-            </select>
+              onChange={(val) => setSelectedDept(val as any)}
+              className="w-56"
+              options={[
+                { value: 'ALL', label: 'All Departments (Digital + Sales)' },
+                { value: 'DIGITAL', label: 'Digital Department' },
+                { value: 'SALES', label: 'Sales Department' },
+              ]}
+            />
           </div>
 
           {/* Status Filter */}
           <div className="flex items-center gap-1.5">
             <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-            <select
+            <SelectDropdown
               value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-            >
-              <option value="ALL">All Pipeline Stages</option>
-              <option value="REGISTERED">Walk-In Registered</option>
-              <option value="HR_ROUND">1. In HR Round</option>
-              <option value="MR_ROUND">2. In MR Round</option>
-              <option value="SELECTED">Selected / Hired</option>
-              <option value="REJECTED_HR">Rejected at HR Round</option>
-              <option value="REJECTED_MR">Rejected at MR Round</option>
-            </select>
+              onChange={(val) => setSelectedStatus(val)}
+              className="w-48"
+              options={[
+                { value: 'ALL', label: 'All Pipeline Stages' },
+                { value: 'REGISTERED', label: 'Walk-In Registered' },
+                { value: 'HR_ROUND', label: '1. In HR Round' },
+                { value: 'MR_ROUND', label: '2. In MR Round' },
+                { value: 'SELECTED', label: 'Selected / Hired' },
+                { value: 'REJECTED_HR', label: 'Rejected at HR Round' },
+                { value: 'REJECTED_MR', label: 'Rejected at MR Round' },
+              ]}
+            />
           </div>
         </div>
 
