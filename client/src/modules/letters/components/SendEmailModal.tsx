@@ -52,10 +52,25 @@ export function SendEmailModal({
   const signTitle = letter?.headOfHrTitle || 'Head of Finance and Human Resources';
 
   const isExperience = letter?.letterType === 'EXPERIENCE_LETTER';
+  const isIntern = Boolean(
+    letter?.probationMonths === 0 ||
+      (letter?.designation || '').toLowerCase().includes('intern'),
+  );
 
   const defaultBody = letter
     ? isExperience
-      ? `Dear ${letter.recipientName},
+      ? isIntern
+        ? `Dear ${letter.recipientName},
+
+Congratulations on successfully completing your internship with Mark Anthony Ventures!
+
+Please find attached your official Internship Completion Certificate${letter.employeeCode ? ` (Intern ID: ${letter.employeeCode})` : ''}. We appreciate your dedication and contributions during your internship tenure and wish you every success in your future academic and professional endeavors.
+
+Best regards,
+${signName}
+${signTitle}
+Mark Anthony Ventures`
+        : `Dear ${letter.recipientName},
 
 Please find attached your official Experience & Relieving Certificate from M&A Ventures${letter.employeeCode ? ` (Employee ID: ${letter.employeeCode})` : ''}.
 
@@ -65,7 +80,20 @@ Best regards,
 ${signName}
 ${signTitle}
 Mark Anthony Ventures`
-      : `Dear ${letter.recipientName},
+      : isIntern
+        ? `Dear ${letter.recipientName},
+
+We are pleased to offer you an internship opportunity as ${letter.designation} at Mark Anthony Ventures.
+
+Attached to this email is your Internship Offer Letter, which includes details about your internship duration, monthly stipend, reporting mentor, and terms. Please review it carefully and confirm your acceptance by ${defaultDeadline}.
+
+We look forward to welcoming you on board and supporting your learning journey with us!
+
+Best regards,
+${signName}
+${signTitle}
+Mark Anthony Ventures`
+        : `Dear ${letter.recipientName},
  
 We are pleased to offer you the position of ${letter.designation} at Mark Anthony Ventures.
  
@@ -73,7 +101,7 @@ Attached to this email is your offer letter, which includes details about your j
  
 We ask that you review the offer letter by ${defaultDeadline} to confirm your acceptance of this position.
  
-We look forward to welcoming you to our team and working with you in the coming weeks and months. Please let us know if you have any questions or concerns about the onboarding process or your new role.
+We look forward to welcoming you to our team and working with you. Please let us know if you have any questions or concerns about the onboarding process or your new role.
  
 Best regards,
 ${signName}
@@ -87,8 +115,12 @@ Mark Anthony Ventures`
       setCcEmails('');
       setSubject(
         letter.letterType === 'EXPERIENCE_LETTER'
-          ? `Experience & Relieving Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
-          : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`,
+          ? isIntern
+            ? `Internship Completion Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
+            : `Experience & Relieving Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
+          : isIntern
+            ? `Internship Offer Letter: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`
+            : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`,
       );
       setMessageBody(defaultBody);
       setError(null);

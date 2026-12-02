@@ -88,6 +88,7 @@ export interface EmployeeQrBadge {
 }
 
 export interface CreateEmployeePayload {
+  employmentType?: 'FULL_TIME' | 'INTERN';
   employeeId: string;
   email: string;
   name: string;

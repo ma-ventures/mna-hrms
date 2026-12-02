@@ -154,6 +154,7 @@ model Employee {
   userId                String               @unique
   departmentId          String?
   jobTitle              String?
+  employmentType        String               @default("FULL_TIME")
   hireDate              DateTime?
   salary                Float?
   gender                String?

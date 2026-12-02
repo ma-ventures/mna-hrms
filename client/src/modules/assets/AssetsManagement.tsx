@@ -95,9 +95,25 @@ export function AssetsManagement() {
       string,
       { key: string; employeeName: string; employeeCode: string; assets: AssetAssignment[] }
     >();
+    for (const emp of employees) {
+      if (emp.user?.id === user?.id) continue;
+      const key = emp.user?.id || emp.user?.employeeId || emp.user?.name || emp.id;
+      map.set(key, {
+        key,
+        employeeName: emp.user?.name || '—',
+        employeeCode: emp.user?.employeeId || '',
+        assets: [],
+      });
+    }
     for (const asset of assets) {
       const key = asset.userId || asset.employeeCode || asset.employeeName || asset.id;
-      const existing = map.get(key);
+      const existing =
+        map.get(key) ||
+        Array.from(map.values()).find(
+          (g) =>
+            (asset.employeeCode && g.employeeCode === asset.employeeCode) ||
+            (asset.employeeName && g.employeeName === asset.employeeName),
+        );
       if (existing) {
         existing.assets.push(asset);
       } else {
@@ -112,7 +128,7 @@ export function AssetsManagement() {
     return Array.from(map.values()).sort((a, b) =>
       a.employeeName.localeCompare(b.employeeName),
     );
-  }, [assets]);
+  }, [assets, employees, user?.id]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
@@ -163,11 +179,18 @@ export function AssetsManagement() {
     setLoading(true);
     try {
       if (!canManageAssets) {
-        const rows = isTlPortal
-          ? await assetsApi.getTeamAssets()
-          : await assetsApi.getMyAssets();
-        setAssets(rows);
-        setEmployees([]);
+        if (isTlPortal) {
+          const [rows, empRows] = await Promise.all([
+            assetsApi.getTeamAssets(),
+            employeesApi.getAll().catch(() => [] as EmployeeRecord[]),
+          ]);
+          setAssets(rows);
+          setEmployees(empRows);
+        } else {
+          const rows = await assetsApi.getMyAssets();
+          setAssets(rows);
+          setEmployees([]);
+        }
         return;
       }
       const [assetRows, empRows] = await Promise.all([
@@ -549,6 +572,11 @@ export function AssetsManagement() {
               </button>
             </div>
             <div className="overflow-x-auto max-h-[70vh] overflow-y-auto">
+              {tlEmployeeModal.assets.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  No assets assigned to this employee.
+                </div>
+              ) : (
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <tr>
@@ -605,6 +633,7 @@ export function AssetsManagement() {
                   })}
                 </tbody>
               </table>
+              )}
             </div>
             <div className="px-6 py-3.5 border-t border-slate-200/80 dark:border-slate-800 flex justify-end">
               <button

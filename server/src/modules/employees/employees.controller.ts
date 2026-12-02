@@ -167,6 +167,41 @@ export class EmployeesController {
     return this.employeesService.verifyDocument(docId, user, this.extractMeta(req));
   }
 
+  @Post(':id/intern-complete-notify')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
+  @ApiOperation({ summary: 'Notify Team Lead, HR Admin, and HR Coordinator of internship completion' })
+  notifyInternCompleted(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.notifyInternCompleted(id, user.id, this.extractMeta(req));
+  }
+
+  @Post(':id/intern-convert')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Convert an intern to full-time employee and record audit log' })
+  convertInternToFullTime(
+    @Param('id') id: string,
+    @Body() body: { jobTitle: string; salary: number },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.convertInternToFullTime(id, body, user.id, this.extractMeta(req));
+  }
+
+  @Post(':id/intern-reject-ppo')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Reject intern PPO, mark inactive for exit/asset collection, and record audit log' })
+  rejectInternPpo(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.rejectInternPpo(id, body?.reason, user.id, this.extractMeta(req));
+  }
+
   private extractMeta(req: Request): RequestMeta {
     return {
       ipAddress: req.ip,
