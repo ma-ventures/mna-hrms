@@ -7,6 +7,23 @@ interface RequestOptions extends RequestInit {
 
 let refreshPromise: Promise<string | null> | null = null;
 
+const GET_CACHE_TTL_MS = 15_000;
+const inFlightGets = new Map<string, Promise<unknown>>();
+const getCache = new Map<string, { data: unknown; expiresAt: number }>();
+
+function buildCacheKey(endpoint: string, params?: Record<string, string | number | boolean | undefined>) {
+  const clean = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  if (!params) return clean;
+  const entries = Object.entries(params)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length > 0 ? `${clean}?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString()}` : clean;
+}
+
+export function invalidateHttpCache() {
+  getCache.clear();
+}
+
 async function fetchWithTunnelFallback(
   endpoint: string,
   qs: string,
@@ -43,6 +60,8 @@ async function fetchWithTunnelFallback(
 }
 
 function clearSessionAndExpire() {
+  getCache.clear();
+  inFlightGets.clear();
   localStorage.removeItem('mna_token');
   localStorage.removeItem('mna_refresh_token');
   localStorage.removeItem('mna_user');
@@ -173,30 +192,60 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 }
 
 export const httpClient = {
-  get: <T>(endpoint: string, options?: RequestOptions) =>
-    request<T>(endpoint, { ...options, method: 'GET' }),
+  get: <T>(endpoint: string, options?: RequestOptions): Promise<T> => {
+    const key = buildCacheKey(endpoint, options?.params);
+    const cached = getCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.data as T);
+    }
 
-  post: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
-    request<T>(endpoint, {
+    const existing = inFlightGets.get(key);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+
+    const promise = request<T>(endpoint, { ...options, method: 'GET' })
+      .then((data) => {
+        getCache.set(key, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+        return data;
+      })
+      .finally(() => {
+        inFlightGets.delete(key);
+      });
+
+    inFlightGets.set(key, promise);
+    return promise;
+  },
+
+  post: <T>(endpoint: string, body?: any, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, {
       ...options,
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
-    }),
+    });
+  },
 
-  patch: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
-    request<T>(endpoint, {
+  patch: <T>(endpoint: string, body?: any, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, {
       ...options,
       method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
-    }),
+    });
+  },
 
-  put: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
-    request<T>(endpoint, {
+  put: <T>(endpoint: string, body?: any, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, {
       ...options,
       method: 'PUT',
       body: body ? JSON.stringify(body) : undefined,
-    }),
+    });
+  },
 
-  delete: <T>(endpoint: string, options?: RequestOptions) =>
-    request<T>(endpoint, { ...options, method: 'DELETE' }),
+  delete: <T>(endpoint: string, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, { ...options, method: 'DELETE' });
+  },
 };
