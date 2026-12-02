@@ -28,9 +28,6 @@ export class LettersService {
     const year = new Date().getFullYear();
 
     // Generate unique sequential reference number
-    const count = await this.prisma.officialLetter.count({
-      where: { letterType },
-    });
     const prefix =
       letterType === LetterType.OFFER_LETTER
         ? 'OL'
@@ -39,7 +36,16 @@ export class LettersService {
         : letterType === LetterType.RELIEVING_LETTER
         ? 'RL'
         : 'IL';
-    const refNumber = `MAV/HR/${prefix}/${year}/${String(count + 1).padStart(4, '0')}`;
+    const refPrefix = `MAV/HR/${prefix}/${year}/`;
+    const latest = await this.prisma.officialLetter.findFirst({
+      where: { refNumber: { startsWith: refPrefix } },
+      orderBy: { refNumber: 'desc' },
+      select: { refNumber: true },
+    });
+    const lastSeq = latest?.refNumber
+      ? Number(latest.refNumber.slice(refPrefix.length)) || 0
+      : 0;
+    const refNumber = `${refPrefix}${String(lastSeq + 1).padStart(4, '0')}`;
 
     // Compute annual/monthly gross salary reciprocity
     let annualGross = dto.annualGrossCtc;

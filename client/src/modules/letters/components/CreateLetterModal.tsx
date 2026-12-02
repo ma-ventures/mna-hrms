@@ -157,6 +157,7 @@ export function CreateLetterModal({
   const [previewScale, setPreviewScale] = useState<'85' | '100'>('85');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateWarningOpen, setDuplicateWarningOpen] = useState(false);
 
   // Debounced search for Selected Candidates (Offer Letter)
   useEffect(() => {
@@ -259,6 +260,13 @@ export function CreateLetterModal({
   useEffect(() => {
     if (preSelectedCandidate) {
       setCandidateId(preSelectedCandidate.id);
+      const isCandidateIntern =
+        (preSelectedCandidate.tags || []).some((t) =>
+          t.toLowerCase().includes('intern'),
+        ) ||
+        (preSelectedCandidate.appliedRole || '').toLowerCase().includes('intern');
+      setEmploymentType(isCandidateIntern ? 'INTERN' : 'FULL_TIME');
+      setLetterType('OFFER_LETTER');
       setRecipientName(preSelectedCandidate.fullName);
       setRecipientEmail(preSelectedCandidate.email);
       setRecipientPhone(preSelectedCandidate.phone);
@@ -331,6 +339,33 @@ export function CreateLetterModal({
       return;
     }
 
+    try {
+      const existing = await lettersApi.getLetters();
+      const targetEmail = recipientEmail.trim().toLowerCase();
+      const targetIsIntern = employmentType === 'INTERN';
+      const hasDuplicate = (existing || []).some((l) => {
+        if (l.status === 'REVOKED' || l.letterType !== letterType) return false;
+        const lIsIntern =
+          l.probationMonths === 0 ||
+          (l.designation || '').toLowerCase().includes('intern');
+        if (lIsIntern !== targetIsIntern) return false;
+        return (
+          l.recipientEmail.toLowerCase() === targetEmail ||
+          (employeeId && l.employeeId === employeeId)
+        );
+      });
+      if (hasDuplicate) {
+        setDuplicateWarningOpen(true);
+        return;
+      }
+    } catch {
+      // proceed if check fails
+    }
+
+    await submitLetter();
+  };
+
+  const submitLetter = async () => {
     try {
       setSubmitting(true);
       const payload: CreateLetterPayload = {
@@ -1160,6 +1195,44 @@ export function CreateLetterModal({
           </div>
         </div>
       </div>
+
+      {duplicateWarningOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setDuplicateWarningOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-bold text-amber-800 dark:text-amber-400">
+              Letter Already Issued
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              A similar letter has already been issued for <strong>{recipientName}</strong>. Do you want to issue another one?
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDuplicateWarningOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDuplicateWarningOpen(false);
+                  void submitLetter();
+                }}
+                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+              >
+                Yes, Issue Again
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

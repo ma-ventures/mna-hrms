@@ -133,7 +133,15 @@ Mark Anthony Ventures`
   const safeName = letter.recipientName.replace(/[^a-zA-Z0-9_-]/g, '_');
   const isRelieving = letter.letterType === 'RELIEVING_LETTER';
   const pdfFileName = `${
-    isExperience ? 'Experience_Letter' : isRelieving ? 'Relieving_Letter' : 'Offer_Letter'
+    isExperience
+      ? isIntern
+        ? 'Completion_Certificate'
+        : 'Experience_Letter'
+      : isRelieving
+        ? 'Relieving_Letter'
+        : isIntern
+          ? 'Internship_Offer_Letter'
+          : 'Offer_Letter'
   }_${safeName}.pdf`;
   const relievingFileName = `Relieving_Letter_${safeName}.pdf`;
 
@@ -167,7 +175,7 @@ Mark Anthony Ventures`
         customMessage: messageBody.trim(),
         pdfBase64,
         pdfFileName,
-        ...(isExperience && secondaryPdfBase64
+        ...(isExperience && !isIntern && secondaryPdfBase64
           ? {
               secondaryPdfBase64,
               secondaryPdfFileName: relievingFileName,
