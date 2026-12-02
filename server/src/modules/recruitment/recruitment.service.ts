@@ -444,7 +444,18 @@ export class RecruitmentService {
           .map((n) => n.trim())
           .filter(Boolean);
         for (const phone of recipients) {
-          void this.whatsAppService.sendText(phone, message);
+          void this.whatsAppService.sendTemplate(
+            phone,
+            'walkincandidate',
+            [
+              created.fullName,
+              created.phone,
+              created.department,
+              created.appliedRole,
+              checkInTime,
+            ],
+            'en',
+          );
         }
       }
     }
