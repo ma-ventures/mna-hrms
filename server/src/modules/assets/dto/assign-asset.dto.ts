@@ -30,7 +30,7 @@ export class AssignAssetDto {
   @MaxLength(40)
   employeeCode: string;
 
-  @ApiProperty({ example: 'Sales & Leasing' })
+  @ApiProperty({ example: 'Sales' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)

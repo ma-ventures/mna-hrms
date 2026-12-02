@@ -54,6 +54,31 @@ export class AssetsService {
     });
   }
 
+  async getTeamAssets(userId: string) {
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { teamId: true },
+    });
+    if (!actor?.teamId) return [];
+
+    const members = await this.prisma.user.findMany({
+      where: { teamId: actor.teamId, id: { not: userId }, isArchived: false },
+      select: { id: true, employeeId: true },
+    });
+    if (members.length === 0) return [];
+
+    const memberIds = members.map((m) => m.id);
+    const memberCodes = members.map((m) => m.employeeId).filter(Boolean);
+
+    return this.prisma.assetAssignment.findMany({
+      where: {
+        status: AssetStatus.ASSIGNED,
+        OR: [{ userId: { in: memberIds } }, { employeeCode: { in: memberCodes } }],
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   async getOne(id: string) {
     const asset = await this.prisma.assetAssignment.findUnique({ where: { id } });
     if (!asset) {

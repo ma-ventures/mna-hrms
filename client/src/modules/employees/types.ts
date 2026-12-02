@@ -56,6 +56,7 @@ export interface EmployeeRecord {
   kycVerified?: boolean;
   kycVerifiedById?: string | null;
   kycVerifiedAt?: string | null;
+  photoUrl?: string | null;
   documents: EmployeeDocument[];
   user: {
     id: string;

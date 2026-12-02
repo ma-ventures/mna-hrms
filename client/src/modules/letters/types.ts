@@ -1,4 +1,8 @@
-export type LetterType = 'OFFER_LETTER' | 'EXPERIENCE_LETTER' | 'INTERNSHIP_LETTER';
+export type LetterType =
+  | 'OFFER_LETTER'
+  | 'EXPERIENCE_LETTER'
+  | 'RELIEVING_LETTER'
+  | 'INTERNSHIP_LETTER';
 
 export type LetterStatus = 'DRAFT' | 'ISSUED' | 'REVOKED';
 
@@ -19,7 +23,11 @@ export interface OfficialLetter {
   employeeCode?: string;
   recipientGender?: string;
   workLocation: string;
+  reportingManager?: string;
   probationMonths: number;
+  noticePeriodProbation?: string;
+  noticePeriodConfirmed?: string;
+  salaryPayoutDate?: string;
   validUntil?: string;
   ceoName: string;
   ceoTitle: string;
@@ -62,7 +70,11 @@ export interface CreateLetterPayload {
   employeeCode?: string;
   recipientGender?: string;
   workLocation?: string;
+  reportingManager?: string;
   probationMonths?: number;
+  noticePeriodProbation?: string;
+  noticePeriodConfirmed?: string;
+  salaryPayoutDate?: string;
   validUntil?: string;
   ceoName?: string;
   ceoTitle?: string;
@@ -87,6 +99,8 @@ export interface SendEmailPayload {
   subject?: string;
   pdfBase64?: string;
   pdfFileName?: string;
+  secondaryPdfBase64?: string;
+  secondaryPdfFileName?: string;
 }
 
 export interface SendEmailResponse {

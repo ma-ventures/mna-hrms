@@ -32,5 +32,15 @@ export class SendLetterEmailDto {
   @IsString()
   @IsOptional()
   pdfFileName?: string;
+
+  @ApiPropertyOptional({ description: 'Optional secondary Base64 PDF (e.g. Relieving Letter sent with Experience Letter)' })
+  @IsString()
+  @IsOptional()
+  secondaryPdfBase64?: string;
+
+  @ApiPropertyOptional({ description: 'Optional secondary attachment filename' })
+  @IsString()
+  @IsOptional()
+  secondaryPdfFileName?: string;
 }
 

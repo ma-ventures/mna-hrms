@@ -396,10 +396,11 @@ Mark Anthony Ventures`;
         dto.role !== undefined ||
         dto.departmentId !== undefined ||
         dto.teamId !== undefined ||
-        dto.jobTitle !== undefined)
+        dto.jobTitle !== undefined ||
+        dto.photoUrl !== undefined)
     ) {
       throw new ForbiddenException(
-        'Only HR Admin or SuperAdmin can modify role, department, team, job title, or salary',
+        'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, salary, or ID photo',
       );
     }
 
@@ -455,6 +456,7 @@ Mark Anthony Ventures`;
           ...(dto.panNumber !== undefined ? { panNumber: dto.panNumber } : {}),
           ...(dto.aadhaarNumber !== undefined ? { aadhaarNumber: dto.aadhaarNumber } : {}),
           ...(dto.uanNumber !== undefined ? { uanNumber: dto.uanNumber } : {}),
+          ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl } : {}),
         },
         include: EMPLOYEE_INCLUDE,
       });
@@ -609,17 +611,58 @@ Mark Anthony Ventures`;
       bloodGroup: employee.bloodGroup,
       emergencyContactName: employee.emergencyContactName,
       emergencyContactPhone: employee.emergencyContactPhone,
+      photoUrl: employee.photoUrl ?? null,
       vCard: [
         'BEGIN:VCARD',
         'VERSION:3.0',
         `FN:${employee.user.name}`,
-        `ORG:Mark Anthony Realty;${employee.department?.name ?? ''}`,
+        `ORG:Mark Anthony Ventures;${employee.department?.name ?? ''}`,
         `TITLE:${employee.jobTitle ?? ''}`,
         `TEL:${employee.user.phone ?? ''}`,
         `EMAIL:${employee.user.email}`,
         'END:VCARD',
       ].join('\n'),
     };
+  }
+
+  async logIdCardAction(
+    id: string,
+    body: { mode?: 'DIGITAL' | 'PHYSICAL'; action?: 'VIEWED' | 'DOWNLOADED' | 'PRINTED' },
+    currentUser: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    const employee = await this.prisma.employee.findFirst({
+      where: { OR: [{ id }, { userId: id }] },
+      include: EMPLOYEE_INCLUDE,
+    });
+
+    if (!employee) {
+      throw new NotFoundException('Employee not found');
+    }
+
+    await this.assertCanViewEmployee(employee, currentUser);
+
+    const mode = body.mode === 'PHYSICAL' ? 'PHYSICAL' : 'DIGITAL';
+    const action =
+      body.action === 'DOWNLOADED' || body.action === 'PRINTED' ? body.action : 'VIEWED';
+    const actionType = `${mode}_ID_CARD_${action}`;
+
+    await this.auditService.log({
+      actorUserId: currentUser.id,
+      targetUserId: employee.userId,
+      actionType,
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      newValuePayload: {
+        employeeRecordId: employee.id,
+        employeeId: employee.user.employeeId,
+        employeeName: employee.user.name,
+        mode,
+        action,
+      },
+    });
+
+    return { logged: true, actionType };
   }
 
   private async buildDirectoryWhere(
@@ -760,6 +803,71 @@ Mark Anthony Ventures`;
       aadhaarNumber: null,
       uanNumber: null,
       documents: [],
+    };
+  }
+
+  async verifyIdCard(employeeCode: string, meta?: RequestMeta) {
+    const code = employeeCode.trim();
+    const emp = await this.prisma.employee.findFirst({
+      where: {
+        user: {
+          employeeId: { equals: code, mode: 'insensitive' },
+        },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            employeeId: true,
+            name: true,
+            email: true,
+            phone: true,
+            employmentStatus: true,
+            isArchived: true,
+            role: true,
+          },
+        },
+        department: {
+          select: { name: true },
+        },
+      },
+    });
+
+    if (!emp) {
+      throw new NotFoundException('Employee ID card not found.');
+    }
+
+    const isActive = Boolean(
+      !emp.user.isArchived &&
+        (emp.user.employmentStatus === EmploymentStatus.ACTIVE ||
+          emp.user.employmentStatus === EmploymentStatus.ON_NOTICE),
+    );
+
+    await this.auditService.log({
+      actorUserId: emp.userId,
+      targetUserId: emp.userId,
+      actionType: 'ID_CARD_QR_SCAN',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: {
+        employeeCode: emp.user.employeeId,
+        isActive,
+        status: emp.user.employmentStatus,
+        scannedAt: new Date().toISOString(),
+      },
+    });
+
+    return {
+      employeeCode: emp.user.employeeId,
+      name: emp.user.name || '',
+      designation: emp.jobTitle || '',
+      department: emp.department?.name || null,
+      email: emp.user.email || null,
+      phone: emp.user.phone || null,
+      profileImage: emp.photoUrl || null,
+      joiningDate: emp.hireDate,
+      isActive,
+      status: emp.user.employmentStatus,
     };
   }
 

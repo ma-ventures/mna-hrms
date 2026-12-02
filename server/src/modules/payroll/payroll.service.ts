@@ -275,7 +275,13 @@ export class PayrollService {
         employeeId: true,
         name: true,
         email: true,
-        employee: { select: { salary: true } },
+        team: { select: { name: true } },
+        employee: {
+          select: {
+            salary: true,
+            department: { select: { name: true } },
+          },
+        },
       },
       orderBy: { employeeId: 'asc' },
     });
@@ -285,13 +291,16 @@ export class PayrollService {
         userId: { in: employees.map((e) => e.id) },
         attendanceDate: { gte: monthStart, lte: monthEnd },
       },
-      select: { userId: true, status: true },
+      select: { userId: true, status: true, attendanceDate: true },
     });
 
-    const attendanceByUser = new Map<string, AttendanceStatus[]>();
+    const attendanceByUser = new Map<
+      string,
+      Array<{ status: AttendanceStatus; attendanceDate: Date }>
+    >();
     for (const row of attendanceRows) {
       const list = attendanceByUser.get(row.userId) ?? [];
-      list.push(row.status);
+      list.push({ status: row.status, attendanceDate: row.attendanceDate });
       attendanceByUser.set(row.userId, list);
     }
 
@@ -300,12 +309,20 @@ export class PayrollService {
     );
 
     const preparedPayslips = employees.map((emp) => {
-      const statuses = attendanceByUser.get(emp.id) ?? [];
+      const rows = attendanceByUser.get(emp.id) ?? [];
+      const deptAndTeam = `${emp.employee?.department?.name ?? ''} ${emp.team?.name ?? ''}`.toLowerCase();
+      // Monday (1) is week off for Sales; Sunday (0) is week off for Digital & other departments
+      const weekOffDay = deptAndTeam.includes('sales') ? 1 : 0;
+
       let presentDays = 0;
       let halfDays = 0;
       let lopDays = 0;
 
-      for (const st of statuses) {
+      for (const row of rows) {
+        if (row.attendanceDate.getUTCDay() === weekOffDay) {
+          continue;
+        }
+        const st = row.status;
         if (st === AttendanceStatus.PRESENT || st === AttendanceStatus.WFH) {
           presentDays += 1;
         } else if (st === AttendanceStatus.HALF_DAY) {

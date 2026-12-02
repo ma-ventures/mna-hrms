@@ -5,14 +5,12 @@ import {
   BadgeCheck,
   Building2,
   Calendar,
-  Copy,
   Edit3,
   Landmark,
   Laptop,
   Mail,
   MapPin,
   Phone,
-  QrCode,
   RefreshCw,
   Save,
   Shield,
@@ -26,6 +24,7 @@ import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
 import { employeesApi } from './employees.api';
+import { EmployeeIdCardStudio } from './EmployeeIdCardStudio';
 import type {
   DepartmentOption,
   EmployeeQrBadge,
@@ -102,7 +101,6 @@ export function EmployeeDetailsPage() {
 
   const [kycConfirmOpen, setKycConfirmOpen] = useState(false);
   const [kycBusy, setKycBusy] = useState(false);
-  const [copiedVCard, setCopiedVCard] = useState(false);
 
   const isHrAdminOrSuper =
     user?.role === 'SUPER_ADMIN' ||
@@ -259,13 +257,6 @@ export function EmployeeDetailsPage() {
     }
   };
 
-  const copyVCard = async () => {
-    if (!qrBadge) return;
-    await navigator.clipboard.writeText(qrBadge.vCard);
-    setCopiedVCard(true);
-    setTimeout(() => setCopiedVCard(false), 2000);
-  };
-
   if (loading) {
     return (
       <div className="max-w-6xl mx-auto py-16 text-center text-xs text-slate-500">
@@ -367,9 +358,17 @@ export function EmployeeDetailsPage() {
       <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-[#072b53] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
-              {initials}
-            </div>
+            {employee.photoUrl ? (
+              <img
+                src={employee.photoUrl}
+                alt={employee.user.name}
+                className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-sm shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-2xl bg-[#072b53] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
+                {initials}
+              </div>
+            )}
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -465,7 +464,7 @@ export function EmployeeDetailsPage() {
                     ? `Assigned Assets (${assetCount})`
                     : tab === 'vault'
                       ? 'KYC Document Vault'
-                      : 'Digital ID & vCard QR'}
+                      : 'Digital & Physical ID Card'}
               </button>
             );
           })}
@@ -1014,33 +1013,18 @@ export function EmployeeDetailsPage() {
         </div>
       )}
 
-      {/* Tab 3: Digital QR & vCard */}
+      {/* Tab 4: Live Digital & Physical ID Card */}
       {activeTab === 'qr' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs flex flex-col sm:flex-row gap-6 items-start">
-          <div className="p-5 rounded-lg border border-slate-200 bg-slate-50 flex flex-col items-center gap-2 min-w-[180px]">
-            <QrCode className="w-24 h-24 text-slate-900" />
-            <span className="text-xs font-mono font-bold text-slate-800">
-              {qrBadge?.employeeId ?? employee.user.employeeId}
-            </span>
-            <span className="text-[11px] text-slate-500">Mark Anthony Realty ID</span>
-          </div>
-          <div className="flex-1 space-y-2 text-xs">
-            <div className="font-bold text-slate-900 dark:text-white">
-              vCard Digital Business Card
-            </div>
-            <pre className="p-3 rounded-lg bg-slate-900 text-slate-100 text-[11px] overflow-x-auto">
-              {qrBadge?.vCard ?? 'Loading vCard...'}
-            </pre>
-            <button
-              type="button"
-              onClick={() => void copyVCard()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              {copiedVCard ? 'Copied!' : 'Copy vCard'}
-            </button>
-          </div>
-        </div>
+        <EmployeeIdCardStudio
+          employee={employee}
+          qrBadge={qrBadge}
+          canEditPhoto={
+            user?.role === 'SUPER_ADMIN' ||
+            user?.role === 'HR_ADMIN' ||
+            user?.role === 'HR_COORDINATOR'
+          }
+          onPhotoUpdated={(updated) => setEmployee(updated)}
+        />
       )}
       <ConfirmDialog
         isOpen={kycConfirmOpen}

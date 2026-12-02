@@ -70,10 +70,30 @@ export class CreateLetterDto {
   @IsOptional()
   workLocation?: string;
 
+  @ApiPropertyOptional({ example: 'Dhinesh Kumar' })
+  @IsString()
+  @IsOptional()
+  reportingManager?: string;
+
   @ApiPropertyOptional({ example: 3 })
   @IsNumber()
   @IsOptional()
   probationMonths?: number;
+
+  @ApiPropertyOptional({ example: '15 days' })
+  @IsString()
+  @IsOptional()
+  noticePeriodProbation?: string;
+
+  @ApiPropertyOptional({ example: '30 days' })
+  @IsString()
+  @IsOptional()
+  noticePeriodConfirmed?: string;
+
+  @ApiPropertyOptional({ example: '7th of every month' })
+  @IsString()
+  @IsOptional()
+  salaryPayoutDate?: string;
 
   @ApiPropertyOptional({ example: '2026-12-05' })
   @IsString()

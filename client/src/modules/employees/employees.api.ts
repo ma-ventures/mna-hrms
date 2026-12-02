@@ -29,6 +29,15 @@ export const employeesApi = {
 
   getQrBadge: (id: string) => httpClient.get<EmployeeQrBadge>(`/employees/${id}/qr`),
 
+  logIdCardAction: (
+    id: string,
+    payload: { mode: 'DIGITAL' | 'PHYSICAL'; action: 'VIEWED' | 'DOWNLOADED' | 'PRINTED' },
+  ) =>
+    httpClient.post<{ logged: boolean; actionType: string }>(
+      `/employees/${id}/id-card-audit`,
+      payload,
+    ),
+
   create: (payload: CreateEmployeePayload) =>
     httpClient.post<EmployeeRecord>('/employees', payload),
 

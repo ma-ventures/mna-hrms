@@ -82,12 +82,14 @@ const CHECKPOINTS: Array<{
 
 export function OffboardingManagement() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, employeeMode } = useAuth();
   const isHr =
-    user?.role === 'SUPER_ADMIN' ||
-    user?.role === 'HR_ADMIN' ||
-    user?.role === 'HR_COORDINATOR';
-  const canUpdateNoc = isHr || user?.role === 'TEAM_LEADER';
+    !employeeMode &&
+    (user?.role === 'SUPER_ADMIN' ||
+      user?.role === 'HR_ADMIN' ||
+      user?.role === 'HR_COORDINATOR');
+  const isTlPortal = user?.role === 'TEAM_LEADER' && !employeeMode;
+  const canUpdateNoc = isHr;
 
   const [records, setRecords] = useState<OffboardingRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -472,7 +474,7 @@ export function OffboardingManagement() {
               Terminate Employee
             </button>
           )}
-          {!isHr && (
+          {!isHr && !isTlPortal && (
             <button
               type="button"
               onClick={() => openModal('RESIGNATION')}
@@ -559,7 +561,12 @@ export function OffboardingManagement() {
         </div>
       ) : (
         <div className="space-y-4">
-          {records.map((rec) => {
+          {(isTlPortal
+            ? records.filter((r) => r.userId !== user?.id)
+            : employeeMode
+              ? records.filter((r) => r.userId === user?.id)
+              : records
+          ).map((rec) => {
             const daysLeft = getDaysRemaining(rec.lastWorkingDay);
             const isTermination = rec.offboardingType === 'TERMINATION';
             const assetsCleared = rec.assetsNocStatus === 'CLEARED';
