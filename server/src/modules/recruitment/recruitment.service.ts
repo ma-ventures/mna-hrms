@@ -9,6 +9,7 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { WhatsAppService } from '../notifications/whatsapp.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import {
   CandidateRecruitmentStatus,
@@ -37,6 +38,7 @@ export class RecruitmentService {
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
     private readonly mailService: MailService,
+    private readonly whatsAppService: WhatsAppService,
   ) {}
 
   async getHrCoordinators() {
@@ -416,6 +418,35 @@ export class RecruitmentService {
           link: '/recruitment',
         },
       );
+      if (process.env.HR_WHATSAPP_PHONE) {
+        const checkInTime = new Date(created.createdAt ?? Date.now()).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        });
+        const hrmsBaseUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+        const message = [
+          `*New Walk-In Candidate Arrived*`,
+          ``,
+          `*Name:* ${created.fullName}`,
+          `*Phone:* ${created.phone}`,
+          ...(created.email ? [`*Email:* ${created.email}`] : []),
+          `*Department:* ${created.department}`,
+          `*Applied Role:* ${created.appliedRole}`,
+          `*Check-In Time:* ${checkInTime}`,
+          ``,
+          `*View in HRMS:* ${hrmsBaseUrl}/recruitment`,
+          ``,
+          `_~ Mark Anthony Ventures HRMS_`,
+        ].join('\n');
+
+        const recipients = process.env.HR_WHATSAPP_PHONE.split(',')
+          .map((n) => n.trim())
+          .filter(Boolean);
+        for (const phone of recipients) {
+          void this.whatsAppService.sendText(phone, message);
+        }
+      }
     }
 
     return created;
@@ -667,6 +698,10 @@ export class RecruitmentService {
     // Dispatch role-targeted in-app notifications (no internal emails)
     if (dto.round === InterviewRoundType.HR_ROUND) {
       if (dto.result === RoundEvaluationResult.PASSED) {
+        void this.whatsAppService.sendText(
+          updatedCandidate.phone,
+          `Hi ${updatedCandidate.fullName}, congratulations! You have cleared the HR Round for ${updatedCandidate.appliedRole} at Mark Anthony Ventures and have been moved to the MR Round.`,
+        );
         await this.notificationsService.notifyRoles(
           [Role.SUPER_ADMIN, Role.HR_ADMIN, Role.HR_COORDINATOR],
           {
