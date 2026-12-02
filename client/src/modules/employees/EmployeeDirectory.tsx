@@ -1,3 +1,4 @@
+import * as XLSX from 'xlsx';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -40,6 +41,23 @@ export function EmployeeDirectory() {
 
   // Create Employee Modal
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importRows, setImportRows] = useState<
+    Array<{
+      employeeId?: string;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      department?: string;
+      team?: string;
+      jobTitle?: string;
+      employmentType?: string;
+      salary?: number;
+      hireDate?: string;
+    }>
+  >([]);
+  const [importBusy, setImportBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [loadingPassword, setLoadingPassword] = useState(false);
   const prefillAppliedRef = useRef(false);
@@ -264,17 +282,38 @@ export function EmployeeDirectory() {
             Refresh
           </button>
           {isHrAdminOrSuper && (
-            <button
-              type="button"
-              onClick={() => {
-                setCreateError(null);
-                setCreateOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-amber-400" />
-              Add Employee
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportRows([]);
+                  setImportOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs text-xs font-bold cursor-pointer"
+              >
+                Import Excel / CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateOpen(true);
+                  employeesApi
+                    .getNextId()
+                    .then((res) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        employeeId: prev.employeeId || res.employeeId,
+                      })),
+                    )
+                    .catch(() => {});
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-amber-400" />
+                Add Employee
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -535,6 +574,109 @@ export function EmployeeDirectory() {
           </table>
         </div>
       </div>
+
+      {importOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setImportOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Import Employees (Excel / CSV)
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const csv =
+                    'employeeId,fullName,email,phone,role,department,team,jobTitle,employmentType,salary,hireDate\n' +
+                    'MNA0426,Rahul Verma,rahul@markanthony.in,9876543210,EMPLOYEE,Sales,Sales,Sales Executive,FULL_TIME,35000,2025-06-01\n';
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'employees_import_template.csv';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="text-xs font-semibold text-[#072b53] hover:underline"
+              >
+                Download Template CSV
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Upload your `.xlsx`, `.xls`, or `.csv` file with existing employees. Duplicate emails or employee IDs are skipped automatically.
+            </p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const buf = await file.arrayBuffer();
+                const wb = XLSX.read(buf, { type: 'array' });
+                const sheet = wb.Sheets[wb.SheetNames[0]];
+                const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+                const mapped = raw
+                  .map((r) => ({
+                    employeeId: r.employeeId ? String(r.employeeId).trim() : undefined,
+                    fullName: String(r.fullName || r.name || '').trim(),
+                    email: String(r.email || '').trim(),
+                    phone: r.phone ? String(r.phone).trim() : undefined,
+                    role: r.role ? String(r.role).trim() : undefined,
+                    department: r.department ? String(r.department).trim() : undefined,
+                    team: r.team ? String(r.team).trim() : undefined,
+                    jobTitle: r.jobTitle ? String(r.jobTitle).trim() : undefined,
+                    employmentType: r.employmentType ? String(r.employmentType).trim() : undefined,
+                    salary: r.salary ? Number(r.salary) : undefined,
+                    hireDate: r.hireDate ? String(r.hireDate).trim() : undefined,
+                  }))
+                  .filter((r) => r.fullName && r.email);
+                setImportRows(mapped);
+              }}
+              className="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold"
+            />
+            {importRows.length > 0 && (
+              <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                Ready to import {importRows.length} employee(s).
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importBusy || importRows.length === 0}
+                onClick={async () => {
+                  try {
+                    setImportBusy(true);
+                    const res = await employeesApi.bulkImport(importRows);
+                    setImportOpen(false);
+                    setImportRows([]);
+                    await loadDirectory();
+                    notifySuccess(`Imported: ${res.created}, Skipped: ${res.skipped}`);
+                  } catch {
+                    notifyError('Failed to import employees.');
+                  } finally {
+                    setImportBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-50 text-white text-xs font-semibold"
+              >
+                {importBusy ? 'Importing...' : 'Import Employees'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Employee Modal */}
       {createOpen && (

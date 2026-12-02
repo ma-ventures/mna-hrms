@@ -68,4 +68,27 @@ export const employeesApi = {
 
   rejectInternPpo: (id: string, reason?: string) =>
     httpClient.post<{ success: boolean }>(`/employees/${id}/intern-reject-ppo`, { reason }),
+
+  getNextId: () =>
+    httpClient.get<{ employeeId: string }>('/employees/next-id'),
+
+  bulkImport: (
+    rows: Array<{
+      employeeId?: string;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      department?: string;
+      team?: string;
+      jobTitle?: string;
+      employmentType?: string;
+      salary?: number;
+      hireDate?: string;
+    }>,
+  ) =>
+    httpClient.post<{ created: number; skipped: number; errors: string[] }>(
+      '/employees/bulk-import',
+      { rows },
+    ),
 };
