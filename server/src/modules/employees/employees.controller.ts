@@ -34,6 +34,38 @@ export class EmployeesController {
     return this.employeesService.getDirectoryMeta();
   }
 
+  @Get('next-id')
+  @ApiOperation({ summary: 'Get next auto-generated MNAxxxx employee ID' })
+  getNextEmployeeId() {
+    return this.employeesService.getNextEmployeeId();
+  }
+
+  @Post('bulk-import')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
+  @ApiOperation({ summary: 'Bulk import employees from parsed Excel/CSV rows' })
+  bulkImport(
+    @Body()
+    body: {
+      rows: Array<{
+        employeeId?: string;
+        fullName: string;
+        email: string;
+        phone?: string;
+        role?: string;
+        department?: string;
+        team?: string;
+        jobTitle?: string;
+        employmentType?: string;
+        salary?: number;
+        hireDate?: string;
+      }>;
+    },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.bulkImport(body.rows || [], user.id, this.extractMeta(req));
+  }
+
   @Public()
   @Get('verify-id/:employeeCode')
   @ApiOperation({ summary: 'Publicly verify an employee ID card QR code and record audit log' })

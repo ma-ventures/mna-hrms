@@ -1036,6 +1036,125 @@ Mark Anthony Ventures`;
     return { success: true };
   }
 
+  async getNextEmployeeId(): Promise<{ employeeId: string }> {
+    const users = await this.prisma.user.findMany({
+      where: { employeeId: { startsWith: 'MNA', mode: 'insensitive' } },
+      select: { employeeId: true },
+    });
+    let maxNum = 0;
+    for (const u of users) {
+      const m = /^MNA(\d+)$/i.exec(u.employeeId.trim());
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    return { employeeId: `MNA${String(maxNum + 1).padStart(4, '0')}` };
+  }
+
+  async bulkImport(
+    rows: Array<{
+      employeeId?: string;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      department?: string;
+      team?: string;
+      jobTitle?: string;
+      employmentType?: string;
+      salary?: number;
+      hireDate?: string;
+    }>,
+    actorUserId: string,
+    meta?: RequestMeta,
+  ) {
+    const departments = await this.prisma.department.findMany({ select: { id: true, name: true } });
+    const teams = await this.prisma.team.findMany({ select: { id: true, name: true } });
+    const deptByName = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]));
+    const teamByName = new Map(teams.map((t) => [t.name.toLowerCase(), t.id]));
+
+    let nextSeq = Number((await this.getNextEmployeeId()).employeeId.slice(3)) || 1;
+    let created = 0;
+    let skipped = 0;
+    const errors: string[] = [];
+
+    for (const row of rows) {
+      const email = (row.email || '').trim().toLowerCase();
+      const fullName = (row.fullName || '').trim();
+      if (!email || !fullName) {
+        skipped++;
+        continue;
+      }
+
+      const empId = (row.employeeId || '').trim() || `MNA${String(nextSeq++).padStart(4, '0')}`;
+      const existing = await this.prisma.user.findFirst({
+        where: { OR: [{ email }, { employeeId: empId }] },
+        select: { id: true },
+      });
+      if (existing) {
+        skipped++;
+        continue;
+      }
+
+      const rawPassword = String(randomInt(100000, 999999));
+      const passwordHash = await bcrypt.hash(rawPassword, 10);
+      const roleVal = (row.role || 'EMPLOYEE').toUpperCase();
+      const role = Object.values(Role).includes(roleVal as Role) ? (roleVal as Role) : Role.EMPLOYEE;
+      const departmentId = row.department ? deptByName.get(row.department.trim().toLowerCase()) : undefined;
+      const teamId = row.team ? teamByName.get(row.team.trim().toLowerCase()) : undefined;
+
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({
+            data: {
+              employeeId: empId,
+              email,
+              name: fullName,
+              phone: row.phone?.trim() || null,
+              role,
+              passwordHash,
+              teamId: teamId || null,
+              employmentStatus: EmploymentStatus.ACTIVE,
+            },
+          });
+          await tx.employee.create({
+            data: {
+              userId: user.id,
+              departmentId: departmentId || null,
+              jobTitle: row.jobTitle?.trim() || null,
+              employmentType: (row.employmentType || 'FULL_TIME').toUpperCase() === 'INTERN' ? 'INTERN' : 'FULL_TIME',
+              salary: row.salary ? Number(row.salary) : null,
+              hireDate: row.hireDate ? new Date(row.hireDate) : new Date(),
+            },
+          });
+          await tx.leaveBalance.createMany({
+            data: DEFAULT_LEAVE_ALLOCATIONS.map((a) => ({
+              userId: user.id,
+              leaveType: a.leaveType,
+              year: new Date().getFullYear(),
+              allocatedDays: a.days,
+              usedDays: 0,
+            })),
+          });
+        });
+        created++;
+      } catch (err) {
+        errors.push(`${empId} (${email}): ${(err as Error).message}`);
+      }
+    }
+
+    await this.auditService.log({
+      actorUserId,
+      actionType: 'EMPLOYEES_BULK_IMPORTED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: { total: rows.length, created, skipped, errorCount: errors.length },
+    });
+
+    return { created, skipped, errors };
+  }
+
   private maskValue(value: string) {
     if (value.length <= 4) return 'XXXX';
     return `${'X'.repeat(value.length - 4)}${value.slice(-4)}`;
