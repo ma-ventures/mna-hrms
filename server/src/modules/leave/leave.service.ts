@@ -17,6 +17,7 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { WhatsAppService } from '../notifications/whatsapp.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { ApplyLeaveDto } from './dto/apply-leave.dto.js';
@@ -40,6 +41,7 @@ const LEAVE_REQUEST_INCLUDE = {
       employeeId: true,
       name: true,
       email: true,
+      phone: true,
       role: true,
       teamId: true,
       team: { select: { id: true, name: true } },
@@ -61,6 +63,7 @@ export class LeaveService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
+    private readonly whatsAppService: WhatsAppService,
   ) {}
 
   async getMyBalances(userId: string, year = new Date().getUTCFullYear()) {
@@ -627,19 +630,29 @@ export class LeaveService {
     });
 
     if (result.status === LeaveStatus.REJECTED) {
+      const rejectMsg = `Your ${result.leaveType} leave request was rejected.${dto.remarks ? ` Reason: ${dto.remarks}` : ''}`;
       await this.notificationsService.notifyUser(result.userId, {
         title: `Leave Request Rejected (${stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'})`,
-        message: `Your ${result.leaveType} leave request was rejected.${dto.remarks ? ` Reason: ${dto.remarks}` : ''}`,
+        message: rejectMsg,
         type: 'LEAVE_REJECTED',
         link: '/leave',
       });
+      void this.whatsAppService.sendText(
+        result.user.phone,
+        `Hi ${result.user.name}, ${rejectMsg}`,
+      );
     } else if (result.status === LeaveStatus.APPROVED) {
+      const approveMsg = `Your ${result.leaveType} leave request (${result.totalDays} day(s)) has been approved by HR.`;
       await this.notificationsService.notifyUser(result.userId, {
         title: 'Leave Request Approved',
-        message: `Your ${result.leaveType} leave request (${result.totalDays} day(s)) has been approved by HR.`,
+        message: approveMsg,
         type: 'LEAVE_APPROVED',
         link: '/leave',
       });
+      void this.whatsAppService.sendText(
+        result.user.phone,
+        `Hi ${result.user.name}, ${approveMsg}`,
+      );
     } else if (stage === 'TEAM_LEAD') {
       await this.notificationsService.notifyUser(result.userId, {
         title: 'Leave Approved by Team Lead',
