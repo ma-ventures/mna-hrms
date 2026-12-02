@@ -1103,19 +1103,7 @@ export function CreateLetterModal({
                 />
               </div>
 
-              {/* Signatories Inspection */}
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 space-y-1">
-                <div className="flex items-center justify-between font-bold text-slate-700 dark:text-slate-300">
-                  <span>Authorized Dual Signatories:</span>
-                  <span className="text-emerald-600 font-semibold text-[10px]">Active & Verified</span>
-                </div>
-                <div className="flex items-center justify-between text-[10px]">
-                  <span>Left: <strong>{ceoName}</strong> ({ceoTitle})</span>
-                </div>
-                <div className="flex items-center justify-between text-[10px]">
-                  <span>Right: <strong>{headOfHrName}</strong> ({headOfHrTitle})</span>
-                </div>
-              </div>
+            
             </form>
           </div>
 

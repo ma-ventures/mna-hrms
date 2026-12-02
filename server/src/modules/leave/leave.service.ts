@@ -278,10 +278,19 @@ export class LeaveService {
       requestedType === LeaveType.HALF_DAY || requestedType === LeaveType.WFH
         ? requestedType
         : LeaveType.LOP;
+    const holidayCountInRange = await this.prisma.companyHoliday.count({
+      where: {
+        date: {
+          gte: new Date(`${dto.startDate}T00:00:00.000Z`),
+          lte: new Date(`${dto.endDate}T00:00:00.000Z`),
+        },
+      },
+    });
+    const effectiveWorkingDays = Math.max(0, workingDaysInRange - holidayCountInRange);
     const totalDays =
       effectiveLeaveType === LeaveType.HALF_DAY
-        ? workingDaysInRange * 0.5
-        : workingDaysInRange;
+        ? effectiveWorkingDays * 0.5
+        : effectiveWorkingDays;
 
     const requiresTeamLeadApproval = currentUser.role === AppRole.EMPLOYEE;
 
@@ -765,5 +774,85 @@ export class LeaveService {
       throw new BadRequestException(`Invalid date format: ${value}`);
     }
     return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  }
+
+  async getHolidays() {
+    return this.prisma.companyHoliday.findMany({
+      orderBy: { date: 'asc' },
+    });
+  }
+
+  async createHoliday(
+    body: { date: string; endDate?: string; title: string },
+    actorUserId: string,
+    meta?: RequestMeta,
+  ) {
+    const start = new Date(`${body.date}T00:00:00.000Z`);
+    const end = new Date(`${body.endDate || body.date}T00:00:00.000Z`);
+    const createdList = [];
+    for (const d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      const dayDate = new Date(d);
+      const item = await this.prisma.companyHoliday.upsert({
+        where: { date: dayDate },
+        update: { title: body.title.trim() },
+        create: {
+          date: dayDate,
+          title: body.title.trim(),
+          createdById: actorUserId,
+        },
+      });
+      createdList.push(item);
+    }
+
+    const first = createdList[0];
+    const isMultiDay = Boolean(body.endDate && body.endDate !== body.date);
+
+    await this.auditService.log({
+      actorUserId,
+      actionType: 'HOLIDAY_MARKED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: {
+        id: first?.id,
+        date: body.date,
+        endDate: body.endDate || body.date,
+        title: body.title.trim(),
+        days: createdList.length,
+      },
+    });
+
+    const activeUsers = await this.prisma.user.findMany({
+      where: { isArchived: false },
+      select: { id: true },
+    });
+    const fmt = (s: string) => s.split('-').reverse().join('-');
+    const dateText = isMultiDay
+      ? `from ${fmt(body.date)} to ${fmt(body.endDate!)}`
+      : `on ${fmt(body.date)}`;
+    await Promise.all(
+      activeUsers.map((u) =>
+        this.notificationsService.notifyUser(u.id, {
+          title: 'Company Holiday Announced',
+          message: `${body.title.trim()} has been marked as a company holiday ${dateText}.`,
+          type: 'HOLIDAY_ANNOUNCED',
+          link: '/leave',
+        }),
+      ),
+    );
+    return first;
+  }
+
+  async deleteHoliday(id: string, actorUserId: string, meta?: RequestMeta) {
+    const existing = await this.prisma.companyHoliday.findUnique({ where: { id } });
+    if (!existing) return { success: true };
+    const deleted = await this.prisma.companyHoliday.delete({ where: { id } });
+    await this.auditService.log({
+      actorUserId,
+      actionType: 'HOLIDAY_REMOVED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      oldValuePayload: { id: deleted.id, date: deleted.date, title: deleted.title },
+    });
+    return { success: true };
   }
 }
