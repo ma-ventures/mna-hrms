@@ -59,6 +59,7 @@ function formatTime(iso?: string | null) {
 export function AttendanceManagement() {
   const { user, hasPermission } = useAuth();
   const [master, setMaster] = useState<AttendanceMasterRecord[]>([]);
+  const [masterTotal, setMasterTotal] = useState(0);
   const [masterPage, setMasterPage] = useState(1);
   const MASTER_PAGE_SIZE = 10;
   const [rawLogs, setRawLogs] = useState<AttendanceRawLog[]>([]);
@@ -94,12 +95,13 @@ export function AttendanceManagement() {
     setError(null);
     try {
       const [mRes, rRes, sRes, regRes] = await Promise.all([
-        attendanceApi.getMaster(),
+        attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE }),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
       ]);
-      setMaster(mRes);
+      setMaster(mRes.data);
+      setMasterTotal(mRes.total);
       setRawLogs(rRes);
       setSiteVisits(sRes);
       setRegularizations(regRes);
@@ -110,7 +112,7 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [masterPage]);
 
   useEffect(() => {
     void loadData();
@@ -320,9 +322,7 @@ export function AttendanceManagement() {
                     </td>
                   </tr>
                 ) : (
-                  master
-                    .slice((masterPage - 1) * MASTER_PAGE_SIZE, masterPage * MASTER_PAGE_SIZE)
-                    .map((row) => (
+                  master.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         {row.user.name}{' '}
@@ -360,7 +360,7 @@ export function AttendanceManagement() {
             </table>
           </div>
           <Pagination
-            total={master.length}
+            total={masterTotal}
             page={masterPage}
             pageSize={MASTER_PAGE_SIZE}
             onPageChange={setMasterPage}

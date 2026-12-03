@@ -11,6 +11,21 @@ export const attendanceApi = {
   getMaster: (params?: { startDate?: string; endDate?: string; status?: AttendanceStatus }) =>
     httpClient.get<AttendanceMasterRecord[]>('/attendance/master', { params }),
 
+  getMasterPage: (params: {
+    startDate?: string;
+    endDate?: string;
+    status?: AttendanceStatus;
+    page: number;
+    limit: number;
+  }) =>
+    httpClient.get<{
+      data: AttendanceMasterRecord[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>('/attendance/master', { params }),
+
   getRawLogs: (params?: { startDate?: string; endDate?: string }) =>
     httpClient.get<AttendanceRawLog[]>('/attendance/raw-logs', { params }),
 
