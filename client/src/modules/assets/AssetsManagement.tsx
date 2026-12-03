@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -770,11 +771,7 @@ export function AssetsManagement() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
               {loading ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-500">
-                    Loading asset inventory...
-                  </td>
-                </tr>
+                <TableSkeleton rows={6} cols={6} />
               ) : assets.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-slate-500">

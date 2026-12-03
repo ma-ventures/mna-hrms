@@ -489,25 +489,29 @@ export function OffboardingManagement() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Pending HR Approval
           </div>
-          <div className="text-2xl font-black text-amber-600 mt-1">{stats.pending}</div>
+          <div className="text-2xl font-black text-amber-600 mt-1">
+            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.pending}
+          </div>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             In 30-Day Notice Period
           </div>
           <div className="text-2xl font-black text-[#072b53] dark:text-sky-400 mt-1">
-            {stats.inNotice}
+            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.inNotice}
           </div>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-4">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Completed / Terminated
           </div>
-          <div className="text-2xl font-black text-emerald-600 mt-1">{stats.completed}</div>
+          <div className="text-2xl font-black text-emerald-600 mt-1">
+            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.completed}
+          </div>
         </div>
       </div>
 
@@ -546,7 +550,20 @@ export function OffboardingManagement() {
 
       {/* Offboarding Cards */}
       {loading ? (
-        <div className="p-12 text-center text-xs text-slate-500">Loading offboarding records...</div>
+        <div className="p-6 space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="animate-card-enter rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="h-4 w-44 rounded skeleton-shimmer" />
+                <div className="h-5 w-24 rounded-full skeleton-shimmer" />
+              </div>
+              <div className="h-3 w-72 rounded skeleton-shimmer" />
+            </div>
+          ))}
+        </div>
       ) : records.length === 0 ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-12 text-center space-y-2">
           <LogOut className="w-8 h-8 text-slate-300 mx-auto" />

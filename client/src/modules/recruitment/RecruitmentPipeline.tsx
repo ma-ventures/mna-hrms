@@ -322,13 +322,17 @@ export function RecruitmentPipeline() {
         {/* 5 Core Metrics Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {/* Card 1: Total Walk-Ins */}
-          <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
             <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
               Total Walk-Ins Came
             </span>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-slate-900 dark:text-white">
-                {displayStats?.totalWalkIns ?? filteredCandidates.length}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.totalWalkIns ?? filteredCandidates.length
+                )}
               </span>
               <span className="text-[10px] font-semibold text-slate-500">Candidates</span>
             </div>
@@ -340,13 +344,17 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 2: Candidates in HR Round */}
-          <div className="p-3.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
             <span className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300 block">
               In HR Round
             </span>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-sky-900 dark:text-sky-100">
-                {displayStats?.stages.inHrRound ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.stages.inHrRound ?? 0
+                )}
               </span>
               <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-300">
                 Round 1
@@ -358,13 +366,17 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 3: In MR Round */}
-          <div className="p-3.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
             <span className="text-[10px] font-bold uppercase text-indigo-700 dark:text-indigo-300 block">
               In MR Round
             </span>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-indigo-900 dark:text-indigo-100">
-                {displayStats?.stages.inMrRound ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.stages.inMrRound ?? 0
+                )}
               </span>
               <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
                 Round 2
@@ -376,7 +388,7 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 4: Total Selected */}
-          <div className="p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
                 Selected / Hired
@@ -385,7 +397,11 @@ export function RecruitmentPipeline() {
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-emerald-900 dark:text-emerald-100">
-                {displayStats?.stages.selected ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.stages.selected ?? 0
+                )}
               </span>
               <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                 {displayStats?.selectionRate ?? 0}% Rate
@@ -397,10 +413,10 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 5: Rejections (HR vs MR) */}
-          <div className="p-3.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
-                Rejected ({displayStats?.rejections.totalRejected ?? 0})
+                Rejected ({loading ? '…' : displayStats?.rejections.totalRejected ?? 0})
               </span>
               <XCircle className="w-3.5 h-3.5 text-rose-600" />
             </div>
