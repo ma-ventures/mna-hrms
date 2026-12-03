@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { AttendanceHeatmap } from './components/AttendanceHeatmap';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -57,8 +58,13 @@ function formatTime(iso?: string | null) {
 }
 
 export function AttendanceManagement() {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, employeeMode } = useAuth();
   const [master, setMaster] = useState<AttendanceMasterRecord[]>([]);
+  const [heatmapRecords, setHeatmapRecords] = useState<AttendanceMasterRecord[]>([]);
+  const [heatmapDateFilter, setHeatmapDateFilter] = useState<{
+    date: string;
+    userId: string;
+  } | null>(null);
   const [masterTotal, setMasterTotal] = useState(0);
   const [masterPage, setMasterPage] = useState(1);
   const MASTER_PAGE_SIZE = 10;
@@ -94,13 +100,15 @@ export function AttendanceManagement() {
     setLoading(true);
     setError(null);
     try {
-      const [mRes, rRes, sRes, regRes] = await Promise.all([
+      const [mRes, allMasterRes, rRes, sRes, regRes] = await Promise.all([
         attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE }),
+        attendanceApi.getMaster(),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
       ]);
       setMaster(mRes.data);
+      setHeatmapRecords(allMasterRes);
       setMasterTotal(mRes.total);
       setRawLogs(rRes);
       setSiteVisits(sRes);
@@ -273,6 +281,19 @@ export function AttendanceManagement() {
         </div>
       </div>
 
+      {/* GitHub-Style Attendance Heatmap */}
+      <AttendanceHeatmap
+        records={heatmapRecords}
+        loading={loading}
+        canSelectEmployee={canReviewReg && !employeeMode}
+        currentUserId={user?.id}
+        selectedDate={heatmapDateFilter?.date ?? null}
+        onSelectDate={(date, userId) => {
+          setActiveTab('master');
+          setHeatmapDateFilter(date ? { date, userId } : null);
+        }}
+      />
+
       {/* Tabs */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2">
@@ -300,6 +321,20 @@ export function AttendanceManagement() {
 
         {activeTab === 'master' && (
           <>
+          {heatmapDateFilter && (
+            <div className="px-4 py-2.5 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
+              <span className="font-semibold text-sky-800 dark:text-sky-200">
+                Showing attendance for {heatmapDateFilter.date}
+              </span>
+              <button
+                type="button"
+                onClick={() => setHeatmapDateFilter(null)}
+                className="font-bold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+              >
+                Clear filter
+              </button>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -322,7 +357,14 @@ export function AttendanceManagement() {
                     </td>
                   </tr>
                 ) : (
-                  master.map((row) => (
+                  (heatmapDateFilter
+                    ? heatmapRecords.filter(
+                        (r) =>
+                          r.attendanceDate.slice(0, 10) === heatmapDateFilter.date &&
+                          r.userId === heatmapDateFilter.userId,
+                      )
+                    : master
+                  ).map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         {row.user.name}{' '}
