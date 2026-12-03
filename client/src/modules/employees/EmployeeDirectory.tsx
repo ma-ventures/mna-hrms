@@ -29,6 +29,14 @@ export function EmployeeDirectory() {
   const location = useLocation();
   const { user, hasPermission } = useAuth();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
+  const totalPages = Math.max(1, Math.ceil(employees.length / PAGE_SIZE));
+  const paginatedEmployees = employees.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [employees.length]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -434,7 +442,7 @@ export function EmployeeDirectory() {
                   </td>
                 </tr>
               ) : (
-                employees.map((emp) => {
+                paginatedEmployees.map((emp) => {
                   const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -573,6 +581,35 @@ export function EmployeeDirectory() {
             </tbody>
           </table>
         </div>
+        {employees.length > PAGE_SIZE && (
+          <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+            <span>
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, employees.length)} of{' '}
+              {employees.length}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold disabled:opacity-40 cursor-pointer"
+              >
+                Previous
+              </button>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold disabled:opacity-40 cursor-pointer"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {importOpen && (

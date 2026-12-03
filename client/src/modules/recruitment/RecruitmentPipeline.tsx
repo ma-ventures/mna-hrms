@@ -1,3 +1,4 @@
+import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo } from 'react';
 import {
@@ -113,6 +114,8 @@ export function RecruitmentPipeline() {
   };
 
   // Filtered candidate list
+  const [candidatePage, setCandidatePage] = useState(1);
+  const CANDIDATE_PAGE_SIZE = 10;
   const filteredCandidates = useMemo(() => {
     return candidates.filter((c) => {
       const matchesDept = selectedDept === 'ALL' || c.department === selectedDept;
@@ -575,7 +578,9 @@ export function RecruitmentPipeline() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredCandidates.map((c) => {
+                {filteredCandidates
+                  .slice((candidatePage - 1) * CANDIDATE_PAGE_SIZE, candidatePage * CANDIDATE_PAGE_SIZE)
+                  .map((c) => {
                   const statusInfo = STATUS_CONFIG[c.status];
                   return (
                     <tr
@@ -670,6 +675,12 @@ export function RecruitmentPipeline() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            total={filteredCandidates.length}
+            page={candidatePage}
+            pageSize={CANDIDATE_PAGE_SIZE}
+            onPageChange={setCandidatePage}
+          />
         </div>
       )}
 

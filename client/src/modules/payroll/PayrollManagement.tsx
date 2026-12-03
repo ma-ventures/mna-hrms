@@ -1,3 +1,4 @@
+import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
@@ -66,6 +67,8 @@ export function PayrollManagement() {
 
   const [runs, setRuns] = useState<PayrollRunSummary[]>([]);
   const [activeRun, setActiveRun] = useState<PayrollRunDetail | null>(null);
+  const [payslipPage, setPayslipPage] = useState(1);
+  const PAYSLIP_PAGE_SIZE = 10;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -520,7 +523,9 @@ export function PayrollManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {activeRun.payslips.map((slip) => (
+                  {activeRun.payslips
+                    .slice((payslipPage - 1) * PAYSLIP_PAGE_SIZE, payslipPage * PAYSLIP_PAGE_SIZE)
+                    .map((slip) => (
                     <tr key={slip.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900 dark:text-white">
@@ -594,6 +599,12 @@ export function PayrollManagement() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              total={activeRun.payslips.length}
+              page={payslipPage}
+              pageSize={PAYSLIP_PAGE_SIZE}
+              onPageChange={setPayslipPage}
+            />
           </div>
         </>
       )}

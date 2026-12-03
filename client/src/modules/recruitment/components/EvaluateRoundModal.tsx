@@ -47,7 +47,22 @@ export function EvaluateRoundModal({
     activeRound === 'HR_ROUND' ? '' : user?.name || 'Team Lead / MR'
   );
   const [rating, setRating] = useState(4);
+  const [scorecard, setScorecard] = useState({
+    communication: 4,
+    domainKnowledge: 4,
+    cultureFit: 4,
+    salaryNoticeFit: 4,
+  });
   const [feedback, setFeedback] = useState('');
+
+  const updateScorecard = (key: keyof typeof scorecard, val: number) => {
+    const next = { ...scorecard, [key]: val };
+    setScorecard(next);
+    const avg = Math.round(
+      (next.communication + next.domainKnowledge + next.cultureFit + next.salaryNoticeFit) / 4,
+    );
+    setRating(avg);
+  };
   const [rejectionReason, setRejectionReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -311,6 +326,64 @@ export function EvaluateRoundModal({
                   {rating}.0 / 5.0
                 </span>
               </div>
+            </div>
+          </div>
+
+          {/* Structured Interview Scorecard */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Interview Scorecard
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const summary = `Scorecard: Communication ${scorecard.communication}/5, Domain ${scorecard.domainKnowledge}/5, Culture Fit ${scorecard.cultureFit}/5, Salary/Notice ${scorecard.salaryNoticeFit}/5.`;
+                  setFeedback((prev) =>
+                    prev.trim() ? `${summary}\n${prev.replace(/^Scorecard:.*\n?/, '')}` : summary,
+                  );
+                }}
+                className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 cursor-pointer"
+              >
+                Insert into Report
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(
+                [
+                  ['communication', 'Communication'],
+                  ['domainKnowledge', 'Role / Domain Knowledge'],
+                  ['cultureFit', 'Culture & Attitude Fit'],
+                  ['salaryNoticeFit', 'Salary & Notice Alignment'],
+                ] as const
+              ).map(([key, label]) => (
+                <div
+                  key={key}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 px-3 py-2 border border-slate-200/80 dark:border-slate-700"
+                >
+                  <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                    {label}
+                  </span>
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => updateScorecard(key, n)}
+                        className="p-0.5 focus:outline-none"
+                      >
+                        <Star
+                          className={`w-3.5 h-3.5 ${
+                            n <= scorecard[key]
+                              ? 'fill-amber-400 text-amber-400'
+                              : 'text-slate-300 dark:text-slate-600'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
