@@ -151,3 +151,75 @@ html, body {
 .animate-page-enter {
   animation: pageEnter 0.22s ease-out;
 }
+
+@keyframes spiralDot {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes rowEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+tbody tr {
+  animation: rowEnter 0.18s ease-out both;
+}
+
+tbody tr:nth-child(1) { animation-delay: 0ms; }
+tbody tr:nth-child(2) { animation-delay: 20ms; }
+tbody tr:nth-child(3) { animation-delay: 40ms; }
+tbody tr:nth-child(4) { animation-delay: 60ms; }
+tbody tr:nth-child(5) { animation-delay: 80ms; }
+tbody tr:nth-child(6) { animation-delay: 100ms; }
+tbody tr:nth-child(7) { animation-delay: 120ms; }
+tbody tr:nth-child(8) { animation-delay: 140ms; }
+tbody tr:nth-child(9) { animation-delay: 160ms; }
+tbody tr:nth-child(10) { animation-delay: 180ms; }
+
+@keyframes skeletonShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #e2e8f0 0%, #f8fafc 50%, #e2e8f0 100%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.2s ease-in-out infinite;
+}
+
+.dark .skeleton-shimmer {
+  background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
+  background-size: 200% 100%;
+}
+
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-enter {
+  animation: cardEnter 0.25s ease-out both;
+}

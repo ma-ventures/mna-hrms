@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -469,7 +470,10 @@ export function SettingsManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {filteredUsers.map((u) => (
+                  {loading && filteredUsers.length === 0 ? (
+                    <TableSkeleton rows={6} cols={4} />
+                  ) : (
+                    filteredUsers.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">
@@ -535,7 +539,8 @@ export function SettingsManagement() {
                         />
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

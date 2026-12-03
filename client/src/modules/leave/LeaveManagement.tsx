@@ -543,25 +543,33 @@ export function LeaveManagement() {
           </div>
         )}
 
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             Pending Requests
           </span>
           <div className="mt-4">
             <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {visibleRequests.filter((r) => r.status === 'PENDING').length}
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+              ) : (
+                visibleRequests.filter((r) => r.status === 'PENDING').length
+              )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Awaiting TL / HR approval</p>
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             Approved Requests
           </span>
           <div className="mt-4">
             <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {visibleRequests.filter((r) => r.status === 'APPROVED').length}
+              {loading ? (
+                <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+              ) : (
+                visibleRequests.filter((r) => r.status === 'APPROVED').length
+              )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Synced to Attendance as LOP</p>
           </div>
@@ -627,7 +635,21 @@ export function LeaveManagement() {
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                Loading leave requests...
+                <div className="space-y-3">
+                  {[1, 2, 3].map((i) => (
+                    <div
+                      key={i}
+                      className="animate-card-enter rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="h-4 w-40 rounded skeleton-shimmer" />
+                        <div className="h-5 w-20 rounded-full skeleton-shimmer" />
+                      </div>
+                      <div className="h-3 w-64 rounded skeleton-shimmer" />
+                      <div className="h-3 w-48 rounded skeleton-shimmer" />
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : visibleRequests.length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">

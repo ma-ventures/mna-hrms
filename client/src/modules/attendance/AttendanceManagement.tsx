@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -310,7 +311,9 @@ export function AttendanceManagement() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {master.length === 0 ? (
+                {loading && master.length === 0 ? (
+                  <TableSkeleton rows={6} cols={6} />
+                ) : master.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-slate-500">
                       No reconciled attendance records yet.

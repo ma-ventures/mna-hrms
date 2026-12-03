@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -356,7 +357,33 @@ export function PayrollManagement() {
 
       {/* Active Run State Bar & KPIs */}
       {loading ? (
-        <div className="p-10 text-center text-xs text-slate-500">Loading payroll data...</div>
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              'Employees',
+              'Total Monthly Gross',
+              'Total LOP & Deductions',
+              'Total Net Payable',
+            ].map((label) => (
+              <div
+                key={label}
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+              >
+                <div className="text-xs font-medium text-slate-500">{label}</div>
+                <div className="mt-2 h-7 w-28 rounded skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
+          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <tbody>
+                  <TableSkeleton rows={6} cols={10} />
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       ) : !activeRun ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
           <IndianRupee className="w-8 h-8 text-slate-300 mx-auto" />

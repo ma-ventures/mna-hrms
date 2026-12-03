@@ -1,3 +1,4 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -331,7 +332,9 @@ export function LettersManagement() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredLetters.length === 0 ? (
+              {loading && filteredLetters.length === 0 ? (
+                <TableSkeleton rows={6} cols={7} />
+              ) : filteredLetters.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
                     <FileText className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
