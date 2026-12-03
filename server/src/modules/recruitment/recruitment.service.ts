@@ -234,6 +234,36 @@ export class RecruitmentService {
       where.AND.push({ OR: searchOr });
     }
 
+    if (filter?.page !== undefined || filter?.limit !== undefined) {
+      const page = Math.max(1, filter.page ?? 1);
+      const limit = Math.min(100, Math.max(1, filter.limit ?? 10));
+      const [rawList, total] = await Promise.all([
+        this.prisma.candidate.findMany({
+          where,
+          include: {
+            evaluations: {
+              orderBy: { evaluatedAt: 'desc' },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.candidate.count({ where }),
+      ]);
+      const data =
+        actor?.role === 'TEAM_LEADER'
+          ? rawList.map(({ confidentialNotes: _hidden, ...rest }) => rest)
+          : rawList;
+      return {
+        data,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
+    }
+
     const list = await this.prisma.candidate.findMany({
       where,
       include: {

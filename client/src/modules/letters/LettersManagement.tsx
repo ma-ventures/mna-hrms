@@ -57,9 +57,11 @@ export function LettersManagement() {
   const [returnToOffboarding, setReturnToOffboarding] = useState(false);
   const [offboardingEmailSent, setOffboardingEmailSent] = useState(false);
   const offboardingRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [letterPage, setLetterPage] = useState(1);
+  const [letterTotal, setLetterTotal] = useState(0);
+  const LETTER_PAGE_SIZE = 10;
 
   useEffect(() => {
-    loadLetters();
     if (preSelectedCandidateId) {
       loadPreSelectedCandidate(preSelectedCandidateId);
     }
@@ -68,11 +70,26 @@ export function LettersManagement() {
     }
   }, [preSelectedCandidateId, preSelectedEmployeeId, prefillExperience]);
 
+  useEffect(() => {
+    loadLetters();
+  }, [letterPage, selectedType, selectedStatus, searchQuery]);
+
+  useEffect(() => {
+    setLetterPage(1);
+  }, [selectedType, selectedStatus, searchQuery]);
+
   const loadLetters = async () => {
     try {
       setLoading(true);
-      const data = await lettersApi.getLetters();
-      setLetters(data || []);
+      const res = await lettersApi.getLettersPage({
+        letterType: selectedType === 'ALL' ? undefined : selectedType,
+        status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+        search: searchQuery.trim() || undefined,
+        page: letterPage,
+        limit: LETTER_PAGE_SIZE,
+      });
+      setLetters(res.data || []);
+      setLetterTotal(res.total ?? 0);
     } catch {
       // fallback
     } finally {
@@ -144,8 +161,6 @@ export function LettersManagement() {
   };
 
   // Filtered letters
-  const [letterPage, setLetterPage] = useState(1);
-  const LETTER_PAGE_SIZE = 10;
   const filteredLetters = useMemo(() => {
     return letters.filter((l) => {
       const matchesType = selectedType === 'ALL' || l.letterType === selectedType;
@@ -347,9 +362,7 @@ export function LettersManagement() {
                   </td>
                 </tr>
               ) : (
-                filteredLetters
-                  .slice((letterPage - 1) * LETTER_PAGE_SIZE, letterPage * LETTER_PAGE_SIZE)
-                  .map((l) => (
+                filteredLetters.map((l) => (
                   <tr
                     key={l.id}
                     onClick={() => setViewLetter(l)}
@@ -531,7 +544,7 @@ export function LettersManagement() {
           </table>
         </div>
         <Pagination
-          total={filteredLetters.length}
+          total={letterTotal}
           page={letterPage}
           pageSize={LETTER_PAGE_SIZE}
           onPageChange={setLetterPage}

@@ -23,6 +23,25 @@ export const recruitmentApi = {
   },
 
   // 2. Get list of candidates with filters directly from Neon PostgreSQL
+  getCandidatesPage: async (params: {
+    department?: string;
+    status?: string;
+    visitDate?: string;
+    search?: string;
+    teamLeaderId?: string;
+    teamLeaderName?: string;
+    page: number;
+    limit: number;
+  }): Promise<{
+    data: Candidate[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> => {
+    return httpClient.get('/recruitment/candidates', { params });
+  },
+
   getCandidates: async (params?: {
     department?: string;
     status?: string;

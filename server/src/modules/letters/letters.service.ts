@@ -185,25 +185,49 @@ export class LettersService {
       ];
     }
 
+    const include = {
+      candidate: {
+        select: {
+          id: true,
+          fullName: true,
+          status: true,
+        },
+      },
+      createdBy: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
+    };
+
+    if (filter?.page !== undefined || filter?.limit !== undefined) {
+      const page = Math.max(1, filter.page ?? 1);
+      const limit = Math.min(100, Math.max(1, filter.limit ?? 10));
+      const [data, total] = await Promise.all([
+        this.prisma.officialLetter.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          include,
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.officialLetter.count({ where }),
+      ]);
+      return {
+        data,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
+    }
+
     const letters = await this.prisma.officialLetter.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      include: {
-        candidate: {
-          select: {
-            id: true,
-            fullName: true,
-            status: true,
-          },
-        },
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
+      include,
     });
 
     const emails = Array.from(

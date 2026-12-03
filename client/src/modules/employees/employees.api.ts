@@ -23,6 +23,22 @@ export const employeesApi = {
     employmentStatus?: string;
   }) => httpClient.get<EmployeeRecord[]>('/employees', { params }),
 
+  getPage: (params: {
+    search?: string;
+    departmentId?: string;
+    teamId?: string;
+    employmentStatus?: string;
+    page: number;
+    limit: number;
+  }) =>
+    httpClient.get<{
+      data: EmployeeRecord[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>('/employees', { params }),
+
   getOne: (id: string) => httpClient.get<EmployeeRecord>(`/employees/${id}`),
 
   getMyProfile: () => httpClient.get<EmployeeRecord>('/employees/me'),

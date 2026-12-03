@@ -72,6 +72,9 @@ export function RecruitmentPipeline() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [candidatePage, setCandidatePage] = useState(1);
+  const [candidateTotal, setCandidateTotal] = useState(0);
+  const CANDIDATE_PAGE_SIZE = 10;
 
   useEffect(() => {
     void loadData();
@@ -86,7 +89,11 @@ export function RecruitmentPipeline() {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('hrms:new-notification', handleFocus);
     };
-  }, [selectedDate, isTeamLeader, user?.id]);
+  }, [selectedDate, isTeamLeader, user?.id, candidatePage, selectedDept, selectedStatus, searchQuery]);
+
+  useEffect(() => {
+    setCandidatePage(1);
+  }, [selectedDate, selectedDept, selectedStatus, searchQuery]);
 
   const loadData = async (silent = false) => {
     try {
@@ -97,11 +104,20 @@ export function RecruitmentPipeline() {
         ? { teamLeaderId: user.id, teamLeaderName: user.name }
         : undefined;
 
-      const [candsData, statsData] = await Promise.all([
-        recruitmentApi.getCandidates({ visitDate: dateParam, ...tlParams }),
+      const [candsRes, statsData] = await Promise.all([
+        recruitmentApi.getCandidatesPage({
+          visitDate: dateParam,
+          ...tlParams,
+          department: selectedDept === 'ALL' ? undefined : selectedDept,
+          status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+          search: searchQuery.trim() || undefined,
+          page: candidatePage,
+          limit: CANDIDATE_PAGE_SIZE,
+        }),
         recruitmentApi.getStats({ visitDate: dateParam, ...tlParams }),
       ]);
-      setCandidates(candsData || []);
+      setCandidates(candsRes.data || []);
+      setCandidateTotal(candsRes.total ?? 0);
       setStats(statsData);
     } catch (err: any) {
       if (!silent) {
@@ -114,8 +130,6 @@ export function RecruitmentPipeline() {
   };
 
   // Filtered candidate list
-  const [candidatePage, setCandidatePage] = useState(1);
-  const CANDIDATE_PAGE_SIZE = 10;
   const filteredCandidates = useMemo(() => {
     return candidates.filter((c) => {
       const matchesDept = selectedDept === 'ALL' || c.department === selectedDept;
@@ -594,9 +608,7 @@ export function RecruitmentPipeline() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredCandidates
-                  .slice((candidatePage - 1) * CANDIDATE_PAGE_SIZE, candidatePage * CANDIDATE_PAGE_SIZE)
-                  .map((c) => {
+                {filteredCandidates.map((c) => {
                   const statusInfo = STATUS_CONFIG[c.status];
                   return (
                     <tr
@@ -692,7 +704,7 @@ export function RecruitmentPipeline() {
             </table>
           </div>
           <Pagination
-            total={filteredCandidates.length}
+            total={candidateTotal}
             page={candidatePage}
             pageSize={CANDIDATE_PAGE_SIZE}
             onPageChange={setCandidatePage}
