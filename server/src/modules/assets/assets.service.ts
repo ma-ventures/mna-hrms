@@ -21,7 +21,7 @@ export class AssetsService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
-  async listAssets(search?: string, status?: AssetStatus) {
+  async listAssets(search?: string, status?: AssetStatus, page?: number, limit?: number) {
     const trimmed = search?.trim();
     const where: Prisma.AssetAssignmentWhereInput = {
       ...(status ? { status } : {}),
@@ -38,6 +38,27 @@ export class AssetsService {
           }
         : {}),
     };
+
+    if (page !== undefined || limit !== undefined) {
+      const safePage = Math.max(1, page ?? 1);
+      const safeLimit = Math.min(100, Math.max(1, limit ?? 10));
+      const [data, total] = await Promise.all([
+        this.prisma.assetAssignment.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: (safePage - 1) * safeLimit,
+          take: safeLimit,
+        }),
+        this.prisma.assetAssignment.count({ where }),
+      ]);
+      return {
+        data,
+        total,
+        page: safePage,
+        limit: safeLimit,
+        totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+      };
+    }
 
     return this.prisma.assetAssignment.findMany({
       where,

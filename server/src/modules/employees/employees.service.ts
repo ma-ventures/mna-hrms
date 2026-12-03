@@ -129,6 +129,28 @@ export class EmployeesService {
       ...(query.departmentId ? { departmentId: query.departmentId } : {}),
     };
 
+    if (query.page !== undefined || query.limit !== undefined) {
+      const page = Math.max(1, query.page ?? 1);
+      const limit = Math.min(100, Math.max(1, query.limit ?? 10));
+      const [rows, total] = await Promise.all([
+        this.prisma.employee.findMany({
+          where,
+          include: EMPLOYEE_INCLUDE,
+          orderBy: { user: { employeeId: 'asc' } },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.employee.count({ where }),
+      ]);
+      return {
+        data: rows.map((emp) => this.sanitizeEmployee(emp, currentUser)),
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
+    }
+
     const rows = await this.prisma.employee.findMany({
       where,
       include: EMPLOYEE_INCLUDE,

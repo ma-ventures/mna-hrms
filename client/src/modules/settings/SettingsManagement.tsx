@@ -486,18 +486,16 @@ export function SettingsManagement() {
                       </td>
                       <td className="py-3 px-4">
                         {isSuperAdmin && roles.length > 0 ? (
-                          <select
+                          <SelectDropdown
                             disabled={busy || u.id === user?.id}
                             value={u.roleId ?? roles.find((r) => r.name === u.role)?.id ?? ''}
-                            onChange={(e) => void handleAssignUserRole(u.id, e.target.value)}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.displayName} ({r.name})
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => void handleAssignUserRole(u.id, val)}
+                            className="w-56"
+                            options={roles.map((r) => ({
+                              value: r.id,
+                              label: `${r.displayName} (${r.name})`,
+                            }))}
+                          />
                         ) : (
                           <span className="font-semibold text-indigo-700">{u.role}</span>
                         )}

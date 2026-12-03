@@ -43,12 +43,21 @@ export class AssetsController {
   @Get()
   @ApiQuery({ name: 'search', required: false })
   @ApiQuery({ name: 'status', required: false, enum: AssetStatus })
+  @ApiQuery({ name: 'page', required: false })
+  @ApiQuery({ name: 'limit', required: false })
   @ApiOperation({ summary: 'List all company asset collection reports' })
   listAssets(
     @Query('search') search?: string,
     @Query('status') status?: AssetStatus,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.assetsService.listAssets(search, status);
+    return this.assetsService.listAssets(
+      search,
+      status,
+      page ? Number(page) : undefined,
+      limit ? Number(limit) : undefined,
+    );
   }
 
   @RequirePermissions('assets:manage_all')

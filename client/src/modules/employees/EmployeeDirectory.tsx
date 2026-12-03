@@ -30,14 +30,10 @@ export function EmployeeDirectory() {
   const location = useLocation();
   const { user, hasPermission } = useAuth();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [totalEmployees, setTotalEmployees] = useState(0);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
-  const totalPages = Math.max(1, Math.ceil(employees.length / PAGE_SIZE));
-  const paginatedEmployees = employees.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  useEffect(() => {
-    setPage(1);
-  }, [employees.length]);
+  const totalPages = Math.max(1, Math.ceil(totalEmployees / PAGE_SIZE));
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,21 +96,28 @@ export function EmployeeDirectory() {
     try {
       const [metaRes, listRes] = await Promise.all([
         employeesApi.getMeta(),
-        employeesApi.getAll({
+        employeesApi.getPage({
           search: search || undefined,
           departmentId: departmentFilter || undefined,
           teamId: teamFilter || undefined,
           employmentStatus: statusFilter,
+          page,
+          limit: PAGE_SIZE,
         }),
       ]);
       setDepartments(metaRes.departments);
       setTeams(metaRes.teams);
-      setEmployees(listRes);
+      setEmployees(listRes.data);
+      setTotalEmployees(listRes.total);
     } catch (err: any) {
       setError(err?.message || 'Failed to load employee directory');
     } finally {
       setLoading(false);
     }
+  }, [search, departmentFilter, teamFilter, statusFilter, page]);
+
+  useEffect(() => {
+    setPage(1);
   }, [search, departmentFilter, teamFilter, statusFilter]);
 
   useEffect(() => {
@@ -378,42 +381,37 @@ export function EmployeeDirectory() {
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
           </div>
-          <select
+          <SelectDropdown
             value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-          >
-            <option value="">All Departments</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={(val) => setDepartmentFilter(val)}
+            className="w-44"
+            options={[
+              { value: '', label: 'All Departments' },
+              ...departments.map((d) => ({ value: d.id, label: d.name })),
+            ]}
+          />
+          <SelectDropdown
             value={teamFilter}
-            onChange={(e) => setTeamFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-          >
-            <option value="">All Teams</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={(val) => setTeamFilter(val)}
+            className="w-40"
+            options={[
+              { value: '', label: 'All Teams' },
+              ...teams.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+          />
+          <SelectDropdown
             value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as 'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'ALL')
+            onChange={(val) =>
+              setStatusFilter(val as 'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'ALL')
             }
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-          >
-            <option value="ACTIVE">Status: Active</option>
-            <option value="INACTIVE">Status: Inactive / Exited</option>
-            <option value="ON_NOTICE">Status: On Notice</option>
-            <option value="ALL">Status: All</option>
-          </select>
+            className="w-44"
+            options={[
+              { value: 'ACTIVE', label: 'Status: Active' },
+              { value: 'INACTIVE', label: 'Status: Inactive / Exited' },
+              { value: 'ON_NOTICE', label: 'Status: On Notice' },
+              { value: 'ALL', label: 'Status: All' },
+            ]}
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -439,7 +437,7 @@ export function EmployeeDirectory() {
                   </td>
                 </tr>
               ) : (
-                paginatedEmployees.map((emp) => {
+                employees.map((emp) => {
                   const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -578,11 +576,11 @@ export function EmployeeDirectory() {
             </tbody>
           </table>
         </div>
-        {employees.length > PAGE_SIZE && (
+        {totalEmployees > PAGE_SIZE && (
           <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
             <span>
-              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, employees.length)} of{' '}
-              {employees.length}
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalEmployees)} of{' '}
+              {totalEmployees}
             </span>
             <div className="flex items-center gap-2">
               <button
