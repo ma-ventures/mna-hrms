@@ -279,6 +279,7 @@ export class PayrollService {
         employee: {
           select: {
             salary: true,
+            hireDate: true,
             department: { select: { name: true } },
           },
         },
@@ -308,6 +309,14 @@ export class PayrollService {
       (existingRun?.payslips ?? []).map((p) => [p.userId, p]),
     );
 
+    const holidays = await this.prisma.companyHoliday.findMany({
+      where: {
+        date: { gte: monthStart, lte: monthEnd },
+      },
+      select: { date: true },
+    });
+    const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
+
     const preparedPayslips = employees.map((emp) => {
       const rows = attendanceByUser.get(emp.id) ?? [];
       const deptAndTeam = `${emp.employee?.department?.name ?? ''} ${emp.team?.name ?? ''}`.toLowerCase();
@@ -319,7 +328,8 @@ export class PayrollService {
       let lopDays = 0;
 
       for (const row of rows) {
-        if (row.attendanceDate.getUTCDay() === weekOffDay) {
+        const dateKey = row.attendanceDate.toISOString().slice(0, 10);
+        if (row.attendanceDate.getUTCDay() === weekOffDay || holidaySet.has(dateKey)) {
           continue;
         }
         const st = row.status;
@@ -341,7 +351,25 @@ export class PayrollService {
       const prev = existingPayslipByUser.get(emp.id);
       const bonus = prev?.bonus ?? 0;
       const otherDeductions = prev?.otherDeductions ?? 0;
-      const monthlyGross = emp.employee?.salary ?? 0;
+      const rawMonthlyGross = emp.employee?.salary ?? 0;
+      let monthlyGross = rawMonthlyGross;
+      const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
+      if (hireDate && hireDate > monthStart && workingDaysInMonth > 0) {
+        if (hireDate > monthEnd) {
+          monthlyGross = 0;
+        } else {
+          let eligibleWorkingDays = 0;
+          const cursor = new Date(Date.UTC(hireDate.getUTCFullYear(), hireDate.getUTCMonth(), hireDate.getUTCDate()));
+          while (cursor <= monthEnd) {
+            const dk = cursor.toISOString().slice(0, 10);
+            if (cursor.getUTCDay() !== weekOffDay && !holidaySet.has(dk)) {
+              eligibleWorkingDays += 1;
+            }
+            cursor.setUTCDate(cursor.getUTCDate() + 1);
+          }
+          monthlyGross = Math.round((rawMonthlyGross * eligibleWorkingDays) / workingDaysInMonth);
+        }
+      }
 
       const computed = computePayslipNumbers(
         monthlyGross,
