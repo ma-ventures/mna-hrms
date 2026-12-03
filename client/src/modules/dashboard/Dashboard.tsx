@@ -26,6 +26,8 @@ import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
 import { lettersApi } from '../letters/letters.api';
 import type { OfficialLetter } from '../letters/types';
+import { attendanceApi } from '../attendance/attendance.api';
+import type { AttendanceMasterRecord } from '../attendance/types';
 
 export function Dashboard() {
   const { user, employeeMode } = useAuth();
@@ -35,6 +37,7 @@ export function Dashboard() {
   const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
   const [assets, setAssets] = useState<AssetAssignment[]>([]);
   const [letters, setLetters] = useState<OfficialLetter[]>([]);
+  const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
   const [approvalTab, setApprovalTab] = useState<'LEAVES' | 'INTERNS' | 'LETTERS'>('LEAVES');
 
   useEffect(() => {
@@ -45,8 +48,29 @@ export function Dashboard() {
     leaveApi.getRequests().then((l) => setLeaves(l || [])).catch(() => {});
 
     if (isPersonal) {
+      const now = new Date();
+      const monthStartStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const monthEndStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      attendanceApi
+        .getMaster({ startDate: monthStartStr, endDate: monthEndStr })
+        .then((rows) => setMyAttendance(rows || []))
+        .catch(() => {});
       assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
-      lettersApi.getLetters().then((lt) => setLetters(lt || [])).catch(() => {});
+      lettersApi
+        .getLetters()
+        .then((lt) => {
+          const email = (user.email || '').toLowerCase();
+          const empCode = user.employeeId || '';
+          setLetters(
+            (lt || []).filter(
+              (l) =>
+                (email && l.recipientEmail?.toLowerCase() === email) ||
+                (empCode && l.employeeCode === empCode),
+            ),
+          );
+        })
+        .catch(() => {});
       return;
     }
 
@@ -55,7 +79,20 @@ export function Dashboard() {
       assetsApi.getTeamAssets().then((a) => setAssets(a || [])).catch(() => {});
     } else {
       assetsApi.list().then((a) => setAssets(a || [])).catch(() => {});
-      lettersApi.getLetters().then((lt) => setLetters(lt || [])).catch(() => {});
+      lettersApi
+        .getLetters()
+        .then((lt) => {
+          const email = (user.email || '').toLowerCase();
+          const empCode = user.employeeId || '';
+          setLetters(
+            (lt || []).filter(
+              (l) =>
+                (email && l.recipientEmail?.toLowerCase() === email) ||
+                (empCode && l.employeeCode === empCode),
+            ),
+          );
+        })
+        .catch(() => {});
     }
   }, [user, employeeMode]);
 
@@ -337,14 +374,14 @@ export function Dashboard() {
       return [
         { label: 'Add Employee', path: '/employees', icon: UserPlus },
         { label: 'Payroll Engine', path: '/payroll', icon: IndianRupee },
-        { label: 'Announce Holiday', path: '/leave', icon: CalendarDays },
+        { label: 'Announce Holiday', path: '/leave?tab=calendar', icon: CalendarDays },
       ];
     }
     if (activeScope === 'HR_ADMIN') {
       return [
         { label: 'Release Letter', path: '/letters', icon: FileText },
         { label: 'Run Payroll Draft', path: '/payroll', icon: IndianRupee },
-        { label: 'Mark Holiday', path: '/leave', icon: CalendarDays },
+        { label: 'Mark Holiday', path: '/leave?tab=calendar', icon: CalendarDays },
       ];
     }
     if (activeScope === 'HR_COORDINATOR') {
@@ -362,7 +399,7 @@ export function Dashboard() {
       ];
     }
     return [
-      { label: 'Apply Leave', path: '/leave', icon: CalendarDays },
+      { label: 'Apply Leave', path: '/leave?tab=calendar', icon: CalendarDays },
       { label: 'My Attendance', path: '/attendance', icon: Clock },
       { label: 'Show Digital QR ID', path: '/my-id-card', icon: QrCode },
     ];
@@ -493,21 +530,33 @@ export function Dashboard() {
                 </button>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {activeEmployees.slice(0, 6).map((emp) => (
-                  <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div>
-                      <div className="font-semibold text-slate-900 dark:text-white">
-                        {emp.user?.name}
+                {activeEmployees
+                  .filter((emp) => {
+                    const todayStr = new Date().toISOString().slice(0, 10);
+                    return !leaves.some(
+                      (l) =>
+                        l.userId === emp.userId &&
+                        l.status === 'APPROVED' &&
+                        String(l.startDate).slice(0, 10) <= todayStr &&
+                        String(l.endDate).slice(0, 10) >= todayStr,
+                    );
+                  })
+                  .slice(0, 8)
+                  .map((emp) => (
+                    <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {emp.user?.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {emp.user?.employeeId} · {emp.jobTitle || 'Team Member'}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-slate-500">
-                        {emp.user?.employeeId} · {emp.jobTitle || 'Team Member'}
-                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Present Today
+                      </span>
                     </div>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                      {emp.user?.employmentStatus}
-                    </span>
-                  </div>
-                ))}
+                  ))}
               </div>
             </>
           ) : (
@@ -557,7 +606,7 @@ export function Dashboard() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => navigate('/leave')}
+                          onClick={() => navigate('/leave?tab=calendar')}
                           className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold"
                         >
                           Review
@@ -634,15 +683,16 @@ export function Dashboard() {
           )}
         </div>
 
-        {/* Right Widget: Upcoming Company Holidays */}
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+        {/* Right Column: Company Holidays + Who's Out Today (Team Lead) */}
+        <div className="space-y-6">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
               Company Holidays
             </h2>
             <button
               type="button"
-              onClick={() => navigate('/leave')}
+              onClick={() => navigate('/leave?tab=calendar')}
               className="text-xs font-semibold text-purple-700 dark:text-purple-400 hover:underline"
             >
               Calendar
@@ -671,6 +721,123 @@ export function Dashboard() {
               ))}
             </div>
           )}
+          </div>
+
+          {activeScope === 'EMPLOYEE' && (() => {
+            const presentCount = myAttendance.filter((r) => r.status === 'PRESENT').length;
+            const now = new Date();
+            const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const approvedThisMonth = leaves.filter(
+              (l) =>
+                l.status === 'APPROVED' &&
+                (String(l.startDate).startsWith(monthPrefix) ||
+                  String(l.endDate).startsWith(monthPrefix)),
+            );
+            const wfhCount = Math.max(
+              myAttendance.filter((r) => r.status === 'WFH').length,
+              approvedThisMonth
+                .filter((l) => l.leaveType === 'WFH')
+                .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
+            );
+            const halfDayCount = Math.max(
+              myAttendance.filter((r) => r.status === 'HALF_DAY').length,
+              approvedThisMonth
+                .filter((l) => l.leaveType === 'HALF_DAY')
+                .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
+            );
+            const approvedLopDaysThisMonth = approvedThisMonth
+              .filter((l) => l.leaveType !== 'WFH' && l.leaveType !== 'HALF_DAY')
+              .reduce((sum, l) => sum + Number(l.totalDays || 1), 0);
+            const absentCount = Math.max(
+              myAttendance.filter(
+                (r) => r.status === 'ABSENT' || r.status === 'LOP' || r.status === 'ON_LEAVE',
+              ).length,
+              approvedLopDaysThisMonth,
+            );
+            const monthLabel = new Date().toLocaleDateString('en-IN', {
+              month: 'short',
+              year: 'numeric',
+            });
+            return (
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Monthly Attendance
+                  </h2>
+                  <span className="text-[11px] font-semibold text-slate-500">{monthLabel}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
+                    <div className="text-[11px] text-emerald-700 font-semibold">Present</div>
+                    <div className="text-lg font-bold text-emerald-900">{presentCount} Days</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200/70">
+                    <div className="text-[11px] text-sky-700 font-semibold">WFH</div>
+                    <div className="text-lg font-bold text-sky-900">{wfhCount} Days</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70">
+                    <div className="text-[11px] text-amber-700 font-semibold">Half Day</div>
+                    <div className="text-lg font-bold text-amber-900">{halfDayCount} Days</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-200/70">
+                    <div className="text-[11px] text-rose-700 font-semibold">Leave / LOP</div>
+                    <div className="text-lg font-bold text-rose-900">{absentCount} Days</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {activeScope === 'TEAM_LEADER' && (() => {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const outToday = leaves.filter(
+              (l) =>
+                l.status === 'APPROVED' &&
+                String(l.startDate).slice(0, 10) <= todayStr &&
+                String(l.endDate).slice(0, 10) >= todayStr,
+            );
+            return (
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Who&apos;s Out Today
+                  </h2>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {todayStr.split('-').reverse().join('-')}
+                  </span>
+                </div>
+                {outToday.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">
+                    All team members are available today.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {outToday.map((l) => {
+                      const badge =
+                        l.leaveType === 'HALF_DAY'
+                          ? { text: 'Half Day', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+                          : l.leaveType === 'WFH'
+                            ? { text: 'WFH', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                            : { text: 'Full Day', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+                      return (
+                        <div
+                          key={l.id}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            {l.user?.name || 'Team Member'}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${badge.cls}`}>
+                            {badge.text}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>
