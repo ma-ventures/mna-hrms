@@ -132,7 +132,11 @@ export function LeaveManagement() {
   const [error, setError] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'requests' | 'calendar'>('requests');
+  const [activeTab, setActiveTab] = useState<'requests' | 'calendar'>(() =>
+    new URLSearchParams(window.location.search).get('tab') === 'calendar'
+      ? 'calendar'
+      : 'requests',
+  );
   const [statusFilter, setStatusFilter] = useState<'ALL' | LeaveStatus>('ALL');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date().getUTCMonth() + 1);
   const [calendarYear, setCalendarYear] = useState(() => new Date().getUTCFullYear());
