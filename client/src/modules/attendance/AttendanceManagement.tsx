@@ -126,14 +126,42 @@ export function AttendanceManagement() {
     void loadData();
   }, [loadData]);
 
+  const visibleHeatmapRecords = useMemo(
+    () =>
+      employeeMode && user?.id
+        ? heatmapRecords.filter((r) => r.userId === user.id)
+        : heatmapRecords,
+    [employeeMode, user?.id, heatmapRecords],
+  );
+
+  const visibleMaster = useMemo(() => {
+    if (heatmapDateFilter) {
+      return visibleHeatmapRecords.filter(
+        (r) =>
+          r.attendanceDate.slice(0, 10) === heatmapDateFilter.date &&
+          r.userId === heatmapDateFilter.userId,
+      );
+    }
+    if (employeeMode && user?.id) {
+      return visibleHeatmapRecords.slice(
+        (masterPage - 1) * MASTER_PAGE_SIZE,
+        masterPage * MASTER_PAGE_SIZE,
+      );
+    }
+    return master;
+  }, [heatmapDateFilter, visibleHeatmapRecords, employeeMode, user?.id, masterPage, master]);
+
+  const effectiveMasterTotal =
+    employeeMode && user?.id ? visibleHeatmapRecords.length : masterTotal;
+
   const stats = useMemo(
     () => ({
-      present: master.filter((m) => m.status === 'PRESENT').length,
-      late: master.filter((m) => m.isLate).length,
+      present: visibleMaster.filter((m) => m.status === 'PRESENT').length,
+      late: visibleMaster.filter((m) => m.isLate).length,
       visits: siteVisits.length,
       pendingReg: regularizations.filter((r) => r.status === 'PENDING').length,
     }),
-    [master, siteVisits, regularizations],
+    [visibleMaster, siteVisits, regularizations],
   );
 
   const handleRegSubmit = async (e: FormEvent) => {
@@ -283,7 +311,7 @@ export function AttendanceManagement() {
 
       {/* GitHub-Style Attendance Heatmap */}
       <AttendanceHeatmap
-        records={heatmapRecords}
+        records={visibleHeatmapRecords}
         loading={loading}
         canSelectEmployee={canReviewReg && !employeeMode}
         currentUserId={user?.id}
@@ -350,21 +378,14 @@ export function AttendanceManagement() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {loading && master.length === 0 ? (
                   <TableSkeleton rows={6} cols={6} />
-                ) : master.length === 0 ? (
+                ) : visibleMaster.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-slate-500">
                       No reconciled attendance records yet.
                     </td>
                   </tr>
                 ) : (
-                  (heatmapDateFilter
-                    ? heatmapRecords.filter(
-                        (r) =>
-                          r.attendanceDate.slice(0, 10) === heatmapDateFilter.date &&
-                          r.userId === heatmapDateFilter.userId,
-                      )
-                    : master
-                  ).map((row) => (
+                  visibleMaster.map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         {row.user.name}{' '}
@@ -401,12 +422,14 @@ export function AttendanceManagement() {
               </tbody>
             </table>
           </div>
-          <Pagination
-            total={masterTotal}
-            page={masterPage}
-            pageSize={MASTER_PAGE_SIZE}
-            onPageChange={setMasterPage}
-          />
+          {!heatmapDateFilter && (
+            <Pagination
+              total={effectiveMasterTotal}
+              page={masterPage}
+              pageSize={MASTER_PAGE_SIZE}
+              onPageChange={setMasterPage}
+            />
+          )}
           </>
         )}
 
