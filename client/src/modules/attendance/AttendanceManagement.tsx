@@ -1,3 +1,4 @@
+import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -57,6 +58,8 @@ function formatTime(iso?: string | null) {
 export function AttendanceManagement() {
   const { user, hasPermission } = useAuth();
   const [master, setMaster] = useState<AttendanceMasterRecord[]>([]);
+  const [masterPage, setMasterPage] = useState(1);
+  const MASTER_PAGE_SIZE = 10;
   const [rawLogs, setRawLogs] = useState<AttendanceRawLog[]>([]);
   const [siteVisits, setSiteVisits] = useState<SiteVisitRecord[]>([]);
   const [regularizations, setRegularizations] = useState<AttendanceRegularization[]>([]);
@@ -293,6 +296,7 @@ export function AttendanceManagement() {
         </div>
 
         {activeTab === 'master' && (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -313,7 +317,9 @@ export function AttendanceManagement() {
                     </td>
                   </tr>
                 ) : (
-                  master.map((row) => (
+                  master
+                    .slice((masterPage - 1) * MASTER_PAGE_SIZE, masterPage * MASTER_PAGE_SIZE)
+                    .map((row) => (
                     <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4 font-semibold text-slate-900">
                         {row.user.name}{' '}
@@ -350,6 +356,13 @@ export function AttendanceManagement() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            total={master.length}
+            page={masterPage}
+            pageSize={MASTER_PAGE_SIZE}
+            onPageChange={setMasterPage}
+          />
+          </>
         )}
 
         {activeTab === 'raw' && (

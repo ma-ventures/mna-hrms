@@ -1,3 +1,4 @@
+import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -142,6 +143,8 @@ export function LettersManagement() {
   };
 
   // Filtered letters
+  const [letterPage, setLetterPage] = useState(1);
+  const LETTER_PAGE_SIZE = 10;
   const filteredLetters = useMemo(() => {
     return letters.filter((l) => {
       const matchesType = selectedType === 'ALL' || l.letterType === selectedType;
@@ -341,7 +344,9 @@ export function LettersManagement() {
                   </td>
                 </tr>
               ) : (
-                filteredLetters.map((l) => (
+                filteredLetters
+                  .slice((letterPage - 1) * LETTER_PAGE_SIZE, letterPage * LETTER_PAGE_SIZE)
+                  .map((l) => (
                   <tr
                     key={l.id}
                     onClick={() => setViewLetter(l)}
@@ -522,6 +527,12 @@ export function LettersManagement() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          total={filteredLetters.length}
+          page={letterPage}
+          pageSize={LETTER_PAGE_SIZE}
+          onPageChange={setLetterPage}
+        />
       </div>
 
       {/* ====================================================

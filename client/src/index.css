@@ -137,3 +137,17 @@ html, body {
   padding: 0.125rem 0.625rem;
   font-size: 0.6875rem;
 }
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.22s ease-out;
+}
