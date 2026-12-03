@@ -162,6 +162,11 @@ export function EmployeeDirectory() {
         email: prefill.email || prev.email,
         phone: prefill.phone || prev.phone,
         jobTitle: prefill.jobTitle || prev.jobTitle,
+        employmentType:
+          prefill.employmentType === 'INTERN' ||
+          (prefill.jobTitle || '').toLowerCase().includes('intern')
+            ? 'INTERN'
+            : prev.employmentType,
         salary: prefill.salary || prev.salary,
         departmentId: matchedDept?.id || prev.departmentId,
       }));
