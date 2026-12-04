@@ -42,6 +42,7 @@ async function getMysqlConnection() {
       user: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_DATABASENAME,
+      timezone: 'Z',
       ssl: { rejectUnauthorized: false },
     });
   }
@@ -51,6 +52,7 @@ async function getMysqlConnection() {
   const cleanUrl = process.env.DATABASE_URL.replace(/([?&])ssl-mode=[^&]*&?/i, '$1').replace(/[?&]$/, '');
   return mysql.createConnection({
     uri: cleanUrl,
+    timezone: 'Z',
     ssl: { rejectUnauthorized: false },
   });
 }
@@ -137,8 +139,9 @@ async function syncEmployeesFromCptams(pool) {
       if (!empId) continue;
 
       const rawName = (row.name || '').trim();
-      const displayName =
-        rawName && rawName.toUpperCase() !== 'NONAME' ? rawName : `Employee ${empId}`;
+      const isNamed = Boolean(rawName && rawName.toUpperCase() !== 'NONAME');
+      const displayName = isNamed ? rawName : `Employee ${empId}`;
+      const employmentStatus = isNamed ? 'ACTIVE' : 'INACTIVE';
       const phone = row.mobile || null;
       const joiningDate = row.joiningDate ? new Date(row.joiningDate) : null;
       const dob = row.dob ? new Date(row.dob) : null;
@@ -153,8 +156,8 @@ async function syncEmployeesFromCptams(pool) {
       const existing = userByEmpId.get(empId.toLowerCase());
       if (existing) {
         await conn.query(
-          `UPDATE users SET name = ?, phone = COALESCE(?, phone), dateOfJoining = COALESCE(?, dateOfJoining), updatedAt = NOW(3) WHERE id = ?`,
-          [displayName, phone, joiningDate, existing.id],
+          `UPDATE users SET name = ?, employmentStatus = ?, phone = COALESCE(?, phone), dateOfJoining = COALESCE(?, dateOfJoining), updatedAt = NOW(3) WHERE id = ?`,
+          [displayName, employmentStatus, phone, joiningDate, existing.id],
         );
         await conn.query(
           `UPDATE employees
@@ -173,11 +176,22 @@ async function syncEmployeesFromCptams(pool) {
       }
 
       const candidateEmail = (row.emailOfficial || row.emailPersonal || '').trim().toLowerCase();
-      const fallbackEmail = `${empId.toLowerCase().replace(/[^a-z0-9]/g, '')}@cptams.markanthony.in`;
-      const email =
-        candidateEmail && candidateEmail.includes('@') && !usedEmails.has(candidateEmail)
-          ? candidateEmail
-          : fallbackEmail;
+      let email;
+      if (candidateEmail && candidateEmail.includes('@') && !usedEmails.has(candidateEmail)) {
+        email = candidateEmail;
+      } else if (isNamed) {
+        const firstWord =
+          displayName.split(/\s+/)[0].toLowerCase().replace(/[^a-z0-9]/g, '') ||
+          empId.toLowerCase().replace(/[^a-z0-9]/g, '');
+        email = `${firstWord}.markanthony@gmail.com`;
+        let suffix = 2;
+        while (usedEmails.has(email)) {
+          email = `${firstWord}${suffix}.markanthony@gmail.com`;
+          suffix++;
+        }
+      } else {
+        email = `${empId.toLowerCase().replace(/[^a-z0-9]/g, '')}@cptams.markanthony.in`;
+      }
       usedEmails.add(email);
 
       const userId = crypto.randomUUID();
@@ -186,8 +200,8 @@ async function syncEmployeesFromCptams(pool) {
       await conn.query(
         `INSERT INTO users
           (id, employeeId, email, passwordHash, name, phone, role, employmentStatus, canImpersonate, isArchived, dateOfJoining, roleId, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, 'EMPLOYEE', 'ACTIVE', 0, 0, ?, ?, NOW(3), NOW(3))`,
-        [userId, empId, email, defaultPasswordHash, displayName, phone, joiningDate, employeeRoleId],
+         VALUES (?, ?, ?, ?, ?, ?, 'EMPLOYEE', ?, 0, 0, ?, ?, NOW(3), NOW(3))`,
+        [userId, empId, email, defaultPasswordHash, displayName, phone, employmentStatus, joiningDate, employeeRoleId],
       );
 
       await conn.query(
