@@ -38,6 +38,32 @@ export class AttendanceController {
     return this.attendanceService.recordHardwarePunch(dto, this.extractMeta(req));
   }
 
+  @Public()
+  @Post('cptams-sync')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Sync calculated daily attendance records from CPTAMS Pro SQL Server' })
+  syncCptamsRecords(
+    @Body()
+    body: {
+      records: Array<{
+        empCode: string;
+        employeeName?: string;
+        email?: string;
+        date: string;
+        inTime?: string | null;
+        outTime?: string | null;
+        hours?: number;
+        minutes?: number;
+        status?: string;
+        lateMinutes?: number;
+      }>;
+    },
+    @Req() req: Request,
+  ) {
+    const apiKey = (req.headers['x-api-key'] as string | undefined) ?? '';
+    return this.attendanceService.syncCptamsRecords(body?.records ?? [], apiKey);
+  }
+
   @ApiBearerAuth('JWT-auth')
   @Post('site-punch')
   @ApiOperation({ summary: 'CRM mobile app GPS site-visit punch (validates <= 300m geofence)' })
