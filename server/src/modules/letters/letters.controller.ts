@@ -7,12 +7,11 @@ import {
   Body,
   Query,
   Req,
-  ForbiddenException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
-import { Public } from '../../core/decorators/public.decorator.js';
+import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { LettersService, type RequestMeta } from './letters.service.js';
 import { CreateLetterDto } from './dto/create-letter.dto.js';
@@ -21,12 +20,12 @@ import { SendLetterEmailDto } from './dto/send-email.dto.js';
 
 @ApiTags('Official Letters & Document Releasing')
 @ApiBearerAuth('JWT-auth')
-@Public()
 @Controller('letters')
 export class LettersController {
   constructor(private readonly lettersService: LettersService) {}
 
   @Post()
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Create and issue a new official corporate letter' })
   @ApiResponse({ status: 201, description: 'Letter created with audit log.' })
   async createLetter(
@@ -34,27 +33,45 @@ export class LettersController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (actor?.role === 'TEAM_LEADER' || actor?.role === 'EMPLOYEE') {
-      throw new ForbiddenException('Only HR & Administrators can issue official company letters.');
-    }
-    return this.lettersService.createLetter(dto, actor?.id, this.extractMeta(req));
+    return this.lettersService.createLetter(dto, actor.id, this.extractMeta(req));
   }
 
   @Get()
+  @Roles(
+    AppRole.SUPER_ADMIN,
+    AppRole.HR_ADMIN,
+    AppRole.HR_COORDINATOR,
+    AppRole.TEAM_LEADER,
+    AppRole.EMPLOYEE,
+  )
   @ApiOperation({ summary: 'List all issued official letters' })
   @ApiResponse({ status: 200, description: 'List of letters retrieved.' })
-  async getLetters(@Query() filter: LetterFilterDto) {
-    return this.lettersService.getLetters(filter);
+  async getLetters(
+    @Query() filter: LetterFilterDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.lettersService.getLetters(filter, actor);
   }
 
   @Get(':id')
+  @Roles(
+    AppRole.SUPER_ADMIN,
+    AppRole.HR_ADMIN,
+    AppRole.HR_COORDINATOR,
+    AppRole.TEAM_LEADER,
+    AppRole.EMPLOYEE,
+  )
   @ApiOperation({ summary: 'Get details of an official letter by ID' })
   @ApiResponse({ status: 200, description: 'Letter retrieved.' })
-  async getLetterById(@Param('id') id: string) {
-    return this.lettersService.getLetterById(id);
+  async getLetterById(
+    @Param('id') id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.lettersService.getLetterById(id, actor);
   }
 
   @Post(':id/send-email')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Dispatch formal offer letter email directly to candidate via configured SMTP' })
   @ApiResponse({ status: 200, description: 'Email sent successfully via SMTP.' })
   async sendLetterEmail(
@@ -63,13 +80,11 @@ export class LettersController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (actor?.role === 'TEAM_LEADER' || actor?.role === 'EMPLOYEE') {
-      throw new ForbiddenException('Only HR & Administrators can email official company letters.');
-    }
-    return this.lettersService.sendLetterEmail(id, dto, actor?.id, this.extractMeta(req));
+    return this.lettersService.sendLetterEmail(id, dto, actor.id, this.extractMeta(req));
   }
 
   @Post(':id/action')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Record letter action (DOWNLOADED, PRINTED, EMAILED) for audit trace' })
   @ApiResponse({ status: 200, description: 'Action recorded in audit log.' })
   async logAction(
@@ -82,6 +97,7 @@ export class LettersController {
   }
 
   @Patch(':id/response')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Record candidate Accept or Reject response after email has been sent' })
   @ApiResponse({ status: 200, description: 'Candidate response recorded with audit log.' })
   async recordResponse(
@@ -90,19 +106,17 @@ export class LettersController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (actor?.role === 'TEAM_LEADER' || actor?.role === 'EMPLOYEE') {
-      throw new ForbiddenException('Only HR & Administrators can record candidate responses.');
-    }
     return this.lettersService.recordCandidateResponse(
       id,
       body.response,
       body.remarks,
-      actor?.id,
+      actor.id,
       this.extractMeta(req),
     );
   }
 
   @Patch(':id/revoke')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Revoke an issued letter' })
   @ApiResponse({ status: 200, description: 'Letter revoked.' })
   async revokeLetter(
@@ -110,10 +124,7 @@ export class LettersController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (actor?.role === 'TEAM_LEADER' || actor?.role === 'EMPLOYEE') {
-      throw new ForbiddenException('Only HR & Administrators can revoke official letters.');
-    }
-    return this.lettersService.revokeLetter(id, actor?.id, this.extractMeta(req));
+    return this.lettersService.revokeLetter(id, actor.id, this.extractMeta(req));
   }
 
   private extractMeta(req: Request): RequestMeta {

@@ -18,8 +18,8 @@ export const authApi = {
 
   getMe: () => httpClient.get<User>('/auth/me'),
 
-  refresh: (refreshToken?: string) =>
-    httpClient.post<AuthResponse>('/auth/refresh', { refreshToken }),
+  refresh: () =>
+    httpClient.post<AuthResponse>('/auth/refresh', {}),
 
   logout: () =>
     httpClient.post<{ success: boolean }>('/auth/logout').catch(() => ({ success: true })),

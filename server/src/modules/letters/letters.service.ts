@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -164,8 +164,12 @@ export class LettersService {
     return letter;
   }
 
-  async getLetters(filter?: LetterFilterDto) {
+  async getLetters(filter?: LetterFilterDto, actor?: { role?: string; employeeId?: string | null }) {
     const where: Prisma.OfficialLetterWhereInput = {};
+
+    if (actor?.role === 'EMPLOYEE' || actor?.role === 'TEAM_LEADER') {
+      where.employeeId = actor.employeeId ?? '__NONE__';
+    }
 
     if (filter?.letterType) {
       where.letterType = filter.letterType;
@@ -178,10 +182,10 @@ export class LettersService {
     if (filter?.search) {
       const q = filter.search.trim();
       where.OR = [
-        { recipientName: { contains: q, mode: 'insensitive' } },
-        { recipientEmail: { contains: q, mode: 'insensitive' } },
-        { refNumber: { contains: q, mode: 'insensitive' } },
-        { designation: { contains: q, mode: 'insensitive' } },
+        { recipientName: { contains: q } },
+        { recipientEmail: { contains: q } },
+        { refNumber: { contains: q } },
+        { designation: { contains: q } },
       ];
     }
 
@@ -249,7 +253,7 @@ export class LettersService {
     }));
   }
 
-  async getLetterById(id: string) {
+  async getLetterById(id: string, actor?: { role?: string; employeeId?: string | null }) {
     const letter = await this.prisma.officialLetter.findUnique({
       where: { id },
       include: {
@@ -267,6 +271,13 @@ export class LettersService {
 
     if (!letter) {
       throw new NotFoundException(`Official Letter #${id} not found.`);
+    }
+
+    if (
+      (actor?.role === 'EMPLOYEE' || actor?.role === 'TEAM_LEADER') &&
+      (!actor.employeeId || letter.employeeId !== actor.employeeId)
+    ) {
+      throw new ForbiddenException('You do not have access to this official letter.');
     }
 
     let isEmployeeCreated = Boolean(letter.employeeId || letter.employee);

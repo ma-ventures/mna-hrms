@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -120,9 +121,9 @@ export class RecruitmentService {
       const tlOr: any[] = [];
       if (tlId) tlOr.push({ teamLeaderId: tlId });
       if (tlName) {
-        tlOr.push({ teamLeaderName: { contains: tlName, mode: 'insensitive' } });
-        tlOr.push({ tags: { has: `TL:${tlName}` } });
-        tlOr.push({ tags: { has: `TL: ${tlName}` } });
+        tlOr.push({ teamLeaderName: { contains: tlName } });
+        tlOr.push({ tags: { array_contains: `TL:${tlName}` } });
+        tlOr.push({ tags: { array_contains: `TL: ${tlName}` } });
       }
       where.AND = where.AND || [];
       where.AND.push({ OR: tlOr });
@@ -214,9 +215,9 @@ export class RecruitmentService {
       const tlOr: any[] = [];
       if (tlId) tlOr.push({ teamLeaderId: tlId });
       if (tlName) {
-        tlOr.push({ teamLeaderName: { contains: tlName, mode: 'insensitive' } });
-        tlOr.push({ tags: { has: `TL:${tlName}` } });
-        tlOr.push({ tags: { has: `TL: ${tlName}` } });
+        tlOr.push({ teamLeaderName: { contains: tlName } });
+        tlOr.push({ tags: { array_contains: `TL:${tlName}` } });
+        tlOr.push({ tags: { array_contains: `TL: ${tlName}` } });
       }
       where.AND = where.AND || [];
       where.AND.push({ OR: tlOr });
@@ -224,11 +225,11 @@ export class RecruitmentService {
 
     if (filter?.search) {
       const searchOr = [
-        { fullName: { contains: filter.search, mode: 'insensitive' } },
-        { email: { contains: filter.search, mode: 'insensitive' } },
-        { appliedRole: { contains: filter.search, mode: 'insensitive' } },
-        { phone: { contains: filter.search, mode: 'insensitive' } },
-        { teamLeaderName: { contains: filter.search, mode: 'insensitive' } },
+        { fullName: { contains: filter.search } },
+        { email: { contains: filter.search } },
+        { appliedRole: { contains: filter.search } },
+        { phone: { contains: filter.search } },
+        { teamLeaderName: { contains: filter.search } },
       ];
       where.AND = where.AND || [];
       where.AND.push({ OR: searchOr });
@@ -314,7 +315,7 @@ export class RecruitmentService {
     const existingCandidates = await this.prisma.candidate.findMany({
       where: {
         OR: [
-          { email: { equals: normalizedEmail, mode: 'insensitive' } },
+          { email: { equals: normalizedEmail } },
           { phone: trimmedPhone },
           ...(last10Digits.length === 10 ? [{ phone: { endsWith: last10Digits } }] : []),
         ],
@@ -338,7 +339,7 @@ export class RecruitmentService {
       where: {
         isArchived: false,
         OR: [
-          { email: { equals: normalizedEmail, mode: 'insensitive' } },
+          { email: { equals: normalizedEmail } },
           { phone: trimmedPhone },
           ...(last10Digits.length === 10 ? [{ phone: { endsWith: last10Digits } }] : []),
         ],
@@ -378,7 +379,7 @@ export class RecruitmentService {
       if (tl) finalTeamLeaderName = tl.name;
     } else if (!finalTeamLeaderId && finalTeamLeaderName) {
       const tl = await this.prisma.user.findFirst({
-        where: { name: { contains: finalTeamLeaderName.trim(), mode: 'insensitive' }, role: 'TEAM_LEADER' },
+        where: { name: { contains: finalTeamLeaderName.trim() }, role: 'TEAM_LEADER' },
         select: { id: true, name: true },
       });
       if (tl) {
@@ -595,9 +596,21 @@ export class RecruitmentService {
   async evaluateRound(
     candidateId: string,
     dto: EvaluateRoundDto,
-    actorUserId?: string,
+    currentActor: { id: string; role: string },
     meta?: RequestMeta,
   ) {
+    if (dto.round === InterviewRoundType.HR_ROUND && currentActor.role === 'TEAM_LEADER') {
+      throw new ForbiddenException('Team Leaders can only evaluate the MR Round.');
+    }
+    if (
+      dto.round === InterviewRoundType.MR_ROUND &&
+      currentActor.role !== 'SUPER_ADMIN' &&
+      currentActor.role !== 'TEAM_LEADER'
+    ) {
+      throw new ForbiddenException('Only Team Leaders or Management (MR) can evaluate the MR Round.');
+    }
+
+    const actorUserId = currentActor.id;
     const candidate = await this.getCandidateById(candidateId);
 
     // 1. Guard against re-evaluating already finalized candidates
