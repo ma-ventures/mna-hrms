@@ -42,6 +42,7 @@ async function getMysqlConnection() {
       user: process.env.DB_USERNAME,
       password: process.env.DB_PASSWORD,
       database: process.env.DB_DATABASENAME,
+      timezone: 'Z',
       ssl: { rejectUnauthorized: false },
     });
   }
@@ -51,6 +52,7 @@ async function getMysqlConnection() {
   const cleanUrl = process.env.DATABASE_URL.replace(/([?&])ssl-mode=[^&]*&?/i, '$1').replace(/[?&]$/, '');
   return mysql.createConnection({
     uri: cleanUrl,
+    timezone: 'Z',
     ssl: { rejectUnauthorized: false },
   });
 }
