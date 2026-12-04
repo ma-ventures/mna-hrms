@@ -50,6 +50,7 @@ export function LettersManagement() {
   // Modals
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [viewLetter, setViewLetter] = useState<OfficialLetter | null>(null);
+  const [selectedPersonLetters, setSelectedPersonLetters] = useState<OfficialLetter[] | null>(null);
   const [emailLetter, setEmailLetter] = useState<OfficialLetter | null>(null);
   const [resendWarningLetter, setResendWarningLetter] = useState<OfficialLetter | null>(null);
   const [preSelectedCandidate, setPreSelectedCandidate] = useState<Candidate | null>(null);
@@ -362,15 +363,31 @@ export function LettersManagement() {
                   </td>
                 </tr>
               ) : (
-                filteredLetters.map((l) => (
+                Object.values(
+                  filteredLetters.reduce<Record<string, OfficialLetter[]>>((acc, item) => {
+                    const key = (item.recipientEmail || item.recipientName || item.id)
+                      .trim()
+                      .toLowerCase();
+                    if (!acc[key]) acc[key] = [];
+                    acc[key].push(item);
+                    return acc;
+                  }, {}),
+                ).map((personLetters) => {
+                  const l = personLetters[0];
+                  return (
                   <tr
                     key={l.id}
-                    onClick={() => setViewLetter(l)}
+                    onClick={() => setSelectedPersonLetters(personLetters)}
                     className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
                   >
                     {/* Ref Number */}
                     <td className="px-5 py-3.5 font-mono font-bold text-[#072b53] dark:text-amber-400">
-                      {l.refNumber}
+                      <div>{l.refNumber}</div>
+                      {personLetters.length > 1 && (
+                        <span className="inline-block mt-1 text-[10px] font-sans font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {personLetters.length} Letters Issued
+                        </span>
+                      )}
                     </td>
 
                     {/* Recipient */}
@@ -543,7 +560,8 @@ export function LettersManagement() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -559,6 +577,76 @@ export function LettersManagement() {
       {/* ====================================================
           MODALS
       ==================================================== */}
+      {selectedPersonLetters && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          onClick={() => setSelectedPersonLetters(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Issued Letters — {selectedPersonLetters[0]?.recipientName}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {selectedPersonLetters[0]?.recipientEmail} • {selectedPersonLetters.length} letter(s)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPersonLetters(null)}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
+              {selectedPersonLetters.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">
+                        {item.letterType.replace(/_/g, ' ')}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500">{item.refNumber}</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {item.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {item.designation} • {item.department} • Issued{' '}
+                      {new Date(item.createdAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPersonLetters(null);
+                        setViewLetter(item);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      View &amp; Download
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <CreateLetterModal
         isOpen={createModalOpen}
         preSelectedCandidate={preSelectedCandidate}
