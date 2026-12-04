@@ -6,6 +6,23 @@ interface RequestOptions extends RequestInit {
 }
 
 let refreshPromise: Promise<string | null> | null = null;
+let inMemoryAccessToken: string | null = null;
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function setAccessToken(token: string | null) {
+  inMemoryAccessToken = token;
+}
+
+export function clearAccessToken() {
+  inMemoryAccessToken = null;
+}
+
+export async function refreshSession(): Promise<string | null> {
+  return refreshAccessToken();
+}
 
 const GET_CACHE_TTL_MS = 15_000;
 const inFlightGets = new Map<string, Promise<unknown>>();
@@ -32,13 +49,18 @@ async function fetchWithTunnelFallback(
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${BASE_URL.replace(/\/$/, '')}${cleanEndpoint}${qs ? `?${qs}` : ''}`;
 
+  const fetchInit: RequestInit = {
+    ...init,
+    credentials: 'include',
+  };
+
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, fetchInit);
   } catch (netErr) {
     if (!url.startsWith('http://localhost:3000') && !url.startsWith('http://127.0.0.1:3000')) {
       const localUrl = `http://localhost:3000${cleanEndpoint}${qs ? `?${qs}` : ''}`;
-      response = await fetch(localUrl, init);
+      response = await fetch(localUrl, fetchInit);
     } else {
       throw netErr;
     }
@@ -47,7 +69,7 @@ async function fetchWithTunnelFallback(
   if (response.status === 404 && !url.startsWith('http://localhost:3000') && !url.startsWith('http://127.0.0.1:3000')) {
     const localUrl = `http://localhost:3000${cleanEndpoint}${qs ? `?${qs}` : ''}`;
     try {
-      const localResp = await fetch(localUrl, init);
+      const localResp = await fetch(localUrl, fetchInit);
       if (localResp.ok) {
         response = localResp;
       }
@@ -62,6 +84,7 @@ async function fetchWithTunnelFallback(
 function clearSessionAndExpire() {
   getCache.clear();
   inFlightGets.clear();
+  inMemoryAccessToken = null;
   localStorage.removeItem('mna_token');
   localStorage.removeItem('mna_refresh_token');
   localStorage.removeItem('mna_user');
@@ -74,11 +97,6 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 
   refreshPromise = (async () => {
-    const refreshToken = localStorage.getItem('mna_refresh_token');
-    if (!refreshToken) {
-      return null;
-    }
-
     try {
       const response = await fetchWithTunnelFallback('/auth/refresh', '', {
         method: 'POST',
@@ -86,7 +104,6 @@ async function refreshAccessToken(): Promise<string | null> {
           'Content-Type': 'application/json',
           'X-Tunnel-Skip-Anti-Phishing-Page': '1',
         },
-        body: JSON.stringify({ refreshToken }),
       });
 
       if (!response.ok) {
@@ -100,22 +117,13 @@ async function refreshAccessToken(): Promise<string | null> {
         payload?.data?.accessToken ||
         payload?.data?.access_token;
 
-      const newRefreshToken: string | undefined =
-        payload?.refreshToken ||
-        payload?.refresh_token ||
-        payload?.data?.refreshToken ||
-        payload?.data?.refresh_token;
-
       const refreshedUser = payload?.user || payload?.data?.user;
 
       if (!newAccessToken) {
         return null;
       }
 
-      localStorage.setItem('mna_token', newAccessToken);
-      if (newRefreshToken) {
-        localStorage.setItem('mna_refresh_token', newRefreshToken);
-      }
+      inMemoryAccessToken = newAccessToken;
       if (refreshedUser) {
         localStorage.setItem('mna_user', JSON.stringify(refreshedUser));
       }
@@ -138,7 +146,7 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const token = localStorage.getItem('mna_token');
+  const token = inMemoryAccessToken;
   const { params, _retry, ...customConfig } = options;
 
   let qs = '';

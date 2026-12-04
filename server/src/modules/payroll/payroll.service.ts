@@ -11,6 +11,7 @@ import {
   Prisma,
   Role,
 } from '@prisma/client';
+import { Decimal } from 'decimal.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -80,29 +81,39 @@ export interface ComputedSalary {
  * and Professional Tax (INR 200 when monthly salary >= 25,000).
  */
 export function computePayslipNumbers(
-  monthlyGross: number,
+  monthlyGross: Decimal.Value,
   workingDaysInMonth: number,
   lopDays: number,
-  bonus: number,
-  otherDeductions: number,
-): ComputedSalary {
-  const gross = Math.max(0, monthlyGross);
-  const basicPay = Math.round(gross);
-  const hra = 0;
-  const specialAllowance = 0;
-  const perDayRate = workingDaysInMonth > 0 ? gross / workingDaysInMonth : 0;
-  const lopDeduction = Math.round(perDayRate * Math.max(0, lopDays));
-  const professionalTax = gross >= 25000 ? 200 : 0;
-  const netPay = Math.max(
-    0,
-    Math.round(
-      gross +
-        Math.max(0, bonus) -
-        lopDeduction -
-        professionalTax -
-        Math.max(0, otherDeductions),
-    ),
-  );
+  bonus: Decimal.Value,
+  otherDeductions: Decimal.Value,
+): {
+  basicPay: Decimal;
+  hra: Decimal;
+  specialAllowance: Decimal;
+  lopDeduction: Decimal;
+  professionalTax: Decimal;
+  netPay: Decimal;
+} {
+  const zero = new Decimal(0);
+  const rawGross = new Decimal(monthlyGross || 0);
+  const gross = rawGross.gt(0) ? rawGross.toDecimalPlaces(2, Decimal.ROUND_HALF_UP) : zero;
+  const basicPay = gross;
+  const hra = zero;
+  const specialAllowance = zero;
+  const safeLopDays = Math.max(0, lopDays);
+  const lopDeduction =
+    workingDaysInMonth > 0 && safeLopDays > 0
+      ? gross.div(workingDaysInMonth).mul(safeLopDays).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+      : zero;
+  const professionalTax = gross.gte(25000) ? new Decimal(200) : zero;
+  const safeBonus = Decimal.max(zero, new Decimal(bonus || 0)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const safeOtherDeductions = Decimal.max(zero, new Decimal(otherDeductions || 0)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const rawNetPay = gross
+    .plus(safeBonus)
+    .minus(lopDeduction)
+    .minus(professionalTax)
+    .minus(safeOtherDeductions);
+  const netPay = Decimal.max(zero, rawNetPay).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
   return {
     basicPay,
@@ -352,11 +363,11 @@ export class PayrollService {
       const bonus = prev?.bonus ?? 0;
       const otherDeductions = prev?.otherDeductions ?? 0;
       const rawMonthlyGross = emp.employee?.salary ?? 0;
-      let monthlyGross = rawMonthlyGross;
+      let monthlyGross = new Decimal(rawMonthlyGross || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
       const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
       if (hireDate && hireDate > monthStart && workingDaysInMonth > 0) {
         if (hireDate > monthEnd) {
-          monthlyGross = 0;
+          monthlyGross = new Decimal(0);
         } else {
           let eligibleWorkingDays = 0;
           const cursor = new Date(Date.UTC(hireDate.getUTCFullYear(), hireDate.getUTCMonth(), hireDate.getUTCDate()));
@@ -367,7 +378,10 @@ export class PayrollService {
             }
             cursor.setUTCDate(cursor.getUTCDate() + 1);
           }
-          monthlyGross = Math.round((rawMonthlyGross * eligibleWorkingDays) / workingDaysInMonth);
+          monthlyGross = new Decimal(rawMonthlyGross || 0)
+            .mul(eligibleWorkingDays)
+            .div(workingDaysInMonth)
+            .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
         }
       }
 
@@ -396,12 +410,22 @@ export class PayrollService {
     });
 
     const totalEmployees = preparedPayslips.length;
-    const totalGross = preparedPayslips.reduce((sum, p) => sum + p.monthlyGross, 0);
-    const totalDeductions = preparedPayslips.reduce(
-      (sum, p) => sum + p.lopDeduction + p.professionalTax + p.otherDeductions,
-      0,
+    const totalGross = preparedPayslips.reduce(
+      (sum, p) => sum.plus(new Decimal(p.monthlyGross)),
+      new Decimal(0),
     );
-    const totalNetPay = preparedPayslips.reduce((sum, p) => sum + p.netPay, 0);
+    const totalDeductions = preparedPayslips.reduce(
+      (sum, p) =>
+        sum
+          .plus(new Decimal(p.lopDeduction))
+          .plus(new Decimal(p.professionalTax))
+          .plus(new Decimal(p.otherDeductions)),
+      new Decimal(0),
+    );
+    const totalNetPay = preparedPayslips.reduce(
+      (sum, p) => sum.plus(new Decimal(p.netPay)),
+      new Decimal(0),
+    );
 
     const run = await this.prisma.$transaction(async (tx) => {
       const savedRun = existingRun
@@ -517,12 +541,22 @@ export class PayrollService {
       await tx.payrollRun.update({
         where: { id: existing.payrollRunId },
         data: {
-          totalGross: allSlips.reduce((s, p) => s + p.monthlyGross, 0),
-          totalDeductions: allSlips.reduce(
-            (s, p) => s + p.lopDeduction + p.professionalTax + p.otherDeductions,
-            0,
+          totalGross: allSlips.reduce(
+            (s, p) => s.plus(new Decimal(p.monthlyGross.toString())),
+            new Decimal(0),
           ),
-          totalNetPay: allSlips.reduce((s, p) => s + p.netPay, 0),
+          totalDeductions: allSlips.reduce(
+            (s, p) =>
+              s
+                .plus(new Decimal(p.lopDeduction.toString()))
+                .plus(new Decimal(p.professionalTax.toString()))
+                .plus(new Decimal(p.otherDeductions.toString())),
+            new Decimal(0),
+          ),
+          totalNetPay: allSlips.reduce(
+            (s, p) => s.plus(new Decimal(p.netPay.toString())),
+            new Decimal(0),
+          ),
         },
       });
 

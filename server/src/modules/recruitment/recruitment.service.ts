@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -595,9 +596,21 @@ export class RecruitmentService {
   async evaluateRound(
     candidateId: string,
     dto: EvaluateRoundDto,
-    actorUserId?: string,
+    currentActor: { id: string; role: string },
     meta?: RequestMeta,
   ) {
+    if (dto.round === InterviewRoundType.HR_ROUND && currentActor.role === 'TEAM_LEADER') {
+      throw new ForbiddenException('Team Leaders can only evaluate the MR Round.');
+    }
+    if (
+      dto.round === InterviewRoundType.MR_ROUND &&
+      currentActor.role !== 'SUPER_ADMIN' &&
+      currentActor.role !== 'TEAM_LEADER'
+    ) {
+      throw new ForbiddenException('Only Team Leaders or Management (MR) can evaluate the MR Round.');
+    }
+
+    const actorUserId = currentActor.id;
     const candidate = await this.getCandidateById(candidateId);
 
     // 1. Guard against re-evaluating already finalized candidates
