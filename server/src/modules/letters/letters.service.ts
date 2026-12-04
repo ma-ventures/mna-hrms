@@ -182,10 +182,10 @@ export class LettersService {
     if (filter?.search) {
       const q = filter.search.trim();
       where.OR = [
-        { recipientName: { contains: q, mode: 'insensitive' } },
-        { recipientEmail: { contains: q, mode: 'insensitive' } },
-        { refNumber: { contains: q, mode: 'insensitive' } },
-        { designation: { contains: q, mode: 'insensitive' } },
+        { recipientName: { contains: q } },
+        { recipientEmail: { contains: q } },
+        { refNumber: { contains: q } },
+        { designation: { contains: q } },
       ];
     }
 

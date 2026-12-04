@@ -28,12 +28,12 @@ export class AssetsService {
       ...(trimmed
         ? {
             OR: [
-              { employeeName: { contains: trimmed, mode: 'insensitive' } },
-              { employeeCode: { contains: trimmed, mode: 'insensitive' } },
-              { laptopBrand: { contains: trimmed, mode: 'insensitive' } },
-              { model: { contains: trimmed, mode: 'insensitive' } },
-              { serialNumber: { contains: trimmed, mode: 'insensitive' } },
-              { assetTag: { contains: trimmed, mode: 'insensitive' } },
+              { employeeName: { contains: trimmed } },
+              { employeeCode: { contains: trimmed } },
+              { laptopBrand: { contains: trimmed } },
+              { model: { contains: trimmed } },
+              { serialNumber: { contains: trimmed } },
+              { assetTag: { contains: trimmed } },
             ],
           }
         : {}),

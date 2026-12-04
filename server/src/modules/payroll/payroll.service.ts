@@ -191,67 +191,43 @@ export class PayrollService {
 
   /** Returns non-revoked official letters (Offer Letters, etc.) matching the logged-in user. */
   async getMyOfficialLetters(user: { id: string; employeeId: string; email: string }) {
-    return this.prisma.$queryRaw<
-      Array<{
-        id: string;
-        refNumber: string;
-        letterType: string;
-        status: string;
-        recipientName: string;
-        recipientEmail: string;
-        designation: string;
-        department: string;
-        annualGrossCtc: number | null;
-        monthlyGross: number | null;
-        joiningDate: Date | null;
-        relievingDate: Date | null;
-        workLocation: string | null;
-        probationMonths: number | null;
-        ceoName: string;
-        ceoTitle: string;
-        headOfHrName: string;
-        headOfHrTitle: string;
-        customNotes: string | null;
-        employeeCode: string | null;
-        recipientGender: string | null;
-        candidateResponse: string | null;
-        createdAt: Date;
-      }>
-    >`
-      SELECT
-        "id",
-        "refNumber",
-        "letterType"::text AS "letterType",
-        "status"::text AS "status",
-        "recipientName",
-        "recipientEmail",
-        "designation",
-        "department",
-        "annualGrossCtc",
-        "monthlyGross",
-        "joiningDate",
-        "relievingDate",
-        "workLocation",
-        "probationMonths",
-        "ceoName",
-        "ceoTitle",
-        "headOfHrName",
-        "headOfHrTitle",
-        "customNotes",
-        "employeeCode",
-        "recipientGender",
-        "candidateResponse",
-        "createdAt"
-      FROM "official_letters"
-      WHERE "status"::text <> 'REVOKED'
-        AND (
-          "employeeId" = ${user.id}
-          OR "employeeId" IN (SELECT "id" FROM "employees" WHERE "userId" = ${user.id})
-          OR "employeeCode" = ${user.employeeId}
-          OR LOWER("recipientEmail") = LOWER(${user.email})
-        )
-      ORDER BY "createdAt" DESC
-    `;
+    return this.prisma.officialLetter.findMany({
+      where: {
+        status: { not: 'REVOKED' },
+        OR: [
+          { employeeId: user.id },
+          { employee: { userId: user.id } },
+          { employeeCode: user.employeeId },
+          { recipientEmail: user.email },
+        ],
+      },
+      select: {
+        id: true,
+        refNumber: true,
+        letterType: true,
+        status: true,
+        recipientName: true,
+        recipientEmail: true,
+        designation: true,
+        department: true,
+        annualGrossCtc: true,
+        monthlyGross: true,
+        joiningDate: true,
+        relievingDate: true,
+        workLocation: true,
+        probationMonths: true,
+        ceoName: true,
+        ceoTitle: true,
+        headOfHrName: true,
+        headOfHrTitle: true,
+        customNotes: true,
+        employeeCode: true,
+        recipientGender: true,
+        candidateResponse: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   /**

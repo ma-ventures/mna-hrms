@@ -119,9 +119,9 @@ export class EmployeesService {
         ...(search
           ? {
               OR: [
-                { name: { contains: search, mode: 'insensitive' } },
-                { email: { contains: search, mode: 'insensitive' } },
-                { employeeId: { contains: search, mode: 'insensitive' } },
+                { name: { contains: search } },
+                { email: { contains: search } },
+                { employeeId: { contains: search } },
               ],
             }
           : {}),
@@ -836,7 +836,7 @@ Mark Anthony Ventures`;
     const emp = await this.prisma.employee.findFirst({
       where: {
         user: {
-          employeeId: { equals: code, mode: 'insensitive' },
+          employeeId: { equals: code },
         },
       },
       include: {
@@ -1060,7 +1060,7 @@ Mark Anthony Ventures`;
 
   async getNextEmployeeId(): Promise<{ employeeId: string }> {
     const users = await this.prisma.user.findMany({
-      where: { employeeId: { startsWith: 'MNA', mode: 'insensitive' } },
+      where: { employeeId: { startsWith: 'MNA' } },
       select: { employeeId: true },
     });
     let maxNum = 0;

@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 enum Role {
@@ -170,7 +170,7 @@ model Employee {
   aadhaarNumber         String?
   uanNumber             String?
   reportingManagerId    String?
-  assignedAssetIds      String[]             @default([])
+  assignedAssetIds      Json                 @default("[]")
   kycVerified           Boolean              @default(false)
   kycVerifiedById       String?
   kycVerifiedAt         DateTime?
@@ -453,7 +453,7 @@ model Candidate {
   experienceYears            Float                      @default(0)
   currentCompany             String?
   expectedSalary             String?
-  tags                       String[]                   @default([])
+  tags                       Json                       @default("[]")
   hrInterviewer              String?
   hrRating                   Float?
   hrFeedback                 String?

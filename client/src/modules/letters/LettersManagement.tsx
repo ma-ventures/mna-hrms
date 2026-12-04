@@ -489,6 +489,11 @@ export function LettersManagement() {
                                       email: l.recipientEmail,
                                       phone: l.recipientPhone || '',
                                       jobTitle: l.designation,
+                                      employmentType:
+                                        l.probationMonths === 0 ||
+                                        (l.designation || '').toLowerCase().includes('intern')
+                                          ? 'INTERN'
+                                          : 'FULL_TIME',
                                       departmentName: l.department,
                                       salary: l.monthlyGross
                                         ? String(Math.round(l.monthlyGross))
