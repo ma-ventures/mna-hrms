@@ -1,4 +1,3 @@
-import delhiSkylineImg from '../../assets/delhi-skyline.jpg';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -602,12 +601,7 @@ export function EmployeeIdCardStudio({
                   {employee.user.employeeId}
                 </span>
               </div>
-              <img
-                src={delhiSkylineImg}
-                alt=""
-                className="w-full h-auto object-contain opacity-65 mix-blend-multiply pointer-events-none select-none"
-              />
-              <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-center text-[9px] font-semibold text-slate-600">
+              <div className="px-4 py-2.5 bg-slate-100 border-t border-slate-200 flex items-center justify-center text-[10px] font-semibold text-slate-700">
                 <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
               </div>
             </div>

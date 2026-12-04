@@ -674,6 +674,110 @@ export class AttendanceService {
     return range;
   }
 
+  async syncCptamsRecords(
+    records: Array<{
+      empCode: string;
+      employeeName?: string;
+      email?: string;
+      date: string;
+      inTime?: string | null;
+      outTime?: string | null;
+      hours?: number;
+      minutes?: number;
+      status?: string;
+      lateMinutes?: number;
+    }>,
+    apiKey?: string,
+  ) {
+    const expectedKey = process.env.CPTAMS_API_KEY;
+    if (expectedKey && apiKey !== expectedKey) {
+      throw new ForbiddenException('Invalid CPTAMS API key');
+    }
+
+    const users = await this.prisma.user.findMany({
+      where: { isArchived: false },
+      select: { id: true, employeeId: true, email: true, name: true },
+    });
+
+    const byCode = new Map<string, string>();
+    const byEmail = new Map<string, string>();
+    const byName = new Map<string, string>();
+    for (const u of users) {
+      if (u.employeeId) {
+        byCode.set(u.employeeId.trim().toLowerCase(), u.id);
+        const numeric = u.employeeId.replace(/\D/g, '').replace(/^0+/, '');
+        if (numeric) byCode.set(numeric, u.id);
+      }
+      if (u.email) byEmail.set(u.email.trim().toLowerCase(), u.id);
+      if (u.name) byName.set(u.name.trim().toLowerCase(), u.id);
+    }
+
+    let synced = 0;
+    let skipped = 0;
+
+    for (const rec of records) {
+      const rawCode = String(rec.empCode ?? '').trim();
+      const normalizedNum = rawCode.replace(/^0+/, '');
+      const userId =
+        byCode.get(rawCode.toLowerCase()) ||
+        byCode.get(normalizedNum) ||
+        (rec.email ? byEmail.get(rec.email.trim().toLowerCase()) : undefined) ||
+        (rec.employeeName && rec.employeeName !== 'NONAME'
+          ? byName.get(rec.employeeName.trim().toLowerCase())
+          : undefined);
+
+      if (!userId || !rec.date) {
+        skipped++;
+        continue;
+      }
+
+      const attendanceDate = this.toUtcDay(new Date(rec.date));
+      const totalWorkHours =
+        Math.round((((rec.hours ?? 0) + (rec.minutes ?? 0) / 60) || 0) * 100) / 100;
+      const rawStatus = (rec.status ?? '').trim().toUpperCase();
+      const status: AttendanceStatus =
+        rawStatus === 'NOP' || rawStatus === 'A' || rawStatus === 'ABS'
+          ? AttendanceStatus.ABSENT
+          : rawStatus === 'HD' || rawStatus === 'HALF'
+            ? AttendanceStatus.HALF_DAY
+            : rawStatus === 'WFH'
+              ? AttendanceStatus.WFH
+              : AttendanceStatus.PRESENT;
+
+      const isLate = (rec.lateMinutes ?? 0) > 0;
+      const firstPunchIn = rec.inTime ? new Date(rec.inTime) : null;
+      const lastPunchOut = rec.outTime ? new Date(rec.outTime) : null;
+
+      await this.prisma.attendanceMaster.upsert({
+        where: { userId_attendanceDate: { userId, attendanceDate } },
+        update: {
+          firstPunchIn,
+          lastPunchOut,
+          officeHours: totalWorkHours,
+          totalWorkHours,
+          status,
+          isLate,
+          remarks: 'Synced from CPTAMS Pro',
+        },
+        create: {
+          userId,
+          attendanceDate,
+          firstPunchIn,
+          lastPunchOut,
+          officeHours: totalWorkHours,
+          siteVisitHours: 0,
+          totalWorkHours,
+          status,
+          isLate,
+          remarks: 'Synced from CPTAMS Pro',
+        },
+      });
+      synced++;
+    }
+
+    return { synced, skipped, total: records.length };
+  }
+
   private toUtcDay(date: Date): Date {
     return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   }
