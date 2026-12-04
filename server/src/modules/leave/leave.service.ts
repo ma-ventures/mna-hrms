@@ -260,20 +260,6 @@ export class LeaveService {
     }
     const year = start.getUTCFullYear();
 
-    const overlapping = await this.prisma.leaveRequest.findFirst({
-      where: {
-        userId: currentUser.id,
-        status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] },
-        startDate: { lte: end },
-        endDate: { gte: start },
-      },
-      select: { id: true },
-    });
-
-    if (overlapping) {
-      throw new ConflictException('You already have a pending or approved leave on these dates');
-    }
-
     await this.ensureUserBalances(currentUser.id, year);
 
     const requestedType = dto.leaveType ?? LeaveType.LOP;
@@ -297,25 +283,44 @@ export class LeaveService {
 
     const requiresTeamLeadApproval = currentUser.role === AppRole.EMPLOYEE;
 
-    const created = await this.prisma.leaveRequest.create({
-      data: {
-        userId: currentUser.id,
-        leaveType: effectiveLeaveType,
-        startDate: start,
-        endDate: end,
-        totalDays,
-        reason: dto.reason.trim(),
-        status: LeaveStatus.PENDING,
-        teamLeadStatus: requiresTeamLeadApproval
-          ? ApprovalDecision.PENDING
-          : ApprovalDecision.APPROVED,
-        teamLeadRemarks: requiresTeamLeadApproval
-          ? null
-          : 'Auto-routed directly to HR',
-        hrStatus: ApprovalDecision.PENDING,
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        const overlapping = await tx.leaveRequest.findFirst({
+          where: {
+            userId: currentUser.id,
+            status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] },
+            startDate: { lte: end },
+            endDate: { gte: start },
+          },
+          select: { id: true },
+        });
+
+        if (overlapping) {
+          throw new ConflictException('You already have a pending or approved leave on these dates');
+        }
+
+        return tx.leaveRequest.create({
+          data: {
+            userId: currentUser.id,
+            leaveType: effectiveLeaveType,
+            startDate: start,
+            endDate: end,
+            totalDays,
+            reason: dto.reason.trim(),
+            status: LeaveStatus.PENDING,
+            teamLeadStatus: requiresTeamLeadApproval
+              ? ApprovalDecision.PENDING
+              : ApprovalDecision.APPROVED,
+            teamLeadRemarks: requiresTeamLeadApproval
+              ? null
+              : 'Auto-routed directly to HR',
+            hrStatus: ApprovalDecision.PENDING,
+          },
+          include: LEAVE_REQUEST_INCLUDE,
+        });
       },
-      include: LEAVE_REQUEST_INCLUDE,
-    });
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     await this.auditService.log({
       actorUserId: currentUser.id,

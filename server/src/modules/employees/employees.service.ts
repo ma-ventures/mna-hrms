@@ -18,6 +18,7 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
@@ -66,6 +67,7 @@ export class EmployeesService {
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
     private readonly notificationsService: NotificationsService,
+    private readonly s3Storage: S3StorageService,
   ) {}
 
   async getDirectoryMeta() {
@@ -437,6 +439,18 @@ Mark Anthony Ventures`;
       roleIdUpdate = roleDef?.id;
     }
 
+    let resolvedPhotoUrl = dto.photoUrl;
+    if (
+      resolvedPhotoUrl &&
+      resolvedPhotoUrl.startsWith('data:image/') &&
+      this.s3Storage.isConfigured()
+    ) {
+      resolvedPhotoUrl = await this.s3Storage.uploadDataUrl(
+        `id-cards/${employee.user.employeeId || employee.id}`,
+        resolvedPhotoUrl,
+      );
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       if (
         dto.name !== undefined ||
@@ -481,7 +495,7 @@ Mark Anthony Ventures`;
           ...(dto.panNumber !== undefined ? { panNumber: dto.panNumber } : {}),
           ...(dto.aadhaarNumber !== undefined ? { aadhaarNumber: dto.aadhaarNumber } : {}),
           ...(dto.uanNumber !== undefined ? { uanNumber: dto.uanNumber } : {}),
-          ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl } : {}),
+          ...(resolvedPhotoUrl !== undefined ? { photoUrl: resolvedPhotoUrl } : {}),
         },
         include: EMPLOYEE_INCLUDE,
       });
@@ -896,7 +910,7 @@ Mark Anthony Ventures`;
     };
   }
 
-  @Cron('0 9 * * *')
+  @Cron(process.env.CRON_INTERNSHIP_LAST_DAY || '0 9 * * *')
   async checkCompletedInternships() {
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - 3);

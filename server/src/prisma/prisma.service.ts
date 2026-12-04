@@ -8,7 +8,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
-    const connectionString = getRequiredEnv('DATABASE_URL');
+    const rawUrl = getRequiredEnv('DATABASE_URL');
+    const sep = rawUrl.includes('?') ? '&' : '?';
+    const connectionString = rawUrl.includes('connectTimeout=')
+      ? rawUrl
+      : `${rawUrl}${sep}connectTimeout=10000&acquireTimeout=20000`;
     const adapter = new PrismaMariaDb(connectionString);
     super({
       adapter,
