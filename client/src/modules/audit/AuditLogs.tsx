@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, ScrollText, Search } from 'lucide-react';
+import { Eye, RefreshCw, ScrollText, Search } from 'lucide-react';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown, type SelectOption } from '../../components/ui/SelectDropdown';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
@@ -232,7 +232,7 @@ export function AuditLogs() {
                 <th scope="col" className="py-3 px-4">Action</th>
                 <th scope="col" className="py-3 px-4">Module</th>
                 <th scope="col" className="py-3 px-4">Affected Person</th>
-                <th scope="col" className="py-3 px-4">IP Address</th>
+                <th scope="col" className="py-3 px-4 text-right">Details</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800" aria-busy={loading}>
@@ -313,14 +313,7 @@ function AuditRow({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogIt
         )}
       </td>
       <td className="py-3.5 px-4">
-        <button
-          type="button"
-          onClick={() => onOpen(log)}
-          aria-label={`View details: ${label}`}
-          className="text-left font-semibold text-[#072b53] underline-offset-2 hover:underline dark:text-amber-400 cursor-pointer"
-        >
-          {label}
-        </button>
+        <span className="font-semibold text-slate-900 dark:text-white">{label}</span>
       </td>
       <td className="py-3.5 px-4">
         <span
@@ -339,8 +332,16 @@ function AuditRow({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogIt
           <span className="text-slate-400">—</span>
         )}
       </td>
-      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
-        {log.ipAddress ?? '—'}
+      <td className="py-3.5 px-4 text-right">
+        <button
+          type="button"
+          onClick={() => onOpen(log)}
+          aria-label={`View details: ${label}`}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <Eye className="w-3.5 h-3.5" aria-hidden />
+          View
+        </button>
       </td>
     </tr>
   );
