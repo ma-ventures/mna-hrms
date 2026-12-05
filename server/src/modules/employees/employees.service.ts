@@ -13,6 +13,7 @@ import {
 } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { assertCanAssignRole, isPrivilegedRole } from '../../core/utils/role-assignment.js';
@@ -853,11 +854,8 @@ Mark Anthony Ventures`;
             id: true,
             employeeId: true,
             name: true,
-            email: true,
-            phone: true,
             employmentStatus: true,
             isArchived: true,
-            role: true,
           },
         },
         department: {
@@ -895,8 +893,8 @@ Mark Anthony Ventures`;
       name: emp.user.name || '',
       designation: emp.jobTitle || '',
       department: emp.department?.name || null,
-      email: emp.user.email || null,
-      phone: emp.user.phone || null,
+      // Anyone can open this page by guessing an employee code, so it shows
+      // only what is printed on the card front: no email or phone number.
       profileImage: emp.photoUrl || null,
       joiningDate: emp.hireDate,
       isActive,
@@ -904,7 +902,7 @@ Mark Anthony Ventures`;
     };
   }
 
-  @Cron(process.env.CRON_INTERNSHIP_LAST_DAY || '0 9 * * *')
+  @Cron(process.env.CRON_INTERNSHIP_LAST_DAY || '0 9 * * *', { timeZone: APP_TIMEZONE })
   async checkCompletedInternships() {
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - 3);

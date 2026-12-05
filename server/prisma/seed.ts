@@ -300,16 +300,16 @@ async function main() {
 
     const user = await prisma.user.upsert({
       where: { employeeId: u.employeeId },
+      // Re-running the seed must not undo a password someone has changed,
+      // or reactivate an account that was deliberately deactivated.
       update: {
         email: u.email,
         name: u.name,
         phone: u.phone,
-        passwordHash,
         role: u.role,
         roleId,
         teamId,
         canImpersonate: u.canImpersonate,
-        employmentStatus: EmploymentStatus.ACTIVE,
       },
       create: {
         employeeId: u.employeeId,

@@ -1,4 +1,14 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+const LOCAL_API_URL = 'http://localhost:3000';
+// In a production build a missing VITE_API_BASE_URL means "same origin as the page",
+// never a developer's machine.
+export const API_BASE_URL: string = (
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : '')
+).replace(/\/$/, '');
+const BASE_URL = API_BASE_URL;
+
+if (!import.meta.env.DEV && !import.meta.env.VITE_API_BASE_URL) {
+  console.error('VITE_API_BASE_URL is not set; API requests will go to the origin this page was served from.');
+}
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
@@ -55,6 +65,11 @@ async function fetchWithTunnelFallback(
     ...init,
     credentials: 'include',
   };
+
+  // Retrying against a local server is a development convenience (tunnel URLs go stale).
+  if (!import.meta.env.DEV) {
+    return fetch(url, fetchInit);
+  }
 
   let response: Response;
   try {

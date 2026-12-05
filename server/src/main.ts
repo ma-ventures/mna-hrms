@@ -1,12 +1,16 @@
 import 'dotenv/config';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { json, urlencoded } from 'express';
+import helmet from 'helmet';
 import { AppModule, ObserveInstrument } from './app.module.js';
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
+  const isProduction = process.env.NODE_ENV === 'production';
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     instrument: ObserveInstrument,
   });
@@ -19,12 +23,36 @@ async function bootstrap() {
     app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
   }
 
+  // The API documentation is a map of every route, so it is off in production
+  // unless ENABLE_SWAGGER=true is set on purpose.
+  const swaggerEnabled = !isProduction || process.env.ENABLE_SWAGGER === 'true';
+
+  // Standard security headers. The API returns JSON, not pages, so the content
+  // security policy only matters for the Swagger page, whose inline scripts it would block.
+  app.use(
+    helmet({
+      contentSecurityPolicy: swaggerEnabled ? false : undefined,
+      // The web app is served from a different origin and must be allowed to read responses.
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
   app.use(json({ limit: '15mb' }));
   app.use(urlencoded({ extended: true, limit: '15mb' }));
+
+  const clientOrigins = process.env.CLIENT_ORIGIN?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  if (isProduction && !clientOrigins?.length) {
+    logger.warn(
+      'CLIENT_ORIGIN is not set: the API accepts browser requests from any website. Set it to the web app address.',
+    );
+  }
   app.enableCors({
-    origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : true,
+    origin: clientOrigins?.length ? clientOrigins : true,
     credentials: true,
   });
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -33,29 +61,31 @@ async function bootstrap() {
     }),
   );
 
-  const config = new DocumentBuilder()
-    .setTitle('Mark Anthony Realty — HRMS & ERP API')
-    .setDescription(
-      'Modular HRMS & ERP REST API covering Auth, Employee Directory, Dual Attendance, Leave, ATS Recruitment, Onboarding LMS, Offboarding NOC, Performance, Payroll, and Assets.',
-    )
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'Enter JWT access token',
-      },
-      'JWT-auth',
-    )
-    .build();
+  if (swaggerEnabled) {
+    const config = new DocumentBuilder()
+      .setTitle('Mark Anthony Realty — HRMS & ERP API')
+      .setDescription(
+        'Modular HRMS & ERP REST API covering Auth, Employee Directory, Dual Attendance, Leave, ATS Recruitment, Onboarding LMS, Offboarding NOC, Performance, Payroll, and Assets.',
+      )
+      .setVersion('1.0')
+      .addBearerAuth(
+        {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          description: 'Enter JWT access token',
+        },
+        'JWT-auth',
+      )
+      .build();
 
-  const documentFactory = () => SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, documentFactory, {
-    swaggerOptions: {
-      persistAuthorization: true,
-    },
-  });
+    const documentFactory = () => SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, documentFactory, {
+      swaggerOptions: {
+        persistAuthorization: true,
+      },
+    });
+  }
 
   await app.listen(process.env.PORT ?? 3000);
 }

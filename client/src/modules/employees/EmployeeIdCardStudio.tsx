@@ -15,6 +15,16 @@ import { notifyError, notifySuccess } from '../../services/toast';
 import { employeesApi } from './employees.api';
 import type { EmployeeQrBadge, EmployeeRecord } from './types';
 
+/** Makes a value safe to place inside hand-built HTML (text or a quoted attribute). */
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function formatDate(value?: string | null) {
   if (!value) return '—';
   const parsed = new Date(value);
@@ -164,7 +174,7 @@ export function EmployeeIdCardStudio({
     win.document.write(`<!doctype html>
 <html>
 <head>
-  <title>Digital ID Card — ${employee.user.employeeId}</title>
+  <title>Digital ID Card — ${escapeHtml(employee.user.employeeId)}</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     body {
@@ -211,29 +221,29 @@ export function EmployeeIdCardStudio({
         <div class="brand">Mark Anthony Ventures</div>
         <div class="sub">Live Digital Employee Pass</div>
       </div>
-      <div class="badge">${employee.user.employmentStatus}</div>
+      <div class="badge">${escapeHtml(employee.user.employmentStatus)}</div>
     </div>
     <div class="mid">
       <div class="info">
         <div class="id-row">
-          <div class="avatar">${photoUrl ? `<img src="${photoUrl}" alt="${employee.user.name}" />` : initials}</div>
+          <div class="avatar">${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
           <div>
-            <div class="name">${employee.user.name}</div>
-            <div class="role">${employee.jobTitle}</div>
-            <div class="dept">${deptText}</div>
+            <div class="name">${escapeHtml(employee.user.name)}</div>
+            <div class="role">${escapeHtml(employee.jobTitle)}</div>
+            <div class="dept">${escapeHtml(deptText)}</div>
           </div>
         </div>
-        <div class="contact">${employee.user.email}</div>
-        <div class="contact">${employee.user.phone || 'Not provided'}</div>
+        <div class="contact">${escapeHtml(employee.user.email)}</div>
+        <div class="contact">${escapeHtml(employee.user.phone || 'Not provided')}</div>
       </div>
       <div class="qr-box">
-        ${qrDataUrl ? `<img src="${qrDataUrl}" alt="QR" />` : ''}
-        <div class="emp-id">${employee.user.employeeId}</div>
+        ${qrDataUrl ? `<img src="${escapeHtml(qrDataUrl)}" alt="QR" />` : ''}
+        <div class="emp-id">${escapeHtml(employee.user.employeeId)}</div>
       </div>
     </div>
     <div class="footer">
-      <span>KYC: ${employee.kycVerified ? 'Verified' : 'Pending'}</span>
-      <span>Joined: ${joined}</span>
+      <span>KYC: ${escapeHtml(employee.kycVerified ? 'Verified' : 'Pending')}</span>
+      <span>Joined: ${escapeHtml(joined)}</span>
     </div>
   </div>
   <script>window.onload = () => { setTimeout(() => window.print(), 250); };</script>
@@ -262,7 +272,7 @@ export function EmployeeIdCardStudio({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Physical ID Card — ${employee.user.employeeId}</title>
+  <title>Physical ID Card — ${escapeHtml(employee.user.employeeId)}</title>
   <style>
     * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
     body {
@@ -341,14 +351,14 @@ export function EmployeeIdCardStudio({
         <div class="subbrand">Official Employee Identity Card</div>
       </div>
       <div class="front-body">
-        <div class="avatar">${photoUrl ? `<img src="${photoUrl}" alt="${employee.user.name}" />` : initials}</div>
-        <div class="name">${employee.user.name}</div>
-        <div class="title">${roleTitle}</div>
-        <div class="dept">${dept}</div>
-        <div class="emp-pill">${employee.user.employeeId}</div>
+        <div class="avatar">${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
+        <div class="name">${escapeHtml(employee.user.name)}</div>
+        <div class="title">${escapeHtml(roleTitle)}</div>
+        <div class="dept">${escapeHtml(dept)}</div>
+        <div class="emp-pill">${escapeHtml(employee.user.employeeId)}</div>
       </div>
       <div class="front-footer">
-        <span>Joined: ${joined}</span>
+        <span>Joined: ${escapeHtml(joined)}</span>
       </div>
     </div>
 
@@ -359,13 +369,13 @@ export function EmployeeIdCardStudio({
       </div>
       <div class="back-body">
         <div class="qr-wrap">
-          ${qrDataUrl ? `<img src="${qrDataUrl}" alt="Employee QR" />` : ''}
+          ${qrDataUrl ? `<img src="${escapeHtml(qrDataUrl)}" alt="Employee QR" />` : ''}
           <div style="font-size: 7.5px; color: #475569; margin-top: 3px;">Scan to Verify ID</div>
         </div>
         <div class="meta-table">
-          <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${employee.user.phone || '—'}</span></div>
-          <div class="meta-row"><span class="meta-label">Blood Group:</span><span class="meta-val">${employee.bloodGroup || '—'}</span></div>
-          <div class="meta-row"><span class="meta-label">Emergency:</span><span class="meta-val">${employee.emergencyContactPhone || employee.emergencyContactName || '—'}</span></div>
+          <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${escapeHtml(employee.user.phone || '—')}</span></div>
+          <div class="meta-row"><span class="meta-label">Blood Group:</span><span class="meta-val">${escapeHtml(employee.bloodGroup || '—')}</span></div>
+          <div class="meta-row"><span class="meta-label">Emergency:</span><span class="meta-val">${escapeHtml(employee.emergencyContactPhone || employee.emergencyContactName || '—')}</span></div>
         </div>
         <div class="policy">
           This card is the property of Mark Anthony Ventures. If found, please return to HR Administration.

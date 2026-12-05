@@ -227,6 +227,39 @@ export class LeaveService {
     return this.isSalesDepartment(u?.employee?.department?.name, u?.team?.name) ? 1 : 0;
   }
 
+  /** Dates (YYYY-MM-DD) of company holidays between two days, inclusive. */
+  private async getHolidayKeys(start: Date, end: Date): Promise<Set<string>> {
+    const holidays = await this.prisma.companyHoliday.findMany({
+      where: { date: { gte: start, lte: end } },
+      select: { date: true },
+    });
+    return new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
+  }
+
+  /**
+   * Days of leave in a range: every day that is neither the weekly off nor a
+   * company holiday. A holiday that falls on the weekly off is skipped once, not twice.
+   */
+  private countLeaveDays(
+    start: Date,
+    end: Date,
+    weekOffDay: number,
+    holidayKeys: Set<string>,
+  ): number {
+    let count = 0;
+    const cursor = new Date(start);
+    while (cursor <= end) {
+      if (
+        cursor.getUTCDay() !== weekOffDay &&
+        !holidayKeys.has(cursor.toISOString().slice(0, 10))
+      ) {
+        count += 1;
+      }
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+    return count;
+  }
+
   private countWorkingDaysExcludingWeekOff(start: Date, end: Date, weekOffDay: number): number {
     let count = 0;
     const cursor = new Date(start);
@@ -258,6 +291,13 @@ export class LeaveService {
         `Selected date(s) fall on your weekly off (${weekOffDay === 1 ? 'Monday' : 'Sunday'}). No leave application is required.`,
       );
     }
+    const holidayKeys = await this.getHolidayKeys(start, end);
+    const effectiveWorkingDays = this.countLeaveDays(start, end, weekOffDay, holidayKeys);
+    if (effectiveWorkingDays <= 0) {
+      throw new BadRequestException(
+        'Selected date(s) are company holidays or weekly offs. No leave application is required.',
+      );
+    }
     const year = start.getUTCFullYear();
 
     await this.ensureUserBalances(currentUser.id, year);
@@ -267,15 +307,6 @@ export class LeaveService {
       requestedType === LeaveType.HALF_DAY || requestedType === LeaveType.WFH
         ? requestedType
         : LeaveType.LOP;
-    const holidayCountInRange = await this.prisma.companyHoliday.count({
-      where: {
-        date: {
-          gte: new Date(`${dto.startDate}T00:00:00.000Z`),
-          lte: new Date(`${dto.endDate}T00:00:00.000Z`),
-        },
-      },
-    });
-    const effectiveWorkingDays = Math.max(0, workingDaysInRange - holidayCountInRange);
     const totalDays =
       effectiveLeaveType === LeaveType.HALF_DAY
         ? effectiveWorkingDays * 0.5
@@ -516,6 +547,14 @@ export class LeaveService {
       dto.decision === 'APPROVED' ? ApprovalDecision.APPROVED : ApprovalDecision.REJECTED;
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Take the row lock before reading. A second decision on the same request
+      // now waits here, then reads the first one's result and is rejected below,
+      // instead of both deducting the leave balance.
+      await tx.leaveRequest.updateMany({
+        where: { id: requestId, status: LeaveStatus.PENDING },
+        data: { updatedAt: new Date() },
+      });
+
       const current = await tx.leaveRequest.findUnique({
         where: { id: requestId },
       });
@@ -590,10 +629,22 @@ export class LeaveService {
           ? 1
           : 0;
 
+        // A holiday inside the leave range stays a holiday in attendance, not a leave day.
+        const holidaysInRange = await tx.companyHoliday.findMany({
+          where: { date: { gte: current.startDate, lte: current.endDate } },
+          select: { date: true },
+        });
+        const holidayKeys = new Set(
+          holidaysInRange.map((h) => h.date.toISOString().slice(0, 10)),
+        );
+
         const cursor = new Date(current.startDate);
         while (cursor <= current.endDate) {
           const day = new Date(cursor);
-          if (day.getUTCDay() !== weekOffDay) {
+          if (
+            day.getUTCDay() !== weekOffDay &&
+            !holidayKeys.has(day.toISOString().slice(0, 10))
+          ) {
             await tx.attendanceMaster.upsert({
               where: {
                 userId_attendanceDate: {
