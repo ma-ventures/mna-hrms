@@ -43,6 +43,7 @@ export function EmployeeDirectory() {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [teamFilter, setTeamFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'ALL'>('ACTIVE');
+  const [sortBy, setSortBy] = useState<'default' | 'name_asc' | 'name_desc' | 'empId_asc' | 'empId_desc'>('default');
 
   // Create Employee Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -101,8 +102,8 @@ export function EmployeeDirectory() {
           departmentId: departmentFilter || undefined,
           teamId: teamFilter || undefined,
           employmentStatus: statusFilter,
-          page,
-          limit: PAGE_SIZE,
+          page: sortBy === 'default' ? page : 1,
+          limit: sortBy === 'default' ? PAGE_SIZE : 500,
         }),
       ]);
       setDepartments(metaRes.departments);
@@ -114,15 +115,34 @@ export function EmployeeDirectory() {
     } finally {
       setLoading(false);
     }
-  }, [search, departmentFilter, teamFilter, statusFilter, page]);
+  }, [search, departmentFilter, teamFilter, statusFilter, page, sortBy]);
 
   useEffect(() => {
     setPage(1);
-  }, [search, departmentFilter, teamFilter, statusFilter]);
+  }, [search, departmentFilter, teamFilter, statusFilter, sortBy]);
 
   useEffect(() => {
     void loadDirectory();
   }, [loadDirectory]);
+
+  const displayedEmployees = useMemo(() => {
+    if (sortBy === 'default') return employees;
+    const sorted = [...employees].sort((a, b) => {
+      if (sortBy === 'name_asc') return (a.user?.name || '').localeCompare(b.user?.name || '', undefined, { sensitivity: 'base' });
+      if (sortBy === 'name_desc') return (b.user?.name || '').localeCompare(a.user?.name || '', undefined, { sensitivity: 'base' });
+      const numA = parseInt((a.user?.employeeId || '').replace(/\D/g, ''), 10);
+      const numB = parseInt((b.user?.employeeId || '').replace(/\D/g, ''), 10);
+      const hasNumA = !Number.isNaN(numA);
+      const hasNumB = !Number.isNaN(numB);
+      if (hasNumA && hasNumB && numA !== numB) {
+        return sortBy === 'empId_asc' ? numA - numB : numB - numA;
+      }
+      if (sortBy === 'empId_asc') return (a.user?.employeeId || '').localeCompare(b.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
+      return (b.user?.employeeId || '').localeCompare(a.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
+    });
+    const start = (page - 1) * PAGE_SIZE;
+    return sorted.slice(start, start + PAGE_SIZE);
+  }, [employees, sortBy, page]);
 
   const fillUniquePassword = useCallback(async () => {
     setLoadingPassword(true);
@@ -417,6 +437,20 @@ export function EmployeeDirectory() {
               { value: 'ALL', label: 'Status: All' },
             ]}
           />
+          <SelectDropdown
+            value={sortBy}
+            onChange={(val) =>
+              setSortBy(val as 'default' | 'name_asc' | 'name_desc' | 'empId_asc' | 'empId_desc')
+            }
+            className="w-44"
+            options={[
+              { value: 'default', label: 'Sort: Default' },
+              { value: 'name_asc', label: 'Name: A → Z' },
+              { value: 'name_desc', label: 'Name: Z → A' },
+              { value: 'empId_asc', label: 'Emp ID: Ascending' },
+              { value: 'empId_desc', label: 'Emp ID: Descending' },
+            ]}
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -442,7 +476,7 @@ export function EmployeeDirectory() {
                   </td>
                 </tr>
               ) : (
-                employees.map((emp) => {
+                displayedEmployees.map((emp) => {
                   const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">

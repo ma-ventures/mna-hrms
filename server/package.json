@@ -42,6 +42,7 @@
     "class-validator": "^0.15.1",
     "decimal.js": "^10.6.0",
     "mariadb": "^3.5.5",
+    "mssql": "^12.8.4",
     "nodemailer": "^10.6.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
