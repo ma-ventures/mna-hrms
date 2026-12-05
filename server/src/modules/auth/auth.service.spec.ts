@@ -110,6 +110,65 @@ describe('AuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
+  it('should record a LOGIN_FAILED audit log for a wrong password', async () => {
+    const passwordHash = await bcrypt.hash('Secret@123', 4);
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'admin@markanthony.in',
+      name: 'Super Admin',
+      passwordHash,
+      role: Role.SUPER_ADMIN,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+    });
+
+    await expect(
+      service.login(
+        { email: 'admin@markanthony.in', password: 'WrongPassword' },
+        { ipAddress: '10.0.0.9', userAgent: 'test-agent' },
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(auditService.log).toHaveBeenCalledWith({
+      actorUserId: 'user-1',
+      targetUserId: 'user-1',
+      actionType: 'LOGIN_FAILED',
+      ipAddress: '10.0.0.9',
+      userAgent: 'test-agent',
+      newValuePayload: { reason: 'INVALID_PASSWORD' },
+    });
+  });
+
+  it('should still answer "Invalid credentials" when the failed sign-in cannot be recorded', async () => {
+    const passwordHash = await bcrypt.hash('Secret@123', 4);
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'admin@markanthony.in',
+      name: 'Super Admin',
+      passwordHash,
+      role: Role.SUPER_ADMIN,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+    });
+    auditService.log.mockRejectedValue(new Error('database unavailable'));
+
+    await expect(
+      service.login({ email: 'admin@markanthony.in', password: 'WrongPassword' }, {}),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should not record anything when the email matches no account', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.login({ email: 'nobody@example.invalid', password: 'x' }, {}),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(auditService.log).not.toHaveBeenCalled();
+  });
+
   it('should reject archived user with ForbiddenException', async () => {
     prisma.user.findUnique.mockResolvedValue({
       id: 'user-2',

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -28,6 +29,7 @@ export interface RequestMeta {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly BCRYPT_ROUNDS = 10;
   private readonly resetCodes = new Map<
     string,
@@ -40,6 +42,31 @@ export class AuthService {
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
   ) {}
+
+  /**
+   * Records a rejected sign-in against the account it was aimed at.
+   * Attempts for emails that match no account are not stored: the audit
+   * table needs a user, and the typed text may not be an email at all.
+   * A failed write must never change the response the caller gets.
+   */
+  private async recordFailedLogin(
+    userId: string,
+    reason: 'INVALID_PASSWORD' | 'ACCOUNT_INACTIVE',
+    meta: RequestMeta,
+  ): Promise<void> {
+    try {
+      await this.auditService.log({
+        actorUserId: userId,
+        targetUserId: userId,
+        actionType: 'LOGIN_FAILED',
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        newValuePayload: { reason },
+      });
+    } catch (error) {
+      this.logger.warn(`Could not record failed sign-in: ${(error as Error).message}`);
+    }
+  }
 
   async login(dto: LoginDto, meta: RequestMeta): Promise<AuthTokensResponseDto> {
     const user = await this.prisma.user.findUnique({
@@ -57,6 +84,7 @@ export class AuthService {
       user.employmentStatus === EmploymentStatus.ARCHIVED ||
       user.employmentStatus === EmploymentStatus.INACTIVE
     ) {
+      await this.recordFailedLogin(user.id, 'ACCOUNT_INACTIVE', meta);
       throw new ForbiddenException('Account is inactive or archived');
     }
 
@@ -89,6 +117,7 @@ export class AuthService {
 
     const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!isPasswordValid) {
+      await this.recordFailedLogin(user.id, 'INVALID_PASSWORD', meta);
       throw new UnauthorizedException('Invalid credentials');
     }
 

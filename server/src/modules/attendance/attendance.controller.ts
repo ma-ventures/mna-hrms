@@ -145,8 +145,15 @@ export class AttendanceController {
   @Post('reconcile')
   @ApiQuery({ name: 'date', required: false, example: '2026-11-25' })
   @ApiOperation({ summary: 'Manually trigger daily attendance reconciliation (HR Admin / SuperAdmin)' })
-  reconcile(@Query('date') date?: string) {
-    return this.attendanceService.reconcileAllForDate(date);
+  reconcile(
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+    @Query('date') date?: string,
+  ) {
+    return this.attendanceService.reconcileAllForDate(date, {
+      actorUserId: actor.id,
+      meta: this.extractMeta(req),
+    });
   }
 
   @ApiBearerAuth('JWT-auth')
@@ -154,8 +161,11 @@ export class AttendanceController {
   @RequirePermissions('attendance:latecomer_control')
   @Post('latecomer-scan')
   @ApiOperation({ summary: 'Manually trigger 09:45 AM latecomer scan (HR Admin / SuperAdmin)' })
-  runLatecomerScan() {
-    return this.attendanceService.runLatecomerScan();
+  runLatecomerScan(@CurrentUser() actor: AuthenticatedUser, @Req() req: Request) {
+    return this.attendanceService.runLatecomerScan({
+      actorUserId: actor.id,
+      meta: this.extractMeta(req),
+    });
   }
 
   private extractMeta(req: Request): RequestMeta {

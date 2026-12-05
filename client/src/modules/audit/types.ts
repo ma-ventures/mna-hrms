@@ -1,0 +1,63 @@
+import type { UserRole } from '../auth';
+
+export type AuditModule =
+  | 'AUTH'
+  | 'ACCESS'
+  | 'EMPLOYEES'
+  | 'ATTENDANCE'
+  | 'LEAVE'
+  | 'PAYROLL'
+  | 'RECRUITMENT'
+  | 'LETTERS'
+  | 'OFFBOARDING'
+  | 'ASSETS'
+  | 'SETTINGS'
+  | 'SYSTEM'
+  | 'OTHER';
+
+/** USER: a signed-in person. PUBLIC: someone not signed in. SYSTEM: a scheduled job. */
+export type AuditActorKind = 'USER' | 'SYSTEM' | 'PUBLIC';
+
+export interface AuditPerson {
+  id: string;
+  name: string;
+  email: string;
+  employeeId: string;
+  role: UserRole;
+}
+
+export interface AuditLogItem {
+  id: string;
+  createdAt: string;
+  actionType: string;
+  module: AuditModule;
+  isRoutine: boolean;
+  actorKind: AuditActorKind;
+  actor: AuditPerson | null;
+  target: AuditPerson | null;
+  ipAddress: string | null;
+}
+
+export interface AuditLogDetail extends AuditLogItem {
+  userAgent: string | null;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
+export interface AuditLogPage {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AuditLogQuery {
+  page: number;
+  pageSize: number;
+  module?: AuditModule;
+  search?: string;
+  /** ISO 8601 timestamps. */
+  from?: string;
+  to?: string;
+  includeRoutine: boolean;
+}
