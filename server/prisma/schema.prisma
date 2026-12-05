@@ -220,6 +220,7 @@ model SystemAuditLog {
   @@index([actorUserId])
   @@index([targetUserId])
   @@index([actionType])
+  @@index([createdAt])
   @@map("system_audit_logs")
 }
 
