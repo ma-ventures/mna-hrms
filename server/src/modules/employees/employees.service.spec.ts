@@ -14,6 +14,7 @@ describe('EmployeesService', () => {
     roleDefinition: { findUnique: ReturnType<typeof vi.fn> };
     employee: { findMany: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
     leaveBalance: { createMany: ReturnType<typeof vi.fn> };
+    officialLetter: { updateMany: ReturnType<typeof vi.fn> };
     employeeDocument: { create: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -53,6 +54,11 @@ describe('EmployeesService', () => {
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
       { isConfigured: vi.fn().mockReturnValue(false), sendMail: vi.fn() } as any,
+      {
+        notifyUser: vi.fn().mockResolvedValue(undefined),
+        notifyRoles: vi.fn().mockResolvedValue([]),
+      } as any,
+      {} as any,
     );
   });
 

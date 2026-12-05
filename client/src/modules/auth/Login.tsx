@@ -6,6 +6,7 @@ import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { useAuth } from './AuthContext';
 import { authApi } from './auth.api';
+import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
 
 export function Login() {
@@ -144,9 +145,10 @@ export function Login() {
   };
 
   const handleQuickFill = (roleKey: UserRole) => {
+    if (!DEMO_ACCOUNTS) return;
     setSelectedRole(roleKey);
-    setEmail(ROLES[roleKey].email);
-    setPassword(ROLES[roleKey].password);
+    setEmail(DEMO_ACCOUNTS[roleKey].email);
+    setPassword(DEMO_ACCOUNTS[roleKey].password);
     setError('');
   };
 
@@ -296,6 +298,7 @@ export function Login() {
             </button>
           </form>
 
+          {DEMO_ACCOUNTS && (
           <div className="mt-8 pt-5 border-t border-slate-100 text-center">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2.5">
               Development Quick-Fill Account
@@ -319,20 +322,21 @@ export function Login() {
             {selectedRole && (
               <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-left text-[11px] space-y-1">
                 <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>{ROLES[selectedRole].personName}</span>
+                  <span>{DEMO_ACCOUNTS[selectedRole].personName}</span>
                   <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
-                    {ROLES[selectedRole].employeeId}
+                    {DEMO_ACCOUNTS[selectedRole].employeeId}
                   </span>
                 </div>
                 <div className="text-slate-600">
-                  Email: <span className="font-mono font-semibold">{ROLES[selectedRole].email}</span>
+                  Email: <span className="font-mono font-semibold">{DEMO_ACCOUNTS[selectedRole].email}</span>
                 </div>
                 <div className="text-slate-600">
-                  Password: <span className="font-mono font-semibold">{ROLES[selectedRole].password}</span>
+                  Password: <span className="font-mono font-semibold">{DEMO_ACCOUNTS[selectedRole].password}</span>
                 </div>
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 

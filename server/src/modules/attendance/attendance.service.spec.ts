@@ -5,6 +5,7 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import { AttendanceService } from './attendance.service.js';
 
 describe('AttendanceService', () => {
@@ -53,6 +54,10 @@ describe('AttendanceService', () => {
     service = new AttendanceService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
+      {
+        notifyUser: vi.fn().mockResolvedValue(undefined),
+        notifyRoles: vi.fn().mockResolvedValue([]),
+      } as unknown as NotificationsService,
     );
   });
 

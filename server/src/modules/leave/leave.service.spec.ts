@@ -11,12 +11,15 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
+import type { WhatsAppService } from '../notifications/whatsapp.service.js';
 import { LeaveService } from './leave.service.js';
 
 describe('LeaveService', () => {
   let service: LeaveService;
   let prisma: {
-    user: { findUnique: ReturnType<typeof vi.fn> };
+    user: { findUnique: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
+    companyHoliday: { findMany: ReturnType<typeof vi.fn> };
     leaveBalance: {
       findMany: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
@@ -29,6 +32,7 @@ describe('LeaveService', () => {
       findMany: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
     };
     attendanceMaster: {
       upsert: ReturnType<typeof vi.fn>;
@@ -36,6 +40,14 @@ describe('LeaveService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let auditService: { log: ReturnType<typeof vi.fn> };
+  let notificationsService: {
+    notifyUser: ReturnType<typeof vi.fn>;
+    notifyRoles: ReturnType<typeof vi.fn>;
+  };
+  let whatsAppService: { sendTemplate: ReturnType<typeof vi.fn> };
+
+  /** The applicant details the service reads back to word its notifications. */
+  const applicant = { name: 'Priya Menon', employeeId: 'EMP-005', phone: '9876543210' };
 
   const employeeUser: AuthenticatedUser = {
     id: 'emp-1',
@@ -66,7 +78,8 @@ describe('LeaveService', () => {
 
   beforeEach(() => {
     prisma = {
-      user: { findUnique: vi.fn() },
+      user: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+      companyHoliday: { findMany: vi.fn().mockResolvedValue([]) },
       leaveBalance: {
         findMany: vi.fn(),
         findUnique: vi.fn(),
@@ -79,6 +92,7 @@ describe('LeaveService', () => {
         findMany: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       attendanceMaster: {
         upsert: vi.fn(),
@@ -86,10 +100,17 @@ describe('LeaveService', () => {
       $transaction: vi.fn(async (cb) => cb(prisma)),
     };
     auditService = { log: vi.fn().mockResolvedValue({}) };
+    notificationsService = {
+      notifyUser: vi.fn().mockResolvedValue(undefined),
+      notifyRoles: vi.fn().mockResolvedValue([]),
+    };
+    whatsAppService = { sendTemplate: vi.fn().mockResolvedValue(undefined) };
 
     service = new LeaveService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
+      notificationsService as unknown as NotificationsService,
+      whatsAppService as unknown as WhatsAppService,
     );
   });
 
@@ -125,6 +146,8 @@ describe('LeaveService', () => {
     });
     prisma.leaveRequest.create.mockResolvedValue({
       id: 'req-tl-1',
+      leaveType: LeaveType.LOP,
+      user: { name: 'Dhinesh Kumar', employeeId: 'EMP-004' },
       status: LeaveStatus.PENDING,
       teamLeadStatus: ApprovalDecision.APPROVED,
       hrStatus: ApprovalDecision.PENDING,
@@ -150,6 +173,12 @@ describe('LeaveService', () => {
         }),
       }),
     );
+    // A Team Lead's own request skips Team Lead review and goes straight to HR.
+    expect(notificationsService.notifyRoles).toHaveBeenCalledWith(
+      expect.arrayContaining([Role.HR_ADMIN]),
+      expect.objectContaining({ type: 'LEAVE_PENDING' }),
+    );
+    expect(notificationsService.notifyUser).not.toHaveBeenCalled();
   });
 
   it('should prevent Team Lead from approving a leave request outside their team', async () => {
@@ -187,6 +216,9 @@ describe('LeaveService', () => {
     prisma.leaveRequest.update.mockResolvedValue({
       id: 'req-1',
       userId: 'emp-1',
+      leaveType: LeaveType.LOP,
+      totalDays: 2,
+      user: applicant,
       status: LeaveStatus.PENDING,
       teamLeadStatus: ApprovalDecision.APPROVED,
       hrStatus: ApprovalDecision.PENDING,
@@ -202,6 +234,14 @@ describe('LeaveService', () => {
     expect(result.status).toBe(LeaveStatus.PENDING);
     expect(prisma.leaveBalance.update).not.toHaveBeenCalled();
     expect(prisma.attendanceMaster.upsert).not.toHaveBeenCalled();
+    expect(notificationsService.notifyUser).toHaveBeenCalledWith(
+      'emp-1',
+      expect.objectContaining({ type: 'LEAVE_PROGRESS' }),
+    );
+    expect(notificationsService.notifyRoles).toHaveBeenCalledWith(
+      expect.arrayContaining([Role.HR_ADMIN]),
+      expect.objectContaining({ type: 'LEAVE_PENDING' }),
+    );
   });
 
   it('should finalize approval, increment LOP usedDays, and sync AttendanceStatus.LOP when BOTH Team Lead and HR approve', async () => {
@@ -226,6 +266,9 @@ describe('LeaveService', () => {
     prisma.leaveRequest.update.mockResolvedValue({
       id: 'req-1',
       userId: 'emp-1',
+      leaveType: LeaveType.LOP,
+      totalDays: 2,
+      user: applicant,
       status: LeaveStatus.APPROVED,
       teamLeadStatus: ApprovalDecision.APPROVED,
       hrStatus: ApprovalDecision.APPROVED,
@@ -254,6 +297,51 @@ describe('LeaveService', () => {
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({ actionType: 'LEAVE_APPROVED_FINAL' }),
     );
+    expect(notificationsService.notifyUser).toHaveBeenCalledWith(
+      'emp-1',
+      expect.objectContaining({ type: 'LEAVE_APPROVED' }),
+    );
+  });
+
+  it('should not count a company holiday or the weekly off as leave days', async () => {
+    prisma.leaveRequest.findFirst.mockResolvedValue(null);
+    prisma.leaveBalance.findMany.mockResolvedValue([
+      { leaveType: LeaveType.CASUAL },
+      { leaveType: LeaveType.SICK },
+      { leaveType: LeaveType.EARNED },
+      { leaveType: LeaveType.LOP },
+    ]);
+    // Thu 24 Dec to Sun 27 Dec 2026: Christmas on the 25th, weekly off on the 27th.
+    prisma.companyHoliday.findMany.mockResolvedValue([{ date: new Date('2026-12-25T00:00:00Z') }]);
+    prisma.leaveRequest.create.mockResolvedValue({
+      id: 'req-xmas',
+      leaveType: LeaveType.LOP,
+      user: applicant,
+      status: LeaveStatus.PENDING,
+    });
+
+    await service.applyLeave(
+      employeeUser,
+      { leaveType: LeaveType.LOP, startDate: '2026-12-24', endDate: '2026-12-27', reason: 'Trip' },
+      {},
+    );
+
+    expect(prisma.leaveRequest.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ totalDays: 2 }) }),
+    );
+  });
+
+  it('should refuse leave that covers only a company holiday', async () => {
+    prisma.companyHoliday.findMany.mockResolvedValue([{ date: new Date('2026-12-25T00:00:00Z') }]);
+
+    await expect(
+      service.applyLeave(
+        employeeUser,
+        { leaveType: LeaveType.LOP, startDate: '2026-12-25', endDate: '2026-12-25', reason: 'x' },
+        {},
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.leaveRequest.create).not.toHaveBeenCalled();
   });
 
   it('should force leaveType to LOP even if another type is submitted', async () => {
@@ -267,6 +355,7 @@ describe('LeaveService', () => {
     prisma.leaveRequest.create.mockResolvedValue({
       id: 'req-lop-1',
       leaveType: LeaveType.LOP,
+      user: applicant,
       status: LeaveStatus.PENDING,
     });
 

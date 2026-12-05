@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE, todayInAppTimezone } from '../../core/config/app.config.js';
 import {
   ApprovalDecision,
   AttendanceStatus,
@@ -462,9 +463,9 @@ export class AttendanceService {
   /**
    * 09:45 AM Automated Latecomer Engine (Mon-Sat)
    */
-  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * 1-6')
+  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * 1-6', { timeZone: APP_TIMEZONE })
   async runLatecomerScan(trigger?: ManualTrigger) {
-    const today = this.toUtcDay(new Date());
+    const today = todayInAppTimezone();
     const tomorrow = new Date(today);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
 
@@ -526,9 +527,10 @@ export class AttendanceService {
   /**
    * 00:05 AM Daily Midnight Reconciliation
    */
-  @Cron(process.env.CRON_ATTENDANCE_MIDNIGHT || '5 0 * * *')
+  @Cron(process.env.CRON_ATTENDANCE_MIDNIGHT || '5 0 * * *', { timeZone: APP_TIMEZONE })
   async runMidnightReconciliation() {
-    const yesterday = this.toUtcDay(new Date());
+    // Runs just after midnight India time, when the UTC date is still "yesterday".
+    const yesterday = todayInAppTimezone();
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
     return this.reconcileAllForDate(yesterday);
   }

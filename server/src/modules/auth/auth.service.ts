@@ -7,6 +7,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { EmploymentStatus, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -31,10 +32,26 @@ export interface RequestMeta {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly BCRYPT_ROUNDS = 10;
+  /** How long a code may be entered after it is emailed. */
+  private readonly OTP_ENTRY_WINDOW_MS = 45 * 1000;
+  /** How long a verified code stays usable for choosing the new password. */
+  private readonly OTP_VERIFIED_WINDOW_MS = 10 * 60 * 1000;
+  /** Wrong guesses allowed before the code is thrown away. */
+  private readonly OTP_MAX_ATTEMPTS = 5;
   private readonly resetCodes = new Map<
     string,
-    { code: string; expiresAt: number; verified: boolean }
+    { code: string; expiresAt: number; verified: boolean; attempts: number }
   >();
+
+  /** Counts a wrong guess and discards the code once the limit is reached. */
+  private registerWrongOtp(email: string): void {
+    const record = this.resetCodes.get(email);
+    if (!record) return;
+    record.attempts += 1;
+    if (record.attempts >= this.OTP_MAX_ATTEMPTS) {
+      this.resetCodes.delete(email);
+    }
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -355,11 +372,13 @@ export class AuthService {
       user.employmentStatus !== EmploymentStatus.ARCHIVED &&
       user.employmentStatus !== EmploymentStatus.INACTIVE
     ) {
-      const code = String(Math.floor(100000 + Math.random() * 900000));
+      // randomInt is cryptographically secure; Math.random is predictable.
+      const code = String(randomInt(100000, 1000000));
       this.resetCodes.set(normalizedEmail, {
         code,
-        expiresAt: Date.now() + 45 * 1000,
+        expiresAt: Date.now() + this.OTP_ENTRY_WINDOW_MS,
         verified: false,
+        attempts: 0,
       });
 
       if (this.mailService.isConfigured()) {
@@ -445,6 +464,7 @@ Mark Anthony Ventures`;
     }
 
     if (record.code !== (otp || '').trim()) {
+      this.registerWrongOtp(normalizedEmail);
       if (user) {
         await this.auditService.log({
           actorUserId: user.id,
@@ -459,6 +479,8 @@ Mark Anthony Ventures`;
     }
 
     record.verified = true;
+    // A verified code no longer lives forever: the new password must be set soon.
+    record.expiresAt = Date.now() + this.OTP_VERIFIED_WINDOW_MS;
     this.resetCodes.set(normalizedEmail, record);
 
     if (user) {
@@ -484,11 +506,12 @@ Mark Anthony Ventures`;
     const normalizedEmail = (email || '').trim().toLowerCase();
     const record = this.resetCodes.get(normalizedEmail);
 
-    if (
-      !record ||
-      record.code !== (otp || '').trim() ||
-      (!record.verified && Date.now() > record.expiresAt)
-    ) {
+    if (!record || Date.now() > record.expiresAt) {
+      this.resetCodes.delete(normalizedEmail);
+      throw new BadRequestException('OTP is invalid or expired. Please request a new OTP.');
+    }
+    if (record.code !== (otp || '').trim()) {
+      this.registerWrongOtp(normalizedEmail);
       throw new BadRequestException('OTP is invalid or expired. Please request a new OTP.');
     }
 

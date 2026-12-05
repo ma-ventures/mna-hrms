@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -17,6 +18,7 @@ import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../core/decorators/permissions.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
+import { DeviceKeyGuard } from '../../core/guards/device-key.guard.js';
 import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
@@ -33,6 +35,7 @@ export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
   @Public()
+  @UseGuards(DeviceKeyGuard)
   @Throttle(RATE_LIMITS.devicePunch)
   @Post('hardware-punch')
   @HttpCode(HttpStatus.OK)
@@ -42,6 +45,7 @@ export class AttendanceController {
   }
 
   @Public()
+  @UseGuards(DeviceKeyGuard)
   @Throttle(RATE_LIMITS.devicePunch)
   @Post('cptams-sync')
   @HttpCode(HttpStatus.OK)
