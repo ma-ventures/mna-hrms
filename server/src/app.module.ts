@@ -1,12 +1,18 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { JwtAuthGuard } from './core/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './core/guards/permissions.guard.js';
 import { RolesGuard } from './core/guards/roles.guard.js';
+import {
+  DEFAULT_RATE_LIMIT,
+  RATE_LIMIT_MESSAGE,
+  trackByUserOrIp,
+} from './core/throttle/rate-limit.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
@@ -31,6 +37,11 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
   imports: [
     ScheduleModule.forRoot(),
+    ThrottlerModule.forRoot({
+      throttlers: [DEFAULT_RATE_LIMIT],
+      getTracker: trackByUserOrIp,
+      errorMessage: RATE_LIMIT_MESSAGE,
+    }),
     PrismaModule,
     AuthModule,
     AuditModule,
@@ -64,6 +75,13 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    // After JwtAuthGuard, so signed-in callers are counted per user, not per IP.
+    // Registered as its own provider so tests can override it.
+    ThrottlerGuard,
+    {
+      provide: APP_GUARD,
+      useExisting: ThrottlerGuard,
     },
     {
       provide: APP_GUARD,

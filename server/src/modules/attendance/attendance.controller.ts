@@ -11,6 +11,8 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../core/decorators/permissions.decorator.js';
@@ -31,6 +33,7 @@ export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
   @Public()
+  @Throttle(RATE_LIMITS.devicePunch)
   @Post('hardware-punch')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Office facial scan terminal webhook (Tier 1 append-only)' })
@@ -39,6 +42,7 @@ export class AttendanceController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.devicePunch)
   @Post('cptams-sync')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sync calculated daily attendance records from CPTAMS Pro SQL Server' })
