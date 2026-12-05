@@ -721,13 +721,24 @@ export function EmployeeDetailsPage() {
                   <select
                     value={editForm.role}
                     onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    disabled={
+                      user?.role !== 'SUPER_ADMIN' &&
+                      (editForm.role === 'HR_ADMIN' || editForm.role === 'SUPER_ADMIN')
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
                   >
                     <option value="EMPLOYEE">EMPLOYEE</option>
                     <option value="TEAM_LEADER">TEAM_LEADER</option>
                     <option value="HR_COORDINATOR">HR_COORDINATOR</option>
-                    <option value="HR_ADMIN">HR_ADMIN</option>
-                    <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                    {/* Only a Super Admin can grant or remove these; others see them read-only. */}
+                    {(user?.role === 'SUPER_ADMIN' ||
+                      editForm.role === 'HR_ADMIN' ||
+                      editForm.role === 'SUPER_ADMIN') && (
+                      <>
+                        <option value="HR_ADMIN">HR_ADMIN</option>
+                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                      </>
+                    )}
                   </select>
                 </div>
                 <div>
