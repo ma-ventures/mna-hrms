@@ -19,6 +19,7 @@ export interface AttendanceMasterRecord {
   attendanceDate: string;
   firstPunchIn?: string | null;
   lastPunchOut?: string | null;
+  updatedAt?: string;
   officeHours: number;
   siteVisitHours: number;
   totalWorkHours: number;
