@@ -56,7 +56,7 @@ export class AuthController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ): Promise<AuthUserViewDto> {
-    return this.authService.register(dto, actor.id, this.extractMeta(req));
+    return this.authService.register(dto, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Public()

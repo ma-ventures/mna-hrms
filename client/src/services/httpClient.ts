@@ -3,6 +3,8 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   _retry?: boolean;
+  /** Skip the short-lived GET cache, for endpoints that return a new value on every call. */
+  noCache?: boolean;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -147,7 +149,7 @@ async function refreshAccessToken(): Promise<string | null> {
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = inMemoryAccessToken;
-  const { params, _retry, ...customConfig } = options;
+  const { params, _retry, noCache: _noCache, ...customConfig } = options;
 
   let qs = '';
   if (params) {
@@ -201,6 +203,10 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 
 export const httpClient = {
   get: <T>(endpoint: string, options?: RequestOptions): Promise<T> => {
+    if (options?.noCache) {
+      return request<T>(endpoint, { ...options, method: 'GET' });
+    }
+
     const key = buildCacheKey(endpoint, options?.params);
     const cached = getCache.get(key);
     if (cached && cached.expiresAt > Date.now()) {

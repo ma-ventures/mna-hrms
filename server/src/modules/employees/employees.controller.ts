@@ -63,7 +63,12 @@ export class EmployeesController {
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.employeesService.bulkImport(body.rows || [], user.id, this.extractMeta(req));
+    return this.employeesService.bulkImport(
+      body.rows || [],
+      user.id,
+      user.role,
+      this.extractMeta(req),
+    );
   }
 
   @Public()
@@ -140,7 +145,7 @@ export class EmployeesController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.employeesService.createEmployee(dto, actor.id, this.extractMeta(req));
+    return this.employeesService.createEmployee(dto, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Patch(':id')

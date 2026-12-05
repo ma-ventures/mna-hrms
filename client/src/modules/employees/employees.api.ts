@@ -14,7 +14,7 @@ export const employeesApi = {
     httpClient.get<{ departments: DepartmentOption[]; teams: TeamOption[] }>('/employees/meta'),
 
   generatePassword: () =>
-    httpClient.get<{ password: string }>('/employees/generate-password'),
+    httpClient.get<{ password: string }>('/employees/generate-password', { noCache: true }),
 
   getAll: (params?: {
     search?: string;

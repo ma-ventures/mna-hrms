@@ -11,6 +11,7 @@ import { EmploymentStatus, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { getRequiredEnv } from '../../core/config/app.config.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
+import { assertCanAssignRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
@@ -136,7 +137,10 @@ export class AuthService {
     dto: RegisterUserDto,
     actorUserId: string,
     meta: RequestMeta,
+    actorRole: AppRole,
   ): Promise<AuthUserViewDto> {
+    assertCanAssignRole(actorRole, dto.role ?? AppRole.EMPLOYEE);
+
     const normalizedEmail = dto.email.toLowerCase();
     const existing = await this.prisma.user.findFirst({
       where: {

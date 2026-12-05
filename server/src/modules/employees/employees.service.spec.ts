@@ -106,6 +106,7 @@ describe('EmployeesService', () => {
       },
       hrUser.id,
       {},
+      hrUser.role,
     );
 
     expect(created.id).toBe('new-emp-1');
@@ -141,6 +142,7 @@ describe('EmployeesService', () => {
         },
         hrUser.id,
         {},
+        hrUser.role,
       ),
     ).rejects.toThrow(ConflictException);
   });
@@ -154,6 +156,46 @@ describe('EmployeesService', () => {
 
     await expect(
       service.updateEmployee('e-5', { salary: 999999 }, regularEmployee, {}),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('should forbid an HR Admin from creating a Super Admin or HR Admin', async () => {
+    for (const role of [AppRole.SUPER_ADMIN, AppRole.HR_ADMIN]) {
+      await expect(
+        service.createEmployee(
+          {
+            employeeId: 'EMP-030',
+            email: 'boss@markanthony.in',
+            name: 'New Boss',
+            password: 'Password@123',
+            role,
+          },
+          hrUser.id,
+          {},
+          hrUser.role,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    }
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('should forbid an HR Admin from promoting to, or demoting from, a privileged role', async () => {
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'e-6',
+      userId: 'user-6',
+      user: { id: 'user-6', role: Role.EMPLOYEE },
+    });
+    await expect(
+      service.updateEmployee('e-6', { role: AppRole.SUPER_ADMIN }, hrUser, {}),
+    ).rejects.toThrow(ForbiddenException);
+
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'e-7',
+      userId: 'user-7',
+      user: { id: 'user-7', role: Role.SUPER_ADMIN },
+    });
+    await expect(
+      service.updateEmployee('e-7', { role: AppRole.EMPLOYEE }, hrUser, {}),
     ).rejects.toThrow(ForbiddenException);
   });
 });
