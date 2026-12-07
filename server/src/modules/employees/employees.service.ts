@@ -336,17 +336,42 @@ Shilpa Kumari.P
 Head of Human Resource /Finance
 Mark Anthony Ventures`;
 
+      // HTML version: the same words, with the three sign-in details in a
+      // bordered card instead of a dashed list. Tables and inline styles are
+      // used because mail apps ignore most other CSS.
+      const esc = (value: string) =>
+        value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const para = 'margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;';
+      const labelCell =
+        'padding: 12px 16px; width: 130px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #e2e8f0;';
+      const valueCell =
+        'padding: 12px 16px; font-size: 15px; font-weight: 700; color: #072b53; border-bottom: 1px solid #e2e8f0;';
       const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b; margin: 0; padding: 12px 0;">
-  ${text
-    .split('\n\n')
-    .map(
-      (p) =>
-        `<p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;">${p.replace(/\n/g, '<br>')}</p>`,
-    )
-    .join('\n')}
+  <p style="${para}">Dear ${esc(created.user.name)},</p>
+  <p style="${para}">Welcome to Mark Anthony Ventures! Your employee account has been created.</p>
+  <p style="${para}">Here are your login credentials for the HRMS portal:</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0; width: 100%; max-width: 460px; border: 1px solid #cbd5e1; border-radius: 10px; border-collapse: separate; background: #f8fafc;">
+    <tr>
+      <td colspan="2" style="padding: 10px 16px; background: #072b53; color: #fbbf24; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; border-radius: 9px 9px 0 0;">HRMS Login Details</td>
+    </tr>
+    <tr>
+      <td style="${labelCell}">Employee ID</td>
+      <td style="${valueCell}">${esc(created.user.employeeId)}</td>
+    </tr>
+    <tr>
+      <td style="${labelCell}">Email</td>
+      <td style="${valueCell}">${esc(created.user.email)}</td>
+    </tr>
+    <tr>
+      <td style="${labelCell} border-bottom: 0;">Password</td>
+      <td style="${valueCell} border-bottom: 0;"><span style="display: inline-block; padding: 4px 12px; border: 1px dashed #072b53; border-radius: 6px; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-size: 18px; letter-spacing: 3px;">${esc(plainPassword)}</span></td>
+    </tr>
+  </table>
+  <p style="${para}">You can change your password anytime after logging in once (via Forgot Password) to maintain your personal privacy. If you choose not to change it, you can continue using these credentials without any problem.</p>
+  <p style="${para}">Best regards,<br>Shilpa Kumari.P<br>Head of Human Resource /Finance<br>Mark Anthony Ventures</p>
 </body>
 </html>`.trim();
 
