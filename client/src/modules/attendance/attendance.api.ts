@@ -4,10 +4,23 @@ import type {
   AttendanceRawLog,
   AttendanceRegularization,
   AttendanceStatus,
+  BiometricAgentStatus,
+  BiometricSyncSummary,
   SiteVisitRecord,
 } from './types';
 
 export const attendanceApi = {
+  /** Windows node (biometric agent) connection + last sync. HR roles only. */
+  getBiometricStatus: () =>
+    httpClient.get<BiometricAgentStatus>('/attendance/biometric/status', { noCache: true }),
+
+  /** Ask the Windows node to pull new punches from the biometric device now. */
+  syncBiometric: (force = false) =>
+    httpClient.post<{ summary: BiometricSyncSummary; status: BiometricAgentStatus }>(
+      '/attendance/biometric/sync',
+      force ? { force: true } : {},
+    ),
+
   getMaster: (params?: {
     startDate?: string;
     endDate?: string;
