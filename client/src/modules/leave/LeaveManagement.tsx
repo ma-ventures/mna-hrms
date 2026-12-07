@@ -322,9 +322,31 @@ export function LeaveManagement() {
       setFormError('Please select the date(s).');
       return;
     }
-    if (requestedDays <= 0) {
+    if (effectiveEndDate < startDate) {
       setFormError('End date must be on or after start date.');
       return;
+    }
+    // Leave has to start and end on a working day.
+    const singleDay = startDate === effectiveEndDate;
+    const boundaries = singleDay
+      ? [{ label: 'The selected date', date: startDate }]
+      : [
+          { label: 'The start date', date: startDate },
+          { label: 'The end date', date: effectiveEndDate },
+        ];
+    for (const { label, date } of boundaries) {
+      const holiday = holidayMap.get(date);
+      const reason = isDateWeekOff(date)
+        ? `your weekly off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`
+        : holiday
+          ? `a company holiday (${holiday.title})`
+          : null;
+      if (reason) {
+        const msg = `${label} is ${reason}. Leave cannot be applied on a weekly off or company holiday.`;
+        setFormError(msg);
+        notifyError(msg);
+        return;
+      }
     }
     if (hasBookedOverlap(startDate, effectiveEndDate)) {
       const msg =

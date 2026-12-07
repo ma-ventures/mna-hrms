@@ -311,7 +311,7 @@ describe('LeaveService', () => {
       { leaveType: LeaveType.EARNED },
       { leaveType: LeaveType.LOP },
     ]);
-    // Thu 24 Dec to Sun 27 Dec 2026: Christmas on the 25th, weekly off on the 27th.
+    // Thu 24 Dec to Mon 28 Dec 2026: Christmas on the 25th, weekly off on the 27th.
     prisma.companyHoliday.findMany.mockResolvedValue([{ date: new Date('2026-12-25T00:00:00Z') }]);
     prisma.leaveRequest.create.mockResolvedValue({
       id: 'req-xmas',
@@ -322,13 +322,31 @@ describe('LeaveService', () => {
 
     await service.applyLeave(
       employeeUser,
-      { leaveType: LeaveType.LOP, startDate: '2026-12-24', endDate: '2026-12-27', reason: 'Trip' },
+      { leaveType: LeaveType.LOP, startDate: '2026-12-24', endDate: '2026-12-28', reason: 'Trip' },
       {},
     );
 
     expect(prisma.leaveRequest.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ totalDays: 2 }) }),
+      expect.objectContaining({ data: expect.objectContaining({ totalDays: 3 }) }),
     );
+  });
+
+  it('should refuse leave that starts or ends on a weekly off or holiday', async () => {
+    prisma.companyHoliday.findMany.mockResolvedValue([{ date: new Date('2026-12-25T00:00:00Z') }]);
+    const apply = (startDate: string, endDate: string) =>
+      service.applyLeave(
+        employeeUser,
+        { leaveType: LeaveType.LOP, startDate, endDate, reason: 'x' },
+        {},
+      );
+
+    // Ends on Sunday 27 Dec (weekly off).
+    await expect(apply('2026-12-24', '2026-12-27')).rejects.toThrow(/end date is your weekly off/i);
+    // Starts on Christmas.
+    await expect(apply('2026-12-25', '2026-12-28')).rejects.toThrow(/start date is a company holiday/i);
+    // A single weekly off.
+    await expect(apply('2026-12-27', '2026-12-27')).rejects.toThrow(BadRequestException);
+    expect(prisma.leaveRequest.create).not.toHaveBeenCalled();
   });
 
   it('should refuse leave that covers only a company holiday', async () => {

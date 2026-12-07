@@ -285,13 +285,31 @@ export class LeaveService {
     }
 
     const weekOffDay = await this.getWeekOffDayForUser(currentUser.id);
-    const workingDaysInRange = this.countWorkingDaysExcludingWeekOff(start, end, weekOffDay);
-    if (workingDaysInRange <= 0) {
-      throw new BadRequestException(
-        `Selected date(s) fall on your weekly off (${weekOffDay === 1 ? 'Monday' : 'Sunday'}). No leave application is required.`,
-      );
-    }
     const holidayKeys = await this.getHolidayKeys(start, end);
+
+    // Leave has to start and end on a working day. Weekly offs and holidays
+    // in the middle of a longer leave are fine: they are simply not counted.
+    const isSingleDay = start.getTime() === end.getTime();
+    const boundaries = isSingleDay
+      ? [{ label: 'The selected date', day: start }]
+      : [
+          { label: 'The start date', day: start },
+          { label: 'The end date', day: end },
+        ];
+    for (const { label, day } of boundaries) {
+      const reason =
+        day.getUTCDay() === weekOffDay
+          ? `your weekly off (${weekOffDay === 1 ? 'Monday' : 'Sunday'})`
+          : holidayKeys.has(day.toISOString().slice(0, 10))
+            ? 'a company holiday'
+            : null;
+      if (reason) {
+        throw new BadRequestException(
+          `${label} is ${reason}. Leave cannot be applied on a weekly off or company holiday.`,
+        );
+      }
+    }
+
     const effectiveWorkingDays = this.countLeaveDays(start, end, weekOffDay, holidayKeys);
     if (effectiveWorkingDays <= 0) {
       throw new BadRequestException(
