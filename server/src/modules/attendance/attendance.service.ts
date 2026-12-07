@@ -525,20 +525,27 @@ export class AttendanceService {
         master?.status !== AttendanceStatus.ON_LEAVE &&
         master?.status !== AttendanceStatus.LOP
       ) {
-        await this.prisma.attendanceMaster.upsert({
-          where: { userId_attendanceDate: { userId: u.id, attendanceDate: today } },
-          update: {
-            isLate: true,
-            remarks: 'Latecomer Alert (No punch by 09:45 AM)',
-          },
-          create: {
-            userId: u.id,
-            attendanceDate: today,
-            status: AttendanceStatus.ABSENT,
-            isLate: true,
-            remarks: 'Latecomer Alert (No punch by 09:45 AM)',
-          },
-        });
+        const where = { userId_attendanceDate: { userId: u.id, attendanceDate: today } };
+        const lateFlag = { isLate: true, remarks: 'Latecomer Alert (No punch by 09:45 AM)' };
+        try {
+          await this.prisma.attendanceMaster.upsert({
+            where,
+            update: lateFlag,
+            create: {
+              userId: u.id,
+              attendanceDate: today,
+              status: AttendanceStatus.ABSENT,
+              ...lateFlag,
+            },
+          });
+        } catch (error) {
+          // Another copy of the server running the same scan created the row a
+          // moment earlier. The row exists now, so flag it and carry on with the rest.
+          const isDuplicate =
+            error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+          if (!isDuplicate) throw error;
+          await this.prisma.attendanceMaster.update({ where, data: lateFlag });
+        }
         flaggedCount++;
       }
     }

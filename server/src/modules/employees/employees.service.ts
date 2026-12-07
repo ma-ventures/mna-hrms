@@ -1102,6 +1102,8 @@ Mark Anthony Ventures`;
     const teams = await this.prisma.team.findMany({ select: { id: true, name: true } });
     const deptByName = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]));
     const teamByName = new Map(teams.map((t) => [t.name.toLowerCase(), t.id]));
+    const roleDefs = await this.prisma.roleDefinition.findMany({ select: { id: true, name: true } });
+    const roleIdByName = new Map(roleDefs.map((r) => [String(r.name), r.id]));
 
     let nextSeq = Number((await this.getNextEmployeeId()).employeeId.slice(3)) || 1;
     let created = 0;
@@ -1137,6 +1139,12 @@ Mark Anthony Ventures`;
       }
       const departmentId = row.department ? deptByName.get(row.department.trim().toLowerCase()) : undefined;
       const teamId = row.team ? teamByName.get(row.team.trim().toLowerCase()) : undefined;
+      const hireDate = row.hireDate ? new Date(row.hireDate) : new Date();
+      if (Number.isNaN(hireDate.getTime())) {
+        skipped++;
+        errors.push(`${empId} (${email}): hire date "${row.hireDate}" is not a valid date (use YYYY-MM-DD)`);
+        continue;
+      }
 
       try {
         await this.prisma.$transaction(async (tx) => {
@@ -1147,8 +1155,10 @@ Mark Anthony Ventures`;
               name: fullName,
               phone: row.phone?.trim() || null,
               role,
+              roleId: roleIdByName.get(role) ?? null,
               passwordHash,
               teamId: teamId || null,
+              dateOfJoining: hireDate,
               employmentStatus: EmploymentStatus.ACTIVE,
             },
           });
@@ -1159,7 +1169,7 @@ Mark Anthony Ventures`;
               jobTitle: row.jobTitle?.trim() || null,
               employmentType: (row.employmentType || 'FULL_TIME').toUpperCase() === 'INTERN' ? 'INTERN' : 'FULL_TIME',
               salary: row.salary ? Number(row.salary) : null,
-              hireDate: row.hireDate ? new Date(row.hireDate) : new Date(),
+              hireDate,
             },
           });
           await tx.leaveBalance.createMany({
@@ -1169,6 +1179,7 @@ Mark Anthony Ventures`;
               year: new Date().getFullYear(),
               allocatedDays: a.days,
               usedDays: 0,
+              remainingDays: a.days,
             })),
           });
         });
