@@ -46,7 +46,12 @@ export function Dashboard() {
     const isPersonal = user.role === 'EMPLOYEE' || employeeMode;
 
     leaveApi.getHolidays().then((h) => setHolidays(h || [])).catch(() => {});
-    leaveApi.getRequests().then((l) => setLeaves(l || [])).catch(() => {});
+    // In the personal (employee) view only my own records count. An HR Admin or
+    // Team Lead using Employee View still receives everyone's rows from the server.
+    leaveApi
+      .getRequests()
+      .then((l) => setLeaves((l || []).filter((x) => !isPersonal || x.userId === user.id)))
+      .catch(() => {});
 
     if (isPersonal) {
       const now = new Date();

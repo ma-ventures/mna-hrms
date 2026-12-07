@@ -369,6 +369,32 @@ export function LeaveManagement() {
       setFormError('End date must be on or after start date.');
       return;
     }
+    if (startDate < new Date().toISOString().split('T')[0]) {
+      setFormError('Leave cannot be applied for a past date.');
+      return;
+    }
+    // Leave has to start and end on a working day.
+    const singleDay = startDate === effectiveEndDate;
+    const boundaries = singleDay
+      ? [{ label: 'The selected date', date: startDate }]
+      : [
+          { label: 'The start date', date: startDate },
+          { label: 'The end date', date: effectiveEndDate },
+        ];
+    for (const { label, date } of boundaries) {
+      const holiday = holidayMap.get(date);
+      const reason = isDateWeekOff(date)
+        ? `your weekly off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`
+        : holiday
+          ? `a company holiday (${holiday.title})`
+          : null;
+      if (reason) {
+        const msg = `${label} is ${reason}. Leave cannot be applied on a weekly off or company holiday.`;
+        setFormError(msg);
+        notifyError(msg);
+        return;
+      }
+    }
     if (requestedDays <= 0) {
       const msg =
         'Selected date(s) are company holidays or weekly offs. No leave application is required.';
@@ -728,7 +754,12 @@ export function LeaveManagement() {
                   canActAsHr &&
                   (!isOwn || user?.role === 'SUPER_ADMIN');
 
-                const showCancel = req.status === 'PENDING' && isOwn;
+                // Pending requests, and approved leave that has not started yet.
+                const showCancel =
+                  isOwn &&
+                  (req.status === 'PENDING' ||
+                    (req.status === 'APPROVED' &&
+                      req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0]));
                 const meta = LEAVE_TYPE_META[req.leaveType];
 
                 return (
@@ -1708,7 +1739,7 @@ export function LeaveManagement() {
       <ConfirmDialog
         isOpen={Boolean(cancelTargetId)}
         title="Cancel Leave Request"
-        message="Cancel this pending leave request?"
+        message="Cancel this leave request? If it was already approved, the leave is removed and the days are no longer deducted."
         confirmLabel="Cancel Request"
         tone="danger"
         onConfirm={confirmCancel}
