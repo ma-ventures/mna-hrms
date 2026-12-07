@@ -1,6 +1,5 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { AttendanceHeatmap } from './components/AttendanceHeatmap';
-import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -41,7 +40,7 @@ function statusBadge(status: AttendanceStatus) {
 }
 
 function formatDate(iso?: string | null) {
-  if (!iso) return '—';
+  if (!iso) return 'â€”';
   return new Date(iso).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -51,7 +50,7 @@ function formatDate(iso?: string | null) {
 }
 
 function formatTime(iso?: string | null) {
-  if (!iso) return '—';
+  if (!iso) return 'â€”';
   return new Date(iso).toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -92,9 +91,6 @@ export function AttendanceManagement() {
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'HR_ADMIN' ||
     hasPermission('attendance:latecomer_control');
-  // Same roles the /attendance/biometric API allows.
-  const canBiometricSync =
-    user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR';
   const canReviewReg =
     isHrAdminOrSuper ||
     user?.role === 'HR_COORDINATOR' ||
@@ -167,25 +163,6 @@ export function AttendanceManagement() {
     }),
     [visibleMaster, siteVisits, regularizations],
   );
-
-  const lastCptamsSync = useMemo(() => {
-    const source = heatmapRecords.length > 0 ? heatmapRecords : master;
-    let latest = 0;
-    for (const r of source) {
-      if ((r.remarks?.includes('CPTAMS') || r.remarks?.includes('biometric')) && r.updatedAt) {
-        const ts = new Date(r.updatedAt).getTime();
-        if (!Number.isNaN(ts) && ts > latest) latest = ts;
-      }
-    }
-    if (!latest) return null;
-    return new Date(latest).toLocaleString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
-  }, [heatmapRecords, master]);
 
   const handleRegSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -281,7 +258,6 @@ export function AttendanceManagement() {
               Request Regularization
             </button>
           )}
-          {canBiometricSync && <BiometricSyncPanel onSynced={() => void loadData()} />}
           {isHrAdminOrSuper && (
             <button
               type="button"
@@ -369,11 +345,6 @@ export function AttendanceManagement() {
               {t.label}
             </button>
           ))}
-          {lastCptamsSync && (
-            <span className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Last Attendance Sync: <span className="font-semibold text-slate-700 dark:text-slate-200">{lastCptamsSync}</span>
-            </span>
-          )}
         </div>
 
         {activeTab === 'master' && (
@@ -444,7 +415,7 @@ export function AttendanceManagement() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-slate-500">{row.remarks ?? '—'}</td>
+                      <td className="py-3 px-4 text-slate-500">{row.remarks ?? 'â€”'}</td>
                     </tr>
                   ))
                 )}

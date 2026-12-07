@@ -19,6 +19,14 @@ export class QueryAttendanceDto {
   @IsOptional()
   status?: AttendanceStatus;
 
+  @ApiPropertyOptional({
+    description: "Only the signed-in user's own records, whatever their role can see",
+  })
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  @IsOptional()
+  mine?: boolean;
+
   @ApiPropertyOptional({ description: 'Page number (1-indexed)' })
   @Type(() => Number)
   @IsInt()
@@ -32,13 +40,4 @@ export class QueryAttendanceDto {
   @Min(1)
   @IsOptional()
   limit?: number;
-
-  @ApiPropertyOptional({
-    description:
-      "Only the signed-in user's own records, whatever their role (e.g. an HR user's personal dashboard). Can only narrow the result.",
-  })
-  @Transform(({ value }) => value === true || value === 'true')
-  @IsBoolean()
-  @IsOptional()
-  mine?: boolean;
 }

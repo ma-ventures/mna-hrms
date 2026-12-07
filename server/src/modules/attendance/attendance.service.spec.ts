@@ -124,21 +124,4 @@ describe('AttendanceService', () => {
       ),
     ).rejects.toThrow(BadRequestException);
   });
-
-  describe('getMasterRecords', () => {
-    const hrAdmin: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
-
-    it('lets HR see everyone by default', async () => {
-      prisma.attendanceMaster.findMany.mockResolvedValue([]);
-      await service.getMasterRecords(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31' });
-      expect(prisma.attendanceMaster.findMany.mock.calls[0][0].where.userId).toBeUndefined();
-    });
-
-    it('narrows to the caller with mine=true, even for HR', async () => {
-      prisma.attendanceMaster.findMany.mockResolvedValue([]);
-      await service.getMasterRecords(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31', mine: true });
-      expect(prisma.attendanceMaster.findMany.mock.calls[0][0].where.userId).toBe('hr-1');
-    });
-  });
-
 });

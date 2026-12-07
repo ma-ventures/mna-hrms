@@ -153,10 +153,6 @@ export function LeaveManagement() {
   const [durationMode, setDurationMode] = useState<'SINGLE' | 'RANGE'>('SINGLE');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [applyCalMonth, setApplyCalMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -234,49 +230,10 @@ export function LeaveManagement() {
   const effectiveEndDate =
     leaveType === 'HALF_DAY' || durationMode === 'SINGLE' ? startDate : endDate;
 
-  const calendarSelectedDays = useMemo(() => {
-    if (!startDate || !effectiveEndDate || effectiveEndDate < startDate) return 0;
-    const s = new Date(`${startDate}T00:00:00Z`);
-    const e = new Date(`${effectiveEndDate}T00:00:00Z`);
-    return Math.floor((e.getTime() - s.getTime()) / 86_400_000) + 1;
-  }, [startDate, effectiveEndDate]);
-
   const requestedDays = useMemo(() => {
     if (!startDate || !effectiveEndDate) return 0;
     return countWorkingDays(startDate, effectiveEndDate);
   }, [startDate, effectiveEndDate, countWorkingDays]);
-
-  const isNonWorkingSelection = Boolean(
-    startDate && effectiveEndDate && effectiveEndDate >= startDate && requestedDays === 0,
-  );
-
-  const applyCalendarDays = useMemo(() => {
-    const year = applyCalMonth.getFullYear();
-    const month = applyCalMonth.getMonth();
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const cells: Array<{ dateStr: string; day: number } | null> = [];
-    for (let i = 0; i < firstDay; i += 1) cells.push(null);
-    for (let d = 1; d <= daysInMonth; d += 1) {
-      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      cells.push({ dateStr, day: d });
-    }
-    return cells;
-  }, [applyCalMonth]);
-
-  const holidaysInSelectedRange = useMemo(() => {
-    if (!startDate || !effectiveEndDate || effectiveEndDate < startDate) return [];
-    const list: Array<{ date: string; title: string }> = [];
-    const cur = new Date(`${startDate}T00:00:00Z`);
-    const end = new Date(`${effectiveEndDate}T00:00:00Z`);
-    while (cur <= end) {
-      const key = cur.toISOString().slice(0, 10);
-      const h = holidayMap.get(key);
-      if (h) list.push({ date: key, title: h.title });
-      cur.setUTCDate(cur.getUTCDate() + 1);
-    }
-    return list;
-  }, [startDate, effectiveEndDate, holidayMap]);
 
   const myBookedRequests = useMemo(
     () =>
@@ -369,12 +326,31 @@ export function LeaveManagement() {
       setFormError('End date must be on or after start date.');
       return;
     }
-    if (requestedDays <= 0) {
-      const msg =
-        'Selected date(s) are company holidays or weekly offs. No leave application is required.';
-      setFormError(msg);
-      notifyError(msg);
+    if (startDate < new Date().toISOString().split('T')[0]) {
+      setFormError('Leave cannot be applied for a past date.');
       return;
+    }
+    // Leave has to start and end on a working day.
+    const singleDay = startDate === effectiveEndDate;
+    const boundaries = singleDay
+      ? [{ label: 'The selected date', date: startDate }]
+      : [
+          { label: 'The start date', date: startDate },
+          { label: 'The end date', date: effectiveEndDate },
+        ];
+    for (const { label, date } of boundaries) {
+      const holiday = holidayMap.get(date);
+      const reason = isDateWeekOff(date)
+        ? `your weekly off (${myWeekOffDay === 1 ? 'Monday' : 'Sunday'})`
+        : holiday
+          ? `a company holiday (${holiday.title})`
+          : null;
+      if (reason) {
+        const msg = `${label} is ${reason}. Leave cannot be applied on a weekly off or company holiday.`;
+        setFormError(msg);
+        notifyError(msg);
+        return;
+      }
     }
     if (hasBookedOverlap(startDate, effectiveEndDate)) {
       const msg =
@@ -728,7 +704,12 @@ export function LeaveManagement() {
                   canActAsHr &&
                   (!isOwn || user?.role === 'SUPER_ADMIN');
 
-                const showCancel = req.status === 'PENDING' && isOwn;
+                // Pending requests, and approved leave that has not started yet.
+                const showCancel =
+                  isOwn &&
+                  (req.status === 'PENDING' ||
+                    (req.status === 'APPROVED' &&
+                      req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0]));
                 const meta = LEAVE_TYPE_META[req.leaveType];
 
                 return (
@@ -749,15 +730,9 @@ export function LeaveManagement() {
                             {req.user.team.name}
                           </span>
                         )}
-                        {req.totalDays <= 0 && req.leaveType === 'LOP' ? (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded border bg-sky-50 border-sky-200 text-sky-700">
-                            No LOP (Holiday / Off)
-                          </span>
-                        ) : (
-                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${meta.bg} ${meta.accent}`}>
-                            {meta.label}
-                          </span>
-                        )}
+                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${meta.bg} ${meta.accent}`}>
+                          {meta.label}
+                        </span>
                         <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(req.status)}`}>
                           {req.status}
                         </span>
@@ -1057,19 +1032,12 @@ export function LeaveManagement() {
                     dateStr >= calSelectStart &&
                     dateStr <= (calSelectEnd || calSelectStart);
 
-                  const dayHoliday = holidayMap.get(dateStr);
+                  const dayLeaves = visibleCalendarItems.filter((item) => {
+                    const s = item.startDate.slice(0, 10);
+                    const e = item.endDate.slice(0, 10);
+                    return dateStr >= s && dateStr <= e;
+                  });
                   const dayOfWeek = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
-                  const dayLeaves = dayHoliday
-                    ? []
-                    : visibleCalendarItems.filter((item) => {
-                        const s = item.startDate.slice(0, 10);
-                        const e = item.endDate.slice(0, 10);
-                        if (dateStr < s || dateStr > e) return false;
-                        const deptAndTeam =
-                          `${item.user?.team?.name ?? ''}`.toLowerCase();
-                        const itemWeekOff = deptAndTeam.includes('sales') ? 1 : 0;
-                        return dayOfWeek !== itemWeekOff;
-                      });
                   const isMyWeekOff =
                     (isEmployeePortalView || user?.role === 'TEAM_LEADER') &&
                     dayOfWeek === myWeekOffDay;
@@ -1083,6 +1051,7 @@ export function LeaveManagement() {
                       : null;
 
                   const myLeaves = dayLeaves.filter((item) => item.userId === user?.id);
+                  const dayHoliday = holidayMap.get(dateStr);
                   const myApproved = myLeaves.some((l) => l.status === 'APPROVED');
                   const myPending = myLeaves.some((l) => l.status === 'PENDING');
                   const myApprovedWfh = myLeaves.some(
@@ -1261,20 +1230,20 @@ export function LeaveManagement() {
 
       {/* Apply Leave Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">Apply for Leave</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleApplySubmit(e)} className="p-5 space-y-3.5 overflow-y-auto">
+            <form onSubmit={(e) => void handleApplySubmit(e)} className="p-6 space-y-4">
               {formError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
                   {formError}
@@ -1381,189 +1350,63 @@ export function LeaveManagement() {
                 </div>
               )}
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    {leaveType === 'HALF_DAY' || durationMode === 'SINGLE'
-                      ? 'Select Date'
-                      : 'Select Start → End Date'}
+              {leaveType === 'HALF_DAY' || durationMode === 'SINGLE' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {leaveType === 'HALF_DAY' ? 'Which Day (Half Day)' : 'Select Date'}
                   </label>
-                  <div className="text-[11px] font-medium text-slate-600">
-                    {startDate ? (
-                      <>
-                        <span className="font-semibold text-slate-900">{formatDate(startDate)}</span>
-                        {durationMode === 'RANGE' &&
-                          leaveType !== 'HALF_DAY' &&
-                          endDate &&
-                          endDate !== startDate && (
-                            <>
-                              {' → '}
-                              <span className="font-semibold text-slate-900">{formatDate(endDate)}</span>
-                            </>
-                          )}
-                        <span className="ml-1.5 text-indigo-700 font-semibold">
-                          ({calendarSelectedDays} {calendarSelectedDays === 1 ? 'day' : 'days'} selected)
-                        </span>
-                      </>
-                    ) : (
-                      'Click a date below'
-                    )}
-                  </div>
+                  <input
+                    type="date"
+                    required
+                    min={new Date().toISOString().split('T')[0]}
+                    value={startDate}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setStartDate(val);
+                      setEndDate(val);
+                    }}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
                 </div>
-
-                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setApplyCalMonth(
-                          (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1),
-                        )
-                      }
-                      className="px-2 py-1 rounded-md border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                    >
-                      ‹
-                    </button>
-                    <span className="text-xs font-bold text-slate-800">
-                      {applyCalMonth.toLocaleString('en-US', { month: 'long', year: 'numeric' })}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setApplyCalMonth(
-                          (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1),
-                        )
-                      }
-                      className="px-2 py-1 rounded-md border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                    >
-                      ›
-                    </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Start Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={new Date().toISOString().split('T')[0]}
+                      value={startDate}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStartDate(val);
+                        if (endDate && val && endDate < val) {
+                          setEndDate(val);
+                        }
+                      }}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
                   </div>
-
-                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1">
-                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
-                      <div key={d}>{d}</div>
-                    ))}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      End Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={startDate || new Date().toISOString().split('T')[0]}
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                    />
                   </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {applyCalendarDays.map((cell, idx) => {
-                      if (!cell) return <div key={`empty-${idx}`} />;
-                      const { dateStr, day } = cell;
-                      const todayStr = new Date().toISOString().split('T')[0];
-                      const isPast = dateStr < todayStr;
-                      const holiday = holidayMap.get(dateStr);
-                      const dow = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
-                      const isWeekOff = dow === myWeekOffDay;
-                      const isStart = startDate === dateStr;
-                      const isEnd =
-                        (leaveType === 'HALF_DAY' || durationMode === 'SINGLE'
-                          ? startDate
-                          : endDate || startDate) === dateStr;
-                      const rangeEnd =
-                        leaveType === 'HALF_DAY' || durationMode === 'SINGLE'
-                          ? startDate
-                          : endDate || startDate;
-                      const inRange =
-                        Boolean(startDate) &&
-                        Boolean(rangeEnd) &&
-                        dateStr >= startDate &&
-                        dateStr <= rangeEnd;
-
-                      let cellCls =
-                        'bg-white text-slate-700 border-slate-200 hover:bg-slate-100';
-                      if (isPast) {
-                        cellCls = 'bg-slate-100/70 text-slate-300 border-transparent cursor-not-allowed';
-                      } else if (isStart || isEnd) {
-                        cellCls = 'bg-[#072b53] text-white border-[#072b53] font-bold shadow-xs';
-                      } else if (inRange && (holiday || isWeekOff)) {
-                        cellCls = 'bg-sky-50 text-sky-600 border-sky-200 line-through';
-                      } else if (inRange) {
-                        cellCls = 'bg-indigo-200 text-indigo-950 border-indigo-400 font-semibold';
-                      } else if (holiday) {
-                        cellCls = 'bg-sky-50 text-sky-700 border-sky-200 font-semibold';
-                      } else if (isWeekOff) {
-                        cellCls = 'bg-slate-100 text-slate-400 border-slate-200';
-                      }
-
-                      return (
-                        <button
-                          key={dateStr}
-                          type="button"
-                          disabled={isPast}
-                          title={
-                            holiday
-                              ? `Holiday: ${holiday.title}`
-                              : isWeekOff
-                                ? 'Weekly Off'
-                                : dateStr
-                          }
-                          onClick={() => {
-                            if (isPast) return;
-                            if (leaveType === 'HALF_DAY' || durationMode === 'SINGLE') {
-                              setStartDate(dateStr);
-                              setEndDate(dateStr);
-                              return;
-                            }
-                            if (!startDate || (endDate && endDate !== startDate) || dateStr < startDate) {
-                              setStartDate(dateStr);
-                              setEndDate(dateStr);
-                            } else {
-                              setEndDate(dateStr);
-                            }
-                          }}
-                          className={`relative h-8 rounded-lg border text-[11px] transition-colors ${!isPast ? 'cursor-pointer' : ''} ${cellCls}`}
-                        >
-                          {day}
-                          {holiday && (
-                            <span
-                              className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full ${
-                                isStart || isEnd ? 'bg-amber-300' : 'bg-sky-500'
-                              }`}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 mt-2 pt-2 border-t border-slate-200/80 text-[10px] text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-[#072b53]" /> Selected
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-indigo-400" /> Working Days
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-sky-500" /> Holiday (Skipped)
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="h-2 w-2 rounded-full bg-slate-300" /> Weekly Off
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {holidaysInSelectedRange.length > 0 && requestedDays > 0 && (
-                <div className="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 px-3.5 py-2 rounded-xl">
-                  Skipped holiday(s):{' '}
-                  <strong>
-                    {holidaysInSelectedRange
-                      .map((h) => `${formatDate(h.date)} (${h.title})`)
-                      .join(', ')}
-                  </strong>{' '}
-                  — not counted as LOP.
-                </div>
-              )}
-
-              {isNonWorkingSelection && (
-                <div className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-2.5 rounded-xl">
-                  Selected date(s) fall on a Company Holiday or Weekly Off — no leave application is required.
                 </div>
               )}
 
               {requestedDays > 0 && (
-                <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3.5 py-2 rounded-xl">
+                <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-lg">
                   {leaveType === 'HALF_DAY'
                     ? `Total Duration: ${requestedDays} ${requestedDays === 1 ? 'day' : 'days'} (${requestedDays * 0.5} day salary deduction)`
                     : leaveType === 'WFH'
@@ -1577,18 +1420,13 @@ export function LeaveManagement() {
                   Reason
                 </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   required
                   minLength={3}
-                  disabled={isNonWorkingSelection}
-                  placeholder={
-                    isNonWorkingSelection
-                      ? 'No reason needed for holidays or weekly offs'
-                      : 'Provide reason for leave...'
-                  }
+                  placeholder="Provide reason for leave..."
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
 
@@ -1596,14 +1434,14 @@ export function LeaveManagement() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || isNonWorkingSelection}
-                  className="px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
                 >
                   {submitting ? 'Submitting...' : 'Submit Request'}
                 </button>
@@ -1708,7 +1546,7 @@ export function LeaveManagement() {
       <ConfirmDialog
         isOpen={Boolean(cancelTargetId)}
         title="Cancel Leave Request"
-        message="Cancel this pending leave request?"
+        message="Cancel this leave request? If it was already approved, the leave is removed and the days are no longer deducted."
         confirmLabel="Cancel Request"
         tone="danger"
         onConfirm={confirmCancel}

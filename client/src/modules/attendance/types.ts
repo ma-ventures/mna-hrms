@@ -10,7 +10,6 @@ export interface AttendanceUserSummary {
   email: string;
   role: string;
   team?: { id: string; name: string } | null;
-  employee?: { department?: { id: string; name: string } | null } | null;
 }
 
 export interface AttendanceMasterRecord {
@@ -20,7 +19,6 @@ export interface AttendanceMasterRecord {
   attendanceDate: string;
   firstPunchIn?: string | null;
   lastPunchOut?: string | null;
-  updatedAt?: string;
   officeHours: number;
   siteVisitHours: number;
   totalWorkHours: number;
@@ -70,34 +68,4 @@ export interface AttendanceRegularization {
   reviewedBy?: { id: string; name: string; email: string } | null;
   remarks?: string | null;
   createdAt: string;
-}
-
-/** Result of one biometric sync run on the Windows node (attendance agent). */
-export interface BiometricSyncSummary {
-  trigger: 'manual' | 'scheduled' | 'startup' | 'retry';
-  ok: boolean;
-  startedAt: string;
-  finishedAt: string;
-  durationMs?: number;
-  punchesRead?: number;
-  changedDays?: number;
-  upserted?: number;
-  skippedNoChanges?: boolean;
-  unmatchedEnrollNos?: string[];
-  latestPunchAt?: string | null;
-  error?: string;
-}
-
-export interface BiometricAgentStatus {
-  online: boolean;
-  agent: {
-    agentId: string;
-    hostname?: string;
-    version?: string;
-    scheduleMinutes?: number;
-    connectedAt: string;
-    lastSeenAt: string;
-  } | null;
-  syncInProgress: boolean;
-  lastSync: BiometricSyncSummary | null;
 }

@@ -11,18 +11,11 @@ interface AttendanceHeatmapProps {
   onSelectDate?: (isoDate: string | null, userId: string) => void;
 }
 
-const CURRENT_YEAR = new Date().getFullYear();
-const CURRENT_MONTH = new Date().getMonth();
-
-const MONTH_OPTIONS = Array.from({ length: 12 }, (_, monthIdx) => ({
-  value: String(monthIdx),
-  label: new Date(CURRENT_YEAR, monthIdx, 1).toLocaleString('en-US', { month: 'long' }),
-}));
-
-const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1].map((y) => ({
-  value: String(y),
-  label: String(y),
-}));
+const MONTH_OPTIONS = [
+  { value: '2026-11', label: 'December 2026', year: 2026, month: 11 },
+  { value: '2026-10', label: 'November 2026', year: 2026, month: 10 },
+  { value: '2026-09', label: 'October 2026', year: 2026, month: 9 },
+];
 
 function buildMonthDays(year: number, monthIndex: number) {
   const days: Date[] = [];
@@ -34,12 +27,12 @@ function buildMonthDays(year: number, monthIndex: number) {
   return days;
 }
 
-function getDayCell(date: Date, rec: AttendanceMasterRecord | undefined, weekOffDay: number) {
-  if (date.getUTCDay() === weekOffDay) {
+function getDayCell(date: Date, rec?: AttendanceMasterRecord) {
+  if (date.getUTCDay() === 0) {
     return {
       cls: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60',
       dot: 'bg-sky-500',
-      label: weekOffDay === 1 ? 'Monday (Week Off)' : 'Sunday (Week Off)',
+      label: 'Sunday / Holiday',
       kind: 'holiday' as const,
     };
   }
@@ -84,28 +77,17 @@ export function AttendanceHeatmap({
   onSelectDate,
 }: AttendanceHeatmapProps) {
   const employees = useMemo(() => {
-    const map = new Map<
-      string,
-      { id: string; name: string; code: string; isSales: boolean }
-    >();
+    const map = new Map<string, { id: string; name: string; code: string }>();
     for (const r of records) {
       if (!map.has(r.userId)) {
-        map.set(r.userId, {
-          id: r.userId,
-          name: r.user.name,
-          code: r.user.employeeId,
-          isSales: `${r.user.employee?.department?.name ?? ''} ${r.user.team?.name ?? ''}`
-            .toLowerCase()
-            .includes('sales'),
-        });
+        map.set(r.userId, { id: r.userId, name: r.user.name, code: r.user.employeeId });
       }
     }
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [records]);
 
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState(String(CURRENT_MONTH));
-  const [selectedYear, setSelectedYear] = useState(String(CURRENT_YEAR));
+  const [selectedMonth, setSelectedMonth] = useState('2026-10');
 
   useEffect(() => {
     if (!canSelectEmployee && currentUserId) {
@@ -128,13 +110,12 @@ export function AttendanceHeatmap({
     return map;
   }, [records, selectedUserId]);
 
+  const activeMonth =
+    MONTH_OPTIONS.find((m) => m.value === selectedMonth) ?? MONTH_OPTIONS[1];
   const days = useMemo(
-    () => buildMonthDays(Number(selectedYear), Number(selectedMonth)),
-    [selectedYear, selectedMonth],
+    () => buildMonthDays(activeMonth.year, activeMonth.month),
+    [activeMonth],
   );
-
-  const selectedEmp = employees.find((e) => e.id === selectedUserId);
-  const weekOffDay = selectedEmp?.isSales ? 1 : 0;
 
   const summary = useMemo(() => {
     let present = 0;
@@ -142,7 +123,6 @@ export function AttendanceHeatmap({
     let absent = 0;
     let hours = 0;
     for (const d of days) {
-      if (d.getUTCDay() === weekOffDay) continue;
       const rec = byDate.get(d.toISOString().slice(0, 10));
       if (!rec) continue;
       hours += rec.totalWorkHours;
@@ -155,7 +135,7 @@ export function AttendanceHeatmap({
       }
     }
     return { present, late, absent, hours: Math.round(hours * 10) / 10 };
-  }, [days, byDate, weekOffDay]);
+  }, [days, byDate]);
 
   if (!loading && employees.length === 0) return null;
 
@@ -196,14 +176,11 @@ export function AttendanceHeatmap({
               <SelectDropdown
                 value={selectedMonth}
                 onChange={setSelectedMonth}
-                className="w-36"
-                options={MONTH_OPTIONS}
-              />
-              <SelectDropdown
-                value={selectedYear}
-                onChange={setSelectedYear}
-                className="w-24"
-                options={YEAR_OPTIONS}
+                className="w-40"
+                options={MONTH_OPTIONS.map((m) => ({
+                  value: m.value,
+                  label: m.label,
+                }))}
               />
             </>
           )}
@@ -251,16 +228,13 @@ export function AttendanceHeatmap({
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> Present
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-sky-500" /> Week Off / Holiday
+            <span className="h-2 w-2 rounded-full bg-sky-500" /> Sunday / Holiday
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-amber-500" /> Late / Half Day
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-rose-500" /> Absent / LOP
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-slate-200 dark:bg-slate-700" /> No Data
           </span>
         </div>
       </div>
@@ -289,7 +263,7 @@ export function AttendanceHeatmap({
             : days.map((d) => {
                 const iso = d.toISOString().slice(0, 10);
                 const rec = byDate.get(iso);
-                const cell = getDayCell(d, rec, weekOffDay);
+                const cell = getDayCell(d, rec);
                 const isSelected = selectedDate === iso;
                 return (
                   <button
