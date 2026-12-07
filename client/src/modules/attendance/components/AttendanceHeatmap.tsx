@@ -9,6 +9,15 @@ interface AttendanceHeatmapProps {
   currentUserId?: string;
   selectedDate?: string | null;
   onSelectDate?: (isoDate: string | null, userId: string) => void;
+  /** Called with the shown month's first and last day (yyyy-MM-dd) so the parent can load it. */
+  onMonthChange?: (range: { startDate: string; endDate: string }) => void;
+}
+
+/** First and last day of a month (0-based month index) as yyyy-MM-dd. */
+export function monthRange(year: number, monthIndex: number) {
+  const last = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const mm = String(monthIndex + 1).padStart(2, '0');
+  return { startDate: `${year}-${mm}-01`, endDate: `${year}-${mm}-${String(last).padStart(2, '0')}` };
 }
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -82,6 +91,7 @@ export function AttendanceHeatmap({
   currentUserId,
   selectedDate = null,
   onSelectDate,
+  onMonthChange,
 }: AttendanceHeatmapProps) {
   const employees = useMemo(() => {
     const map = new Map<
@@ -106,6 +116,10 @@ export function AttendanceHeatmap({
   const [selectedUserId, setSelectedUserId] = useState('');
   const [selectedMonth, setSelectedMonth] = useState(String(CURRENT_MONTH));
   const [selectedYear, setSelectedYear] = useState(String(CURRENT_YEAR));
+
+  useEffect(() => {
+    onMonthChange?.(monthRange(Number(selectedYear), Number(selectedMonth)));
+  }, [selectedYear, selectedMonth, onMonthChange]);
 
   useEffect(() => {
     if (!canSelectEmployee && currentUserId) {

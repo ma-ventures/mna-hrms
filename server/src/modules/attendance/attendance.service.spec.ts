@@ -21,6 +21,7 @@ describe('AttendanceService', () => {
       findUnique: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
       upsert: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
     };
     siteVisit: {
       create: ReturnType<typeof vi.fn>;
@@ -45,7 +46,7 @@ describe('AttendanceService', () => {
     prisma = {
       user: { findUnique: vi.fn(), findMany: vi.fn() },
       attendanceRawLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
-      attendanceMaster: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn() },
+      attendanceMaster: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), update: vi.fn() },
       siteVisit: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
       $transaction: vi.fn(async (cb) => cb(prisma)),
     };
@@ -138,6 +139,61 @@ describe('AttendanceService', () => {
       prisma.attendanceMaster.findMany.mockResolvedValue([]);
       await service.getMasterRecords(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31', mine: true });
       expect(prisma.attendanceMaster.findMany.mock.calls[0][0].where.userId).toBe('hr-1');
+    });
+
+    it('returns the whole requested range instead of capping at 200 rows', async () => {
+      prisma.attendanceMaster.findMany.mockResolvedValue([]);
+      await service.getMasterRecords(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31' });
+      expect(prisma.attendanceMaster.findMany.mock.calls[0][0].take).toBeGreaterThan(1500);
+      await service.getMasterRecords(hrAdmin, {});
+      expect(prisma.attendanceMaster.findMany.mock.calls[1][0].take).toBe(200);
+    });
+  });
+
+  describe('device-synced day status', () => {
+    const PAST = new Date('2026-12-01T00:00:00Z');
+
+    it('finalizes a past day from hours: 4.25 h is a half day, 9 h stays present, 2 h is absent, one punch is a half day', async () => {
+      prisma.attendanceMaster.findMany.mockResolvedValue([
+        { id: 'half', totalWorkHours: 4.25, lastPunchOut: new Date() },
+        { id: 'full', totalWorkHours: 9.05, lastPunchOut: new Date() },
+        { id: 'short', totalWorkHours: 2, lastPunchOut: new Date() },
+        { id: 'single', totalWorkHours: 0, lastPunchOut: null },
+      ]);
+      prisma.attendanceMaster.update.mockResolvedValue({});
+      const changed = await service.finalizeDeviceSyncedDay(PAST);
+      const updates = Object.fromEntries(
+        prisma.attendanceMaster.update.mock.calls.map(([a]) => [a.where.id, a.data.status]),
+      );
+      expect(updates).toEqual({
+        half: AttendanceStatus.HALF_DAY,
+        short: AttendanceStatus.ABSENT,
+        single: AttendanceStatus.HALF_DAY,
+      });
+      expect(changed).toBe(3);
+      const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
+      expect(where.status).toBe(AttendanceStatus.PRESENT);
+      expect(where.remarks).toEqual({ startsWith: 'Synced from' });
+    });
+
+    it('never finalizes today, which is still in progress', async () => {
+      const changed = await service.finalizeDeviceSyncedDay(new Date(Date.now() + 86_400_000));
+      expect(changed).toBe(0);
+      expect(prisma.attendanceMaster.findMany).not.toHaveBeenCalled();
+    });
+
+    it('biometric upload sets status from hours for past days, PRESENT for today', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0388' }]);
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      await service.ingestBiometricDays([
+        { enroll: '388', date: '2026-12-01', times: ['09:17:22', '13:32:10'] },
+        { enroll: '388', date: today, times: ['00:01:00', '00:02:00'] },
+      ]);
+      const [past, current] = prisma.attendanceMaster.upsert.mock.calls.map(([a]) => a.update.status);
+      expect(past).toBe(AttendanceStatus.HALF_DAY);
+      expect(current).toBe(AttendanceStatus.PRESENT);
     });
   });
 

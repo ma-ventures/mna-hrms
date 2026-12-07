@@ -110,6 +110,7 @@ These rules match the old CP TAMs SQL query (`legacy/sync.mjs`), so HRMS screens
 - **Full resync** (`F` key or dashboard "Full resync") ignores the fingerprints and re-sends every day since the 1st of the previous month (e.g. all of November + December, ~1,300 employee-days in 7 batches). Use it after adding a missing employee in HRMS, or if a day was missed for longer than yesterday.
 - **Dashboard sync.** The agent keeps an outbound WebSocket open to the HRMS API. HR's click arrives as a `sync` command. The agent runs the sync and replies with a summary: punches read, days changed, rows written, unmatched enroll numbers, and any error. If a second click arrives within 30 s (`MANUAL_SYNC_MIN_GAP_SECONDS`), it returns the previous result instead of hitting the device again.
 - **Reconnects** with backoff 5 s → 10 s → … → 60 s. This covers the server restarting, the Wi-Fi dropping and a refused key. If a sync fails because the link is down, the agent retries it 5 s after reconnecting (trigger `retry`); the punches stay on the device meanwhile.
+- **Live status line.** The bottom line of the window redraws every second: `Next sync 14:45 [██████░░░░] 06:12 left | ● HRMS connected | last 14:30 OK, 1 saved`. During a sync it shows a spinner, the phase (reading device / uploading N days) and elapsed time. It is screen-only (never in the log file); set `AGENT_STATUS_LINE=off` to hide it.
 - **Single instance.** `.agent.lock` stops a second copy from starting. A second copy exits with code 3, and `run-agent.bat` doesn't restart it.
 - **`run-agent.bat`** restarts the agent 10 s after a crash. It stops only when you press `Q` or close the window.
 
@@ -211,6 +212,8 @@ The node holds **one** connection to **one** server (`HRMS_SERVER_URL`, else `HR
 
 ### 5.3 Going to production
 When the API is deployed, set `HRMS_SERVER_URL=https://<api-domain>` in the node's `.env` (leave `HRMS_LOCAL_URL` as is; it is ignored while the server URL is set), restart the agent, and set `ATTENDANCE_AGENT_KEY` (a **new** key, not the dev one) and `NODE_ENV=production` in the server's deployed environment. Nothing else changes. The server will then refuse plain `ws://` agents. The node connects **outbound**, so there are no router ports to open. If a reverse proxy (nginx, Cloudflare, etc.) sits in front, it must allow WebSocket upgrades on `/ws/attendance-agent`.
+
+Scheduled jobs (the 09:45 latecomer scan that writes ABSENT rows, the 00:05 reconcile, reminder and rejection emails) run only where `ENABLE_SCHEDULED_JOBS=true`. Set it on the **production server only**. All servers share one database, so leaving it on elsewhere writes ABSENT rows and sends emails more than once.
 
 ---
 

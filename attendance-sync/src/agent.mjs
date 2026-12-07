@@ -58,7 +58,9 @@ function stamp(d = new Date()) {
 }
 function log(level, msg) {
   const line = `[${stamp()}] [${level}] ${msg}`;
+  clearStatus(); // log lines scroll above the live status line
   console.log(`${COLORS[level] || ''}${line}\x1b[0m`);
+  renderStatus();
   const d = new Date();
   const file = path.join(LOG_DIR, `agent-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.log`);
   try {
@@ -73,6 +75,75 @@ function pruneOldLogs() {
       if (fs.statSync(p).mtimeMs < cutoff) fs.rmSync(p);
     } catch {}
   }
+}
+
+// ---------------------------------------------------------------- live status line
+// One line at the bottom of the window, redrawn every second: a countdown bar
+// to the next sync, a spinner while syncing, the HRMS link and the last result.
+// Screen only; never written to the log file. AGENT_STATUS_LINE=off disables it.
+const STATUS_ENABLED = !!process.stdout.isTTY && process.env.AGENT_STATUS_LINE !== 'off';
+const SPINNER = ['|', '/', '-', '\\'];
+const BAR_WIDTH = 24;
+let statusShown = false;
+let spinIndex = 0;
+let nextSyncAt = 0; // ms timestamp of the next scheduled sync
+let syncPhase = ''; // what the running sync is doing
+let syncStartedAtMs = 0;
+
+const stripAnsi = (t) => t.replace(/\x1b\[[0-9;]*m/g, '');
+const hhmm = (ms) => {
+  const d = new Date(ms);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+function clock(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+}
+function progressBar(fraction) {
+  const filled = Math.round(Math.min(1, Math.max(0, fraction)) * BAR_WIDTH);
+  return '\u2588'.repeat(filled) + '\u2591'.repeat(BAR_WIDTH - filled); // full / light blocks
+}
+
+function renderStatus() {
+  if (!STATUS_ENABLED) return;
+  let main;
+  if (running) {
+    spinIndex = (spinIndex + 1) % SPINNER.length;
+    main = `\x1b[35m${SPINNER[spinIndex]} Syncing: ${syncPhase || 'working'}  ${clock(Date.now() - syncStartedAtMs)}\x1b[0m`;
+  } else if (nextSyncAt) {
+    const left = nextSyncAt - Date.now();
+    const done = 1 - left / (EVERY_MIN * 60_000);
+    main = `Next sync ${hhmm(nextSyncAt)}  \x1b[36m[${progressBar(done)}]\x1b[0m  \x1b[1m${clock(left)}\x1b[0m left`;
+  } else {
+    main = 'Starting...';
+  }
+  const online = !!ws && ws.readyState === WebSocket.OPEN;
+  const link = online ? '\x1b[32m\u25CF HRMS connected\x1b[0m' : '\x1b[31m\u25CF HRMS offline\x1b[0m';
+  let last = 'no sync yet';
+  if (lastSummary?.finishedAt) {
+    const at = hhmm(new Date(lastSummary.finishedAt).getTime());
+    last = !lastSummary.ok
+      ? `\x1b[31mlast ${at} FAILED\x1b[0m`
+      : `last ${at} OK, ${lastSummary.skippedNoChanges ? 'no new punches' : `${lastSummary.upserted ?? 0} saved`}`;
+  }
+  // Drop trailing parts that don't fit, so the line never wraps.
+  const width = (process.stdout.columns || 100) - 1;
+  const parts = [main, link, last];
+  while (parts.length > 1 && stripAnsi(parts.join('  |  ')).length > width) parts.pop();
+  process.stdout.write('\r\x1b[2K' + parts.join('  |  '));
+  statusShown = true;
+}
+function clearStatus() {
+  if (!statusShown) return;
+  process.stdout.write('\r\x1b[2K');
+  statusShown = false;
+}
+if (STATUS_ENABLED) {
+  setInterval(renderStatus, 1000).unref();
+  process.on('exit', clearStatus);
 }
 
 // ---------------------------------------------------------------- single instance
@@ -132,6 +203,8 @@ async function doSync(trigger, force, requestedBy) {
   const who = requestedBy ? ` requested by ${requestedBy}` : '';
   log('SYNC', `=== ${trigger.toUpperCase()} sync started${who}${force ? ' (FULL RESYNC)' : ''} ===`);
   const summary = { trigger, ok: false, startedAt: started.toISOString(), finishedAt: '', durationMs: 0 };
+  syncStartedAtMs = started.getTime();
+  syncPhase = 'reading device';
 
   try {
     const state = await loadState();
@@ -157,6 +230,7 @@ async function doSync(trigger, force, requestedBy) {
       summary.upserted = 0;
       log('OK', 'No new punches - nothing sent to HRMS.');
     } else {
+      syncPhase = `uploading ${changed.length} day(s)`;
       const res = await uploadDays(changed, state);
       summary.upserted = res.upserted;
       summary.unmatchedEnrollNos = res.unmatchedEnrollNos;
@@ -265,6 +339,7 @@ function msUntilNextSlot(now = new Date()) {
 function scheduleNext() {
   const wait = msUntilNextSlot();
   const at = new Date(Date.now() + wait);
+  nextSyncAt = at.getTime();
   log('INFO', `Next scheduled sync at ${pad(at.getHours())}:${pad(at.getMinutes())}.`);
   setTimeout(async () => {
     const summary = await runSync('scheduled');

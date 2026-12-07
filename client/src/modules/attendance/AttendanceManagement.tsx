@@ -1,9 +1,9 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
-import { AttendanceHeatmap } from './components/AttendanceHeatmap';
+import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { Pagination } from '../../components/ui/Pagination';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -107,19 +107,38 @@ export function AttendanceManagement() {
     user?.role === 'HR_COORDINATOR' ||
     user?.role === 'TEAM_LEADER';
 
+  // The calendar loads exactly the month it shows. It used to take the newest 200
+  // rows company-wide, which for HR cut off everything before the last ~4 days.
+  const heatmapRangeRef = useRef(monthRange(new Date().getFullYear(), new Date().getMonth()));
+  const loadHeatmap = useCallback(async () => {
+    try {
+      setHeatmapRecords((await attendanceApi.getMaster(heatmapRangeRef.current)) || []);
+    } catch {
+      setHeatmapRecords([]);
+    }
+  }, []);
+  const onHeatmapMonthChange = useCallback(
+    (range: { startDate: string; endDate: string }) => {
+      const cur = heatmapRangeRef.current;
+      if (cur.startDate === range.startDate && cur.endDate === range.endDate) return;
+      heatmapRangeRef.current = range;
+      void loadHeatmap();
+    },
+    [loadHeatmap],
+  );
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [mRes, allMasterRes, rRes, sRes, regRes] = await Promise.all([
+      void loadHeatmap();
+      const [mRes, rRes, sRes, regRes] = await Promise.all([
         attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE }),
-        attendanceApi.getMaster(),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
       ]);
       setMaster(mRes.data);
-      setHeatmapRecords(allMasterRes);
       setMasterTotal(mRes.total);
       setRawLogs(rRes);
       setSiteVisits(sRes);
@@ -131,7 +150,7 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [masterPage]);
+  }, [masterPage, loadHeatmap]);
 
   useEffect(() => {
     void loadData();
@@ -370,6 +389,7 @@ export function AttendanceManagement() {
         canSelectEmployee={canReviewReg && !employeeMode}
         currentUserId={user?.id}
         selectedDate={heatmapDateFilter?.date ?? null}
+        onMonthChange={onHeatmapMonthChange}
         onSelectDate={(date, userId) => {
           setActiveTab('master');
           setHeatmapDateFilter(date ? { date, userId } : null);

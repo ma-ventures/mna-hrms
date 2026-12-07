@@ -37,8 +37,14 @@ export interface ManualTrigger {
 }
 
 const MAX_GEOFENCE_METERS = 300;
+// Policy is 9 h for a full day; 8.5 h includes 30 minutes of grace.
 const FULL_DAY_HOURS = 8.5;
 const HALF_DAY_HOURS = 4.0;
+/** Rows written by a device sync (the biometric agent, or the legacy CP TAMS sync). */
+const DEVICE_SYNC_REMARK_PREFIX = 'Synced from';
+// One HR list request covers a month for the whole company (~45 people x 31 days).
+const MASTER_RANGE_MAX_ROWS = 5000;
+const MASTER_DEFAULT_MAX_ROWS = 200;
 
 const USER_SUMMARY_SELECT = {
   id: true,
@@ -261,7 +267,9 @@ export class AttendanceService {
       where,
       include: { user: { select: USER_SUMMARY_SELECT } },
       orderBy: [{ attendanceDate: 'desc' }, { user: { employeeId: 'asc' } }],
-      take: 200,
+      // With a date range the caller asked for exactly that window (e.g. a month), so
+      // return all of it; a 200-row cap cut whole days off for HR, who see everyone.
+      take: dateFilter ? MASTER_RANGE_MAX_ROWS : MASTER_DEFAULT_MAX_ROWS,
     });
   }
 
@@ -600,9 +608,50 @@ export class AttendanceService {
     for (const u of activeUsers) {
       results.push(await this.reconcileUserDay(u.id, day));
     }
-    const summary = { date: day.toISOString().slice(0, 10), reconciledCount: results.length };
+    const finalizedCount = await this.finalizeDeviceSyncedDay(day);
+    const summary = {
+      date: day.toISOString().slice(0, 10),
+      reconciledCount: results.length,
+      finalizedCount,
+    };
     await this.logManualTrigger('ATTENDANCE_RECONCILE_TRIGGERED', trigger, summary);
     return summary;
+  }
+
+  /**
+   * Device syncs write PRESENT while the day is still going (hours keep growing).
+   * Once the day is over, set the real status from the hours worked:
+   * >= 8.5 h full day, >= 4 h half day, less is absent; a single punch (no out) is a half day.
+   * Only touches device-synced PRESENT rows, so leave, LOP, WFH and HR-regularized
+   * rows are never changed. Returns how many rows changed.
+   */
+  async finalizeDeviceSyncedDay(day: Date): Promise<number> {
+    if (day >= todayInAppTimezone()) return 0;
+    const rows = await this.prisma.attendanceMaster.findMany({
+      where: {
+        attendanceDate: day,
+        status: AttendanceStatus.PRESENT,
+        firstPunchIn: { not: null },
+        remarks: { startsWith: DEVICE_SYNC_REMARK_PREFIX },
+      },
+      select: { id: true, totalWorkHours: true, lastPunchOut: true },
+    });
+    let changed = 0;
+    for (const r of rows) {
+      const status = this.deviceDayStatus(r.totalWorkHours, !!r.lastPunchOut);
+      if (status === AttendanceStatus.PRESENT) continue;
+      await this.prisma.attendanceMaster.update({ where: { id: r.id }, data: { status } });
+      changed++;
+    }
+    if (changed) {
+      this.logger.log(`Finalized ${changed} device-synced row(s) for ${day.toISOString().slice(0, 10)}.`);
+    }
+    return changed;
+  }
+
+  /** Final status for a completed day from a device: a lone punch (no out) counts as a half day. */
+  private deviceDayStatus(totalHours: number, hasOutPunch: boolean): AttendanceStatus {
+    return hasOutPunch ? this.resolveStatus(totalHours) : AttendanceStatus.HALF_DAY;
   }
 
   async reconcileUserDay(userId: string, day: Date) {
@@ -850,6 +899,7 @@ export class AttendanceService {
    */
   async ingestBiometricDays(days: BiometricDay[]) {
     const lateAfter = Number(process.env.BIOMETRIC_LATE_AFTER_MINUTES) || 9 * 60 + 45;
+    const today = todayInAppTimezone();
     const users = await this.prisma.user.findMany({
       where: { isArchived: false },
       select: { id: true, employeeId: true },
@@ -872,14 +922,20 @@ export class AttendanceService {
         continue;
       }
       const rec = buildDayRecord(day, lateAfter);
+      // Today is still in progress, so it stays PRESENT; the 00:05 job finalizes it.
+      // A past day is complete, so its status comes from the hours.
+      const status =
+        rec.attendanceDate < today
+          ? this.deviceDayStatus(rec.totalWorkHours, !!rec.lastPunchOut)
+          : AttendanceStatus.PRESENT;
       const values = {
         firstPunchIn: rec.firstPunchIn,
         lastPunchOut: rec.lastPunchOut,
         officeHours: rec.totalWorkHours,
         totalWorkHours: rec.totalWorkHours,
-        status: AttendanceStatus.PRESENT,
+        status,
         isLate: rec.isLate,
-        remarks: 'Synced from biometric device',
+        remarks: `${DEVICE_SYNC_REMARK_PREFIX} biometric device`,
       };
       writes.push(
         this.prisma.attendanceMaster.upsert({
