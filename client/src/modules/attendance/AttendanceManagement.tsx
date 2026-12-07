@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { AttendanceHeatmap } from './components/AttendanceHeatmap';
+import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -91,6 +92,9 @@ export function AttendanceManagement() {
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'HR_ADMIN' ||
     hasPermission('attendance:latecomer_control');
+  // Same roles the /attendance/biometric API allows.
+  const canBiometricSync =
+    user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR';
   const canReviewReg =
     isHrAdminOrSuper ||
     user?.role === 'HR_COORDINATOR' ||
@@ -168,7 +172,7 @@ export function AttendanceManagement() {
     const source = heatmapRecords.length > 0 ? heatmapRecords : master;
     let latest = 0;
     for (const r of source) {
-      if (r.remarks?.includes('CPTAMS') && r.updatedAt) {
+      if ((r.remarks?.includes('CPTAMS') || r.remarks?.includes('biometric')) && r.updatedAt) {
         const ts = new Date(r.updatedAt).getTime();
         if (!Number.isNaN(ts) && ts > latest) latest = ts;
       }
@@ -277,6 +281,7 @@ export function AttendanceManagement() {
               Request Regularization
             </button>
           )}
+          {canBiometricSync && <BiometricSyncPanel onSynced={() => void loadData()} />}
           {isHrAdminOrSuper && (
             <button
               type="button"
@@ -366,7 +371,7 @@ export function AttendanceManagement() {
           ))}
           {lastCptamsSync && (
             <span className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Last CPTAMS Sync: <span className="font-semibold text-slate-700 dark:text-slate-200">{lastCptamsSync}</span>
+              Last Attendance Sync: <span className="font-semibold text-slate-700 dark:text-slate-200">{lastCptamsSync}</span>
             </span>
           )}
         </div>

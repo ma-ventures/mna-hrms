@@ -28,6 +28,7 @@ import type { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import type { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
 import type { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
 import type { SitePunchDto } from './dto/site-punch.dto.js';
+import { type BiometricDay, buildDayRecord } from './agent/biometric-ingest.js';
 
 /** Who started a job by hand, as opposed to the scheduler. */
 export interface ManualTrigger {
@@ -47,6 +48,7 @@ const USER_SUMMARY_SELECT = {
   role: true,
   teamId: true,
   team: { select: { id: true, name: true } },
+  employee: { select: { department: { select: { id: true, name: true } } } },
 } satisfies Prisma.UserSelect;
 
 @Injectable()
@@ -223,7 +225,8 @@ export class AttendanceService {
   }
 
   async getMasterRecords(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
-    const scopeWhere = await this.buildUserScope(currentUser);
+    // `mine` only ever narrows to the caller's own rows.
+    const scopeWhere = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
     const dateFilter = this.buildDateRange(query.startDate, query.endDate);
 
     const where = {
@@ -461,13 +464,24 @@ export class AttendanceService {
   }
 
   /**
-   * 09:45 AM Automated Latecomer Engine (Mon-Sat)
+   * 09:45 AM Automated Latecomer Engine (checks each employee's working days:
+   * Monday is week off for Sales; Sunday is week off for all other departments;
+   * company holidays are skipped for everyone).
    */
-  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * 1-6', { timeZone: APP_TIMEZONE })
+  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * *', { timeZone: APP_TIMEZONE })
   async runLatecomerScan(trigger?: ManualTrigger) {
     const today = todayInAppTimezone();
     const tomorrow = new Date(today);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+
+    const holidayToday = await this.prisma.companyHoliday.findUnique({
+      where: { date: today },
+      select: { id: true },
+    });
+    if (holidayToday) {
+      this.logger.log('Morning latecomer scan skipped: company holiday.');
+      return { flaggedCount: 0 };
+    }
 
     const activeUsers = await this.prisma.user.findMany({
       where: {
@@ -475,12 +489,21 @@ export class AttendanceService {
         employmentStatus: EmploymentStatus.ACTIVE,
         role: { not: Role.SUPER_ADMIN },
       },
-      select: { id: true, employeeId: true },
+      select: {
+        id: true,
+        employeeId: true,
+        team: { select: { name: true } },
+        employee: { select: { department: { select: { name: true } } } },
+      },
     });
 
+    const todayDow = today.getUTCDay();
     let flaggedCount = 0;
 
     for (const u of activeUsers) {
+      const deptAndTeam = `${u.employee?.department?.name ?? ''} ${u.team?.name ?? ''}`.toLowerCase();
+      const weekOffDay = deptAndTeam.includes('sales') ? 1 : 0;
+      if (todayDow === weekOffDay) continue;
       const [punchCount, master] = await Promise.all([
         this.prisma.attendanceRawLog.count({
           where: {
@@ -495,6 +518,10 @@ export class AttendanceService {
 
       if (
         punchCount === 0 &&
+        !master?.firstPunchIn &&
+        master?.status !== AttendanceStatus.PRESENT &&
+        master?.status !== AttendanceStatus.WFH &&
+        master?.status !== AttendanceStatus.HALF_DAY &&
         master?.status !== AttendanceStatus.ON_LEAVE &&
         master?.status !== AttendanceStatus.LOP
       ) {
@@ -806,6 +833,61 @@ export class AttendanceService {
     }
 
     return { synced, skipped, total: records.length };
+  }
+
+  /**
+   * Writes biometric employee-days uploaded by the Windows node. Device enroll
+   * "335" matches HRMS employeeId "MNA0335" (digits, leading zeros stripped)
+   * or a plain "335". Days for enroll numbers with no active employee are
+   * reported back, not written.
+   */
+  async ingestBiometricDays(days: BiometricDay[]) {
+    const lateAfter = Number(process.env.BIOMETRIC_LATE_AFTER_MINUTES) || 9 * 60 + 45;
+    const users = await this.prisma.user.findMany({
+      where: { isArchived: false },
+      select: { id: true, employeeId: true },
+    });
+    const byCode = new Map<string, string>();
+    for (const u of users) {
+      if (!u.employeeId) continue;
+      const id = u.employeeId.trim().toLowerCase();
+      byCode.set(id, u.id);
+      const numeric = id.replace(/\D/g, '').replace(/^0+/, '');
+      if (numeric && !byCode.has(numeric)) byCode.set(numeric, u.id);
+    }
+
+    const unmatched = new Set<string>();
+    const writes: Prisma.PrismaPromise<unknown>[] = [];
+    for (const day of days) {
+      const userId = byCode.get(day.enroll.replace(/^0+/, ''));
+      if (!userId) {
+        unmatched.add(day.enroll);
+        continue;
+      }
+      const rec = buildDayRecord(day, lateAfter);
+      const values = {
+        firstPunchIn: rec.firstPunchIn,
+        lastPunchOut: rec.lastPunchOut,
+        officeHours: rec.totalWorkHours,
+        totalWorkHours: rec.totalWorkHours,
+        status: AttendanceStatus.PRESENT,
+        isLate: rec.isLate,
+        remarks: 'Synced from biometric device',
+      };
+      writes.push(
+        this.prisma.attendanceMaster.upsert({
+          where: { userId_attendanceDate: { userId, attendanceDate: rec.attendanceDate } },
+          update: values,
+          create: { userId, attendanceDate: rec.attendanceDate, siteVisitHours: 0, ...values },
+        }),
+      );
+    }
+    // All-or-nothing, so the node never records a half-written batch as done.
+    if (writes.length) await this.prisma.$transaction(writes);
+    return {
+      upserted: writes.length,
+      unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)),
+    };
   }
 
   private toUtcDay(date: Date): Date {

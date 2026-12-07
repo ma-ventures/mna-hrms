@@ -34,12 +34,12 @@ function buildMonthDays(year: number, monthIndex: number) {
   return days;
 }
 
-function getDayCell(date: Date, rec?: AttendanceMasterRecord) {
-  if (date.getUTCDay() === 0) {
+function getDayCell(date: Date, rec: AttendanceMasterRecord | undefined, weekOffDay: number) {
+  if (date.getUTCDay() === weekOffDay) {
     return {
       cls: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60',
       dot: 'bg-sky-500',
-      label: 'Sunday / Holiday',
+      label: weekOffDay === 1 ? 'Monday (Week Off)' : 'Sunday (Week Off)',
       kind: 'holiday' as const,
     };
   }
@@ -84,10 +84,20 @@ export function AttendanceHeatmap({
   onSelectDate,
 }: AttendanceHeatmapProps) {
   const employees = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; code: string }>();
+    const map = new Map<
+      string,
+      { id: string; name: string; code: string; isSales: boolean }
+    >();
     for (const r of records) {
       if (!map.has(r.userId)) {
-        map.set(r.userId, { id: r.userId, name: r.user.name, code: r.user.employeeId });
+        map.set(r.userId, {
+          id: r.userId,
+          name: r.user.name,
+          code: r.user.employeeId,
+          isSales: `${r.user.employee?.department?.name ?? ''} ${r.user.team?.name ?? ''}`
+            .toLowerCase()
+            .includes('sales'),
+        });
       }
     }
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
@@ -123,12 +133,16 @@ export function AttendanceHeatmap({
     [selectedYear, selectedMonth],
   );
 
+  const selectedEmp = employees.find((e) => e.id === selectedUserId);
+  const weekOffDay = selectedEmp?.isSales ? 1 : 0;
+
   const summary = useMemo(() => {
     let present = 0;
     let late = 0;
     let absent = 0;
     let hours = 0;
     for (const d of days) {
+      if (d.getUTCDay() === weekOffDay) continue;
       const rec = byDate.get(d.toISOString().slice(0, 10));
       if (!rec) continue;
       hours += rec.totalWorkHours;
@@ -141,7 +155,7 @@ export function AttendanceHeatmap({
       }
     }
     return { present, late, absent, hours: Math.round(hours * 10) / 10 };
-  }, [days, byDate]);
+  }, [days, byDate, weekOffDay]);
 
   if (!loading && employees.length === 0) return null;
 
@@ -237,7 +251,7 @@ export function AttendanceHeatmap({
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> Present
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-sky-500" /> Sunday / Holiday
+            <span className="h-2 w-2 rounded-full bg-sky-500" /> Week Off / Holiday
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-amber-500" /> Late / Half Day
@@ -275,7 +289,7 @@ export function AttendanceHeatmap({
             : days.map((d) => {
                 const iso = d.toISOString().slice(0, 10);
                 const rec = byDate.get(iso);
-                const cell = getDayCell(d, rec);
+                const cell = getDayCell(d, rec, weekOffDay);
                 const isSelected = selectedDate === iso;
                 return (
                   <button
