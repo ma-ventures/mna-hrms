@@ -13,6 +13,7 @@ import {
   Prisma,
   Role,
 } from '@prisma/client';
+import { todayInAppTimezone } from '../../core/config/app.config.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -283,6 +284,9 @@ export class LeaveService {
     if (end < start) {
       throw new BadRequestException('End date cannot be before start date');
     }
+    if (start < todayInAppTimezone()) {
+      throw new BadRequestException('Leave cannot be applied for a past date.');
+    }
 
     const weekOffDay = await this.getWeekOffDayForUser(currentUser.id);
     const holidayKeys = await this.getHolidayKeys(start, end);
@@ -532,14 +536,35 @@ export class LeaveService {
       throw new ForbiddenException('You can only cancel your own leave request');
     }
 
-    if (request.status !== LeaveStatus.PENDING) {
-      throw new BadRequestException('Only pending leave requests can be cancelled');
-    }
+    let wasApproved = false;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Row lock first, so a cancel and an approval cannot both act on the same request.
+      await tx.leaveRequest.updateMany({
+        where: { id: requestId },
+        data: { updatedAt: new Date() },
+      });
+      const current = await tx.leaveRequest.findUnique({ where: { id: requestId } });
+      if (!current) {
+        throw new NotFoundException('Leave request not found');
+      }
 
-    const updated = await this.prisma.leaveRequest.update({
-      where: { id: requestId },
-      data: { status: LeaveStatus.CANCELLED },
-      include: LEAVE_REQUEST_INCLUDE,
+      if (current.status === LeaveStatus.APPROVED) {
+        if (current.startDate <= todayInAppTimezone()) {
+          throw new BadRequestException(
+            'This leave has already started and can no longer be cancelled.',
+          );
+        }
+        wasApproved = true;
+        await this.reverseApprovedLeave(tx, current);
+      } else if (current.status !== LeaveStatus.PENDING) {
+        throw new BadRequestException(`Leave request is already ${current.status}`);
+      }
+
+      return tx.leaveRequest.update({
+        where: { id: requestId },
+        data: { status: LeaveStatus.CANCELLED },
+        include: LEAVE_REQUEST_INCLUDE,
+      });
     });
 
     await this.auditService.log({
@@ -548,10 +573,195 @@ export class LeaveService {
       actionType: 'LEAVE_CANCELLED',
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
-      newValuePayload: { leaveRequestId: requestId },
+      oldValuePayload: { status: wasApproved ? LeaveStatus.APPROVED : LeaveStatus.PENDING },
+      newValuePayload: { leaveRequestId: requestId, status: LeaveStatus.CANCELLED },
     });
 
+    if (wasApproved) {
+      const from = updated.startDate.toISOString().slice(0, 10);
+      const to = updated.endDate.toISOString().slice(0, 10);
+      await this.notificationsService.notifyRoles(
+        [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
+        {
+          title: 'Approved Leave Cancelled',
+          message: `${updated.user.name} cancelled an approved ${updated.leaveType} leave (${from} to ${to}).`,
+          type: 'LEAVE_CANCELLED',
+          link: '/leave',
+        },
+      );
+    }
+
     return updated;
+  }
+
+  /** What each working day of an approved leave is marked as in attendance. */
+  private attendanceMarkFor(leaveType: LeaveType): { status: AttendanceStatus; remarks: string } {
+    if (leaveType === LeaveType.HALF_DAY) {
+      return {
+        status: AttendanceStatus.HALF_DAY,
+        remarks: 'Approved Half Day leave (0.5 day salary deducted)',
+      };
+    }
+    if (leaveType === LeaveType.WFH) {
+      return {
+        status: AttendanceStatus.WFH,
+        remarks: 'Approved Work From Home (no salary deduction)',
+      };
+    }
+    return { status: AttendanceStatus.LOP, remarks: 'Approved LOP leave (salary deducted)' };
+  }
+
+  /** Moves the used-leave count of an approved leave up or down by `days`. */
+  private async adjustUsedDays(
+    tx: Prisma.TransactionClient,
+    leave: { userId: string; leaveType: LeaveType; startDate: Date },
+    days: number,
+  ) {
+    if (leave.leaveType === LeaveType.WFH || days === 0) return;
+    const where = {
+      userId: leave.userId,
+      leaveType: LeaveType.LOP,
+      year: leave.startDate.getUTCFullYear(),
+    };
+    if (days > 0) {
+      await tx.leaveBalance.updateMany({ where, data: { usedDays: { increment: days } } });
+    } else {
+      // Never below zero, whatever the history of the balance row.
+      await tx.leaveBalance.updateMany({
+        where: { ...where, usedDays: { gte: -days } },
+        data: { usedDays: { decrement: -days } },
+      });
+    }
+  }
+
+  /** Undoes what approval did: the used-leave count and the attendance marks. */
+  private async reverseApprovedLeave(
+    tx: Prisma.TransactionClient,
+    leave: {
+      userId: string;
+      leaveType: LeaveType;
+      startDate: Date;
+      endDate: Date;
+      totalDays: number;
+    },
+  ) {
+    await this.adjustUsedDays(tx, leave, -leave.totalDays);
+    await tx.attendanceMaster.deleteMany({
+      where: {
+        userId: leave.userId,
+        attendanceDate: { gte: leave.startDate, lte: leave.endDate },
+        status: this.attendanceMarkFor(leave.leaveType).status,
+      },
+    });
+  }
+
+  /**
+   * After holidays are added or removed between two dates, brings every pending
+   * or approved leave that touches those dates back in line: the day count, the
+   * used-leave count and the attendance marks. A leave left with no working day
+   * is cancelled.
+   */
+  private async resyncLeavesAfterHolidayChange(from: Date, to: Date, actorUserId: string) {
+    const affected = await this.prisma.leaveRequest.findMany({
+      where: {
+        status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] },
+        startDate: { lte: to },
+        endDate: { gte: from },
+      },
+      select: { id: true, userId: true },
+    });
+
+    for (const { id, userId } of affected) {
+      const weekOffDay = await this.getWeekOffDayForUser(userId);
+
+      const change = await this.prisma.$transaction(async (tx) => {
+        await tx.leaveRequest.updateMany({ where: { id }, data: { updatedAt: new Date() } });
+        const leave = await tx.leaveRequest.findUnique({ where: { id } });
+        if (
+          !leave ||
+          (leave.status !== LeaveStatus.PENDING && leave.status !== LeaveStatus.APPROVED)
+        ) {
+          return null;
+        }
+
+        const holidays = await tx.companyHoliday.findMany({
+          where: { date: { gte: leave.startDate, lte: leave.endDate } },
+          select: { date: true },
+        });
+        const holidayKeys = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
+        const workingDays = this.countLeaveDays(
+          leave.startDate,
+          leave.endDate,
+          weekOffDay,
+          holidayKeys,
+        );
+        const newTotal = leave.leaveType === LeaveType.HALF_DAY ? workingDays * 0.5 : workingDays;
+        if (newTotal === leave.totalDays) return null;
+
+        const isApproved = leave.status === LeaveStatus.APPROVED;
+
+        if (newTotal <= 0) {
+          if (isApproved) await this.reverseApprovedLeave(tx, leave);
+          await tx.leaveRequest.update({
+            where: { id },
+            data: { status: LeaveStatus.CANCELLED },
+          });
+          return { leave, newTotal: 0, cancelled: true };
+        }
+
+        if (isApproved) {
+          await this.adjustUsedDays(tx, leave, newTotal - leave.totalDays);
+
+          // Only the days whose holiday status changed need their attendance mark fixed.
+          const mark = this.attendanceMarkFor(leave.leaveType);
+          const cursor = new Date(Math.max(from.getTime(), leave.startDate.getTime()));
+          const last = new Date(Math.min(to.getTime(), leave.endDate.getTime()));
+          while (cursor <= last) {
+            const day = new Date(cursor);
+            const where = { userId_attendanceDate: { userId, attendanceDate: day } };
+            if (holidayKeys.has(day.toISOString().slice(0, 10))) {
+              await tx.attendanceMaster.deleteMany({
+                where: { userId, attendanceDate: day, status: mark.status },
+              });
+            } else if (day.getUTCDay() !== weekOffDay) {
+              await tx.attendanceMaster.upsert({
+                where,
+                update: mark,
+                create: { userId, attendanceDate: day, ...mark },
+              });
+            }
+            cursor.setUTCDate(cursor.getUTCDate() + 1);
+          }
+        }
+
+        await tx.leaveRequest.update({ where: { id }, data: { totalDays: newTotal } });
+        return { leave, newTotal, cancelled: false };
+      });
+
+      if (!change) continue;
+
+      const { leave, newTotal, cancelled } = change;
+      const range = `${leave.startDate.toISOString().slice(0, 10)} to ${leave.endDate.toISOString().slice(0, 10)}`;
+      await this.auditService.log({
+        actorUserId,
+        targetUserId: userId,
+        actionType: cancelled ? 'LEAVE_CANCELLED_BY_HOLIDAY' : 'LEAVE_DAYS_RECALCULATED',
+        oldValuePayload: { totalDays: leave.totalDays, status: leave.status },
+        newValuePayload: {
+          leaveRequestId: id,
+          totalDays: newTotal,
+          status: cancelled ? LeaveStatus.CANCELLED : leave.status,
+        },
+      });
+      await this.notificationsService.notifyUser(userId, {
+        title: cancelled ? 'Leave Cancelled (Company Holiday)' : 'Leave Days Updated',
+        message: cancelled
+          ? `Your ${leave.leaveType} leave (${range}) was cancelled because the date is now a company holiday. No leave is needed.`
+          : `Your ${leave.leaveType} leave (${range}) now counts as ${newTotal} day(s) instead of ${leave.totalDays}, because the company holiday list changed.`,
+        type: 'LEAVE_UPDATED',
+        link: '/leave',
+      });
+    }
   }
 
   private async applyStageDecision(
@@ -600,38 +810,12 @@ export class LeaveService {
       }
 
       if (nextOverallStatus === LeaveStatus.APPROVED) {
-        if (current.leaveType !== LeaveType.WFH) {
-          const year = current.startDate.getUTCFullYear();
-          const lopBalance = await tx.leaveBalance.findUnique({
-            where: {
-              userId_leaveType_year: {
-                userId: current.userId,
-                leaveType: LeaveType.LOP,
-                year,
-              },
-            },
-          });
-
-          if (lopBalance) {
-            await tx.leaveBalance.update({
-              where: { id: lopBalance.id },
-              data: {
-                usedDays: { increment: current.totalDays },
-              },
-            });
-          }
-        }
+        await this.adjustUsedDays(tx, current, current.totalDays);
 
         // Sync every approved leave date into attendance_master
-        let attendanceStatus: AttendanceStatus = AttendanceStatus.LOP;
-        let attendanceRemarks = 'Approved LOP leave (salary deducted)';
-        if (current.leaveType === LeaveType.HALF_DAY) {
-          attendanceStatus = AttendanceStatus.HALF_DAY;
-          attendanceRemarks = 'Approved Half Day leave (0.5 day salary deducted)';
-        } else if (current.leaveType === LeaveType.WFH) {
-          attendanceStatus = AttendanceStatus.WFH;
-          attendanceRemarks = 'Approved Work From Home (no salary deduction)';
-        }
+        const { status: attendanceStatus, remarks: attendanceRemarks } = this.attendanceMarkFor(
+          current.leaveType,
+        );
 
         const applicantMeta = await tx.user.findUnique({
           where: { id: current.userId },
@@ -927,6 +1111,8 @@ export class LeaveService {
       createdList.push(item);
     }
 
+    await this.resyncLeavesAfterHolidayChange(start, end, actorUserId);
+
     const first = createdList[0];
     const isMultiDay = Boolean(body.endDate && body.endDate !== body.date);
 
@@ -976,6 +1162,8 @@ export class LeaveService {
       userAgent: meta?.userAgent,
       oldValuePayload: { id: deleted.id, date: deleted.date, title: deleted.title },
     });
+    // The day is a working day again, so leaves across it count it once more.
+    await this.resyncLeavesAfterHolidayChange(deleted.date, deleted.date, actorUserId);
     return { success: true };
   }
 }
