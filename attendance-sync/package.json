@@ -1,0 +1,15 @@
+{
+  "name": "attendance-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node --env-file=.env sync.mjs --once",
+    "watch": "node --env-file=.env sync.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "mssql": "^12.2.0",
+    "mysql2": "^3.22.0"
+  }
+}

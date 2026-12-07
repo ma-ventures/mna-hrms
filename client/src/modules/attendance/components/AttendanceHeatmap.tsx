@@ -11,11 +11,18 @@ interface AttendanceHeatmapProps {
   onSelectDate?: (isoDate: string | null, userId: string) => void;
 }
 
-const MONTH_OPTIONS = [
-  { value: '2026-11', label: 'December 2026', year: 2026, month: 11 },
-  { value: '2026-10', label: 'November 2026', year: 2026, month: 10 },
-  { value: '2026-09', label: 'October 2026', year: 2026, month: 9 },
-];
+const CURRENT_YEAR = new Date().getFullYear();
+const CURRENT_MONTH = new Date().getMonth();
+
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, monthIdx) => ({
+  value: String(monthIdx),
+  label: new Date(CURRENT_YEAR, monthIdx, 1).toLocaleString('en-US', { month: 'long' }),
+}));
+
+const YEAR_OPTIONS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1].map((y) => ({
+  value: String(y),
+  label: String(y),
+}));
 
 function buildMonthDays(year: number, monthIndex: number) {
   const days: Date[] = [];
@@ -87,7 +94,8 @@ export function AttendanceHeatmap({
   }, [records]);
 
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState('2026-10');
+  const [selectedMonth, setSelectedMonth] = useState(String(CURRENT_MONTH));
+  const [selectedYear, setSelectedYear] = useState(String(CURRENT_YEAR));
 
   useEffect(() => {
     if (!canSelectEmployee && currentUserId) {
@@ -110,11 +118,9 @@ export function AttendanceHeatmap({
     return map;
   }, [records, selectedUserId]);
 
-  const activeMonth =
-    MONTH_OPTIONS.find((m) => m.value === selectedMonth) ?? MONTH_OPTIONS[1];
   const days = useMemo(
-    () => buildMonthDays(activeMonth.year, activeMonth.month),
-    [activeMonth],
+    () => buildMonthDays(Number(selectedYear), Number(selectedMonth)),
+    [selectedYear, selectedMonth],
   );
 
   const summary = useMemo(() => {
@@ -176,11 +182,14 @@ export function AttendanceHeatmap({
               <SelectDropdown
                 value={selectedMonth}
                 onChange={setSelectedMonth}
-                className="w-40"
-                options={MONTH_OPTIONS.map((m) => ({
-                  value: m.value,
-                  label: m.label,
-                }))}
+                className="w-36"
+                options={MONTH_OPTIONS}
+              />
+              <SelectDropdown
+                value={selectedYear}
+                onChange={setSelectedYear}
+                className="w-24"
+                options={YEAR_OPTIONS}
               />
             </>
           )}
