@@ -17,8 +17,11 @@ export const recruitmentApi = {
     teamLeaderId?: string;
     teamLeaderName?: string;
   }): Promise<RecruitmentStats> => {
+    // Always ask the server: this page reloads itself to show walk-ins as they
+    // arrive, and a saved copy would hide them for up to 15 seconds.
     return httpClient.get<RecruitmentStats>('/recruitment/stats', {
       params,
+      noCache: true,
     });
   },
 
@@ -39,7 +42,7 @@ export const recruitmentApi = {
     limit: number;
     totalPages: number;
   }> => {
-    return httpClient.get('/recruitment/candidates', { params });
+    return httpClient.get('/recruitment/candidates', { params, noCache: true });
   },
 
   getCandidates: async (params?: {
