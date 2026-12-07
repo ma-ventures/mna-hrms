@@ -28,6 +28,7 @@ import { lettersApi } from '../letters/letters.api';
 import type { OfficialLetter } from '../letters/types';
 import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
+import { TodayPunchesCard } from './components/TodayPunchesCard';
 
 export function Dashboard() {
   const { user, employeeMode } = useAuth();
@@ -57,6 +58,8 @@ export function Dashboard() {
       const monthStartStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       const monthEndStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      // The API scopes by the real role, so an HR user in Employee View gets
+      // everyone's rows; keep only the signed-in user's own.
       attendanceApi
         .getMaster({ startDate: monthStartStr, endDate: monthEndStr, mine: true })
         .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
@@ -129,12 +132,17 @@ export function Dashboard() {
     () => activeEmployees.reduce((sum, e) => sum + Number(e.salary || 0), 0),
     [activeEmployees],
   );
+  // Every active employee whose KYC isn't verified yet, including those who
+  // haven't uploaded anything; the subset with uploads waiting for review is
+  // shown separately.
   const pendingKycCount = useMemo(
+    () => activeEmployees.filter((e) => !e.kycVerified).length,
+    [activeEmployees],
+  );
+  const kycAwaitingReviewCount = useMemo(
     () =>
       activeEmployees.filter(
-        (e) =>
-          !e.kycVerified &&
-          (e.documents || []).some((d) => !d.isVerified),
+        (e) => !e.kycVerified && (e.documents || []).some((d) => !d.isVerified),
       ).length,
     [activeEmployees],
   );
@@ -237,7 +245,7 @@ export function Dashboard() {
         {
           title: 'Pending KYC Docs',
           value: String(pendingKycCount),
-          sub: 'Employees with unverified docs',
+          sub: `Not KYC-verified · ${kycAwaitingReviewCount} with docs to review`,
           icon: ShieldCheck,
           accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
         },
@@ -275,7 +283,7 @@ export function Dashboard() {
         {
           title: 'Pending KYC',
           value: String(pendingKycCount),
-          sub: 'Documents awaiting review',
+          sub: `${kycAwaitingReviewCount} with documents awaiting review`,
           icon: ShieldCheck,
           accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
         },
@@ -690,6 +698,12 @@ export function Dashboard() {
 
         {/* Right Column: Company Holidays + Who's Out Today (Team Lead) */}
         <div className="space-y-6">
+          <TodayPunchesCard
+            personal={activeScope === 'EMPLOYEE'}
+            userId={user.id}
+            showSyncStatus={activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR'}
+          />
+
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -734,6 +748,7 @@ export function Dashboard() {
             const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
             const approvedThisMonth = leaves.filter(
               (l) =>
+                l.userId === user.id &&
                 l.status === 'APPROVED' &&
                 (String(l.startDate).startsWith(monthPrefix) ||
                   String(l.endDate).startsWith(monthPrefix)),

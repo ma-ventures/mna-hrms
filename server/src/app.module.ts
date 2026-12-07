@@ -34,9 +34,22 @@ import { LettersModule } from './modules/letters/letters.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
+/**
+ * Scheduled jobs (the @Cron methods) run only when ENABLE_SCHEDULED_JOBS=true.
+ *
+ * Why: every running copy of the server (each developer's laptop, staging,
+ * production) shares the same database. With crons always on, each copy ran
+ * every job: the 09:45 scan wrote ABSENT rows several times (and older copies
+ * wrote them on week-offs), and reminder/rejection emails could go out more
+ * than once. Turn this on for exactly one server: production.
+ * The manual "run now" endpoints keep working either way.
+ */
+export const SCHEDULED_JOBS_ENABLED = process.env.ENABLE_SCHEDULED_JOBS === 'true';
+
 @Module({
   imports: [
-    ScheduleModule.forRoot(),
+    // Without ScheduleModule the @Cron decorators are inert, so this one switch covers every job.
+    ...(SCHEDULED_JOBS_ENABLED ? [ScheduleModule.forRoot()] : []),
     ThrottlerModule.forRoot({
       throttlers: [DEFAULT_RATE_LIMIT],
       getTracker: trackByUserOrIp,

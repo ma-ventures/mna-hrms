@@ -1,7 +1,9 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
-import { AttendanceHeatmap } from './components/AttendanceHeatmap';
+import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
+import { BiometricSyncPanel } from './components/BiometricSyncPanel';
+import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { Pagination } from '../../components/ui/Pagination';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -40,7 +42,7 @@ function statusBadge(status: AttendanceStatus) {
 }
 
 function formatDate(iso?: string | null) {
-  if (!iso) return 'â€”';
+  if (!iso) return '—';
   return new Date(iso).toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -50,7 +52,7 @@ function formatDate(iso?: string | null) {
 }
 
 function formatTime(iso?: string | null) {
-  if (!iso) return 'â€”';
+  if (!iso) return '—';
   return new Date(iso).toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -79,6 +81,12 @@ export function AttendanceManagement() {
     'master' | 'raw' | 'site-visits' | 'regularizations'
   >('master');
 
+  // Daily Master "Day view": one date, Present and Absent side by side.
+  const [masterView, setMasterView] = useState<'day' | 'history'>('day');
+  const [dayDate, setDayDate] = useState(istToday);
+  const [dayRecords, setDayRecords] = useState<AttendanceMasterRecord[]>([]);
+  const [dayLoading, setDayLoading] = useState(false);
+
   // Regularization Modal
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -91,24 +99,46 @@ export function AttendanceManagement() {
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'HR_ADMIN' ||
     hasPermission('attendance:latecomer_control');
+  // Same roles the /attendance/biometric API allows.
+  const canBiometricSync =
+    user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR';
   const canReviewReg =
     isHrAdminOrSuper ||
     user?.role === 'HR_COORDINATOR' ||
     user?.role === 'TEAM_LEADER';
 
+  // The calendar loads exactly the month it shows. It used to take the newest 200
+  // rows company-wide, which for HR cut off everything before the last ~4 days.
+  const heatmapRangeRef = useRef(monthRange(new Date().getFullYear(), new Date().getMonth()));
+  const loadHeatmap = useCallback(async () => {
+    try {
+      setHeatmapRecords((await attendanceApi.getMaster(heatmapRangeRef.current)) || []);
+    } catch {
+      setHeatmapRecords([]);
+    }
+  }, []);
+  const onHeatmapMonthChange = useCallback(
+    (range: { startDate: string; endDate: string }) => {
+      const cur = heatmapRangeRef.current;
+      if (cur.startDate === range.startDate && cur.endDate === range.endDate) return;
+      heatmapRangeRef.current = range;
+      void loadHeatmap();
+    },
+    [loadHeatmap],
+  );
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [mRes, allMasterRes, rRes, sRes, regRes] = await Promise.all([
+      void loadHeatmap();
+      const [mRes, rRes, sRes, regRes] = await Promise.all([
         attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE }),
-        attendanceApi.getMaster(),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
       ]);
       setMaster(mRes.data);
-      setHeatmapRecords(allMasterRes);
       setMasterTotal(mRes.total);
       setRawLogs(rRes);
       setSiteVisits(sRes);
@@ -120,11 +150,26 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [masterPage]);
+  }, [masterPage, loadHeatmap]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const loadDay = useCallback(async () => {
+    setDayLoading(true);
+    try {
+      setDayRecords((await attendanceApi.getMaster({ startDate: dayDate, endDate: dayDate })) || []);
+    } catch {
+      setDayRecords([]);
+    } finally {
+      setDayLoading(false);
+    }
+  }, [dayDate]);
+
+  useEffect(() => {
+    void loadDay();
+  }, [loadDay]);
 
   const visibleHeatmapRecords = useMemo(
     () =>
@@ -163,6 +208,25 @@ export function AttendanceManagement() {
     }),
     [visibleMaster, siteVisits, regularizations],
   );
+
+  const lastCptamsSync = useMemo(() => {
+    const source = heatmapRecords.length > 0 ? heatmapRecords : master;
+    let latest = 0;
+    for (const r of source) {
+      if ((r.remarks?.includes('CPTAMS') || r.remarks?.includes('biometric')) && r.updatedAt) {
+        const ts = new Date(r.updatedAt).getTime();
+        if (!Number.isNaN(ts) && ts > latest) latest = ts;
+      }
+    }
+    if (!latest) return null;
+    return new Date(latest).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }, [heatmapRecords, master]);
 
   const handleRegSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -240,7 +304,10 @@ export function AttendanceManagement() {
           <button
             type="button"
             disabled={loading}
-            onClick={() => void loadData()}
+            onClick={() => {
+              void loadData();
+              void loadDay();
+            }}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -258,6 +325,12 @@ export function AttendanceManagement() {
               Request Regularization
             </button>
           )}
+          {canBiometricSync && <BiometricSyncPanel
+              onSynced={() => {
+                void loadData();
+                void loadDay();
+              }}
+            />}
           {isHrAdminOrSuper && (
             <button
               type="button"
@@ -316,6 +389,7 @@ export function AttendanceManagement() {
         canSelectEmployee={canReviewReg && !employeeMode}
         currentUserId={user?.id}
         selectedDate={heatmapDateFilter?.date ?? null}
+        onMonthChange={onHeatmapMonthChange}
         onSelectDate={(date, userId) => {
           setActiveTab('master');
           setHeatmapDateFilter(date ? { date, userId } : null);
@@ -345,9 +419,36 @@ export function AttendanceManagement() {
               {t.label}
             </button>
           ))}
+          {lastCptamsSync && (
+            <span className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Last Attendance Sync: <span className="font-semibold text-slate-700 dark:text-slate-200">{lastCptamsSync}</span>
+            </span>
+          )}
         </div>
 
         {activeTab === 'master' && (
+          <>
+          {!employeeMode && canReviewReg && !heatmapDateFilter && (
+            <div className="px-4 pt-3 flex items-center gap-1.5">
+              {(['day', 'history'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setMasterView(v)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    masterView === v
+                      ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {v === 'day' ? 'Day view' : 'History'}
+                </button>
+              ))}
+            </div>
+          )}
+          {!employeeMode && canReviewReg && !heatmapDateFilter && masterView === 'day' ? (
+            <DailyPresenceBoard date={dayDate} onDateChange={setDayDate} records={dayRecords} loading={dayLoading} />
+          ) : (
           <>
           {heatmapDateFilter && (
             <div className="px-4 py-2.5 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
@@ -415,7 +516,7 @@ export function AttendanceManagement() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-slate-500">{row.remarks ?? 'â€”'}</td>
+                      <td className="py-3 px-4 text-slate-500">{row.remarks ?? '—'}</td>
                     </tr>
                   ))
                 )}
@@ -429,6 +530,8 @@ export function AttendanceManagement() {
               pageSize={MASTER_PAGE_SIZE}
               onPageChange={setMasterPage}
             />
+          )}
+          </>
           )}
           </>
         )}

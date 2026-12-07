@@ -47,7 +47,7 @@ export class DeviceKeyGuard implements CanActivate {
 }
 
 /** Compares in constant time; hashing first makes both sides the same length. */
-function sameKey(provided: string, expected: string): boolean {
+export function sameKey(provided: string, expected: string): boolean {
   const digest = (value: string) => createHash('sha256').update(value).digest();
   return timingSafeEqual(digest(provided), digest(expected));
 }
