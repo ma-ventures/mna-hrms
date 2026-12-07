@@ -99,7 +99,7 @@ export function buildPayslipHtml(
   .lh-about { margin-top: 14px; text-align: center; font-size: 9.5px; line-height: 1.45; color: #4b5563; }
 
   .watermark { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-    justify-content: center; opacity: .08; pointer-events: none; z-index: 0; }
+    justify-content: center; opacity: .13; pointer-events: none; z-index: 0; }
   .watermark img { width: 260px; height: 260px; object-fit: contain; }
   .watermark span { font-size: 36px; letter-spacing: .28em; color: #d4b483; font-weight: 500; margin-top: 8px; }
 

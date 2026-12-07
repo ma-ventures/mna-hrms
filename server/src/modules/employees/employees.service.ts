@@ -425,6 +425,30 @@ Mark Anthony Ventures`;
       assertCanAssignRole(currentUser.role, dto.role, employee.user.role);
     }
 
+    // The email is the sign-in ID and where password-reset codes are sent, so
+    // changing it hands over the account. Only HR Admin / Super Admin may do it,
+    // and only a Super Admin may do it to another admin's account.
+    const oldEmail = employee.user.email;
+    const newEmail = dto.email?.trim().toLowerCase();
+    const emailChanged = newEmail !== undefined && newEmail !== oldEmail.toLowerCase();
+    if (emailChanged) {
+      if (!isHrOrAdmin) {
+        throw new ForbiddenException('Only HR Admin or SuperAdmin can change an email address');
+      }
+      if (currentUser.role !== AppRole.SUPER_ADMIN && isPrivilegedRole(employee.user.role)) {
+        throw new ForbiddenException(
+          'Only a SuperAdmin can change the email of an HR Admin or SuperAdmin account',
+        );
+      }
+      const taken = await this.prisma.user.findFirst({
+        where: { email: newEmail, NOT: { id: employee.userId } },
+        select: { id: true },
+      });
+      if (taken) {
+        throw new ConflictException('Another employee already uses this email address');
+      }
+    }
+
     let roleIdUpdate: string | undefined;
     if (dto.role) {
       const roleDef = await this.prisma.roleDefinition.findUnique({
@@ -449,6 +473,7 @@ Mark Anthony Ventures`;
     const updated = await this.prisma.$transaction(async (tx) => {
       if (
         dto.name !== undefined ||
+        emailChanged ||
         dto.phone !== undefined ||
         dto.role !== undefined ||
         dto.teamId !== undefined
@@ -457,6 +482,7 @@ Mark Anthony Ventures`;
           where: { id: employee.userId },
           data: {
             ...(dto.name !== undefined ? { name: dto.name } : {}),
+            ...(emailChanged ? { email: newEmail } : {}),
             ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
             ...(dto.role !== undefined ? { role: dto.role as unknown as Role } : {}),
             ...(roleIdUpdate ? { roleId: roleIdUpdate } : {}),
@@ -506,6 +532,19 @@ Mark Anthony Ventures`;
         updatedFields: Object.keys(dto),
       },
     });
+
+    if (emailChanged) {
+      // Its own entry, with both addresses, because it changes how the person signs in.
+      await this.auditService.log({
+        actorUserId: currentUser.id,
+        targetUserId: employee.userId,
+        actionType: 'EMPLOYEE_EMAIL_CHANGED',
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        oldValuePayload: { email: oldEmail },
+        newValuePayload: { email: newEmail },
+      });
+    }
 
     return this.sanitizeEmployee(updated, currentUser);
   }

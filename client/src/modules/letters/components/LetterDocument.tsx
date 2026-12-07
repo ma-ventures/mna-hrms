@@ -75,7 +75,7 @@ export function LetterDocument({
       {(showWatermark || isExperience || isOffer || isRelieving) && (
         <div
           className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none"
-          style={{ opacity: 0.08 }}
+          style={{ opacity: 0.13 }}
         >
           <div className="flex flex-col items-center">
             <img
