@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { AttendanceHeatmap } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
+import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
@@ -80,6 +81,12 @@ export function AttendanceManagement() {
     'master' | 'raw' | 'site-visits' | 'regularizations'
   >('master');
 
+  // Daily Master "Day view": one date, Present and Absent side by side.
+  const [masterView, setMasterView] = useState<'day' | 'history'>('day');
+  const [dayDate, setDayDate] = useState(istToday);
+  const [dayRecords, setDayRecords] = useState<AttendanceMasterRecord[]>([]);
+  const [dayLoading, setDayLoading] = useState(false);
+
   // Regularization Modal
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -129,6 +136,21 @@ export function AttendanceManagement() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const loadDay = useCallback(async () => {
+    setDayLoading(true);
+    try {
+      setDayRecords((await attendanceApi.getMaster({ startDate: dayDate, endDate: dayDate })) || []);
+    } catch {
+      setDayRecords([]);
+    } finally {
+      setDayLoading(false);
+    }
+  }, [dayDate]);
+
+  useEffect(() => {
+    void loadDay();
+  }, [loadDay]);
 
   const visibleHeatmapRecords = useMemo(
     () =>
@@ -263,7 +285,10 @@ export function AttendanceManagement() {
           <button
             type="button"
             disabled={loading}
-            onClick={() => void loadData()}
+            onClick={() => {
+              void loadData();
+              void loadDay();
+            }}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -281,7 +306,12 @@ export function AttendanceManagement() {
               Request Regularization
             </button>
           )}
-          {canBiometricSync && <BiometricSyncPanel onSynced={() => void loadData()} />}
+          {canBiometricSync && <BiometricSyncPanel
+              onSynced={() => {
+                void loadData();
+                void loadDay();
+              }}
+            />}
           {isHrAdminOrSuper && (
             <button
               type="button"
@@ -378,6 +408,28 @@ export function AttendanceManagement() {
 
         {activeTab === 'master' && (
           <>
+          {!employeeMode && canReviewReg && !heatmapDateFilter && (
+            <div className="px-4 pt-3 flex items-center gap-1.5">
+              {(['day', 'history'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setMasterView(v)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    masterView === v
+                      ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {v === 'day' ? 'Day view' : 'History'}
+                </button>
+              ))}
+            </div>
+          )}
+          {!employeeMode && canReviewReg && !heatmapDateFilter && masterView === 'day' ? (
+            <DailyPresenceBoard date={dayDate} onDateChange={setDayDate} records={dayRecords} loading={dayLoading} />
+          ) : (
+          <>
           {heatmapDateFilter && (
             <div className="px-4 py-2.5 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
               <span className="font-semibold text-sky-800 dark:text-sky-200">
@@ -458,6 +510,8 @@ export function AttendanceManagement() {
               pageSize={MASTER_PAGE_SIZE}
               onPageChange={setMasterPage}
             />
+          )}
+          </>
           )}
           </>
         )}
