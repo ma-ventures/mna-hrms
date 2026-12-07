@@ -1,4 +1,5 @@
 import type { OfficialLetter } from '../types';
+import hrStampImg from '../../../assets/hr-stamp.png';
 
 interface LetterDocumentProps {
   letter: Partial<OfficialLetter>;
@@ -747,89 +748,13 @@ export function LetterDocument({
                 {isOffer ? 'For M and A Ventures' : 'For Mark Anthony Ventures'}
               </div>
 
-            {/* Official Blue Circular Stamp with Signature Inside */}
+            {/* Official company stamp with the signature (scanned original) */}
             <div style={{ margin: '8px 0 14px 4px' }}>
-              <svg
-                width="116"
-                height="116"
-                viewBox="0 0 120 120"
-                xmlns="http://www.w3.org/2000/svg"
-                style={{ transform: 'rotate(-6deg)' }}
-              >
-                <defs>
-                  <path id="stampTopArc" d="M 22,60 A 38,38 0 1,1 98,60" />
-                  <path id="stampBottomArc" d="M 22,64 A 38,38 0 0,0 98,64" />
-                </defs>
-
-                {/* Outer & Inner Blue Stamp Rings */}
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="52"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="2.2"
-                />
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="48"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="0.9"
-                />
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="31"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="1.2"
-                />
-
-                {/* Top Curved Text: M & A VENTURES */}
-                <text
-                  fill="#1d4ed8"
-                  fontSize="10.2"
-                  fontWeight="700"
-                  letterSpacing="1.1"
-                  fontFamily="Arial, Helvetica, sans-serif"
-                >
-                  <textPath href="#stampTopArc" startOffset="50%" textAnchor="middle">
-                    M &amp; A VENTURES
-                  </textPath>
-                </text>
-
-                {/* Bottom Curved Text: BANGALORE */}
-                <text
-                  fill="#1d4ed8"
-                  fontSize="9.8"
-                  fontWeight="700"
-                  letterSpacing="1.6"
-                  fontFamily="Arial, Helvetica, sans-serif"
-                >
-                  <textPath href="#stampBottomArc" startOffset="50%" textAnchor="middle">
-                    BANGALORE
-                  </textPath>
-                </text>
-
-                {/* Side Dots */}
-                <circle cx="20" cy="60" r="1.5" fill="#1d4ed8" />
-                <circle cx="100" cy="60" r="1.5" fill="#1d4ed8" />
-
-                {/* Signature Inside Stamp */}
-                <text
-                  x="60"
-                  y="64"
-                  textAnchor="middle"
-                  fill="#1e40af"
-                  fontSize="12.5"
-                  fontStyle="italic"
-                  fontFamily="Georgia, 'Times New Roman', serif"
-                >
-                  ShilpaKumari
-                </text>
-              </svg>
+              <img
+                src={hrStampImg}
+                alt="M & A Ventures, Bangalore: company stamp and authorised signature"
+                style={{ width: '128px', height: 'auto', display: 'block' }}
+              />
             </div>
 
             <div style={{ marginTop: '14px', fontSize: '12.5px', color: '#111827' }}>{hrName}</div>

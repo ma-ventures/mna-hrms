@@ -1,4 +1,5 @@
 import logoImg from '../../assets/malogo.png';
+import hrStampImg from '../../assets/hr-stamp.png';
 import type { OfficialLetterItem, PayslipItem } from './types';
 
 const MONTHS = [
@@ -30,23 +31,29 @@ function escapeHtml(value: string) {
     .replace(/"/g, '&quot;');
 }
 
-async function resolveLogoDataUrl(): Promise<string> {
-  if (logoImg.startsWith('data:')) return logoImg;
+async function toDataUrl(src: string): Promise<string> {
+  if (src.startsWith('data:')) return src;
   try {
-    const res = await fetch(logoImg);
+    const res = await fetch(src);
     const blob = await res.blob();
     return await new Promise<string>((resolve) => {
       const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : logoImg);
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : src);
       reader.readAsDataURL(blob);
     });
   } catch {
-    return logoImg;
+    return src;
   }
 }
 
+const resolveLogoDataUrl = () => toDataUrl(logoImg);
+
 /** Builds the official Mark Anthony Ventures Salary Slip HTML document. */
-export function buildPayslipHtml(slip: PayslipItem, logoSrc: string = logoImg): string {
+export function buildPayslipHtml(
+  slip: PayslipItem,
+  logoSrc: string = logoImg,
+  stampSrc: string = hrStampImg,
+): string {
   const monthYear = `${MONTHS[slip.month - 1]} ${slip.year}`;
   const designation = slip.user.employee?.jobTitle ?? slip.user.role;
   const totalEarnings = slip.monthlyGross + slip.bonus;
@@ -109,7 +116,7 @@ export function buildPayslipHtml(slip: PayslipItem, logoSrc: string = logoImg): 
 
   .sig-top { margin: 30px 0 12px; font-size: 12.5px; font-weight: 700; color: #111827; }
   .stamp { margin: 8px 0 14px 4px; }
-  .stamp svg { display: block; transform: rotate(-6deg); }
+  .stamp img { display: block; width: 128px; height: auto; }
   .sig-name { margin: 0; font-size: 12.5px; color: #111827; }
   .sig-title { margin: 8px 0 0; font-size: 12.5px; color: #1f2937; }
 
@@ -171,24 +178,7 @@ export function buildPayslipHtml(slip: PayslipItem, logoSrc: string = logoImg): 
     <p class="sig-top">For M &amp; A Ventures</p>
     <!-- Same company stamp as the offer letter (LetterDocument.tsx) -->
     <div class="stamp">
-      <svg width="116" height="116" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <path id="stampTopArc" d="M 22,60 A 38,38 0 1,1 98,60" />
-          <path id="stampBottomArc" d="M 22,64 A 38,38 0 0,0 98,64" />
-        </defs>
-        <circle cx="60" cy="60" r="52" fill="none" stroke="#1d4ed8" stroke-width="2.2" />
-        <circle cx="60" cy="60" r="48" fill="none" stroke="#1d4ed8" stroke-width="0.9" />
-        <circle cx="60" cy="60" r="31" fill="none" stroke="#1d4ed8" stroke-width="1.2" />
-        <text fill="#1d4ed8" font-size="10.2" font-weight="700" letter-spacing="1.1" font-family="Arial, Helvetica, sans-serif">
-          <textPath href="#stampTopArc" startOffset="50%" text-anchor="middle">M &amp; A VENTURES</textPath>
-        </text>
-        <text fill="#1d4ed8" font-size="9.8" font-weight="700" letter-spacing="1.6" font-family="Arial, Helvetica, sans-serif">
-          <textPath href="#stampBottomArc" startOffset="50%" text-anchor="middle">BANGALORE</textPath>
-        </text>
-        <circle cx="20" cy="60" r="1.5" fill="#1d4ed8" />
-        <circle cx="100" cy="60" r="1.5" fill="#1d4ed8" />
-        <text x="60" y="64" text-anchor="middle" fill="#1e40af" font-size="12.5" font-style="italic" font-family="Georgia, 'Times New Roman', serif">ShilpaKumari</text>
-      </svg>
+      <img src="${stampSrc}" alt="M &amp; A Ventures, Bangalore: company stamp and authorised signature">
     </div>
     <p class="sig-name">Shilpa Kumari.P</p>
     <p class="sig-title">Head of Human Resource /Finance</p>
@@ -206,8 +196,11 @@ export function buildPayslipHtml(slip: PayslipItem, logoSrc: string = logoImg): 
 
 /** Triggers a one-click download of the official Mark Anthony Ventures Salary Slip. */
 export async function downloadPayslipFile(slip: PayslipItem) {
-  const logoDataUrl = await resolveLogoDataUrl();
-  const html = buildPayslipHtml(slip, logoDataUrl);
+  const [logoDataUrl, stampDataUrl] = await Promise.all([
+    resolveLogoDataUrl(),
+    toDataUrl(hrStampImg),
+  ]);
+  const html = buildPayslipHtml(slip, logoDataUrl, stampDataUrl);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
