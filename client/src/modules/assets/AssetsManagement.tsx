@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -132,6 +133,7 @@ export function AssetsManagement() {
   }, [assets, employees, user?.id]);
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search.trim());
   const [statusFilter, setStatusFilter] = useState<'ALL' | AssetStatus>('ALL');
 
   const [addInventoryOpen, setAddInventoryOpen] = useState(false);
@@ -196,7 +198,7 @@ export function AssetsManagement() {
       }
       const [assetRows, empRows] = await Promise.all([
         assetsApi.list({
-          search: search || undefined,
+          search: debouncedSearch || undefined,
           status: statusFilter === 'ALL' ? undefined : statusFilter,
         }),
         employeesApi.getAll().catch(() => [] as EmployeeRecord[]),
@@ -208,7 +210,7 @@ export function AssetsManagement() {
     } finally {
       setLoading(false);
     }
-  }, [canManageAssets, isTlPortal, search, statusFilter]);
+  }, [canManageAssets, isTlPortal, debouncedSearch, statusFilter]);
 
   useEffect(() => {
     void loadData();
