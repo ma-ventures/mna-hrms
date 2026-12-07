@@ -1,3 +1,8 @@
 
 # Induction video
 *.mp4
+
+# Standalone HR PC sync secrets & runtime artifacts
+attendance-sync/.env
+attendance-sync/node_modules/
+attendance-sync/sync.log

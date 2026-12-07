@@ -11,11 +11,16 @@ interface AttendanceHeatmapProps {
   onSelectDate?: (isoDate: string | null, userId: string) => void;
 }
 
-const MONTH_OPTIONS = [
-  { value: '2026-11', label: 'December 2026', year: 2026, month: 11 },
-  { value: '2026-10', label: 'November 2026', year: 2026, month: 10 },
-  { value: '2026-09', label: 'October 2026', year: 2026, month: 9 },
-];
+const MONTH_OPTIONS = Array.from({ length: 3 }, (_, idx) => {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - idx, 1);
+  return {
+    value: `${d.getFullYear()}-${String(d.getMonth()).padStart(2, '0')}`,
+    label: d.toLocaleString('en-US', { month: 'long', year: 'numeric' }),
+    year: d.getFullYear(),
+    month: d.getMonth(),
+  };
+});
 
 function buildMonthDays(year: number, monthIndex: number) {
   const days: Date[] = [];
@@ -87,7 +92,7 @@ export function AttendanceHeatmap({
   }, [records]);
 
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState('2026-10');
+  const [selectedMonth, setSelectedMonth] = useState(MONTH_OPTIONS[0].value);
 
   useEffect(() => {
     if (!canSelectEmployee && currentUserId) {
