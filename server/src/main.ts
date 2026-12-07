@@ -6,7 +6,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { json, urlencoded } from 'express';
 import helmet from 'helmet';
-import { AppModule, ObserveInstrument } from './app.module.js';
+import { AppModule, ObserveInstrument, SCHEDULED_JOBS_ENABLED } from './app.module.js';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -92,5 +92,10 @@ async function bootstrap() {
   }
 
   await app.listen(process.env.PORT ?? 3000);
+  logger.log(
+    SCHEDULED_JOBS_ENABLED
+      ? 'Scheduled jobs: ON (ENABLE_SCHEDULED_JOBS=true). Only production should run them.'
+      : 'Scheduled jobs: OFF. Set ENABLE_SCHEDULED_JOBS=true on the production server only.',
+  );
 }
 await bootstrap();
