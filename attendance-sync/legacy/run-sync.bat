@@ -1,9 +1,7 @@
 @echo off
-cd /d "%~dp0"
-if not exist "node_modules" (
-  echo Installing dependencies...
-  call npm install
-)
-echo Running CPTAMS -> HRMS sync...
-node --env-file=.env sync.mjs --once
+REM LEGACY: reads CP TAMs SQL Server on the HR laptop. Replaced by run-agent.bat.
+cd /d "%~dp0.."
+if not exist "node_modules" call npm install
+echo Running legacy CPTAMS -> HRMS sync...
+node --env-file=.env legacy\sync.mjs --once
 pause

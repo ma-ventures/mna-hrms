@@ -1,8 +1,15 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import sql from 'mssql';
 import mysql from 'mysql2/promise';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const STATE_FILE = path.join(__dirname, '.sync-state.json');
+const FORCE_SYNC = process.argv.includes('--force');
 
 const SQL_HOST_RAW = process.env.CPTAMS_SQL_HOST || '127.0.0.1';
 const SQL_PORT = Number(process.env.CPTAMS_SQL_PORT || 1433);
@@ -327,6 +334,34 @@ async function resolveSqlHost() {
   }
 }
 
+async function readSyncState() {
+  try {
+    const raw = await fs.readFile(STATE_FILE, 'utf8');
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+async function writeSyncState(state) {
+  await fs.writeFile(STATE_FILE, JSON.stringify(state, null, 2), 'utf8');
+}
+
+async function getCptamsWatermark(pool) {
+  const res = await pool.request().query(`
+    SELECT
+      (SELECT COUNT(*) FROM employeeMaster WHERE statusCode = '101' OR statusCode IS NULL) AS empCount,
+      (SELECT CHECKSUM_AGG(BINARY_CHECKSUM(employeeCode, code, name, departmentId, designationId, statusCode, mobile, emailOfficial)) FROM employeeMaster WHERE statusCode = '101' OR statusCode IS NULL) AS empChecksum,
+      (SELECT COUNT(*) FROM logMaster WHERE [time] >= DATEADD(day, -${LOOKBACK_DAYS}, CAST(GETDATE() AS date))) AS logCount,
+      (SELECT MAX([time]) FROM logMaster WHERE [time] >= DATEADD(day, -${LOOKBACK_DAYS}, CAST(GETDATE() AS date))) AS logMaxTime
+  `);
+  const row = res.recordset?.[0] || {};
+  return {
+    empKey: `${row.empCount ?? 0}:${row.empChecksum ?? 0}`,
+    logKey: `${row.logCount ?? 0}:${row.logMaxTime ? new Date(row.logMaxTime).toISOString() : ''}`,
+  };
+}
+
 async function syncOnce() {
   const startedAt = new Date().toISOString();
   const SQL_HOST = await resolveSqlHost();
@@ -348,10 +383,36 @@ async function syncOnce() {
   });
 
   try {
-    const empSyncRes = await syncEmployeesFromCptams(pool);
-    console.log(`[${new Date().toISOString()}] Employee sync:`, JSON.stringify(empSyncRes));
+    const prevState = await readSyncState();
+    const watermark = await getCptamsWatermark(pool);
+    const empChanged = FORCE_SYNC || watermark.empKey !== prevState.empKey;
+    const logChanged = FORCE_SYNC || watermark.logKey !== prevState.logKey;
 
-    if (EMPLOYEES_ONLY) return;
+    if (!empChanged && (EMPLOYEES_ONLY || !logChanged)) {
+      console.log(`[${new Date().toISOString()}] No changes in CPTAMS — skipping DB sync.`);
+      return;
+    }
+
+    const nextState = { ...prevState };
+
+    if (empChanged) {
+      const empSyncRes = await syncEmployeesFromCptams(pool);
+      console.log(`[${new Date().toISOString()}] Employee sync:`, JSON.stringify(empSyncRes));
+      nextState.empKey = watermark.empKey;
+    } else {
+      console.log(`[${new Date().toISOString()}] Employees unchanged — skipping.`);
+    }
+
+    if (EMPLOYEES_ONLY) {
+      await writeSyncState(nextState);
+      return;
+    }
+
+    if (!logChanged) {
+      console.log(`[${new Date().toISOString()}] Attendance punches unchanged — skipping.`);
+      await writeSyncState(nextState);
+      return;
+    }
 
     const result = await pool.request().query(`
       SELECT
@@ -386,10 +447,16 @@ async function syncOnce() {
 
     const records = result.recordset || [];
     console.log(`[${new Date().toISOString()}] Fetched ${records.length} attendance rows from CPTAMS.`);
-    if (records.length === 0) return;
+    if (records.length === 0) {
+      nextState.logKey = watermark.logKey;
+      await writeSyncState(nextState);
+      return;
+    }
 
     const dbRes = await syncDirectlyToMysql(records);
     console.log(`[${new Date().toISOString()}] Attendance sync (DB):`, JSON.stringify(dbRes));
+    nextState.logKey = watermark.logKey;
+    await writeSyncState(nextState);
   } finally {
     await pool.close();
   }

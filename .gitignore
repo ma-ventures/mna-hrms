@@ -6,3 +6,9 @@
 attendance-sync/.env
 attendance-sync/node_modules/
 attendance-sync/sync.log
+attendance-sync/.sync-state.json
+attendance-sync/logs/
+attendance-sync/.agent-state.json
+attendance-sync/.agent-state.json.tmp
+attendance-sync/*.lock
+attendance-sync/device-sync.log
