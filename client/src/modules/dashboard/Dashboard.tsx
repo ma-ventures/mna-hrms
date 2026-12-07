@@ -768,12 +768,13 @@ export function Dashboard() {
             const approvedLopDaysThisMonth = approvedThisMonth
               .filter((l) => l.leaveType !== 'WFH' && l.leaveType !== 'HALF_DAY')
               .reduce((sum, l) => sum + Number(l.totalDays || 1), 0);
-            const absentCount = Math.max(
-              myAttendance.filter(
-                (r) => r.status === 'ABSENT' || r.status === 'LOP' || r.status === 'ON_LEAVE',
-              ).length,
+            // Approved leave only. A day with no punch is "Absent", shown on its own
+            // tile, so it is not mistaken for a leave the employee applied for.
+            const leaveCount = Math.max(
+              myAttendance.filter((r) => r.status === 'LOP' || r.status === 'ON_LEAVE').length,
               approvedLopDaysThisMonth,
             );
+            const absentCount = myAttendance.filter((r) => r.status === 'ABSENT').length;
             const monthLabel = new Date().toLocaleDateString('en-IN', {
               month: 'short',
               year: 'numeric',
@@ -801,7 +802,14 @@ export function Dashboard() {
                   </div>
                   <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-200/70">
                     <div className="text-[11px] text-rose-700 font-semibold">Leave / LOP</div>
-                    <div className="text-lg font-bold text-rose-900">{absentCount} Days</div>
+                    <div className="text-lg font-bold text-rose-900">{leaveCount} Days</div>
+                  </div>
+                  <div className="col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div className="text-[11px] text-slate-600 font-semibold">Absent</div>
+                      <div className="text-[10px] text-slate-500">No punch and no approved leave</div>
+                    </div>
+                    <div className="text-lg font-bold text-slate-900">{absentCount} Days</div>
                   </div>
                 </div>
               </div>

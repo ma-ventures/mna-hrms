@@ -389,24 +389,34 @@ We received a request to reset your password for your Mark Anthony Ventures CRM 
 
 Your 6-digit password reset OTP is: ${code}
 
-Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.
+Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.`;
 
-Best regards,
-Shilpa Kumari.P
-Head of Human Resource /Finance
-Mark Anthony Ventures`;
+        // HTML version: the same words, with each OTP digit large in its own box.
+        // Tables and inline styles are used because mail apps ignore most other CSS.
+        const safeName = user.name
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const para = 'margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;';
+        const digitBoxes = code
+          .split('')
+          .map(
+            (digit) =>
+              `<td style="width: 46px; height: 56px; border: 2px solid #072b53; border-radius: 8px; background: #f1f5f9; text-align: center; vertical-align: middle; font-family: 'Courier New', Courier, monospace; font-size: 30px; font-weight: 700; color: #072b53;">${digit}</td>`,
+          )
+          .join('<td style="width: 8px;"></td>');
 
         const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b; margin: 0; padding: 12px 0;">
-  ${text
-    .split('\n\n')
-    .map(
-      (p) =>
-        `<p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;">${p.replace(/\n/g, '<br>')}</p>`,
-    )
-    .join('\n')}
+  <p style="${para}">Dear ${safeName},</p>
+  <p style="${para}">We received a request to reset your password for your Mark Anthony Ventures CRM &amp; HRMS account.</p>
+  <p style="${para}">Your 6-digit password reset OTP is:</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0; border-collapse: separate;">
+    <tr>${digitBoxes}</tr>
+  </table>
+  <p style="${para}">Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.</p>
 </body>
 </html>`.trim();
 

@@ -5,6 +5,7 @@ import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { useAuth } from './AuthContext';
+import { OtpInput } from '../../components/ui/OtpInput';
 import { authApi } from './auth.api';
 import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
@@ -391,15 +392,7 @@ export function Login() {
                     {otpSecondsLeft > 0 ? `${otpSecondsLeft}s left` : 'Expired'}
                   </span>
                 </div>
-                <input
-                  type="text"
-                  value={forgotOtp}
-                  onChange={(e) => setForgotOtp(e.target.value)}
-                  placeholder="Enter 6-digit OTP"
-                  maxLength={6}
-                  required
-                  className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm font-mono tracking-widest focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
-                />
+                <OtpInput value={forgotOtp} onChange={setForgotOtp} autoFocus />
 
                 <div className="flex items-center justify-between text-[11px]">
                   <button
@@ -421,7 +414,7 @@ export function Login() {
 
                 <button
                   type="submit"
-                  disabled={forgotLoading || otpSecondsLeft <= 0}
+                  disabled={forgotLoading || otpSecondsLeft <= 0 || forgotOtp.length < 6}
                   className="w-full py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#041c38] disabled:opacity-50 cursor-pointer transition shadow-xs"
                 >
                   {forgotLoading ? 'Verifying...' : 'Verify OTP'}
