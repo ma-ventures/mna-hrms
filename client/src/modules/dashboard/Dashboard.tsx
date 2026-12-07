@@ -45,7 +45,12 @@ export function Dashboard() {
     const isPersonal = user.role === 'EMPLOYEE' || employeeMode;
 
     leaveApi.getHolidays().then((h) => setHolidays(h || [])).catch(() => {});
-    leaveApi.getRequests().then((l) => setLeaves(l || [])).catch(() => {});
+    // In the personal (employee) view only my own records count. An HR Admin or
+    // Team Lead using Employee View still receives everyone's rows from the server.
+    leaveApi
+      .getRequests()
+      .then((l) => setLeaves((l || []).filter((x) => !isPersonal || x.userId === user.id)))
+      .catch(() => {});
 
     if (isPersonal) {
       const now = new Date();
@@ -53,8 +58,8 @@ export function Dashboard() {
       const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
       const monthEndStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
       attendanceApi
-        .getMaster({ startDate: monthStartStr, endDate: monthEndStr })
-        .then((rows) => setMyAttendance(rows || []))
+        .getMaster({ startDate: monthStartStr, endDate: monthEndStr, mine: true })
+        .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
         .catch(() => {});
       assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
       lettersApi

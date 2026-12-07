@@ -228,6 +228,8 @@ export class AttendanceService {
 
     const where = {
       ...scopeWhere,
+      // An HR Admin or Team Lead looking at their own dashboard wants only their rows.
+      ...(query.mine ? { userId: currentUser.id } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(dateFilter ? { attendanceDate: dateFilter } : {}),
     };

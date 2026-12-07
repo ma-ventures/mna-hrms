@@ -8,7 +8,13 @@ import type {
 } from './types';
 
 export const attendanceApi = {
-  getMaster: (params?: { startDate?: string; endDate?: string; status?: AttendanceStatus }) =>
+  getMaster: (params?: {
+    startDate?: string;
+    endDate?: string;
+    status?: AttendanceStatus;
+    /** Only my own records, even if my role can see everyone's. */
+    mine?: boolean;
+  }) =>
     httpClient.get<AttendanceMasterRecord[]>('/attendance/master', { params }),
 
   getMasterPage: (params: {
