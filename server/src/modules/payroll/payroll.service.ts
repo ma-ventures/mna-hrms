@@ -675,20 +675,24 @@ export class PayrollService {
       },
     });
 
-    const slips = await this.prisma.payslip.findMany({
-      where: { payrollRunId: runId },
-      select: { userId: true },
-    });
-    await Promise.all(
-      slips.map((s) =>
-        this.notificationsService.notifyUser(s.userId, {
-          title: `Salary Paid — ${run.month}/${run.year}`,
-          message: `Payroll for ${run.month}/${run.year} has been marked as PAID.`,
-          type: 'PAYROLL_PAID',
-          link: '/official-letters',
-        }),
-      ),
-    );
+    // Hiding slips again is silent; only a release is news for employees.
+    if (visible) {
+      const period = `${MONTH_NAMES[run.month - 1]} ${run.year}`;
+      const slips = await this.prisma.payslip.findMany({
+        where: { payrollRunId: runId },
+        select: { userId: true },
+      });
+      await Promise.all(
+        slips.map((s) =>
+          this.notificationsService.notifyUser(s.userId, {
+            title: `Salary Slip Available — ${period}`,
+            message: `Your salary slip for ${period} is now available under Official Letters.`,
+            type: 'PAYSLIP_RELEASED',
+            link: '/official-letters',
+          }),
+        ),
+      );
+    }
 
     return updated;
   }

@@ -7,6 +7,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -891,7 +892,7 @@ export class RecruitmentService {
    * Runs every 5 minutes: dispatches candidate rejection emails 1 hour after
    * HR or MR round rejection.
    */
-  @Cron(process.env.CRON_RECRUITMENT_REJECTION_EMAIL || '*/5 * * * *')
+  @Cron(process.env.CRON_RECRUITMENT_REJECTION_EMAIL || '*/5 * * * *', { timeZone: APP_TIMEZONE })
   async processDelayedRejectionEmails() {
     if (!this.mailService.isConfigured()) return;
 

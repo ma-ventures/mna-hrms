@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE, todayInAppTimezone } from '../../core/config/app.config.js';
 import {
   ApprovalDecision,
   AttendanceStatus,
@@ -27,6 +28,12 @@ import type { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import type { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
 import type { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
 import type { SitePunchDto } from './dto/site-punch.dto.js';
+
+/** Who started a job by hand, as opposed to the scheduler. */
+export interface ManualTrigger {
+  actorUserId: string;
+  meta: RequestMeta;
+}
 
 const MAX_GEOFENCE_METERS = 300;
 const FULL_DAY_HOURS = 8.5;
@@ -456,9 +463,9 @@ export class AttendanceService {
   /**
    * 09:45 AM Automated Latecomer Engine (Mon-Sat)
    */
-  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * 1-6')
-  async runLatecomerScan() {
-    const today = this.toUtcDay(new Date());
+  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * 1-6', { timeZone: APP_TIMEZONE })
+  async runLatecomerScan(trigger?: ManualTrigger) {
+    const today = todayInAppTimezone();
     const tomorrow = new Date(today);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
 
@@ -510,20 +517,41 @@ export class AttendanceService {
     }
 
     this.logger.log(`Morning latecomer scan complete: ${flaggedCount} employee(s) flagged.`);
+    await this.logManualTrigger('ATTENDANCE_LATECOMER_SCAN_TRIGGERED', trigger, {
+      date: today.toISOString().slice(0, 10),
+      flaggedCount,
+    });
     return { flaggedCount };
   }
 
   /**
    * 00:05 AM Daily Midnight Reconciliation
    */
-  @Cron(process.env.CRON_ATTENDANCE_MIDNIGHT || '5 0 * * *')
+  @Cron(process.env.CRON_ATTENDANCE_MIDNIGHT || '5 0 * * *', { timeZone: APP_TIMEZONE })
   async runMidnightReconciliation() {
-    const yesterday = this.toUtcDay(new Date());
+    // Runs just after midnight India time, when the UTC date is still "yesterday".
+    const yesterday = todayInAppTimezone();
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
     return this.reconcileAllForDate(yesterday);
   }
 
-  async reconcileAllForDate(targetDate?: string | Date) {
+  /** Scheduled runs pass no trigger and are not audited; a person starting one is. */
+  private async logManualTrigger(
+    actionType: string,
+    trigger: ManualTrigger | undefined,
+    result: Record<string, string | number>,
+  ) {
+    if (!trigger) return;
+    await this.auditService.log({
+      actorUserId: trigger.actorUserId,
+      actionType,
+      ipAddress: trigger.meta.ipAddress,
+      userAgent: trigger.meta.userAgent,
+      newValuePayload: result,
+    });
+  }
+
+  async reconcileAllForDate(targetDate?: string | Date, trigger?: ManualTrigger) {
     const day = this.toUtcDay(targetDate ? new Date(targetDate) : new Date());
     const activeUsers = await this.prisma.user.findMany({
       where: {
@@ -538,7 +566,9 @@ export class AttendanceService {
     for (const u of activeUsers) {
       results.push(await this.reconcileUserDay(u.id, day));
     }
-    return { date: day.toISOString().slice(0, 10), reconciledCount: results.length };
+    const summary = { date: day.toISOString().slice(0, 10), reconciledCount: results.length };
+    await this.logManualTrigger('ATTENDANCE_RECONCILE_TRIGGERED', trigger, summary);
+    return summary;
   }
 
   async reconcileUserDay(userId: string, day: Date) {

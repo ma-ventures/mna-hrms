@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppRole } from '../../core/decorators/roles.decorator.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
@@ -25,7 +26,7 @@ describe('OnboardingService learning progress', () => {
     email: 'employee@example.com',
     employeeId: 'EMP-001',
     name: 'Test Employee',
-    role: 'EMPLOYEE',
+    role: AppRole.EMPLOYEE,
     permissions: [],
   };
 

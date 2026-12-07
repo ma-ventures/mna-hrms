@@ -13,8 +13,10 @@ import {
 } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
+import { assertCanAssignRole, isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -188,20 +190,6 @@ export class EmployeesService {
   }
 
   async generateUniquePassword(): Promise<{ password: string }> {
-    const users = await this.prisma.user.findMany({
-      select: { passwordHash: true },
-    });
-
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      const candidate = String(randomInt(100000, 1000000));
-      const matches = await Promise.all(
-        users.map((u) => bcrypt.compare(candidate, u.passwordHash)),
-      );
-      if (!matches.some(Boolean)) {
-        return { password: candidate };
-      }
-    }
-
     return { password: String(randomInt(100000, 1000000)) };
   }
 
@@ -209,7 +197,10 @@ export class EmployeesService {
     dto: CreateEmployeeDto,
     actorUserId: string,
     meta: RequestMeta,
+    actorRole: AppRole,
   ) {
+    assertCanAssignRole(actorRole, dto.role ?? AppRole.EMPLOYEE);
+
     const normalizedEmail = dto.email.trim().toLowerCase();
     const trimmedPhone = dto.phone?.trim();
     const phoneDigits = trimmedPhone ? trimmedPhone.replace(/\D/g, '') : '';
@@ -428,6 +419,10 @@ Mark Anthony Ventures`;
       throw new ForbiddenException(
         'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, salary, or ID photo',
       );
+    }
+
+    if (dto.role !== undefined && dto.role !== (employee.user.role as unknown as AppRole)) {
+      assertCanAssignRole(currentUser.role, dto.role, employee.user.role);
     }
 
     let roleIdUpdate: string | undefined;
@@ -859,11 +854,8 @@ Mark Anthony Ventures`;
             id: true,
             employeeId: true,
             name: true,
-            email: true,
-            phone: true,
             employmentStatus: true,
             isArchived: true,
-            role: true,
           },
         },
         department: {
@@ -901,8 +893,8 @@ Mark Anthony Ventures`;
       name: emp.user.name || '',
       designation: emp.jobTitle || '',
       department: emp.department?.name || null,
-      email: emp.user.email || null,
-      phone: emp.user.phone || null,
+      // Anyone can open this page by guessing an employee code, so it shows
+      // only what is printed on the card front: no email or phone number.
       profileImage: emp.photoUrl || null,
       joiningDate: emp.hireDate,
       isActive,
@@ -910,7 +902,7 @@ Mark Anthony Ventures`;
     };
   }
 
-  @Cron(process.env.CRON_INTERNSHIP_LAST_DAY || '0 9 * * *')
+  @Cron(process.env.CRON_INTERNSHIP_LAST_DAY || '0 9 * * *', { timeZone: APP_TIMEZONE })
   async checkCompletedInternships() {
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - 3);
@@ -1103,6 +1095,7 @@ Mark Anthony Ventures`;
       hireDate?: string;
     }>,
     actorUserId: string,
+    actorRole: AppRole,
     meta?: RequestMeta,
   ) {
     const departments = await this.prisma.department.findMany({ select: { id: true, name: true } });
@@ -1137,6 +1130,11 @@ Mark Anthony Ventures`;
       const passwordHash = await bcrypt.hash(rawPassword, 10);
       const roleVal = (row.role || 'EMPLOYEE').toUpperCase();
       const role = Object.values(Role).includes(roleVal as Role) ? (roleVal as Role) : Role.EMPLOYEE;
+      if (actorRole !== AppRole.SUPER_ADMIN && isPrivilegedRole(role)) {
+        skipped++;
+        errors.push(`${empId} (${email}): only a Super Admin can import a user as ${role}`);
+        continue;
+      }
       const departmentId = row.department ? deptByName.get(row.department.trim().toLowerCase()) : undefined;
       const teamId = row.team ? teamByName.get(row.team.trim().toLowerCase()) : undefined;
 

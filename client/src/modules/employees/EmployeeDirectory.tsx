@@ -790,7 +790,7 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Initial Password * (6-Digit Unique)
+                    Initial Password * (6-Digit)
                   </label>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -806,7 +806,7 @@ export function EmployeeDirectory() {
                       type="button"
                       disabled={loadingPassword}
                       onClick={() => void fillUniquePassword()}
-                      title="Generate new 6-digit unique password"
+                      title="Generate new 6-digit password"
                       className="p-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingPassword ? 'animate-spin' : ''}`} />
@@ -825,9 +825,11 @@ export function EmployeeDirectory() {
                     <option value="EMPLOYEE">Employee</option>
                     <option value="TEAM_LEADER">Team Lead</option>
                     <option value="HR_COORDINATOR">HR Coordinator</option>
-                    <option value="HR_ADMIN">HR Admin</option>
                     {user?.role === 'SUPER_ADMIN' && (
-                      <option value="SUPER_ADMIN">SuperAdmin</option>
+                      <>
+                        <option value="HR_ADMIN">HR Admin</option>
+                        <option value="SUPER_ADMIN">SuperAdmin</option>
+                      </>
                     )}
                   </select>
                 </div>

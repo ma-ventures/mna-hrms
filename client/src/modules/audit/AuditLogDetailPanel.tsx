@@ -1,0 +1,194 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { auditApi } from './audit.api';
+import {
+  MODULE_BADGE_CLASSES,
+  MODULE_LABELS,
+  actionLabel,
+  actorLabel,
+  formatDateTime,
+  toValueRows,
+} from './audit.format';
+import type { AuditLogDetail, AuditLogItem, AuditPerson } from './types';
+
+interface AuditLogDetailPanelProps {
+  /** The row that was clicked; shown at once while the full entry loads. */
+  log: AuditLogItem;
+  onClose: () => void;
+}
+
+export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) {
+  const [detail, setDetail] = useState<AuditLogDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDetail(null);
+    setError(null);
+    auditApi
+      .getLog(log.id)
+      .then((data) => {
+        if (!cancelled) setDetail(data);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load this entry.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [log.id]);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previouslyFocused?.focus();
+    };
+  }, [onClose]);
+
+  const actor = actorLabel(log);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="absolute inset-0 bg-slate-900/50" aria-hidden onClick={onClose} />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="audit-detail-title"
+        className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-[#0f172a]"
+      >
+        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div className="min-w-0 space-y-1.5">
+            <span
+              className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${MODULE_BADGE_CLASSES[log.module]}`}
+            >
+              {MODULE_LABELS[log.module]}
+            </span>
+            <h2
+              id="audit-detail-title"
+              className="text-base font-bold text-slate-900 dark:text-white"
+            >
+              {actionLabel(log.actionType)}
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {formatDateTime(log.createdAt)}
+            </p>
+          </div>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Close details"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-xs">
+          <Section title="Who and where">
+            <Field label="Done by" value={actor.name} hint={actor.detail} />
+            {log.actor && <PersonFields person={log.actor} />}
+            <Field label="IP address" value={log.ipAddress ?? '—'} mono />
+            <Field label="Browser" value={detail ? (detail.userAgent ?? '—') : '…'} />
+            <Field label="Stored action name" value={log.actionType} mono />
+          </Section>
+
+          {log.target && (
+            <Section title="Affected person">
+              <Field label="Name" value={log.target.name} />
+              <PersonFields person={log.target} />
+            </Section>
+          )}
+
+          {error ? (
+            <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+              {error}
+            </p>
+          ) : !detail ? (
+            <p className="text-slate-500">Loading details…</p>
+          ) : (
+            <>
+              <ValueSection title="Before" payload={detail.oldValue} />
+              <ValueSection title="After" payload={detail.newValue} />
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2.5">
+      <h3 className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+        {title}
+      </h3>
+      <dl className="space-y-2">{children}</dl>
+    </section>
+  );
+}
+
+function Field({
+  label,
+  value,
+  hint,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr] gap-3">
+      <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+      <dd className={`min-w-0 break-words text-slate-900 dark:text-slate-100 ${mono ? 'font-mono text-[11px]' : 'font-medium'}`}>
+        {value}
+        {hint && <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">({hint})</span>}
+      </dd>
+    </div>
+  );
+}
+
+function PersonFields({ person }: { person: AuditPerson }) {
+  return (
+    <>
+      <Field label="Employee ID" value={person.employeeId} mono />
+      <Field label="Email" value={person.email} />
+    </>
+  );
+}
+
+function ValueSection({ title, payload }: { title: string; payload: unknown }) {
+  const rows = toValueRows(payload);
+  return (
+    <Section title={title}>
+      {rows.length === 0 ? (
+        <p className="text-slate-500 dark:text-slate-400">Nothing recorded.</p>
+      ) : (
+        rows.map((row) =>
+          row.multiline ? (
+            <div key={row.label} className="space-y-1">
+              <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
+              <dd>
+                <pre className="max-h-64 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                  {row.value}
+                </pre>
+              </dd>
+            </div>
+          ) : (
+            <Field key={row.label} label={row.label} value={row.value} />
+          ),
+        )
+      )}
+    </Section>
+  );
+}

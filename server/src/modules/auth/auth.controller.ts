@@ -11,6 +11,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
@@ -29,6 +31,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Throttle(RATE_LIMITS.login)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate with email and password' })
@@ -56,10 +59,11 @@ export class AuthController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ): Promise<AuthUserViewDto> {
-    return this.authService.register(dto, actor.id, this.extractMeta(req));
+    return this.authService.register(dto, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.tokenRefresh)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate access and refresh tokens' })
@@ -114,6 +118,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.passwordResetRequest)
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send a 6-digit password reset OTP (valid 45s) to employee email' })
@@ -122,6 +127,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.passwordResetVerify)
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify 6-digit password reset OTP within 45 seconds' })
@@ -130,6 +136,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.passwordResetVerify)
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset employee password (4-10 chars) after OTP verification' })

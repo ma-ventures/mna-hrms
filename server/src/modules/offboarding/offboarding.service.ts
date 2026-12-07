@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { AssetStatus, EmploymentStatus, NocStatus, OffboardingStatus, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -818,7 +819,7 @@ Mark Anthony Ventures`,
    * Hourly check: automatically deactivate employee portal access 7 days
    * after offboarding is marked COMPLETED, while recording a SystemAuditLog entry.
    */
-  @Cron(process.env.CRON_OFFBOARDING_EXPIRE_PORTAL || '0 * * * *')
+  @Cron(process.env.CRON_OFFBOARDING_EXPIRE_PORTAL || '0 * * * *', { timeZone: APP_TIMEZONE })
   async deactivateExpiredOffboardedUsers() {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const expired = await this.prisma.offboardingRequest.findMany({
@@ -861,7 +862,7 @@ Mark Anthony Ventures`,
    * Daily 9:00 AM check: when an employee reaches their Last Working Day (notice period completed),
    * notify BOTH the employee and HR Admins to complete Assets & Experience Letter procedure.
    */
-  @Cron(process.env.CRON_OFFBOARDING_LAST_DAY_REMINDER || '0 9 * * *')
+  @Cron(process.env.CRON_OFFBOARDING_LAST_DAY_REMINDER || '0 9 * * *', { timeZone: APP_TIMEZONE })
   async sendLastDayProcedureReminders() {
     if (!this.mailService.isConfigured()) return;
 

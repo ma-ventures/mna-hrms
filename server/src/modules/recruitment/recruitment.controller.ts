@@ -9,6 +9,8 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiQuery } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
@@ -45,6 +47,7 @@ export class RecruitmentController {
 
   @Post('walk-in')
   @Public()
+  @Throttle(RATE_LIMITS.publicForm)
   @ApiOperation({ summary: 'Public QR walk-in candidate self-registration endpoint' })
   @ApiResponse({ status: 201, description: 'Walk-in candidate registered in REGISTERED status.' })
   async registerWalkIn(@Body() dto: CreateCandidateDto, @Req() req: Request) {

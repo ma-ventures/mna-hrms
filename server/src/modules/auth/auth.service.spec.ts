@@ -1,11 +1,12 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { EmploymentStatus, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import type { MailService } from '../../shared/mail/mail.service.js';
 import { AuthService } from './auth.service.js';
 
 describe('AuthService', () => {
@@ -58,6 +59,10 @@ describe('AuthService', () => {
       prisma as unknown as PrismaService,
       jwtService as unknown as JwtService,
       auditService as unknown as AuditService,
+      {
+        isConfigured: vi.fn().mockReturnValue(false),
+        sendMail: vi.fn(),
+      } as unknown as MailService,
     );
   });
 
@@ -108,6 +113,128 @@ describe('AuthService', () => {
     await expect(
       service.login({ email: 'admin@markanthony.in', password: 'WrongPassword' }, {}),
     ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('should record a LOGIN_FAILED audit log for a wrong password', async () => {
+    const passwordHash = await bcrypt.hash('Secret@123', 4);
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'admin@markanthony.in',
+      name: 'Super Admin',
+      passwordHash,
+      role: Role.SUPER_ADMIN,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+    });
+
+    await expect(
+      service.login(
+        { email: 'admin@markanthony.in', password: 'WrongPassword' },
+        { ipAddress: '10.0.0.9', userAgent: 'test-agent' },
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(auditService.log).toHaveBeenCalledWith({
+      actorUserId: 'user-1',
+      targetUserId: 'user-1',
+      actionType: 'LOGIN_FAILED',
+      ipAddress: '10.0.0.9',
+      userAgent: 'test-agent',
+      newValuePayload: { reason: 'INVALID_PASSWORD' },
+    });
+  });
+
+  it('should still answer "Invalid credentials" when the failed sign-in cannot be recorded', async () => {
+    const passwordHash = await bcrypt.hash('Secret@123', 4);
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'admin@markanthony.in',
+      name: 'Super Admin',
+      passwordHash,
+      role: Role.SUPER_ADMIN,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+    });
+    auditService.log.mockRejectedValue(new Error('database unavailable'));
+
+    await expect(
+      service.login({ email: 'admin@markanthony.in', password: 'WrongPassword' }, {}),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  describe('password reset code', () => {
+    const email = 'admin@markanthony.in';
+    const account = {
+      id: 'user-1',
+      email,
+      name: 'Super Admin',
+      isArchived: false,
+      employmentStatus: EmploymentStatus.ACTIVE,
+    };
+    const issuedCode = () =>
+      (service as unknown as { resetCodes: Map<string, { code: string }> }).resetCodes.get(email)!
+        .code;
+
+    beforeEach(() => {
+      prisma.user.findUnique.mockResolvedValue(account);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('issues a 6-digit code that works once verified', async () => {
+      await service.forgotPassword(email, {});
+      const code = issuedCode();
+      expect(code).toMatch(/^\d{6}$/);
+
+      await service.verifyResetOtp(email, code, {});
+      await expect(service.resetPassword(email, code, 'NewPass1', {})).resolves.toMatchObject({
+        success: true,
+      });
+      // The code is single use.
+      await expect(service.resetPassword(email, code, 'NewPass2', {})).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('expires a verified code after ten minutes', async () => {
+      vi.useFakeTimers();
+      await service.forgotPassword(email, {});
+      const code = issuedCode();
+      await service.verifyResetOtp(email, code, {});
+
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1);
+
+      await expect(service.resetPassword(email, code, 'NewPass1', {})).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('throws the code away after five wrong guesses', async () => {
+      await service.forgotPassword(email, {});
+      const code = issuedCode();
+      const wrong = code === '000000' ? '111111' : '000000';
+
+      for (let i = 0; i < 5; i += 1) {
+        await expect(service.verifyResetOtp(email, wrong, {})).rejects.toThrow(BadRequestException);
+      }
+
+      // Even the right code is now refused.
+      await expect(service.verifyResetOtp(email, code, {})).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  it('should not record anything when the email matches no account', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.login({ email: 'nobody@example.invalid', password: 'x' }, {}),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(auditService.log).not.toHaveBeenCalled();
   });
 
   it('should reject archived user with ForbiddenException', async () => {

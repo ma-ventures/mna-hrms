@@ -14,6 +14,7 @@ describe('EmployeesService', () => {
     roleDefinition: { findUnique: ReturnType<typeof vi.fn> };
     employee: { findMany: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
     leaveBalance: { createMany: ReturnType<typeof vi.fn> };
+    officialLetter: { updateMany: ReturnType<typeof vi.fn> };
     employeeDocument: { create: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
@@ -53,6 +54,11 @@ describe('EmployeesService', () => {
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
       { isConfigured: vi.fn().mockReturnValue(false), sendMail: vi.fn() } as any,
+      {
+        notifyUser: vi.fn().mockResolvedValue(undefined),
+        notifyRoles: vi.fn().mockResolvedValue([]),
+      } as any,
+      {} as any,
     );
   });
 
@@ -106,6 +112,7 @@ describe('EmployeesService', () => {
       },
       hrUser.id,
       {},
+      hrUser.role,
     );
 
     expect(created.id).toBe('new-emp-1');
@@ -141,6 +148,7 @@ describe('EmployeesService', () => {
         },
         hrUser.id,
         {},
+        hrUser.role,
       ),
     ).rejects.toThrow(ConflictException);
   });
@@ -154,6 +162,46 @@ describe('EmployeesService', () => {
 
     await expect(
       service.updateEmployee('e-5', { salary: 999999 }, regularEmployee, {}),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('should forbid an HR Admin from creating a Super Admin or HR Admin', async () => {
+    for (const role of [AppRole.SUPER_ADMIN, AppRole.HR_ADMIN]) {
+      await expect(
+        service.createEmployee(
+          {
+            employeeId: 'EMP-030',
+            email: 'boss@markanthony.in',
+            name: 'New Boss',
+            password: 'Password@123',
+            role,
+          },
+          hrUser.id,
+          {},
+          hrUser.role,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    }
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('should forbid an HR Admin from promoting to, or demoting from, a privileged role', async () => {
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'e-6',
+      userId: 'user-6',
+      user: { id: 'user-6', role: Role.EMPLOYEE },
+    });
+    await expect(
+      service.updateEmployee('e-6', { role: AppRole.SUPER_ADMIN }, hrUser, {}),
+    ).rejects.toThrow(ForbiddenException);
+
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'e-7',
+      userId: 'user-7',
+      user: { id: 'user-7', role: Role.SUPER_ADMIN },
+    });
+    await expect(
+      service.updateEmployee('e-7', { role: AppRole.EMPLOYEE }, hrUser, {}),
     ).rejects.toThrow(ForbiddenException);
   });
 });

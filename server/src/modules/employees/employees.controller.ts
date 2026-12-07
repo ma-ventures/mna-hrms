@@ -9,6 +9,8 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
@@ -63,10 +65,16 @@ export class EmployeesController {
     @CurrentUser() user: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.employeesService.bulkImport(body.rows || [], user.id, this.extractMeta(req));
+    return this.employeesService.bulkImport(
+      body.rows || [],
+      user.id,
+      user.role,
+      this.extractMeta(req),
+    );
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.publicLookup)
   @Get('verify-id/:employeeCode')
   @ApiOperation({ summary: 'Publicly verify an employee ID card QR code and record audit log' })
   verifyIdCard(@Param('employeeCode') employeeCode: string, @Req() req: Request) {
@@ -140,7 +148,7 @@ export class EmployeesController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.employeesService.createEmployee(dto, actor.id, this.extractMeta(req));
+    return this.employeesService.createEmployee(dto, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Patch(':id')

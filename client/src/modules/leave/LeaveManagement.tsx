@@ -185,6 +185,16 @@ export function LeaveManagement() {
     void loadData();
   }, [loadData]);
 
+  const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
+  const holidayMap = useMemo(() => {
+    const map = new Map<string, { id: string; date: string; title: string }>();
+    for (const h of holidays) {
+      const key = String(h.date).slice(0, 10);
+      map.set(key, h);
+    }
+    return map;
+  }, [holidays]);
+
   const myWeekOffDay = useMemo(() => {
     const deptAndTeam = `${myProfile?.department?.name ?? ''} ${myProfile?.user?.team?.name ?? ''}`.toLowerCase();
     // Monday (1) is week off for Sales; Sunday (0) is week off for Digital / other departments
@@ -207,12 +217,14 @@ export function LeaveManagement() {
       let count = 0;
       const cur = new Date(s);
       while (cur <= e) {
-        if (cur.getUTCDay() !== myWeekOffDay) count += 1;
+        // Weekly offs and company holidays are not leave days.
+        const isHoliday = holidayMap.has(cur.toISOString().slice(0, 10));
+        if (cur.getUTCDay() !== myWeekOffDay && !isHoliday) count += 1;
         cur.setUTCDate(cur.getUTCDate() + 1);
       }
       return count;
     },
-    [myWeekOffDay],
+    [myWeekOffDay, holidayMap],
   );
 
   const effectiveEndDate =
@@ -249,7 +261,6 @@ export function LeaveManagement() {
     (user?.role === 'HR_ADMIN' ||
       user?.role === 'HR_COORDINATOR' ||
       user?.role === 'SUPER_ADMIN');
-  const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayTitle, setHolidayTitle] = useState('');
   const [holidayBusy, setHolidayBusy] = useState(false);
@@ -279,14 +290,6 @@ export function LeaveManagement() {
     void loadHolidays();
   }, []);
 
-  const holidayMap = useMemo(() => {
-    const map = new Map<string, { id: string; date: string; title: string }>();
-    for (const h of holidays) {
-      const key = String(h.date).slice(0, 10);
-      map.set(key, h);
-    }
-    return map;
-  }, [holidays]);
     !employeeMode &&
     (user?.role === 'HR_ADMIN' ||
       user?.role === 'HR_COORDINATOR' ||

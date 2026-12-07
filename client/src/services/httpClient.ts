@@ -1,8 +1,20 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+const LOCAL_API_URL = 'http://localhost:3000';
+// In a production build a missing VITE_API_BASE_URL means "same origin as the page",
+// never a developer's machine.
+export const API_BASE_URL: string = (
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : '')
+).replace(/\/$/, '');
+const BASE_URL = API_BASE_URL;
+
+if (!import.meta.env.DEV && !import.meta.env.VITE_API_BASE_URL) {
+  console.error('VITE_API_BASE_URL is not set; API requests will go to the origin this page was served from.');
+}
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   _retry?: boolean;
+  /** Skip the short-lived GET cache, for endpoints that return a new value on every call. */
+  noCache?: boolean;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -53,6 +65,11 @@ async function fetchWithTunnelFallback(
     ...init,
     credentials: 'include',
   };
+
+  // Retrying against a local server is a development convenience (tunnel URLs go stale).
+  if (!import.meta.env.DEV) {
+    return fetch(url, fetchInit);
+  }
 
   let response: Response;
   try {
@@ -147,7 +164,7 @@ async function refreshAccessToken(): Promise<string | null> {
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = inMemoryAccessToken;
-  const { params, _retry, ...customConfig } = options;
+  const { params, _retry, noCache: _noCache, ...customConfig } = options;
 
   let qs = '';
   if (params) {
@@ -201,6 +218,10 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 
 export const httpClient = {
   get: <T>(endpoint: string, options?: RequestOptions): Promise<T> => {
+    if (options?.noCache) {
+      return request<T>(endpoint, { ...options, method: 'GET' });
+    }
+
     const key = buildCacheKey(endpoint, options?.params);
     const cached = getCache.get(key);
     if (cached && cached.expiresAt > Date.now()) {
