@@ -26,6 +26,27 @@ import type {
   TeamOption,
 } from './types';
 
+/**
+ * Turns a hire date from an import sheet into YYYY-MM-DD.
+ * Excel stores real dates as a day count since 1900; text dates are read as
+ * year-month-day or, the Indian way, day/month/year. Anything else is passed
+ * through so the server can report it against the row.
+ */
+function toIsoDate(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  }
+  const text = String(value).trim();
+  const ymd = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
+  if (ymd) return `${ymd[1]}-${pad(Number(ymd[2]))}-${pad(Number(ymd[3]))}`;
+  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
+  if (dmy) return `${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`;
+  return text || undefined;
+}
+
 export function EmployeeDirectory() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -665,7 +686,7 @@ export function EmployeeDirectory() {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 const buf = await file.arrayBuffer();
-                const wb = XLSX.read(buf, { type: 'array' });
+                const wb = XLSX.read(buf, { type: 'array', raw: true });
                 const sheet = wb.Sheets[wb.SheetNames[0]];
                 const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
                 const mapped = raw
@@ -680,7 +701,7 @@ export function EmployeeDirectory() {
                     jobTitle: r.jobTitle ? String(r.jobTitle).trim() : undefined,
                     employmentType: r.employmentType ? String(r.employmentType).trim() : undefined,
                     salary: r.salary ? Number(r.salary) : undefined,
-                    hireDate: r.hireDate ? String(r.hireDate).trim() : undefined,
+                    hireDate: toIsoDate(r.hireDate),
                   }))
                   .filter((r) => r.fullName && r.email);
                 setImportRows(mapped);
@@ -711,6 +732,11 @@ export function EmployeeDirectory() {
                     setImportRows([]);
                     await loadDirectory();
                     notifySuccess(`Imported: ${res.created}, Skipped: ${res.skipped}`);
+                    if (res.errors.length > 0) {
+                      notifyError(
+                        `${res.errors.length} row(s) not imported. ${res.errors.slice(0, 3).join(' | ')}`,
+                      );
+                    }
                   } catch {
                     notifyError('Failed to import employees.');
                   } finally {
