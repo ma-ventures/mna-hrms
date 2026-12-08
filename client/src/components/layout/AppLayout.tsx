@@ -211,7 +211,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       }
     };
     void fetchNotifications();
-    const timer = setInterval(fetchNotifications, 5000);
+    const timer = setInterval(fetchNotifications, 30000);
     window.addEventListener('focus', fetchNotifications);
     return () => {
       active = false;
