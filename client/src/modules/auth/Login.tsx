@@ -12,6 +12,7 @@ import { ROLES, type UserRole } from './types';
 import { TypingText } from '../../components/ui/TypingText';
 import { FloatingInput } from '../../components/ui/FloatingInput';
 import { RETURN_TO_KEY } from '../../components/auth/SessionEndedScreen';
+import { InstallAppButton } from '../../components/pwa/InstallApp';
 
 
 /**
@@ -365,6 +366,8 @@ export function Login() {
               {loading ? 'AUTHENTICATING...' : 'LOGIN'}
             </button>
           </form>
+
+          <InstallAppButton variant="login" />
 
           {DEMO_ACCOUNTS && (
           <div className="mt-8 pt-5 border-t border-slate-100 text-center">

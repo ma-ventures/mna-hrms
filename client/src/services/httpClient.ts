@@ -43,7 +43,7 @@ interface RequestOptions extends RequestInit {
 }
 
 /** Why the session ended, as reported by the server (or 'network' when it couldn't be reached). */
-export type SessionEndReason = 'expired' | 'signed-out' | 'replaced';
+export type SessionEndReason = 'expired' | 'signed-out' | 'replaced' | 'other-device';
 export type RefreshResult = { token: string | null; reason?: SessionEndReason | 'network' };
 
 let refreshPromise: Promise<RefreshResult> | null = null;
@@ -158,7 +158,9 @@ async function refreshAccessToken(): Promise<RefreshResult> {
         if (response.status !== 401) return { token: null, reason: 'network' };
         const body = await response.json().catch(() => null);
         const reason: SessionEndReason =
-          body?.reason === 'expired' || body?.reason === 'replaced' ? body.reason : 'signed-out';
+          body?.reason === 'expired' || body?.reason === 'replaced' || body?.reason === 'other-device'
+            ? body.reason
+            : 'signed-out';
         return { token: null, reason };
       }
 

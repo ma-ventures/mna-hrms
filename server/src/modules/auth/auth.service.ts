@@ -19,7 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService, classifySmtpError } from '../../shared/mail/mail.service.js';
 import type { AuthTokensResponseDto, AuthUserViewDto } from './dto/auth-response.dto.js';
-import { AuthSessionService, SessionRefusedError, type SessionEndReason } from './auth-session.service.js';
+import { AuthSessionService, SessionRefusedError, singleDeviceLogin, type SessionEndReason } from './auth-session.service.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterUserDto } from './dto/register-user.dto.js';
@@ -68,7 +68,9 @@ export class AuthService {
     const message =
       reason === 'expired'
         ? 'Your session has expired. Please sign in again.'
-        : 'You were signed out. Please sign in again.';
+        : reason === 'other-device'
+          ? 'You signed in on another device, so this one was signed out.'
+          : 'You were signed out. Please sign in again.';
     return new UnauthorizedException({ statusCode: 401, message, reason });
   }
 
@@ -152,16 +154,23 @@ export class AuthService {
 
     const permissions = await this.loadUserPermissions(user.roleId, user.role);
 
-    const tokens = await this.issueTokens({
-      id: user.id,
-      email: user.email,
-      employeeId: user.employeeId,
-      role: user.role as unknown as AppRole,
-    });
+    const sessionId = randomUUID();
+    const tokens = await this.issueTokens(
+      {
+        id: user.id,
+        email: user.email,
+        employeeId: user.employeeId,
+        role: user.role as unknown as AppRole,
+      },
+      sessionId,
+    );
 
     // One session per device. Without the auth_sessions table, fall back to the
     // old single refresh-token hash on the user row.
-    const multiSession = await this.sessions.create(user.id, tokens.refreshToken, meta);
+    const multiSession = await this.sessions.create(user.id, tokens.refreshToken, meta, sessionId);
+    // Only one device signed in at a time: this sign-in ends the others (and
+    // their push alerts move here). SINGLE_DEVICE_LOGIN=false turns this off.
+    if (multiSession && singleDeviceLogin()) await this.sessions.endOthers(user.id, sessionId);
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -270,18 +279,28 @@ export class AuthService {
       throw this.sessionEnded('signed-out');
     }
 
-    const tokens = await this.issueTokens({
-      id: user.id,
-      email: user.email,
-      employeeId: user.employeeId,
-      role: user.role as unknown as AppRole,
-    });
+    // Keep the same session id, so the new access token stays tied to this device's session.
+    const sessionId = payload.sid ?? (await this.sessions.findId(user.id, refreshToken)) ?? undefined;
+    const tokens = await this.issueTokens(
+      {
+        id: user.id,
+        email: user.email,
+        employeeId: user.employeeId,
+        role: user.role as unknown as AppRole,
+      },
+      sessionId,
+    );
 
     const legacyMatches = async () =>
       Boolean(user.refreshTokenHash) && (await bcrypt.compare(refreshToken, user.refreshTokenHash!));
 
     try {
-      const multiSession = await this.sessions.rotate(user.id, refreshToken, tokens.refreshToken);
+      const multiSession = await this.sessions.rotate(
+        user.id,
+        refreshToken,
+        tokens.refreshToken,
+        payload.iat ? new Date(payload.iat * 1000) : undefined,
+      );
       if (!multiSession) {
         // auth_sessions table not created yet: old single-session behaviour.
         if (!(await legacyMatches())) throw this.sessionEnded('signed-out');
@@ -615,17 +634,21 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     };
   }
 
-  private async issueTokens(user: {
-    id: string;
-    email: string;
-    employeeId: string;
-    role: AppRole;
-  }): Promise<{ accessToken: string; refreshToken: string }> {
+  private async issueTokens(
+    user: {
+      id: string;
+      email: string;
+      employeeId: string;
+      role: AppRole;
+    },
+    sessionId?: string,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
       employeeId: user.employeeId,
       role: user.role,
+      ...(sessionId ? { sid: sessionId } : {}),
     };
 
     const accessExpiresIn = getRequiredEnv('JWT_EXPIRES_IN') as JwtSignOptions['expiresIn'];

@@ -29,6 +29,7 @@ import type { RegularizationDecisionDto } from './dto/regularization-decision.dt
 import type { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
 import type { SitePunchDto } from './dto/site-punch.dto.js';
 import { type BiometricDay, buildDayRecord } from './agent/biometric-ingest.js';
+import { isSalesStaff, latePolicies, latePolicyFor } from './late-policy.js';
 
 /** Who started a job by hand, as opposed to the scheduler. */
 export interface ManualTrigger {
@@ -490,12 +491,25 @@ export class AttendanceService {
     return updated;
   }
 
+  /** The signed-in user's late cutoff, and both groups' rules, for the attendance page. */
+  async getLatePolicy(userId: string) {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { team: { select: { name: true } }, employee: { select: { department: { select: { name: true } } } } },
+    });
+    const all = latePolicies();
+    return { mine: latePolicyFor(u?.employee?.department?.name, u?.team?.name), sales: all.sales, default: all.default };
+  }
+
   /**
-   * 09:45 AM Automated Latecomer Engine (checks each employee's working days:
-   * Monday is week off for Sales; Sunday is week off for all other departments;
-   * company holidays are skipped for everyone).
+   * Automated latecomer engine. Each employee has their own cutoff from .env
+   * (late-policy.ts): 9:30 + grace for most, 10:00 for Sales. A run flags only
+   * people whose cutoff has already passed and who have no punch yet, so it
+   * runs every few minutes through the morning and picks up each group on
+   * time. Working days: Monday is week off for Sales, Sunday for everyone else;
+   * company holidays are skipped for everyone.
    */
-  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '45 9 * * *', { timeZone: APP_TIMEZONE })
+  @Cron(process.env.CRON_ATTENDANCE_LATECOMER || '*/5 9-11 * * *', { timeZone: APP_TIMEZONE })
   async runLatecomerScan(trigger?: ManualTrigger) {
     const today = todayInAppTimezone();
     const tomorrow = new Date(today);
@@ -506,7 +520,7 @@ export class AttendanceService {
       select: { id: true },
     });
     if (holidayToday) {
-      this.logger.log('Morning latecomer scan skipped: company holiday.');
+      if (trigger) this.logger.log('Latecomer scan skipped: company holiday.');
       return { flaggedCount: 0 };
     }
 
@@ -525,12 +539,16 @@ export class AttendanceService {
     });
 
     const todayDow = today.getUTCDay();
+    const nowMinutes = minutesNowInAppTimezone();
     let flaggedCount = 0;
 
     for (const u of activeUsers) {
-      const deptAndTeam = `${u.employee?.department?.name ?? ''} ${u.team?.name ?? ''}`.toLowerCase();
-      const weekOffDay = deptAndTeam.includes('sales') ? 1 : 0;
+      const deptName = u.employee?.department?.name;
+      const teamName = u.team?.name;
+      const weekOffDay = isSalesStaff(deptName, teamName) ? 1 : 0;
       if (todayDow === weekOffDay) continue;
+      const policy = latePolicyFor(deptName, teamName);
+      if (nowMinutes <= policy.cutoffMinutes) continue; // still on time
       const [punchCount, master] = await Promise.all([
         this.prisma.attendanceRawLog.count({
           where: {
@@ -546,6 +564,8 @@ export class AttendanceService {
       if (
         punchCount === 0 &&
         !master?.firstPunchIn &&
+        !master?.isLate && // already flagged by an earlier run
+
         master?.status !== AttendanceStatus.PRESENT &&
         master?.status !== AttendanceStatus.WFH &&
         master?.status !== AttendanceStatus.HALF_DAY &&
@@ -553,7 +573,7 @@ export class AttendanceService {
         master?.status !== AttendanceStatus.LOP
       ) {
         const where = { userId_attendanceDate: { userId: u.id, attendanceDate: today } };
-        const lateFlag = { isLate: true, remarks: 'Latecomer Alert (No punch by 09:45 AM)' };
+        const lateFlag = { isLate: true, remarks: `Latecomer Alert (No punch by ${policy.cutoffLabel})` };
         try {
           await this.prisma.attendanceMaster.upsert({
             where,
@@ -577,7 +597,9 @@ export class AttendanceService {
       }
     }
 
-    this.logger.log(`Morning latecomer scan complete: ${flaggedCount} employee(s) flagged.`);
+    if (flaggedCount > 0 || trigger) {
+      this.logger.log(`Latecomer scan complete: ${flaggedCount} employee(s) flagged.`);
+    }
     await this.logManualTrigger('ATTENDANCE_LATECOMER_SCAN_TRIGGERED', trigger, {
       date: today.toISOString().slice(0, 10),
       flaggedCount,
@@ -917,14 +939,21 @@ export class AttendanceService {
    * reported back, not written.
    */
   async ingestBiometricDays(days: BiometricDay[]) {
-    const lateAfter = Number(process.env.BIOMETRIC_LATE_AFTER_MINUTES) || 9 * 60 + 45;
     const today = todayInAppTimezone();
     const users = await this.prisma.user.findMany({
       where: { isArchived: false },
-      select: { id: true, employeeId: true },
+      select: {
+        id: true,
+        employeeId: true,
+        team: { select: { name: true } },
+        employee: { select: { department: { select: { name: true } } } },
+      },
     });
     const byCode = new Map<string, string>();
+    // Late cutoff per person: Sales and everyone else start at different times (late-policy.ts).
+    const cutoffByUser = new Map<string, number>();
     for (const u of users) {
+      cutoffByUser.set(u.id, latePolicyFor(u.employee?.department?.name, u.team?.name).cutoffMinutes);
       if (!u.employeeId) continue;
       const id = u.employeeId.trim().toLowerCase();
       byCode.set(id, u.id);
@@ -940,7 +969,7 @@ export class AttendanceService {
         unmatched.add(day.enroll);
         continue;
       }
-      const rec = buildDayRecord(day, lateAfter);
+      const rec = buildDayRecord(day, cutoffByUser.get(userId)!);
       // Today is still in progress, so it stays PRESENT; the 00:05 job finalizes it.
       // A past day is complete, so its status comes from the hours.
       const status =
@@ -975,4 +1004,16 @@ export class AttendanceService {
   private toUtcDay(date: Date): Date {
     return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   }
+}
+
+/** Minutes since midnight right now, on the office clock (APP_TIMEZONE). */
+function minutesNowInAppTimezone(now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: APP_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return get('hour') * 60 + get('minute');
 }

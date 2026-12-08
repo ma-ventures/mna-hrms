@@ -14,7 +14,9 @@ function makePrisma(session: Record<string, unknown> | null) {
       update: vi.fn().mockResolvedValue({}),
       delete: vi.fn().mockResolvedValue({}),
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      count: vi.fn().mockResolvedValue(1),
     },
+    pushSubscription: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
 }
 
@@ -65,5 +67,55 @@ describe('AuthSessionService', () => {
     const prisma = makePrisma(null);
     prisma.authSession.create.mockRejectedValue(new Error('connection lost'));
     await expect(new AuthSessionService(prisma as never).create('u1', 't', {})).rejects.toThrow('connection lost');
+  });
+
+  describe('single-device sign-in', () => {
+    it('a new sign-in ends the other sessions and moves push alerts to the new device', async () => {
+      const prisma = makePrisma(null);
+      prisma.authSession.deleteMany.mockResolvedValue({ count: 1 });
+      const svc = new AuthSessionService(prisma as never);
+      await svc.endOthers('u1', 'new-session');
+      expect(prisma.authSession.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', id: { not: 'new-session' } } });
+      // The signed-in device re-registers itself on load; signed-out ones stop getting alerts.
+      expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
+    });
+
+    it('the replaced device is told it signed in elsewhere; a password reset clears that note', async () => {
+      const prisma = makePrisma(null);
+      prisma.authSession.deleteMany.mockResolvedValue({ count: 1 });
+      const svc = new AuthSessionService(prisma as never);
+      await svc.endOthers('u1', 'pc');
+      await expect(svc.rotate('u1', 'phone-token', 'x')).rejects.toMatchObject({ reason: 'other-device' });
+      await svc.endAll('u1');
+      await expect(svc.rotate('u1', 'phone-token', 'x')).rejects.toMatchObject({ reason: 'signed-out' });
+    });
+
+    it('after a server restart, a newer sign-in still explains the sign-out', async () => {
+      const prisma = makePrisma(null);
+      prisma.authSession.count.mockResolvedValue(1); // a session created after this token
+      const svc = new AuthSessionService(prisma as never);
+      await expect(svc.rotate('u1', 'phone-token', 'x', new Date(Date.now() - 60_000))).rejects.toMatchObject({
+        reason: 'other-device',
+      });
+      prisma.authSession.count.mockResolvedValue(0);
+      await expect(svc.rotate('u1', 'phone-token', 'x', new Date())).rejects.toMatchObject({ reason: 'signed-out' });
+    });
+
+    it('a sign-in with no other sessions does not mark anyone as replaced', async () => {
+      const prisma = makePrisma(null);
+      const svc = new AuthSessionService(prisma as never);
+      await svc.endOthers('u1', 'only');
+      await expect(svc.rotate('u1', 'stale', 'x')).rejects.toMatchObject({ reason: 'signed-out' });
+    });
+
+    it('isActive follows the session row, and stays permissive without the table', async () => {
+      const prisma = makePrisma(null);
+      const svc = new AuthSessionService(prisma as never);
+      await expect(svc.isActive('s1')).resolves.toBe(true);
+      prisma.authSession.count.mockResolvedValue(0);
+      await expect(svc.isActive('s1')).resolves.toBe(false);
+      prisma.authSession.count.mockRejectedValue(Object.assign(new Error('missing'), { code: 'P2021' }));
+      await expect(svc.isActive('s1')).resolves.toBe(true);
+    });
   });
 });

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 /** Why a refresh was refused; the client turns this into a friendly message. */
-export type SessionEndReason = 'expired' | 'signed-out' | 'replaced';
+export type SessionEndReason = 'expired' | 'signed-out' | 'replaced' | 'other-device';
 
 export class SessionRefusedError extends Error {
   constructor(public readonly reason: SessionEndReason) {
@@ -24,6 +24,16 @@ const MAX_SESSIONS_PER_USER = 10;
 
 const sha256 = (token: string) => createHash('sha256').update(token).digest('hex');
 
+/**
+ * One signed-in device per person (SINGLE_DEVICE_LOGIN, default on): a new
+ * sign-in ends the person's other sessions. Set SINGLE_DEVICE_LOGIN=false to
+ * allow several devices at once.
+ */
+export const singleDeviceLogin = () => process.env.SINGLE_DEVICE_LOGIN?.trim().toLowerCase() !== 'false';
+
+/** How long the "signed in on another device" reason is remembered (in memory only). */
+const OTHER_DEVICE_NOTE_MS = 7 * 24 * 60 * 60 * 1000;
+
 /** Prisma P2021 = table does not exist (auth_sessions not created yet). */
 const isMissingTable = (err: unknown) =>
   (err as { code?: string })?.code === 'P2021' ||
@@ -42,6 +52,12 @@ const isMissingTable = (err: unknown) =>
 export class AuthSessionService {
   private readonly logger = new Logger(AuthSessionService.name);
   private warnedMissing = false;
+  /**
+   * userId -> when a newer sign-in ended their other sessions. Lets the old
+   * device say "you signed in on another device" without a database column;
+   * after a server restart it falls back to the generic "signed out" message.
+   */
+  private readonly endedByNewSignIn = new Map<string, number>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -57,11 +73,17 @@ export class AuthSessionService {
   }
 
   /** Records a new device session. Returns false if the table isn't there yet. */
-  async create(userId: string, refreshToken: string, meta: { userAgent?: string; ipAddress?: string }) {
+  async create(
+    userId: string,
+    refreshToken: string,
+    meta: { userAgent?: string; ipAddress?: string },
+    id?: string,
+  ) {
     try {
       const now = new Date();
       await this.prisma.authSession.create({
         data: {
+          ...(id ? { id } : {}),
           userId,
           tokenHash: sha256(refreshToken),
           userAgent: meta.userAgent?.slice(0, 255),
@@ -82,7 +104,7 @@ export class AuthSessionService {
    * Returns false if the table isn't there yet; throws SessionRefusedError when
    * the token doesn't belong to a live session.
    */
-  async rotate(userId: string, oldToken: string, newToken: string): Promise<boolean> {
+  async rotate(userId: string, oldToken: string, newToken: string, tokenIssuedAt?: Date): Promise<boolean> {
     let session;
     const oldHash = sha256(oldToken);
     try {
@@ -93,7 +115,18 @@ export class AuthSessionService {
       return this.onMissing(err);
     }
 
-    if (!session) throw new SessionRefusedError('signed-out');
+    if (!session) {
+      const endedAt = this.endedByNewSignIn.get(userId);
+      let byNewSignIn = endedAt !== undefined && Date.now() - endedAt < OTHER_DEVICE_NOTE_MS;
+      // Survives server restarts: a sign-in newer than this token means another device took over.
+      if (!byNewSignIn && tokenIssuedAt && singleDeviceLogin()) {
+        byNewSignIn =
+          (await this.prisma.authSession
+            .count({ where: { userId, createdAt: { gt: tokenIssuedAt } } })
+            .catch(() => 0)) > 0;
+      }
+      throw new SessionRefusedError(byNewSignIn ? 'other-device' : 'signed-out');
+    }
     const now = Date.now();
     if (session.expiresAt.getTime() <= now) {
       await this.prisma.authSession.delete({ where: { id: session.id } }).catch(() => {});
@@ -131,8 +164,50 @@ export class AuthSessionService {
     }
   }
 
+  /** Id of the session this refresh token belongs to (null if none or no table). */
+  async findId(userId: string, refreshToken: string): Promise<string | null> {
+    const h = sha256(refreshToken);
+    try {
+      const s = await this.prisma.authSession.findFirst({
+        where: { userId, OR: [{ tokenHash: h }, { prevTokenHash: h }] },
+        select: { id: true },
+      });
+      return s?.id ?? null;
+    } catch (err) {
+      return this.onMissing(err) || null;
+    }
+  }
+
+  /** True while the session exists (a newer sign-in or sign-out deletes it). */
+  async isActive(sessionId: string): Promise<boolean> {
+    try {
+      return (await this.prisma.authSession.count({ where: { id: sessionId } })) > 0;
+    } catch (err) {
+      this.onMissing(err);
+      return true; // no table: sessions aren't tracked, so don't lock anyone out
+    }
+  }
+
+  /**
+   * Single-device sign-in: ends the user's other sessions and clears their push
+   * registrations, so alerts follow the device that just signed in (it
+   * re-registers itself on load; a signed-out device stops getting alerts).
+   */
+  async endOthers(userId: string, keepSessionId: string) {
+    try {
+      const { count } = await this.prisma.authSession.deleteMany({
+        where: { userId, id: { not: keepSessionId } },
+      });
+      if (count > 0) this.endedByNewSignIn.set(userId, Date.now());
+    } catch (err) {
+      this.onMissing(err);
+    }
+    await this.prisma.pushSubscription.deleteMany({ where: { userId } }).catch(() => {});
+  }
+
   /** Ends every session of a user (password changed or reset). */
   async endAll(userId: string) {
+    this.endedByNewSignIn.delete(userId);
     try {
       await this.prisma.authSession.deleteMany({ where: { userId } });
       return true;

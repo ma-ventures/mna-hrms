@@ -79,6 +79,11 @@ async function showDesktopAlert(n: PortalNotification, onOpen: (n: PortalNotific
 let greetedUserThisLoad: string | null = null;
 const seenByUser = new Map<string, Set<string>>();
 
+/** The "turn on notifications" card is offered at most once per page load. */
+let pushAskedThisLoad = false;
+const PUSH_ASK_SNOOZE_DAYS = 7;
+const pushAskKey = (userId: string) => `hrms-push-ask-snoozed:${userId}`;
+
 /** Called on sign-in / sign-out so the next session greets again. */
 export function resetNotificationGreeting() {
   greetedUserThisLoad = null;
@@ -350,6 +355,64 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
     }
   };
 
+  // ── "Turn on notifications?" card ────────────────────────────────────
+  // Browsers only show the permission popup after a tap, so we ask with our own
+  // card first. Offered when this device can get alerts but hasn't been asked
+  // yet, after the greeting cards, once per page load; "Not now" waits 7 days.
+  const [pushAsk, setPushAsk] = useState<'hidden' | 'ask' | 'working' | 'done' | 'blocked'>('hidden');
+  const mountedAtRef = useRef(Date.now());
+
+  useEffect(() => {
+    if (pushState !== 'off' || pushAskedThisLoad || tourOpen || popup || open) return;
+    if (typeof Notification === 'undefined') return;
+    if (Notification.permission === 'granted') {
+      // Allowed before but this device isn't registered (e.g. after signing out): no popup needed.
+      pushAskedThisLoad = true;
+      void enablePush().then(setPushState).catch(() => {});
+      return;
+    }
+    if (Notification.permission !== 'default') return; // blocked: the panel footer explains
+    const snoozedAt = Number(localStorage.getItem(pushAskKey(user.id)) || 0);
+    if (snoozedAt && Date.now() - snoozedAt < PUSH_ASK_SNOOZE_DAYS * 86_400_000) return;
+    // Let the greeting / "N new" cards go first.
+    const wait = Math.max(1500, mountedAtRef.current + 6000 - Date.now());
+    const t = window.setTimeout(() => {
+      if (pushAskedThisLoad || tourIsOpen()) return;
+      pushAskedThisLoad = true;
+      setPushAsk('ask');
+    }, wait);
+    return () => window.clearTimeout(t);
+  }, [pushState, tourOpen, popup, open, user.id]);
+
+  const acceptPushAsk = async () => {
+    setPushAsk('working');
+    try {
+      const next = await enablePush();
+      setPushState(next);
+      setPushAsk(next === 'on' ? 'done' : next === 'denied' ? 'blocked' : 'hidden');
+      if (next === 'on') window.setTimeout(() => setPushAsk('hidden'), 3500);
+      if (next === 'off') localStorage.setItem(pushAskKey(user.id), String(Date.now())); // closed the popup
+    } catch {
+      setPushAsk('hidden');
+    }
+  };
+  const snoozePushAsk = () => {
+    localStorage.setItem(pushAskKey(user.id), String(Date.now()));
+    setPushAsk('hidden');
+  };
+
+  const [testState, setTestState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const sendTest = async () => {
+    setTestState('sending');
+    try {
+      await notificationsApi.sendTest();
+      setTestState('sent');
+    } catch {
+      setTestState('failed');
+    }
+    window.setTimeout(() => setTestState('idle'), 4000);
+  };
+
   const visible = filter === 'unread' ? items.filter((n) => !n.isRead) : items;
   const hasRead = items.some((n) => n.isRead);
   const greeting = greetingFor();
@@ -540,15 +603,35 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
           {/* Footer: push toggle + clear read */}
           <div className="px-4 py-2.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-2">
             {pushState === 'on' || pushState === 'off' ? (
-              <button
-                type="button"
-                onClick={togglePush}
-                disabled={pushBusy}
-                className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#072b53] dark:hover:text-amber-400 disabled:opacity-50 cursor-pointer"
-              >
-                {pushState === 'on' ? <BellRing className="w-3.5 h-3.5 text-emerald-500" /> : <BellOff className="w-3.5 h-3.5" />}
-                {pushState === 'on' ? 'Device alerts on' : 'Get alerts on this device'}
-              </button>
+              <span className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={togglePush}
+                  disabled={pushBusy}
+                  className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-[#072b53] dark:hover:text-amber-400 disabled:opacity-50 cursor-pointer"
+                >
+                  {pushState === 'on' ? <BellRing className="w-3.5 h-3.5 text-emerald-500" /> : <BellOff className="w-3.5 h-3.5" />}
+                  {pushState === 'on' ? 'Device alerts on' : 'Get alerts on this device'}
+                </button>
+                {pushState === 'on' && (
+                  <button
+                    type="button"
+                    onClick={sendTest}
+                    disabled={testState === 'sending'}
+                    className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {testState === 'sending' ? 'Sending…' : testState === 'sent' ? 'Sent ✓' : testState === 'failed' ? 'Failed, retry' : 'Send a test'}
+                  </button>
+                )}
+              </span>
+            ) : pushState === 'server-off' ? (
+              <span className="text-[11px] text-slate-400">Device alerts aren't set up on the server yet</span>
+            ) : pushState === 'unsupported' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? (
+              <span className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
+                {window.isSecureContext
+                  ? 'Device alerts need a trusted https link (or the installed app)'
+                  : 'Device alerts need the secure https link'}
+              </span>
             ) : pushState === 'denied' || desktopPerm === 'denied' ? (
               <span className="text-[11px] text-slate-400">Alerts blocked in browser settings</span>
             ) : desktopPerm === 'default' ? (
@@ -574,6 +657,75 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
               >
                 Clear read
               </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── "Turn on notifications?" card ─────────────────────────────── */}
+      {pushAsk !== 'hidden' && !popup && !tourOpen && (
+        <div
+          role="dialog"
+          aria-label="Turn on notifications"
+          className="notif-popup push-ask fixed z-[120] top-[4.5rem] left-3 right-3 sm:left-auto sm:right-6 sm:w-[380px]"
+        >
+          <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-[0_24px_60px_-15px_rgba(2,12,27,0.4)] p-4">
+            {pushAsk === 'done' ? (
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-500/10 ring-[6px] ring-emerald-50/60 dark:ring-emerald-500/5 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Check className="w-[18px] h-[18px]" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">Notifications are on</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">You&apos;ll get HR updates on this device, even when HRMS is closed.</p>
+                </div>
+              </div>
+            ) : pushAsk === 'blocked' ? (
+              <div className="flex items-start gap-3 pr-5">
+                <span className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-500/10 ring-[6px] ring-amber-50/60 dark:ring-amber-500/5 text-amber-600 flex items-center justify-center shrink-0">
+                  <BellOff className="w-[18px] h-[18px]" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">Notifications are blocked</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    To turn them on later, tap the icon left of the address bar → Site settings → Notifications → Allow.
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPushAsk('hidden')} aria-label="Close" className="absolute top-2 right-2 p-1 rounded-md text-slate-300 hover:text-slate-600 cursor-pointer">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-full bg-sky-50 dark:bg-sky-500/10 ring-[6px] ring-sky-50/60 dark:ring-sky-500/5 text-sky-600 flex items-center justify-center shrink-0">
+                    <BellRing className="w-[18px] h-[18px]" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">Turn on notifications, {firstName}?</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Get leave approvals, attendance alerts and HR announcements on this device, even when HRMS is closed.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-2 mt-3.5">
+                  <button
+                    type="button"
+                    onClick={snoozePushAsk}
+                    className="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer"
+                  >
+                    Not now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={acceptPushAsk}
+                    disabled={pushAsk === 'working'}
+                    className="flex-1 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3a6e] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-70"
+                  >
+                    <BellRing className="w-3.5 h-3.5" /> {pushAsk === 'working' ? 'Turning on…' : 'Turn on'}
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>

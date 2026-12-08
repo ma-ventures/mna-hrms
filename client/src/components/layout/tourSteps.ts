@@ -178,7 +178,7 @@ export const TOUR_STEPS: TourStep[] = [
     optional: true,
     find: row(label('Present Days')),
     title: 'Quick counts',
-    text: { all: 'Present days, late marks, site visits and correction requests still pending. No punch by 9:45 AM is a late mark.' },
+    text: { all: 'Present days, late marks, site visits and correction requests still pending. A first punch after your start time (plus grace) is a late mark.' },
   },
   {
     path: '/attendance',

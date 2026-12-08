@@ -9,7 +9,20 @@ import type {
   SiteVisitRecord,
 } from './types';
 
+export interface LateRule {
+  group: 'sales' | 'default';
+  startLabel: string;
+  graceMinutes: number;
+  /** Last on-time minute, e.g. "9:35 AM". */
+  cutoffLabel: string;
+}
+
 export const attendanceApi = {
+  /** When a first punch counts as late: the signed-in user's rule and both groups'. */
+  getLatePolicy: () =>
+    httpClient.get<{ mine: LateRule; sales: LateRule; default: LateRule }>('/attendance/late-policy'),
+
+
   /** Windows node (biometric agent) connection + last sync. HR roles only. */
   getBiometricStatus: () =>
     httpClient.get<BiometricAgentStatus>('/attendance/biometric/status', { noCache: true }),

@@ -6,6 +6,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PushService } from './push.service.js';
 
+export const APP_INSTALL_TYPE = 'APP_INSTALL';
+
 export interface NotificationPayload {
   title: string;
   message: string;
@@ -97,12 +99,55 @@ export class NotificationsService {
         body: payload.message,
         link: payload.link,
         type: payload.type,
+        id: created.id,
       });
       return created;
     } catch (err: any) {
       this.logger.warn(`Failed to create notification for user ${userId}: ${err?.message}`);
       return null;
     }
+  }
+
+  /**
+   * "Install the app" reminder for someone using HRMS in a phone browser. The
+   * client asks at most once a day; this sends one only if the last one is
+   * older than APP_INSTALL_REMINDER_DAYS (default 3; 0 turns reminders off).
+   * In-app only: push goes to devices that already have the app.
+   */
+  async remindAppInstall(userId: string) {
+    const raw = process.env.APP_INSTALL_REMINDER_DAYS?.trim();
+    const days = raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : 3;
+    if (days <= 0) return { sent: false };
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const recent = await this.prisma.portalNotification.findFirst({
+      where: { userId, type: APP_INSTALL_TYPE, createdAt: { gte: since } },
+      select: { id: true },
+    });
+    if (recent) return { sent: false };
+    // Keep only the latest reminder in the list.
+    await this.prisma.portalNotification.deleteMany({ where: { userId, type: APP_INSTALL_TYPE } });
+    await this.prisma.portalNotification.create({
+      data: {
+        userId,
+        type: APP_INSTALL_TYPE,
+        title: 'Install the MA HRMS app',
+        message: 'Add HRMS to your home screen: it opens in one tap, full screen, and can notify you about approvals and attendance.',
+        link: '/dashboard?install=app',
+      },
+    });
+    return { sent: true };
+  }
+
+  /** "Send a test" from the bell panel: in-app plus every device this user turned push on for. */
+  async sendTest(userId: string) {
+    const time = new Intl.DateTimeFormat('en-IN', { timeZone: APP_TIMEZONE, hour: 'numeric', minute: '2-digit' }).format(new Date());
+    await this.notifyUser(userId, {
+      title: 'Test notification',
+      message: `Sent at ${time}. If this also appeared in your phone's or computer's notification bar, device alerts are working.`,
+      type: 'GENERAL',
+      link: '/dashboard',
+    });
+    return { sent: true, pushEnabled: this.pushService.isEnabled, devices: await this.pushService.deviceCount(userId) };
   }
 
   async notifyRoles(roles: Role[], payload: NotificationPayload) {

@@ -1,10 +1,41 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import fs from 'node:fs'
+import { defineConfig, type ProxyOptions } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/**
+ * Local HTTPS (mkcert). When certs/dev-cert.pem + certs/dev-key.pem exist,
+ * `npm run dev` and `npm run preview` serve https, so phones can install the
+ * app and use push notifications without Chrome flags. Create them with:
+ *   mkcert -install
+ *   mkcert -cert-file certs/dev-cert.pem -key-file certs/dev-key.pem localhost 127.0.0.1 <this machine's LAN IP>
+ * Override the paths with HTTPS_CERT_FILE / HTTPS_KEY_FILE.
+ */
+const certFile = process.env.HTTPS_CERT_FILE || 'certs/dev-cert.pem'
+const keyFile = process.env.HTTPS_KEY_FILE || 'certs/dev-key.pem'
+const https =
+  fs.existsSync(certFile) && fs.existsSync(keyFile)
+    ? { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }
+    : undefined
+
+/**
+ * Same-origin API: requests to /api/... are forwarded to the Nest server, so an
+ * https page never calls an http API (browsers block that) and the sign-in
+ * cookie stays first-party. Use VITE_API_BASE_URL=/api to go through it.
+ */
+const apiProxy: Record<string, ProxyOptions> = {
+  '/api': {
+    target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:3000',
+    changeOrigin: true,
+    rewrite: (path) => path.replace(/^\/api/, ''),
+  },
+}
 
 // https://vite.dev/config/
 export default defineConfig({
+  server: { https, proxy: apiProxy },
+  preview: { https, proxy: apiProxy },
   plugins: [
     react(),
     tailwindcss(),

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Clock, LogIn, ShieldCheck, UserX } from 'lucide-react';
+import { Clock, LogIn, MonitorSmartphone, ShieldCheck, UserX } from 'lucide-react';
 import { useAuth } from '../../modules/auth/AuthContext';
 
 /** Where to go back to after signing in again. */
@@ -18,6 +18,12 @@ const COPY = {
     title: "You've been signed out",
     body: 'Your session was closed, for example after a password change or when access was updated. Please sign in again.',
     tint: 'from-sky-400/25 to-sky-500/5 text-sky-500',
+  },
+  'other-device': {
+    Icon: MonitorSmartphone,
+    title: 'You signed in on another device',
+    body: 'HRMS can be open on one device at a time, so this one was signed out. Notifications now go to the other device. Sign in here to switch back.',
+    tint: 'from-violet-400/25 to-violet-500/5 text-violet-500',
   },
   replaced: {
     Icon: ShieldCheck,

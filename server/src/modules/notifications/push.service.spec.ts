@@ -51,12 +51,15 @@ describe('PushService', () => {
     });
     const svc = new PushService(prisma as never);
     svc.onModuleInit();
-    svc.sendToUsers(['u1'], { title: 'Leave approved', body: 'Your leave was approved', link: '/leave', type: 'LEAVE_APPROVED' });
+    svc.sendToUsers(['u1'], { title: 'Leave approved', body: 'Your leave was approved', link: '/leave', type: 'LEAVE_APPROVED', id: 'n-42' });
     await flush(); await flush();
 
     expect(sendNotification).toHaveBeenCalledTimes(2);
     const payload = JSON.parse(sendNotification.mock.calls[0][1]);
-    expect(payload).toMatchObject({ title: 'Leave approved', url: '/leave', tag: 'LEAVE_APPROVED' });
+    // Own tag per notification, so two leave approvals don't replace each other in the tray.
+    expect(payload).toMatchObject({ title: 'Leave approved', url: '/leave', tag: 'hrms-n-42' });
+    // High urgency (no Doze batching) and a 72 h queue for phones that are off.
+    expect(sendNotification.mock.calls[0][2]).toEqual({ TTL: 72 * 3600, urgency: 'high' });
     expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['gone'] } } });
   });
 

@@ -12,9 +12,20 @@ export interface PushMessage {
   body: string;
   /** In-app path to open when the notification is tapped (e.g. /leave). */
   link?: string | null;
-  /** Notification type (LEAVE_APPROVED, ...): lets the device group/replace similar ones. */
+  /** Notification type (LEAVE_APPROVED, ...). */
   type?: string;
+  /** The in-app notification's id: each one shows separately in the phone's notification bar. */
+  id?: string;
 }
+
+/**
+ * How long the push service keeps a message for a phone that's off or offline
+ * (PUSH_TTL_HOURS, default 72). After that it's dropped; the in-app list still has it.
+ */
+const pushTtlSeconds = () => {
+  const hours = Number(process.env.PUSH_TTL_HOURS);
+  return Math.round((Number.isFinite(hours) && hours > 0 ? Math.min(hours, 672) : 72) * 3600);
+};
 
 /**
  * Web Push (browser + installed PWA notifications) via VAPID.
@@ -81,6 +92,11 @@ export class PushService implements OnModuleInit {
     return { success: true };
   }
 
+  /** How many devices this user has push turned on for (0 if the table isn't there). */
+  async deviceCount(userId: string): Promise<number> {
+    return this.prisma.pushSubscription.count({ where: { userId } }).catch(() => 0);
+  }
+
   async unsubscribe(userId: string, endpoint: string) {
     await this.prisma.pushSubscription.deleteMany({ where: { userId, endpoint } });
     return { success: true };
@@ -112,7 +128,8 @@ export class PushService implements OnModuleInit {
       title: message.title,
       body: message.body,
       url: message.link || '/',
-      tag: message.type || 'GENERAL',
+      // A tag per notification: a new one never replaces an earlier one still in the tray.
+      tag: message.id ? `hrms-${message.id}` : undefined,
     });
 
     const gone: string[] = [];
@@ -122,7 +139,9 @@ export class PushService implements OnModuleInit {
           await webpush.sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
             payload,
-            { TTL: 60 * 60 * 24 },
+            // urgency high = delivered right away even when the phone is idle/asleep
+            // (Android Doze otherwise batches normal pushes for hours).
+            { TTL: pushTtlSeconds(), urgency: 'high' },
           );
         } catch (err) {
           const status = (err as { statusCode?: number }).statusCode;

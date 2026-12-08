@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Headers, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { NotificationsService } from './notifications.service.js';
@@ -48,6 +49,19 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Stop push notifications on this device (also called on logout)' })
   pushUnsubscribe(@CurrentUser() user: AuthenticatedUser, @Body() dto: PushUnsubscribeDto) {
     return this.pushService.unsubscribe(user.id, dto.endpoint);
+  }
+
+  @Post('test')
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @ApiOperation({ summary: 'Send myself a test notification (in-app + my push devices)' })
+  sendTest(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.sendTest(user.id);
+  }
+
+  @Post('app-install-reminder')
+  @ApiOperation({ summary: 'Phone browser without the app: send an "install the app" reminder if one is due' })
+  appInstallReminder(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.remindAppInstall(user.id);
   }
 
   @Delete('read')

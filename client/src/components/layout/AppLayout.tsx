@@ -28,6 +28,7 @@ import { NotificationCenter } from '../notifications/NotificationCenter';
 import { detachPushOnLogout } from '../../services/push';
 import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
+import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
 
 interface NavItem {
   name: string;
@@ -167,6 +168,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  useInstallReminder(user?.id);
   const [loggingOut, setLoggingOut] = useState(false);
   const [tourSignal, setTourSignal] = useState(0);
 
@@ -336,6 +338,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
         {/* Sidebar Footer with User Profile & Logout (Pinned to Bottom) */}
         <div className="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] space-y-2">
+          <InstallAppButton variant="sidebar" collapsed={collapsed} onOpen={() => setMobileOpen(false)} />
           {canSwitchToEmployeeMode && (
             <button
               type="button"
