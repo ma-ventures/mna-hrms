@@ -38,11 +38,12 @@ type Popup =
   | { kind: 'notification'; key: number; item: PortalNotification };
 
 /**
- * The bell asks the server every 5 s while HRMS is open. The server skips the
- * push for anyone whose app asked in the last few seconds (the poll shows it),
- * and pushes only when the app is closed or asleep: one route per notification.
+ * The bell asks the server every 30 s while HRMS is open (and right away when
+ * you come back to the tab). If push is enabled, the server skips the push for
+ * anyone whose app asked recently (the poll shows it), and pushes only when
+ * the app is closed or asleep: one route per notification.
  */
-const POLL_MS = 5000;
+const POLL_MS = 30000;
 const GREETING_MS = 3200;
 const SUMMARY_MS = 5500;
 const NOTIFICATION_MS = 5000;

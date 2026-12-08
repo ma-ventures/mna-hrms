@@ -21,15 +21,15 @@ export class NotificationsService {
 
   /**
    * One delivery route per notification. The open app asks for notifications
-   * every 5 s; if this user's app asked within PUSH_SKIP_IF_POLLED_SECONDS
-   * (default 15), it will show the new one itself on its next check, so no
+   * every 30 s; if this user's app asked within PUSH_SKIP_IF_POLLED_SECONDS
+   * (default 45, longer than the poll gap), it will show the new one itself on its next check, so no
    * push is sent. Push only goes out when the app is closed or asleep.
    */
   private readonly lastPollAt = new Map<string, number>();
 
   private appIsPolling(userId: string): boolean {
     const raw = Number(process.env.PUSH_SKIP_IF_POLLED_SECONDS);
-    const windowMs = (Number.isFinite(raw) && raw >= 0 ? raw : 15) * 1000;
+    const windowMs = (Number.isFinite(raw) && raw >= 0 ? raw : 45) * 1000;
     const last = this.lastPollAt.get(userId);
     return last !== undefined && Date.now() - last < windowMs;
   }

@@ -47,7 +47,7 @@ export class PushService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
-    // Off unless PUSH_ENABLED=true: the open app's 5 s polling delivers
+    // Off unless PUSH_ENABLED=true: the open app's 30 s polling delivers
     // notifications; push (alerts while HRMS is closed) is switched on later.
     if (process.env.PUSH_ENABLED?.trim().toLowerCase() !== 'true') {
       this.logger.log('Web Push: OFF (PUSH_ENABLED is not true)');
