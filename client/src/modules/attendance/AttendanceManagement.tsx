@@ -296,7 +296,9 @@ export function AttendanceManagement() {
             </h1>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Immutable Tier 1 punch logs, field sales GPS site visits, 09:45 AM latecomer engine &amp; leave-synced reconciliation.
+            {canReviewReg && !employeeMode
+              ? 'Immutable Tier 1 punch logs, field sales GPS site visits, 09:45 AM latecomer engine & leave-synced reconciliation.'
+              : 'Your attendance comes from the office biometric device. No punch by 9:45 AM is marked late.'}
           </p>
         </div>
 
@@ -682,6 +684,9 @@ export function AttendanceManagement() {
                   onChange={(e) => setRegForm({ ...regForm, reason: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  HR reviews your request. You can follow it in the Regularizations tab.
+                </p>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button

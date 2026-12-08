@@ -449,7 +449,9 @@ export function OffboardingManagement() {
             </h1>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            30-day notice period, direct HR termination, Assets clearance, and Experience Letter release.
+            {isHr || isTlPortal
+              ? '30-day notice period, direct HR termination, Assets clearance, and Experience Letter release.'
+              : 'Use this page only if you decide to resign. Your last working day is 30 days after the resignation date.'}
           </p>
         </div>
 
@@ -573,7 +575,7 @@ export function OffboardingManagement() {
           <p className="text-xs text-slate-500">
             {isHr
               ? 'Use "Initiate Offboarding" for 30-day notice or "Terminate Employee" for immediate termination.'
-              : 'You have no active resignation or offboarding requests.'}
+              : 'You have no resignation request. Click "Submit Resignation" only if you decide to leave the company.'}
           </p>
         </div>
       ) : (
