@@ -21,12 +21,14 @@ import {
   UserX,
   ArrowLeftRight,
   CreditCard,
+  Compass,
 } from 'lucide-react';
 import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
 import { notifyInfo } from '../../services/toast';
 import { BrandLogo } from '../ui/BrandLogo';
+import { WelcomeTour } from './WelcomeTour';
 
 interface NavItem {
   name: string;
@@ -167,6 +169,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [tourSignal, setTourSignal] = useState(0);
   const [selectedNotif, setSelectedNotif] = useState<PortalNotification | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -293,7 +296,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
 
         {/* Dynamic Categorized Navigation (Independent Scroll) */}
-        <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto overflow-x-hidden">
+        <nav data-tour="menu" className="flex-1 px-3 py-4 space-y-5 overflow-y-auto overflow-x-hidden">
           {NAVIGATION_SECTIONS.map((section) => {
             const visibleItems = section.items.filter((item) => {
               if (user.isOffboardedGraceAccess) {
@@ -342,6 +345,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   return (
                     <button
                       key={item.path}
+                      data-tour={item.path}
                       onClick={() => {
                         navigate(item.path);
                         setMobileOpen(false);
@@ -383,6 +387,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           {canSwitchToEmployeeMode && (
             <button
               type="button"
+              data-tour="employee-mode"
               onClick={() => {
                 const enteringEmployeeMode = !employeeMode;
                 toggleEmployeeMode();
@@ -448,6 +453,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   onClick={() => setLogoutModalOpen(true)}
                   title="Logout"
                   aria-label="Logout"
+                  data-tour="logout"
                   className="p-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
                 >
                   <LogOut className="w-4 h-4" />
@@ -462,6 +468,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               onClick={() => setLogoutModalOpen(true)}
               title="Logout"
               aria-label="Logout"
+              data-tour="logout"
               className="w-full flex items-center justify-center py-2.5 mt-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-all cursor-pointer"
             >
               <LogOut className="w-[17px] h-[17px] text-rose-500 shrink-0" />
@@ -508,6 +515,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
               })}
             </span>
 
+            {/* Starts the portal tour for the signed-in role */}
+            <button
+              type="button"
+              data-tour="tour-button"
+              onClick={() => setTourSignal((n) => n + 1)}
+              className={`${user?.role === 'SUPER_ADMIN' ? 'hidden' : 'hidden lg:flex'} items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shadow-2xs`}
+              title="Take a tour of the portal"
+              aria-label="Take a tour of the portal"
+            >
+              <Compass className="w-4 h-4" />
+              <span className="text-xs font-semibold">Tour</span>
+            </button>
+
             {/* Light / Dark Mode Toggle */}
             <button
               onClick={toggleTheme}
@@ -529,6 +549,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 onClick={() => setNotifOpen((prev) => !prev)}
                 className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition relative cursor-pointer"
                 title="Notifications"
+                data-tour="bell"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
@@ -692,6 +713,16 @@ export function AppLayout({ children }: { children: ReactNode }) {
       )}
 
       {/* Logout Confirmation Modal */}
+      {user && (
+        <WelcomeTour
+          userId={user.id}
+          firstName={user.name.split(' ')[0]}
+          role={employeeMode ? 'EMPLOYEE' : user.role}
+          roleTitle={employeeMode ? ROLES.EMPLOYEE.title : ROLES[user.role].title}
+          startSignal={tourSignal}
+        />
+      )}
+
       {logoutModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4">
