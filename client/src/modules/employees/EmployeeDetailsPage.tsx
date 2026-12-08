@@ -79,6 +79,7 @@ export function EmployeeDetailsPage() {
 
   const [editForm, setEditForm] = useState({
     name: '',
+    email: '',
     phone: '',
     role: 'EMPLOYEE' as UserRole,
     departmentId: '',
@@ -126,6 +127,7 @@ export function EmployeeDetailsPage() {
   const hydrateEditForm = (emp: EmployeeRecord) => {
     setEditForm({
       name: emp.user.name ?? '',
+      email: emp.user.email ?? '',
       phone: emp.user.phone ?? '',
       role: emp.user.role,
       departmentId: emp.departmentId ?? '',
@@ -207,6 +209,11 @@ export function EmployeeDetailsPage() {
       };
 
       if (isHrAdminOrSuper) {
+        // Sent only when it was really changed, so an ordinary save never touches the sign-in ID.
+        const email = editForm.email.trim().toLowerCase();
+        if (email && email !== (employee.user.email ?? '').toLowerCase()) {
+          payload.email = email;
+        }
         payload.role = editForm.role;
         payload.departmentId = editForm.departmentId || undefined;
         payload.teamId = editForm.teamId || undefined;
@@ -705,6 +712,25 @@ export function EmployeeDetailsPage() {
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
+            {isHrAdminOrSuper && (
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Work Email</label>
+                <input
+                  type="email"
+                  required
+                  value={editForm.email}
+                  onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+                {editForm.email.trim().toLowerCase() !==
+                  (employee?.user.email ?? '').toLowerCase() && (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    This is the sign-in ID. After saving, the employee signs in with the new email,
+                    and password reset codes go there.
+                  </p>
+                )}
+              </div>
+            )}
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Phone</label>
               <input

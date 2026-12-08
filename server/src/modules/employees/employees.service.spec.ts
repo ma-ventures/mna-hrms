@@ -204,4 +204,77 @@ describe('EmployeesService', () => {
       service.updateEmployee('e-7', { role: AppRole.EMPLOYEE }, hrUser, {}),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  describe('changing an email address', () => {
+    const target = (role: Role) => ({
+      id: 'e-8',
+      userId: 'user-8',
+      user: { id: 'user-8', role, email: 'old.name@markanthony.in', employeeId: 'EMP-008' },
+      documents: [],
+    });
+
+    it('should let HR Admin change an employee email and record both addresses', async () => {
+      prisma.employee.findFirst.mockResolvedValue(target(Role.EMPLOYEE));
+      prisma.user.findFirst.mockResolvedValue(null);
+      prisma.employee.update.mockResolvedValue(target(Role.EMPLOYEE));
+
+      await service.updateEmployee('e-8', { email: '  New.Name@MarkAnthony.in ' }, hrUser, {});
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-8' },
+        data: { email: 'new.name@markanthony.in' },
+      });
+      expect(auditService.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actionType: 'EMPLOYEE_EMAIL_CHANGED',
+          oldValuePayload: { email: 'old.name@markanthony.in' },
+          newValuePayload: { email: 'new.name@markanthony.in' },
+        }),
+      );
+    });
+
+    it('should refuse an email another employee already uses', async () => {
+      prisma.employee.findFirst.mockResolvedValue(target(Role.EMPLOYEE));
+      prisma.user.findFirst.mockResolvedValue({ id: 'someone-else' });
+
+      await expect(
+        service.updateEmployee('e-8', { email: 'taken@markanthony.in' }, hrUser, {}),
+      ).rejects.toThrow(ConflictException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('should not let an employee change their own email', async () => {
+      prisma.employee.findFirst.mockResolvedValue({
+        ...target(Role.EMPLOYEE),
+        userId: regularEmployee.id,
+      });
+
+      await expect(
+        service.updateEmployee('e-8', { email: 'mine@markanthony.in' }, regularEmployee, {}),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('should not let an HR Admin change the email of an admin account', async () => {
+      for (const role of [Role.SUPER_ADMIN, Role.HR_ADMIN]) {
+        prisma.employee.findFirst.mockResolvedValue(target(role));
+        await expect(
+          service.updateEmployee('e-8', { email: 'takeover@markanthony.in' }, hrUser, {}),
+        ).rejects.toThrow(ForbiddenException);
+      }
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('should leave the email alone when the same address is sent back', async () => {
+      prisma.employee.findFirst.mockResolvedValue(target(Role.EMPLOYEE));
+      prisma.employee.update.mockResolvedValue(target(Role.EMPLOYEE));
+
+      await service.updateEmployee('e-8', { email: 'OLD.name@markanthony.in' }, hrUser, {});
+
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(auditService.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({ actionType: 'EMPLOYEE_EMAIL_CHANGED' }),
+      );
+    });
+  });
 });
