@@ -15,6 +15,8 @@ export interface User {
   department?: string;
   designation?: string;
   avatar?: string;
+  /** Profile photo (https URL or small data URL); null when not set. */
+  photoUrl?: string | null;
   biometricId?: string;
   isOffboardedGraceAccess?: boolean;
 }

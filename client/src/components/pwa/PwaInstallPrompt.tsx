@@ -69,6 +69,17 @@ export function PwaInstallPrompt() {
   const { pathname } = useLocation();
   const [mode, setMode] = useState<'android' | 'ios' | null>(null);
   const [closing, setClosing] = useState(false);
+  // Step aside while the notifications panel, a greeting card or the tour is on screen.
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const BUSY = '.notif-panel, .notif-popup, [aria-label="Portal tour"]';
+    const check = () => setBusy(Boolean(document.querySelector(BUSY)));
+    check();
+    const obs = new MutationObserver(check);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!isPhoneOrTablet() || isStandalone() || recentlyDismissed()) return;
@@ -108,7 +119,7 @@ export function PwaInstallPrompt() {
     close(outcome === 'dismissed');
   };
 
-  if (!mode || HIDDEN_ON.test(pathname)) return null;
+  if (!mode || busy || HIDDEN_ON.test(pathname)) return null;
 
   return (
     <div

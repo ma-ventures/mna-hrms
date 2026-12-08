@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { EmploymentStatus, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
@@ -19,6 +19,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService, classifySmtpError } from '../../shared/mail/mail.service.js';
 import type { AuthTokensResponseDto, AuthUserViewDto } from './dto/auth-response.dto.js';
+import { AuthSessionService, SessionRefusedError, type SessionEndReason } from './auth-session.service.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterUserDto } from './dto/register-user.dto.js';
@@ -59,7 +60,17 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
+    private readonly sessions: AuthSessionService,
   ) {}
+
+  /** 401 that tells the client why the session ended (shown on the "session ended" screen). */
+  private sessionEnded(reason: SessionEndReason): UnauthorizedException {
+    const message =
+      reason === 'expired'
+        ? 'Your session has expired. Please sign in again.'
+        : 'You were signed out. Please sign in again.';
+    return new UnauthorizedException({ statusCode: 401, message, reason });
+  }
 
   /**
    * Records a rejected sign-in against the account it was aimed at.
@@ -148,11 +159,13 @@ export class AuthService {
       role: user.role as unknown as AppRole,
     });
 
-    const refreshTokenHash = await bcrypt.hash(tokens.refreshToken, this.BCRYPT_ROUNDS);
+    // One session per device. Without the auth_sessions table, fall back to the
+    // old single refresh-token hash on the user row.
+    const multiSession = await this.sessions.create(user.id, tokens.refreshToken, meta);
     await this.prisma.user.update({
       where: { id: user.id },
       data: {
-        refreshTokenHash,
+        ...(multiSession ? {} : { refreshTokenHash: await bcrypt.hash(tokens.refreshToken, this.BCRYPT_ROUNDS) }),
         lastLoginAt: new Date(),
       },
     });
@@ -176,6 +189,7 @@ export class AuthService {
         role: user.role as unknown as AppRole,
         permissions,
         isOffboardedGraceAccess: Boolean(completedOffboarding),
+        photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
   }
@@ -236,30 +250,24 @@ export class AuthService {
     });
   }
 
-  async refreshTokens(refreshToken: string): Promise<AuthTokensResponseDto> {
+  async refreshTokens(refreshToken: string, meta: RequestMeta = {}): Promise<AuthTokensResponseDto> {
     let payload: JwtPayload;
     try {
       payload = await this.jwtService.verifyAsync<JwtPayload>(refreshToken, {
         secret: getRequiredEnv('JWT_REFRESH_SECRET'),
       });
     } catch {
-      throw new UnauthorizedException('Invalid or expired refresh token');
+      throw this.sessionEnded('expired');
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (
       !user ||
-      !user.refreshTokenHash ||
       user.isArchived ||
       user.employmentStatus === EmploymentStatus.ARCHIVED ||
       user.employmentStatus === EmploymentStatus.INACTIVE
     ) {
-      throw new UnauthorizedException('Refresh token revoked');
-    }
-
-    const matches = await bcrypt.compare(refreshToken, user.refreshTokenHash);
-    if (!matches) {
-      throw new UnauthorizedException('Refresh token mismatch');
+      throw this.sessionEnded('signed-out');
     }
 
     const tokens = await this.issueTokens({
@@ -269,11 +277,29 @@ export class AuthService {
       role: user.role as unknown as AppRole,
     });
 
-    const newRefreshHash = await bcrypt.hash(tokens.refreshToken, this.BCRYPT_ROUNDS);
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { refreshTokenHash: newRefreshHash },
-    });
+    const legacyMatches = async () =>
+      Boolean(user.refreshTokenHash) && (await bcrypt.compare(refreshToken, user.refreshTokenHash!));
+
+    try {
+      const multiSession = await this.sessions.rotate(user.id, refreshToken, tokens.refreshToken);
+      if (!multiSession) {
+        // auth_sessions table not created yet: old single-session behaviour.
+        if (!(await legacyMatches())) throw this.sessionEnded('signed-out');
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: { refreshTokenHash: await bcrypt.hash(tokens.refreshToken, this.BCRYPT_ROUNDS) },
+        });
+      }
+    } catch (err) {
+      if (!(err instanceof SessionRefusedError)) throw err;
+      // Signed in before sessions existed: move that sign-in into a session once.
+      if (err.reason === 'signed-out' && (await legacyMatches())) {
+        await this.sessions.create(user.id, tokens.refreshToken, meta);
+        await this.prisma.user.update({ where: { id: user.id }, data: { refreshTokenHash: null } });
+      } else {
+        throw this.sessionEnded(err.reason);
+      }
+    }
 
     const permissions = await this.loadUserPermissions(user.roleId, user.role);
     const completedOffboarding = await this.prisma.offboardingRequest.findFirst({
@@ -296,15 +322,20 @@ export class AuthService {
           completedOffboarding?.completedAt &&
             Date.now() <= completedOffboarding.completedAt.getTime() + 7 * 24 * 60 * 60 * 1000,
         ),
+        photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
   }
 
-  async logout(userId: string, meta: RequestMeta): Promise<{ message: string }> {
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { refreshTokenHash: null },
-    });
+  /** Signs out this device only; other devices stay signed in. */
+  async logout(userId: string, meta: RequestMeta, refreshToken?: string): Promise<{ message: string }> {
+    const multiSession = refreshToken ? await this.sessions.end(refreshToken) : false;
+    if (!multiSession) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { refreshTokenHash: null },
+      });
+    }
 
     await this.auditService.log({
       actorUserId: userId,
@@ -344,6 +375,8 @@ export class AuthService {
         refreshTokenHash: null,
       },
     });
+    // New password: sign out every device.
+    await this.sessions.endAll(userId);
 
     await this.auditService.log({
       actorUserId: userId,
@@ -559,6 +592,8 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
         refreshTokenHash: null,
       },
     });
+    // New password: sign out every device.
+    await this.sessions.endAll(user.id);
 
     this.resetCodes.delete(normalizedEmail);
 
@@ -606,6 +641,8 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
       this.jwtService.signAsync(payload, {
         secret: getRequiredEnv('JWT_REFRESH_SECRET'),
         expiresIn: refreshExpiresIn,
+        // Unique per token, so two sign-ins in the same second never collide.
+        jwtid: randomUUID(),
       }),
     ]);
 
@@ -627,6 +664,27 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     return roleDef?.permissions.map((rp) => rp.permission.key) ?? [];
   }
 
+  /**
+   * Profile photo for the greeting/avatar. Stored on the employee record as an
+   * https URL (S3) or, without S3, a data URL; very large data URLs are skipped
+   * so they don't bloat every login/refresh response and localStorage.
+   */
+  private async loadPhotoUrl(userId: string): Promise<string | null> {
+    try {
+      const emp = await this.prisma.employee.findUnique({
+        where: { userId },
+        select: { photoUrl: true },
+      });
+      const url = emp?.photoUrl?.trim();
+      if (!url) return null;
+      if (/^https?:\/\//i.test(url)) return url;
+      if (url.startsWith('data:image/') && url.length <= 200_000) return url;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   private toUserView(user: {
     id: string;
     employeeId: string;
@@ -635,6 +693,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     role: AppRole;
     permissions?: string[];
     isOffboardedGraceAccess?: boolean;
+    photoUrl?: string | null;
   }): AuthUserViewDto {
     return {
       id: user.id,
@@ -644,6 +703,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
       role: user.role,
       permissions: user.permissions ?? [],
       isOffboardedGraceAccess: user.isOffboardedGraceAccess,
+      photoUrl: user.photoUrl ?? null,
     };
   }
 }

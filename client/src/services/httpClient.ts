@@ -1,8 +1,33 @@
 const LOCAL_API_URL = 'http://localhost:3000';
+
+/**
+ * Dev only: talk to the API on the same host the page was opened from.
+ * The sign-in cookie is SameSite=strict, so a page on localhost calling an API
+ * on 192.168.x.x (or the other way round) never gets the cookie back, and every
+ * reload signed you out. With this, http://localhost:5173 and
+ * http://192.168.0.245:5173 (phone) both work with the same .env.
+ */
+function alignDevHost(url: string): string {
+  if (!import.meta.env.DEV || typeof window === 'undefined' || !url) return url;
+  try {
+    const api = new URL(url);
+    const page = window.location.hostname;
+    const isLocal = (h: string) =>
+      h === 'localhost' || h === '127.0.0.1' || /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h);
+    if (api.hostname !== page && isLocal(api.hostname) && isLocal(page)) {
+      api.hostname = page;
+      return api.toString();
+    }
+  } catch {
+    // not an absolute URL; leave it
+  }
+  return url;
+}
+
 // In a production build a missing VITE_API_BASE_URL means "same origin as the page",
 // never a developer's machine.
-export const API_BASE_URL: string = (
-  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : '')
+export const API_BASE_URL: string = alignDevHost(
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : ''),
 ).replace(/\/$/, '');
 const BASE_URL = API_BASE_URL;
 
@@ -17,7 +42,11 @@ interface RequestOptions extends RequestInit {
   noCache?: boolean;
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+/** Why the session ended, as reported by the server (or 'network' when it couldn't be reached). */
+export type SessionEndReason = 'expired' | 'signed-out' | 'replaced';
+export type RefreshResult = { token: string | null; reason?: SessionEndReason | 'network' };
+
+let refreshPromise: Promise<RefreshResult> | null = null;
 let inMemoryAccessToken: string | null = null;
 
 export function getAccessToken(): string | null {
@@ -32,7 +61,7 @@ export function clearAccessToken() {
   inMemoryAccessToken = null;
 }
 
-export async function refreshSession(): Promise<string | null> {
+export async function refreshSession(): Promise<RefreshResult> {
   return refreshAccessToken();
 }
 
@@ -98,17 +127,17 @@ async function fetchWithTunnelFallback(
   return response;
 }
 
-function clearSessionAndExpire() {
+function clearSessionAndExpire(reason: SessionEndReason = 'expired') {
   getCache.clear();
   inFlightGets.clear();
   inMemoryAccessToken = null;
   localStorage.removeItem('mna_token');
   localStorage.removeItem('mna_refresh_token');
   localStorage.removeItem('mna_user');
-  window.dispatchEvent(new CustomEvent('auth:expired'));
+  window.dispatchEvent(new CustomEvent('auth:expired', { detail: { reason } }));
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+async function refreshAccessToken(): Promise<RefreshResult> {
   if (refreshPromise) {
     return refreshPromise;
   }
@@ -124,7 +153,13 @@ async function refreshAccessToken(): Promise<string | null> {
       });
 
       if (!response.ok) {
-        return null;
+        // 401 = the session really ended; anything else (5xx, proxy error) is treated
+        // like the server being unreachable, so a hiccup doesn't sign anyone out.
+        if (response.status !== 401) return { token: null, reason: 'network' };
+        const body = await response.json().catch(() => null);
+        const reason: SessionEndReason =
+          body?.reason === 'expired' || body?.reason === 'replaced' ? body.reason : 'signed-out';
+        return { token: null, reason };
       }
 
       const payload = await response.json().catch(() => null);
@@ -137,7 +172,7 @@ async function refreshAccessToken(): Promise<string | null> {
       const refreshedUser = payload?.user || payload?.data?.user;
 
       if (!newAccessToken) {
-        return null;
+        return { token: null, reason: 'signed-out' };
       }
 
       inMemoryAccessToken = newAccessToken;
@@ -151,9 +186,10 @@ async function refreshAccessToken(): Promise<string | null> {
         }),
       );
 
-      return newAccessToken;
+      return { token: newAccessToken };
     } catch {
-      return null;
+      // Network error: the server couldn't be reached.
+      return { token: null, reason: 'network' };
     } finally {
       refreshPromise = null;
     }
@@ -191,17 +227,23 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     endpoint.includes('/auth/login') || endpoint.includes('/auth/refresh');
 
   if (response.status === 401 && !isAuthEndpoint) {
+    let reason: SessionEndReason = 'expired';
     if (!_retry) {
-      const newToken = await refreshAccessToken();
-      if (newToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed.token) {
         return request<T>(endpoint, {
           ...options,
           _retry: true,
         });
       }
+      if (refreshed.reason === 'network') {
+        // Couldn't reach the server to renew the session: keep the user signed in.
+        throw new Error('Could not reach the server. Check your connection and try again.');
+      }
+      reason = refreshed.reason ?? 'expired';
     }
 
-    clearSessionAndExpire();
+    clearSessionAndExpire(reason);
     throw new Error('Session expired. Please log in again.');
   }
 

@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
 import { AuthService } from './auth.service.js';
+import type { AuthSessionService } from './auth-session.service.js';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -63,6 +64,13 @@ describe('AuthService', () => {
         isConfigured: vi.fn().mockReturnValue(false),
         sendMail: vi.fn(),
       } as unknown as MailService,
+      // Behaves as if the auth_sessions table doesn't exist: legacy single-session path.
+      {
+        create: vi.fn().mockResolvedValue(false),
+        rotate: vi.fn().mockResolvedValue(false),
+        end: vi.fn().mockResolvedValue(false),
+        endAll: vi.fn().mockResolvedValue(false),
+      } as unknown as AuthSessionService,
     );
   });
 

@@ -2,7 +2,7 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
-import { notifyError, notifySuccess } from '../../services/toast';
+import { notifyError } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { useAuth } from './AuthContext';
 import { OtpInput } from '../../components/ui/OtpInput';
@@ -11,6 +11,7 @@ import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
 import { TypingText } from '../../components/ui/TypingText';
 import { FloatingInput } from '../../components/ui/FloatingInput';
+import { RETURN_TO_KEY } from '../../components/auth/SessionEndedScreen';
 
 
 /**
@@ -120,8 +121,11 @@ export function Login() {
 
     try {
       await login(email, password);
-      notifySuccess('Signed in successfully.');
-      navigate('/dashboard');
+      // No toast here: the dashboard greets the user ("Good morning, …") instead.
+      // After a "session ended" screen, go back to the page they were on.
+      const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
+      sessionStorage.removeItem(RETURN_TO_KEY);
+      navigate(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard');
     } catch (err: any) {
       const msg = err?.message || 'Authentication failed. Please verify credentials.';
       setError(msg);
@@ -284,8 +288,8 @@ export function Login() {
             >
               <TypingText
                 segments={[{ text: 'Welcome Back' }]}
-                speed={70}
-                startDelay={250}
+                speed={50}
+                startDelay={150}
                 onDone={() => setHeadingTyped(true)}
               />
             </h2>

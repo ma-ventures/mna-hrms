@@ -4,6 +4,7 @@ import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { PushService } from './push.service.js';
 
 export interface NotificationPayload {
   title: string;
@@ -19,6 +20,7 @@ export class NotificationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly pushService: PushService,
   ) {}
 
   async getMyNotifications(userId: string) {
@@ -51,6 +53,26 @@ export class NotificationsService {
     return { success: true };
   }
 
+  async markUnread(userId: string, id: string) {
+    await this.prisma.portalNotification.updateMany({
+      where: { id, userId },
+      data: { isRead: false },
+    });
+    return { success: true };
+  }
+
+  /** Removes one of the user's own notifications (dismiss). */
+  async remove(userId: string, id: string) {
+    await this.prisma.portalNotification.deleteMany({ where: { id, userId } });
+    return { success: true };
+  }
+
+  /** Removes all of the user's already-read notifications. */
+  async clearRead(userId: string) {
+    const res = await this.prisma.portalNotification.deleteMany({ where: { userId, isRead: true } });
+    return { success: true, deleted: res.count };
+  }
+
   async markAllRead(userId: string) {
     await this.prisma.portalNotification.updateMany({
       where: { userId, isRead: false },
@@ -61,7 +83,7 @@ export class NotificationsService {
 
   async notifyUser(userId: string, payload: NotificationPayload) {
     try {
-      return await this.prisma.portalNotification.create({
+      const created = await this.prisma.portalNotification.create({
         data: {
           userId,
           title: payload.title,
@@ -70,6 +92,13 @@ export class NotificationsService {
           link: payload.link,
         },
       });
+      this.pushService.sendToUsers([userId], {
+        title: payload.title,
+        body: payload.message,
+        link: payload.link,
+        type: payload.type,
+      });
+      return created;
     } catch (err: any) {
       this.logger.warn(`Failed to create notification for user ${userId}: ${err?.message}`);
       return null;
@@ -98,6 +127,10 @@ export class NotificationsService {
           link: payload.link,
         })),
       });
+      this.pushService.sendToUsers(
+        users.map((u) => u.id),
+        { title: payload.title, body: payload.message, link: payload.link, type: payload.type },
+      );
 
       return users;
     } catch (err: any) {

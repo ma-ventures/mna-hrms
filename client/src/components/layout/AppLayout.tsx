@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -14,7 +14,6 @@ import {
   ChevronLeft,
   Menu,
   X,
-  Bell,
   Sun,
   Moon,
   LogOut,
@@ -25,8 +24,8 @@ import {
 } from 'lucide-react';
 import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
-import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
-import { notifyInfo } from '../../services/toast';
+import { NotificationCenter } from '../notifications/NotificationCenter';
+import { detachPushOnLogout } from '../../services/push';
 import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
 
@@ -169,67 +168,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [tourSignal, setTourSignal] = useState(0);
-  const [selectedNotif, setSelectedNotif] = useState<PortalNotification | null>(null);
-  const [notifications, setNotifications] = useState<PortalNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const notifRef = useRef<HTMLDivElement>(null);
-  const seenNotifIdsRef = useRef<Set<string> | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    const fetchNotifications = async () => {
-      try {
-        const res = await notificationsApi.list();
-        if (!active) return;
-        const items = res.items || [];
-        if (seenNotifIdsRef.current === null) {
-          seenNotifIdsRef.current = new Set(items.map((n) => n.id));
-          const initialUnread = items.filter((n) => !n.isRead);
-          if (initialUnread.length === 1) {
-            notifyInfo(`${initialUnread[0].title}: ${initialUnread[0].message}`);
-          } else if (initialUnread.length > 1) {
-            notifyInfo(
-              `You have ${initialUnread.length} unread notifications. Latest: ${initialUnread[0].title}`,
-            );
-          }
-        } else {
-          const freshUnread = items.filter(
-            (n) => !n.isRead && !seenNotifIdsRef.current?.has(n.id),
-          );
-          if (freshUnread.length > 0) {
-            freshUnread.forEach((n) => seenNotifIdsRef.current?.add(n.id));
-            notifyInfo(`${freshUnread[0].title}: ${freshUnread[0].message}`);
-            window.dispatchEvent(new CustomEvent('hrms:new-notification'));
-          }
-        }
-        setNotifications(items);
-        setUnreadCount(res.unreadCount || 0);
-      } catch {
-        // non-blocking
-      }
-    };
-    void fetchNotifications();
-    const timer = setInterval(fetchNotifications, 5000);
-    window.addEventListener('focus', fetchNotifications);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      window.removeEventListener('focus', fetchNotifications);
-    };
-  }, [user]);
-
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
 
   if (!user) return null;
   const roleConfig = ROLES[user.role] || { title: user.role, scope: 'Global' };
@@ -250,6 +190,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const confirmLogout = () => {
     if (loggingOut) return;
     setLoggingOut(true);
+    // Stop this user's push alerts on this (possibly shared) device, then sign out.
+    void detachPushOnLogout();
     window.setTimeout(handleLogout, LOGOUT_DELAY_MS);
   };
 
@@ -553,101 +495,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </button>
 
             {/* Notification Bell */}
-            <div ref={notifRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((prev) => !prev)}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition relative cursor-pointer"
-                title="Notifications"
-                data-tour="bell"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                        Notifications
-                      </h4>
-                      <p className="text-[10px] text-slate-400">
-                        {unreadCount} unread
-                      </p>
-                    </div>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await notificationsApi.markAllRead();
-                          setUnreadCount(0);
-                          setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-                        }}
-                        className="text-[11px] font-semibold text-[#072b53] dark:text-amber-400 hover:underline cursor-pointer"
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                    {notifications.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-400">
-                        No notifications yet.
-                      </div>
-                    ) : (
-                      notifications.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={async () => {
-                            if (!n.isRead) {
-                              await notificationsApi.markRead(n.id);
-                              setUnreadCount((c) => Math.max(0, c - 1));
-                              setNotifications((prev) =>
-                                prev.map((item) =>
-                                  item.id === n.id ? { ...item, isRead: true } : item,
-                                ),
-                              );
-                            }
-                            setNotifOpen(false);
-                            setSelectedNotif({ ...n, isRead: true });
-                          }}
-                          className={`w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer ${
-                            !n.isRead ? 'bg-amber-50/40 dark:bg-amber-500/5' : ''
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-bold text-slate-900 dark:text-white">
-                              {n.title}
-                            </span>
-                            {!n.isRead && (
-                              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0 mt-1" />
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                            {n.message}
-                          </p>
-                          <p className="text-[10px] text-slate-400 mt-1">
-                            {new Date(n.createdAt).toLocaleString('en-IN', {
-                              day: '2-digit',
-                              month: 'short',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </p>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationCenter user={user} />
           </div>
         </header>
 
@@ -659,68 +507,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      {/* Notification Message Modal */}
-      {selectedNotif && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/50">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[#072b53] text-amber-400 flex items-center justify-center shrink-0">
-                  <Bell className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {selectedNotif.title}
-                  </h3>
-                  <p className="text-[10px] text-slate-400">
-                    {new Date(selectedNotif.createdAt).toLocaleString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedNotif(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4">
-              <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
-                {selectedNotif.message}
-              </p>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setSelectedNotif(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  Close
-                </button>
-                {selectedNotif.link && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = selectedNotif.link!;
-                      setSelectedNotif(null);
-                      navigate(target);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Open Module
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+
 
       {/* Logout Confirmation Modal */}
       {user && (

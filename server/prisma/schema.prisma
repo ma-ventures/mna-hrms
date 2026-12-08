@@ -70,6 +70,8 @@ model User {
   offboardingRequests     OffboardingRequest[]       @relation("OffboardingUser")
   initiatedOffboardings   OffboardingRequest[]       @relation("OffboardingInitiator")
   portalNotifications     PortalNotification[]
+  pushSubscriptions       PushSubscription[]
+  authSessions            AuthSession[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -511,6 +513,46 @@ model PortalNotification {
 
   @@index([userId, isRead])
   @@map("portal_notifications")
+}
+
+/// One row per signed-in device (lets one account stay signed in on phone + PC).
+model AuthSession {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256 of the current refresh token.
+  tokenHash     String    @db.VarChar(64)
+  /// sha256 of the previous refresh token, accepted briefly after rotation.
+  prevTokenHash String?   @db.VarChar(64)
+  rotatedAt     DateTime?
+  userAgent     String?   @db.VarChar(255)
+  ipAddress     String?   @db.VarChar(64)
+  createdAt     DateTime  @default(now())
+  lastUsedAt    DateTime  @default(now())
+  expiresAt     DateTime
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([prevTokenHash])
+  @@map("auth_sessions")
+}
+
+/// Browser/PWA Web Push subscriptions: one row per device that allowed notifications.
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Push service URL for this device (unique per browser install).
+  endpoint  String   @db.VarChar(768)
+  p256dh    String   @db.VarChar(255)
+  auth      String   @db.VarChar(255)
+  userAgent String?  @db.VarChar(255)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([endpoint])
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 enum PunchSource {

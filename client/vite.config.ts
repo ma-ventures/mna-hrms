@@ -43,6 +43,8 @@ export default defineConfig({
         // Server routes must always hit the network, never the cached app shell.
         navigateFallbackDenylist: [/^\/api/, /^\/uploads/, /^\/socket/, /^\/induction\//, /^\/__/],
         cleanupOutdatedCaches: true,
+        // Push + notification-click handlers (public/push-sw.js).
+        importScripts: ['/push-sw.js'],
         // The app is currently one ~2.2 MB JS file (≈600 KB gzipped); allow up to 4 MiB.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
