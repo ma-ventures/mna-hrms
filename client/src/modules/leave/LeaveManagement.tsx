@@ -567,7 +567,9 @@ export function LeaveManagement() {
             </h1>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Requests require both Team Lead and HR approval before finalizing and syncing to Attendance Master.
+            {isEmployeePortalView
+              ? 'Your request goes to your Team Lead first, then to HR for final approval. All leave is unpaid.'
+              : 'Requests require both Team Lead and HR approval before finalizing and syncing to Attendance Master.'}
           </p>
         </div>
 
@@ -1621,6 +1623,9 @@ export function LeaveManagement() {
                   onChange={(e) => setReason(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  After you submit, your Team Lead approves first and then HR. You get a notification at each step.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">

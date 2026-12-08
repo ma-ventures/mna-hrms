@@ -41,7 +41,7 @@ export function MyIdCardPage() {
             </h1>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Access your live verified Digital ID pass or print/download your physical CR80 employee ID card.
+            Show the digital card on your phone, or print the physical card. Wrong details? Ask HR to update your profile.
           </p>
         </div>
 
