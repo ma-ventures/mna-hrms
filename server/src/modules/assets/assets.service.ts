@@ -209,7 +209,7 @@ export class AssetsService {
         title: `Company Asset Assigned (${created.assetTag})`,
         message: `${created.laptopBrand} ${created.model} (SN: ${created.serialNumber}) has been assigned to you.`,
         type: 'ASSET_ASSIGNED',
-        link: '/dashboard',
+        link: '/assets',
       });
     }
 
@@ -281,7 +281,7 @@ export class AssetsService {
         title: `Company Asset Assigned (${updated.assetTag})`,
         message: `${updated.laptopBrand} ${updated.model} (SN: ${updated.serialNumber}) has been assigned to you.`,
         type: 'ASSET_ASSIGNED',
-        link: '/dashboard',
+        link: '/assets',
       });
     }
 

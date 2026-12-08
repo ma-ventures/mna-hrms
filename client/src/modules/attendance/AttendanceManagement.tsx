@@ -4,6 +4,7 @@ import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -80,6 +81,13 @@ export function AttendanceManagement() {
   const [activeTab, setActiveTab] = useState<
     'master' | 'raw' | 'site-visits' | 'regularizations'
   >('master');
+
+  // Links from notifications: ?tab=regularizations opens that tab.
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'master' || tab === 'raw' || tab === 'site-visits' || tab === 'regularizations') setActiveTab(tab);
+  }, [searchParams]);
 
   // Daily Master "Day view": one date, Present and Absent side by side.
   const [masterView, setMasterView] = useState<'day' | 'history'>('day');
@@ -240,7 +248,7 @@ export function AttendanceManagement() {
       setRegModalOpen(false);
       setRegForm({ attendanceDate: new Date().toISOString().slice(0, 10), reason: '' });
       await loadData();
-      notifySuccess('Regularization request submitted.');
+      notifySuccess('Request sent. Your Team Lead or HR will review it, and you will get a notification with the result.');
     } catch (err: any) {
       const msg = err?.message || 'Failed to submit regularization';
       setRegError(msg);
@@ -254,9 +262,10 @@ export function AttendanceManagement() {
     setBusy(true);
     setError(null);
     try {
+      const who = regularizations.find((r) => r.id === id)?.user?.name ?? 'The employee';
       await attendanceApi.decideRegularization(id, decision);
       await loadData();
-      notifySuccess(`Regularization ${decision.toLowerCase()}.`);
+      notifySuccess(`Request ${decision === 'APPROVED' ? 'approved' : 'rejected'}. ${who} has been notified.`);
     } catch (err: any) {
       const msg = err?.message || 'Failed to update regularization';
       setError(msg);

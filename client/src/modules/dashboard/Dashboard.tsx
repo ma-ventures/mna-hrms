@@ -29,9 +29,10 @@ import type { OfficialLetter } from '../letters/types';
 import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
+import { TodoCard } from './components/TodoCard';
 
 export function Dashboard() {
-  const { user, employeeMode } = useAuth();
+  const { user, employeeMode, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
@@ -39,7 +40,8 @@ export function Dashboard() {
   const [assets, setAssets] = useState<AssetAssignment[]>([]);
   const [letters, setLetters] = useState<OfficialLetter[]>([]);
   const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
-  const [approvalTab, setApprovalTab] = useState<'LEAVES' | 'INTERNS' | 'LETTERS'>('LEAVES');
+  const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
+  const [todoCount, setTodoCount] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -87,19 +89,10 @@ export function Dashboard() {
       assetsApi.getTeamAssets().then((a) => setAssets(a || [])).catch(() => {});
     } else {
       assetsApi.list().then((a) => setAssets(a || [])).catch(() => {});
+      // HR dashboard: every issued letter counts towards "Pending Letters Dispatch".
       lettersApi
         .getLetters()
-        .then((lt) => {
-          const email = (user.email || '').toLowerCase();
-          const empCode = user.employeeId || '';
-          setLetters(
-            (lt || []).filter(
-              (l) =>
-                (email && l.recipientEmail?.toLowerCase() === email) ||
-                (empCode && l.employeeCode === empCode),
-            ),
-          );
-        })
+        .then((lt) => setLetters(lt || []))
         .catch(() => {});
     }
   }, [user, employeeMode]);
@@ -158,6 +151,9 @@ export function Dashboard() {
     () => letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED').length,
     [letters],
   );
+  // HR's "Your to-do" lives in the approval queue as its first tab (Super Admin has no to-do).
+  const hasTodoTab = activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR';
+  const queueTab = approvalTab === 'TODO' && !hasTodoTab ? 'LEAVES' : approvalTab;
   const upcomingHolidays = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
     const future = holidays
@@ -462,6 +458,10 @@ export function Dashboard() {
         </div>
       </div>
 
+      {/* Work waiting for the Team Lead, each with a button that opens it.
+          HR sees the same list as the first tab of the Operations & Approval Queue. */}
+      {activeScope === 'TEAM_LEADER' && <TodoCard scope="TEAM_LEADER" userId={user.id} leaves={leaves} />}
+
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpiCards.map((card) => {
@@ -579,28 +579,48 @@ export function Dashboard() {
                   Operations &amp; Approval Queue
                 </h2>
                 <div className="flex items-center gap-1.5">
-                  {(['LEAVES', 'INTERNS', 'LETTERS'] as const).map((tab) => (
+                  {(hasTodoTab ? (['TODO', 'LEAVES', 'INTERNS', 'LETTERS'] as const) : (['LEAVES', 'INTERNS', 'LETTERS'] as const)).map((tab) => (
                     <button
                       key={tab}
                       type="button"
                       onClick={() => setApprovalTab(tab)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                        approvalTab === tab
+                        queueTab === tab
                           ? 'bg-[#072b53] text-white'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      {tab === 'LEAVES'
-                        ? `Leaves (${pendingLeaves.length})`
-                        : tab === 'INTERNS'
-                          ? `Interns (${internsList.length})`
-                          : `Letters (${pendingLettersCount})`}
+                      {tab === 'TODO'
+                        ? `Your to-do (${todoCount})`
+                        : tab === 'LEAVES'
+                          ? `Leaves (${pendingLeaves.length})`
+                          : tab === 'INTERNS'
+                            ? `Interns (${internsList.length})`
+                            : `Letters (${pendingLettersCount})`}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {approvalTab === 'LEAVES' && (
+              {/* Mounted even when another tab is open, so the tab label keeps its count. */}
+              {hasTodoTab && (
+                <div className={queueTab === 'TODO' ? '' : 'hidden'}>
+                  <TodoCard
+                    embedded
+                    scope="HR"
+                    userId={user.id}
+                    leaves={leaves}
+                    onCount={setTodoCount}
+                    kycToReview={
+                      hasPermission('employees:manage_all') || hasPermission('documents:vault_all')
+                        ? kycAwaitingReviewCount
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
+
+              {queueTab === 'LEAVES' && (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {pendingLeaves.length === 0 ? (
                     <p className="text-xs text-slate-500 py-6 text-center">
@@ -630,7 +650,7 @@ export function Dashboard() {
                 </div>
               )}
 
-              {approvalTab === 'INTERNS' && (
+              {queueTab === 'INTERNS' && (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {internsList.length === 0 ? (
                     <p className="text-xs text-slate-500 py-6 text-center">
@@ -660,7 +680,7 @@ export function Dashboard() {
                 </div>
               )}
 
-              {approvalTab === 'LETTERS' && (
+              {queueTab === 'LETTERS' && (
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED').length === 0 ? (
                     <p className="text-xs text-slate-500 py-6 text-center">

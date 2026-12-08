@@ -410,7 +410,7 @@ export class LeaveService {
             title: 'New Leave Request (Team Lead Review)',
             message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
             type: 'LEAVE_PENDING',
-            link: '/leave',
+            link: `/leave?status=PENDING&request=${created.id}`,
           }),
         ),
       );
@@ -421,7 +421,7 @@ export class LeaveService {
           title: 'New Leave Request (HR Review)',
           message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
           type: 'LEAVE_PENDING',
-          link: '/leave',
+          link: `/leave?status=PENDING&request=${created.id}`,
         },
       );
     }
@@ -586,7 +586,7 @@ export class LeaveService {
           title: 'Approved Leave Cancelled',
           message: `${updated.user.name} cancelled an approved ${updated.leaveType} leave (${from} to ${to}).`,
           type: 'LEAVE_CANCELLED',
-          link: '/leave',
+          link: `/leave?request=${updated.id}`,
         },
       );
     }
@@ -922,7 +922,7 @@ export class LeaveService {
         title: `Leave Request Rejected (${stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'})`,
         message: rejectMsg,
         type: 'LEAVE_REJECTED',
-        link: '/leave',
+        link: `/leave?request=${result.id}`,
       });
       void this.whatsAppService.sendTemplate(
         result.user.phone,
@@ -942,7 +942,7 @@ export class LeaveService {
         title: 'Leave Request Approved',
         message: approveMsg,
         type: 'LEAVE_APPROVED',
-        link: '/leave',
+        link: `/leave?request=${result.id}`,
       });
       void this.whatsAppService.sendTemplate(
         result.user.phone,
@@ -961,7 +961,7 @@ export class LeaveService {
         title: 'Leave Approved by Team Lead',
         message: `Your ${result.leaveType} leave request was approved by Team Lead and forwarded to HR for final approval.`,
         type: 'LEAVE_PROGRESS',
-        link: '/leave',
+        link: `/leave?request=${result.id}`,
       });
       await this.notificationsService.notifyRoles(
         [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
@@ -969,7 +969,7 @@ export class LeaveService {
           title: 'Leave Request Ready for HR Approval',
           message: `${result.user.name}'s ${result.leaveType} leave (${result.totalDays} day(s)) was approved by Team Lead and awaits HR decision.`,
           type: 'LEAVE_PENDING',
-          link: '/leave',
+          link: `/leave?status=PENDING&request=${result.id}`,
         },
       );
     }

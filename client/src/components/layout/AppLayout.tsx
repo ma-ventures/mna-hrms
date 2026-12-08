@@ -616,7 +616,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                               );
                             }
                             setNotifOpen(false);
-                            setSelectedNotif({ ...n, isRead: true });
+                            // With a link, open the page (and the item) straight away; otherwise show the message.
+                            if (n.link) navigate(n.link);
+                            else setSelectedNotif({ ...n, isRead: true });
                           }}
                           className={`w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer ${
                             !n.isRead ? 'bg-amber-50/40 dark:bg-amber-500/5' : ''
