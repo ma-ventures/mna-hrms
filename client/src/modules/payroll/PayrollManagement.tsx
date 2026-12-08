@@ -1,3 +1,6 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { Pagination } from '../../components/ui/Pagination';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
@@ -65,6 +68,8 @@ export function PayrollManagement() {
 
   const [runs, setRuns] = useState<PayrollRunSummary[]>([]);
   const [activeRun, setActiveRun] = useState<PayrollRunDetail | null>(null);
+  const [payslipPage, setPayslipPage] = useState(1);
+  const PAYSLIP_PAGE_SIZE = 10;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,29 +312,22 @@ export function PayrollManagement() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
-          <select
-            value={month}
-            onChange={(e) => void handleSelectMonthYear(Number(e.target.value), year)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
-          >
-            {MONTHS.map((label, idx) => (
-              <option key={label} value={idx + 1}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <SelectDropdown
+            value={String(month)}
+            onChange={(val) => void handleSelectMonthYear(Number(val), year)}
+            className="w-36"
+            options={MONTHS.map((label, idx) => ({ value: String(idx + 1), label }))}
+          />
 
-          <select
-            value={year}
-            onChange={(e) => void handleSelectMonthYear(month, Number(e.target.value))}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
-          >
-            {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <SelectDropdown
+            value={String(year)}
+            onChange={(val) => void handleSelectMonthYear(month, Number(val))}
+            className="w-24"
+            options={[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => ({
+              value: String(y),
+              label: String(y),
+            }))}
+          />
 
           {(!activeRun || activeRun.status === 'DRAFT') && (
             <button
@@ -359,7 +357,33 @@ export function PayrollManagement() {
 
       {/* Active Run State Bar & KPIs */}
       {loading ? (
-        <div className="p-10 text-center text-xs text-slate-500">Loading payroll data...</div>
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              'Employees',
+              'Total Monthly Gross',
+              'Total LOP & Deductions',
+              'Total Net Payable',
+            ].map((label) => (
+              <div
+                key={label}
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+              >
+                <div className="text-xs font-medium text-slate-500">{label}</div>
+                <div className="mt-2 h-7 w-28 rounded skeleton-shimmer" />
+              </div>
+            ))}
+          </div>
+          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <tbody>
+                  <TableSkeleton rows={6} cols={10} />
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       ) : !activeRun ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
           <IndianRupee className="w-8 h-8 text-slate-300 mx-auto" />
@@ -526,7 +550,9 @@ export function PayrollManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {activeRun.payslips.map((slip) => (
+                  {activeRun.payslips
+                    .slice((payslipPage - 1) * PAYSLIP_PAGE_SIZE, payslipPage * PAYSLIP_PAGE_SIZE)
+                    .map((slip) => (
                     <tr key={slip.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900 dark:text-white">
@@ -600,6 +626,12 @@ export function PayrollManagement() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              total={activeRun.payslips.length}
+              page={payslipPage}
+              pageSize={PAYSLIP_PAGE_SIZE}
+              onPageChange={setPayslipPage}
+            />
           </div>
         </>
       )}

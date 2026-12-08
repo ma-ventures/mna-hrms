@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import {
   BadgeCheck,
   Camera,
   Copy,
   CreditCard,
-  Download,
   Mail,
   Phone,
   Printer,
@@ -17,6 +14,16 @@ import {
 import { notifyError, notifySuccess } from '../../services/toast';
 import { employeesApi } from './employees.api';
 import type { EmployeeQrBadge, EmployeeRecord } from './types';
+
+/** Makes a value safe to place inside hand-built HTML (text or a quoted attribute). */
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function formatDate(value?: string | null) {
   if (!value) return '—';
@@ -83,7 +90,6 @@ export function EmployeeIdCardStudio({
   const [photoUrl, setPhotoUrl] = useState<string>(employee.photoUrl ?? '');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [copiedVCard, setCopiedVCard] = useState(false);
-  const [busy, setBusy] = useState(false);
   const digitalCardRef = useRef<HTMLDivElement>(null);
   const physicalCardsRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -155,71 +161,99 @@ export function EmployeeIdCardStudio({
     }
   };
 
-  const handleDownloadDigitalPng = async () => {
-    if (!digitalCardRef.current) return;
-    setBusy(true);
-    try {
-      const canvas = await html2canvas(digitalCardRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: null,
-      });
-      const link = document.createElement('a');
-      link.download = `${employee.user.employeeId}-digital-id.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      await employeesApi
-        .logIdCardAction(employee.id, { mode: 'DIGITAL', action: 'DOWNLOADED' })
-        .catch(() => {});
-      notifySuccess('Live Digital ID Card downloaded.');
-    } catch (err) {
-      notifyError(err, 'Failed to download Digital ID Card');
-    } finally {
-      setBusy(false);
+  const handlePrintDigital = async () => {
+    const win = window.open('', '_blank', 'width=860,height=640');
+    if (!win) {
+      notifyError(new Error('Popup blocked'), 'Please allow popups to print Digital ID Card.');
+      return;
     }
-  };
 
-  const handleDownloadPhysicalPdf = async () => {
-    if (!physicalCardsRef.current) return;
-    setBusy(true);
-    try {
-      const canvas = await html2canvas(physicalCardsRef.current, {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: '#ffffff',
-      });
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-      const pageW = pdf.internal.pageSize.getWidth();
-      const pageH = pdf.internal.pageSize.getHeight();
-      const imgProps = pdf.getImageProperties(imgData);
-      const maxW = pageW - 24;
-      const maxH = pageH - 36;
-      const ratio = Math.min(maxW / imgProps.width, maxH / imgProps.height);
-      const renderW = imgProps.width * ratio;
-      const renderH = imgProps.height * ratio;
-      const x = (pageW - renderW) / 2;
-      const y = 20;
+    const joined = formatDate(employee.hireDate ?? employee.user.dateOfJoining);
+    const deptText = [employee.department?.name, employee.user.team?.name].filter(Boolean).join(' • ');
 
-      pdf.setFontSize(11);
-      pdf.setTextColor(7, 43, 83);
-      pdf.text(
-        `Mark Anthony Ventures — Physical Employee ID Card (${employee.user.employeeId})`,
-        14,
-        13,
-      );
-      pdf.addImage(imgData, 'PNG', x, y, renderW, renderH);
-      pdf.save(`${employee.user.employeeId}-physical-id-card.pdf`);
-
-      await employeesApi
-        .logIdCardAction(employee.id, { mode: 'PHYSICAL', action: 'DOWNLOADED' })
-        .catch(() => {});
-      notifySuccess('Physical ID Card PDF downloaded.');
-    } catch (err) {
-      notifyError(err, 'Failed to download Physical ID Card PDF');
-    } finally {
-      setBusy(false);
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <title>Digital ID Card — ${escapeHtml(employee.user.employeeId)}</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f8fafc;
+      color: #0f172a;
     }
+    .pass {
+      width: 390px;
+      border-radius: 16px;
+      padding: 20px;
+      background: linear-gradient(135deg, #072b53 0%, #0b3c70 55%, #071e38 100%);
+      color: #ffffff;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+    }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+    .brand { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: #fbbf24; text-transform: uppercase; }
+    .sub { font-size: 10px; color: #cbd5e1; margin-top: 2px; }
+    .badge { padding: 3px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; font-size: 9px; font-weight: 700; text-transform: uppercase; }
+    .mid { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+    .info { flex: 1; min-width: 0; }
+    .id-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .avatar { width: 52px; height: 52px; border-radius: 12px; background: #fbbf24; color: #072b53; font-weight: 800; font-size: 18px; display: flex; align-items: center; justify-content: center; overflow: hidden; shrink: 0; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .name { font-size: 16px; font-weight: 800; line-height: 1.2; }
+    .role { font-size: 11px; color: #fcd34d; font-weight: 600; margin-top: 2px; }
+    .dept { font-size: 10px; color: #cbd5e1; margin-top: 2px; }
+    .contact { font-size: 10px; color: #e2e8f0; margin-top: 4px; }
+    .qr-box { background: #ffffff; padding: 8px; border-radius: 12px; text-align: center; }
+    .qr-box img { width: 88px; height: 88px; display: block; }
+    .emp-id { font-size: 9px; font-weight: 800; color: #072b53; margin-top: 4px; font-family: monospace; }
+    .footer { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); display: flex; justify-content: space-between; font-size: 10px; color: #cbd5e1; }
+    @media print { body { margin: 0; background: #ffffff; } }
+  </style>
+</head>
+<body>
+  <div class="pass">
+    <div class="top">
+      <div>
+        <div class="brand">Mark Anthony Ventures</div>
+        <div class="sub">Live Digital Employee Pass</div>
+      </div>
+      <div class="badge">${escapeHtml(employee.user.employmentStatus)}</div>
+    </div>
+    <div class="mid">
+      <div class="info">
+        <div class="id-row">
+          <div class="avatar">${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
+          <div>
+            <div class="name">${escapeHtml(employee.user.name)}</div>
+            <div class="role">${escapeHtml(employee.jobTitle)}</div>
+            <div class="dept">${escapeHtml(deptText)}</div>
+          </div>
+        </div>
+        <div class="contact">${escapeHtml(employee.user.email)}</div>
+        <div class="contact">${escapeHtml(employee.user.phone || 'Not provided')}</div>
+      </div>
+      <div class="qr-box">
+        ${qrDataUrl ? `<img src="${escapeHtml(qrDataUrl)}" alt="QR" />` : ''}
+        <div class="emp-id">${escapeHtml(employee.user.employeeId)}</div>
+      </div>
+    </div>
+    <div class="footer">
+      <span>KYC: ${escapeHtml(employee.kycVerified ? 'Verified' : 'Pending')}</span>
+      <span>Joined: ${escapeHtml(joined)}</span>
+    </div>
+  </div>
+  <script>window.onload = () => { setTimeout(() => window.print(), 250); };</script>
+</body>
+</html>`);
+    win.document.close();
+
+    await employeesApi
+      .logIdCardAction(employee.id, { mode: 'DIGITAL', action: 'PRINTED' })
+      .catch(() => {});
   };
 
   const handlePrintPhysical = async () => {
@@ -238,10 +272,22 @@ export function EmployeeIdCardStudio({
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Physical ID Card — ${employee.user.employeeId}</title>
+  <title>Physical ID Card — ${escapeHtml(employee.user.employeeId)}</title>
   <style>
     * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-    body { margin: 24px; background: #f8fafc; color: #0f172a; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    * {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
     .sheet { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; }
     .card {
       width: 54mm;
@@ -281,7 +327,7 @@ export function EmployeeIdCardStudio({
     }
     .front-footer {
       padding: 6px 10px; background: #f1f5f9; border-top: 1px solid #e2e8f0;
-      display: flex; justify-content: space-between; font-size: 7.5px; color: #475569;
+      display: flex; justify-content: center; font-size: 7.5px; color: #475569;
     }
     .back-body { padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 100%; }
     .qr-wrap { text-align: center; }
@@ -305,14 +351,14 @@ export function EmployeeIdCardStudio({
         <div class="subbrand">Official Employee Identity Card</div>
       </div>
       <div class="front-body">
-        <div class="avatar">${photoUrl ? `<img src="${photoUrl}" alt="${employee.user.name}" />` : initials}</div>
-        <div class="name">${employee.user.name}</div>
-        <div class="title">${roleTitle}</div>
-        <div class="dept">${dept}</div>
-        <div class="emp-pill">${employee.user.employeeId}</div>
+        <div class="avatar">${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
+        <div class="name">${escapeHtml(employee.user.name)}</div>
+        <div class="title">${escapeHtml(roleTitle)}</div>
+        <div class="dept">${escapeHtml(dept)}</div>
+        <div class="emp-pill">${escapeHtml(employee.user.employeeId)}</div>
       </div>
       <div class="front-footer">
-        <span>Joined: ${joined}</span>
+        <span>Joined: ${escapeHtml(joined)}</span>
       </div>
     </div>
 
@@ -323,13 +369,13 @@ export function EmployeeIdCardStudio({
       </div>
       <div class="back-body">
         <div class="qr-wrap">
-          ${qrDataUrl ? `<img src="${qrDataUrl}" alt="Employee QR" />` : ''}
+          ${qrDataUrl ? `<img src="${escapeHtml(qrDataUrl)}" alt="Employee QR" />` : ''}
           <div style="font-size: 7.5px; color: #475569; margin-top: 3px;">Scan to Verify ID</div>
         </div>
         <div class="meta-table">
-          <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${employee.user.phone || '—'}</span></div>
-          <div class="meta-row"><span class="meta-label">Blood Group:</span><span class="meta-val">${employee.bloodGroup || '—'}</span></div>
-          <div class="meta-row"><span class="meta-label">Emergency:</span><span class="meta-val">${employee.emergencyContactPhone || employee.emergencyContactName || '—'}</span></div>
+          <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${escapeHtml(employee.user.phone || '—')}</span></div>
+          <div class="meta-row"><span class="meta-label">Blood Group:</span><span class="meta-val">${escapeHtml(employee.bloodGroup || '—')}</span></div>
+          <div class="meta-row"><span class="meta-label">Emergency:</span><span class="meta-val">${escapeHtml(employee.emergencyContactPhone || employee.emergencyContactName || '—')}</span></div>
         </div>
         <div class="policy">
           This card is the property of Mark Anthony Ventures. If found, please return to HR Administration.
@@ -424,25 +470,15 @@ export function EmployeeIdCardStudio({
               </button>
               <button
                 type="button"
-                disabled={busy}
-                onClick={() => void handleDownloadDigitalPng()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                onClick={() => void handlePrintDigital()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-amber-400" />
-                Download Digital ID (PNG)
+                <Printer className="w-3.5 h-3.5 text-amber-400" />
+                Print Digital ID Card
               </button>
             </>
           ) : (
             <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleDownloadPhysicalPdf()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download PDF
-              </button>
               <button
                 type="button"
                 onClick={() => void handlePrintPhysical()}
@@ -479,7 +515,7 @@ export function EmployeeIdCardStudio({
                 </span>
               </div>
 
-              <div className="p-6 flex items-center justify-between gap-4">
+              <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="space-y-3 min-w-0 flex-1">
                   <div className="flex items-center gap-3">
                     {photoUrl ? (
@@ -519,12 +555,12 @@ export function EmployeeIdCardStudio({
                   </div>
                 </div>
 
-                <div className="bg-white p-2 rounded-xl shrink-0 text-center shadow-md">
+                <div className="bg-white p-2 rounded-xl shrink-0 text-center shadow-md self-center sm:self-auto">
                   {qrDataUrl ? (
                     <img
                       src={qrDataUrl}
                       alt="Employee vCard QR"
-                      className="w-24 h-24 object-contain"
+                      className="w-24 h-24 object-contain mx-auto"
                     />
                   ) : (
                     <QrCode className="w-24 h-24 text-[#072b53]" />
@@ -601,8 +637,10 @@ export function EmployeeIdCardStudio({
                   {employee.user.employeeId}
                 </span>
               </div>
+
               <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-center text-[9px] font-semibold text-slate-600">
-                <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
+
+               <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
               </div>
             </div>
 

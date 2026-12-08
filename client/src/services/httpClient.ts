@@ -1,11 +1,57 @@
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+const LOCAL_API_URL = 'http://localhost:3000';
+// In a production build a missing VITE_API_BASE_URL means "same origin as the page",
+// never a developer's machine.
+export const API_BASE_URL: string = (
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : '')
+).replace(/\/$/, '');
+const BASE_URL = API_BASE_URL;
+
+if (!import.meta.env.DEV && !import.meta.env.VITE_API_BASE_URL) {
+  console.error('VITE_API_BASE_URL is not set; API requests will go to the origin this page was served from.');
+}
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
   _retry?: boolean;
+  /** Skip the short-lived GET cache, for endpoints that return a new value on every call. */
+  noCache?: boolean;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
+let inMemoryAccessToken: string | null = null;
+
+export function getAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
+export function setAccessToken(token: string | null) {
+  inMemoryAccessToken = token;
+}
+
+export function clearAccessToken() {
+  inMemoryAccessToken = null;
+}
+
+export async function refreshSession(): Promise<string | null> {
+  return refreshAccessToken();
+}
+
+const GET_CACHE_TTL_MS = 15_000;
+const inFlightGets = new Map<string, Promise<unknown>>();
+const getCache = new Map<string, { data: unknown; expiresAt: number }>();
+
+function buildCacheKey(endpoint: string, params?: Record<string, string | number | boolean | undefined>) {
+  const clean = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  if (!params) return clean;
+  const entries = Object.entries(params)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return entries.length > 0 ? `${clean}?${new URLSearchParams(entries.map(([k, v]) => [k, String(v)])).toString()}` : clean;
+}
+
+export function invalidateHttpCache() {
+  getCache.clear();
+}
 
 async function fetchWithTunnelFallback(
   endpoint: string,
@@ -15,13 +61,23 @@ async function fetchWithTunnelFallback(
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${BASE_URL.replace(/\/$/, '')}${cleanEndpoint}${qs ? `?${qs}` : ''}`;
 
+  const fetchInit: RequestInit = {
+    ...init,
+    credentials: 'include',
+  };
+
+  // Retrying against a local server is a development convenience (tunnel URLs go stale).
+  if (!import.meta.env.DEV) {
+    return fetch(url, fetchInit);
+  }
+
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, fetchInit);
   } catch (netErr) {
     if (!url.startsWith('http://localhost:3000') && !url.startsWith('http://127.0.0.1:3000')) {
       const localUrl = `http://localhost:3000${cleanEndpoint}${qs ? `?${qs}` : ''}`;
-      response = await fetch(localUrl, init);
+      response = await fetch(localUrl, fetchInit);
     } else {
       throw netErr;
     }
@@ -30,7 +86,7 @@ async function fetchWithTunnelFallback(
   if (response.status === 404 && !url.startsWith('http://localhost:3000') && !url.startsWith('http://127.0.0.1:3000')) {
     const localUrl = `http://localhost:3000${cleanEndpoint}${qs ? `?${qs}` : ''}`;
     try {
-      const localResp = await fetch(localUrl, init);
+      const localResp = await fetch(localUrl, fetchInit);
       if (localResp.ok) {
         response = localResp;
       }
@@ -43,6 +99,9 @@ async function fetchWithTunnelFallback(
 }
 
 function clearSessionAndExpire() {
+  getCache.clear();
+  inFlightGets.clear();
+  inMemoryAccessToken = null;
   localStorage.removeItem('mna_token');
   localStorage.removeItem('mna_refresh_token');
   localStorage.removeItem('mna_user');
@@ -55,11 +114,6 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 
   refreshPromise = (async () => {
-    const refreshToken = localStorage.getItem('mna_refresh_token');
-    if (!refreshToken) {
-      return null;
-    }
-
     try {
       const response = await fetchWithTunnelFallback('/auth/refresh', '', {
         method: 'POST',
@@ -67,7 +121,6 @@ async function refreshAccessToken(): Promise<string | null> {
           'Content-Type': 'application/json',
           'X-Tunnel-Skip-Anti-Phishing-Page': '1',
         },
-        body: JSON.stringify({ refreshToken }),
       });
 
       if (!response.ok) {
@@ -81,22 +134,13 @@ async function refreshAccessToken(): Promise<string | null> {
         payload?.data?.accessToken ||
         payload?.data?.access_token;
 
-      const newRefreshToken: string | undefined =
-        payload?.refreshToken ||
-        payload?.refresh_token ||
-        payload?.data?.refreshToken ||
-        payload?.data?.refresh_token;
-
       const refreshedUser = payload?.user || payload?.data?.user;
 
       if (!newAccessToken) {
         return null;
       }
 
-      localStorage.setItem('mna_token', newAccessToken);
-      if (newRefreshToken) {
-        localStorage.setItem('mna_refresh_token', newRefreshToken);
-      }
+      inMemoryAccessToken = newAccessToken;
       if (refreshedUser) {
         localStorage.setItem('mna_user', JSON.stringify(refreshedUser));
       }
@@ -119,8 +163,8 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const token = localStorage.getItem('mna_token');
-  const { params, _retry, ...customConfig } = options;
+  const token = inMemoryAccessToken;
+  const { params, _retry, noCache: _noCache, ...customConfig } = options;
 
   let qs = '';
   if (params) {
@@ -173,30 +217,64 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
 }
 
 export const httpClient = {
-  get: <T>(endpoint: string, options?: RequestOptions) =>
-    request<T>(endpoint, { ...options, method: 'GET' }),
+  get: <T>(endpoint: string, options?: RequestOptions): Promise<T> => {
+    if (options?.noCache) {
+      return request<T>(endpoint, { ...options, method: 'GET' });
+    }
 
-  post: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
-    request<T>(endpoint, {
+    const key = buildCacheKey(endpoint, options?.params);
+    const cached = getCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return Promise.resolve(cached.data as T);
+    }
+
+    const existing = inFlightGets.get(key);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+
+    const promise = request<T>(endpoint, { ...options, method: 'GET' })
+      .then((data) => {
+        getCache.set(key, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+        return data;
+      })
+      .finally(() => {
+        inFlightGets.delete(key);
+      });
+
+    inFlightGets.set(key, promise);
+    return promise;
+  },
+
+  post: <T>(endpoint: string, body?: any, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, {
       ...options,
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
-    }),
+    });
+  },
 
-  patch: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
-    request<T>(endpoint, {
+  patch: <T>(endpoint: string, body?: any, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, {
       ...options,
       method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
-    }),
+    });
+  },
 
-  put: <T>(endpoint: string, body?: any, options?: RequestOptions) =>
-    request<T>(endpoint, {
+  put: <T>(endpoint: string, body?: any, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, {
       ...options,
       method: 'PUT',
       body: body ? JSON.stringify(body) : undefined,
-    }),
+    });
+  },
 
-  delete: <T>(endpoint: string, options?: RequestOptions) =>
-    request<T>(endpoint, { ...options, method: 'DELETE' }),
+  delete: <T>(endpoint: string, options?: RequestOptions) => {
+    getCache.clear();
+    return request<T>(endpoint, { ...options, method: 'DELETE' });
+  },
 };

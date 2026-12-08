@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -28,9 +28,6 @@ export class LettersService {
     const year = new Date().getFullYear();
 
     // Generate unique sequential reference number
-    const count = await this.prisma.officialLetter.count({
-      where: { letterType },
-    });
     const prefix =
       letterType === LetterType.OFFER_LETTER
         ? 'OL'
@@ -39,7 +36,16 @@ export class LettersService {
         : letterType === LetterType.RELIEVING_LETTER
         ? 'RL'
         : 'IL';
-    const refNumber = `MAV/HR/${prefix}/${year}/${String(count + 1).padStart(4, '0')}`;
+    const refPrefix = `MAV/HR/${prefix}/${year}/`;
+    const latest = await this.prisma.officialLetter.findFirst({
+      where: { refNumber: { startsWith: refPrefix } },
+      orderBy: { refNumber: 'desc' },
+      select: { refNumber: true },
+    });
+    const lastSeq = latest?.refNumber
+      ? Number(latest.refNumber.slice(refPrefix.length)) || 0
+      : 0;
+    const refNumber = `${refPrefix}${String(lastSeq + 1).padStart(4, '0')}`;
 
     // Compute annual/monthly gross salary reciprocity
     let annualGross = dto.annualGrossCtc;
@@ -158,8 +164,12 @@ export class LettersService {
     return letter;
   }
 
-  async getLetters(filter?: LetterFilterDto) {
+  async getLetters(filter?: LetterFilterDto, actor?: { role?: string; employeeId?: string | null }) {
     const where: Prisma.OfficialLetterWhereInput = {};
+
+    if (actor?.role === 'EMPLOYEE' || actor?.role === 'TEAM_LEADER') {
+      where.employeeId = actor.employeeId ?? '__NONE__';
+    }
 
     if (filter?.letterType) {
       where.letterType = filter.letterType;
@@ -172,32 +182,56 @@ export class LettersService {
     if (filter?.search) {
       const q = filter.search.trim();
       where.OR = [
-        { recipientName: { contains: q, mode: 'insensitive' } },
-        { recipientEmail: { contains: q, mode: 'insensitive' } },
-        { refNumber: { contains: q, mode: 'insensitive' } },
-        { designation: { contains: q, mode: 'insensitive' } },
+        { recipientName: { contains: q } },
+        { recipientEmail: { contains: q } },
+        { refNumber: { contains: q } },
+        { designation: { contains: q } },
       ];
+    }
+
+    const include = {
+      candidate: {
+        select: {
+          id: true,
+          fullName: true,
+          status: true,
+        },
+      },
+      createdBy: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+        },
+      },
+    };
+
+    if (filter?.page !== undefined || filter?.limit !== undefined) {
+      const page = Math.max(1, filter.page ?? 1);
+      const limit = Math.min(100, Math.max(1, filter.limit ?? 10));
+      const [data, total] = await Promise.all([
+        this.prisma.officialLetter.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          include,
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.officialLetter.count({ where }),
+      ]);
+      return {
+        data,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
     }
 
     const letters = await this.prisma.officialLetter.findMany({
       where,
       orderBy: { createdAt: 'desc' },
-      include: {
-        candidate: {
-          select: {
-            id: true,
-            fullName: true,
-            status: true,
-          },
-        },
-        createdBy: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
+      include,
     });
 
     const emails = Array.from(
@@ -219,7 +253,7 @@ export class LettersService {
     }));
   }
 
-  async getLetterById(id: string) {
+  async getLetterById(id: string, actor?: { role?: string; employeeId?: string | null }) {
     const letter = await this.prisma.officialLetter.findUnique({
       where: { id },
       include: {
@@ -237,6 +271,13 @@ export class LettersService {
 
     if (!letter) {
       throw new NotFoundException(`Official Letter #${id} not found.`);
+    }
+
+    if (
+      (actor?.role === 'EMPLOYEE' || actor?.role === 'TEAM_LEADER') &&
+      (!actor.employeeId || letter.employeeId !== actor.employeeId)
+    ) {
+      throw new ForbiddenException('You do not have access to this official letter.');
     }
 
     let isEmployeeCreated = Boolean(letter.employeeId || letter.employee);

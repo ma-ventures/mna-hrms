@@ -38,6 +38,18 @@ function resolveLogoPath(): string | null {
   return null;
 }
 
+/** The scanned company stamp with the authorised signature (kept with the web app's images). */
+function resolveStampPath(): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), '../client/src/assets/hr-stamp.png'),
+    path.resolve(process.cwd(), 'client/src/assets/hr-stamp.png'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+
 export async function generateLetterPdfBuffer(letter: any): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
@@ -213,7 +225,7 @@ export async function generateLetterPdfBuffer(letter: any): Promise<Buffer> {
       if (logoPath) {
         try {
           doc.save();
-          doc.opacity(0.08);
+          doc.opacity(0.13);
           doc.image(logoPath, pageWidth / 2 - 90, 340, { width: 180, height: 180 });
           doc
             .fillColor('#d4b483')
@@ -362,9 +374,16 @@ export async function generateLetterPdfBuffer(letter: any): Promise<Buffer> {
       .font('Helvetica-Bold')
       .text(isOffer ? 'For M and A Ventures' : 'For M&A Ventures', 50, isOffer ? ySign + 20 : ySign);
 
-    // Blue Circular Rubber Stamp
+    // Company stamp: the scanned original, the same image the portal shows.
+    // If the image file cannot be found, a plain drawn stamp is used instead.
     const cx = 102;
     const cy = ySign + 84;
+    const stampPath = resolveStampPath();
+    if (stampPath) {
+      const stampWidth = 92;
+      const stampHeight = stampWidth * (732 / 700); // the image's own proportions
+      doc.image(stampPath, cx - stampWidth / 2, cy - stampHeight / 2, { width: stampWidth });
+    } else {
     doc.strokeColor('#1d4ed8').lineWidth(2).circle(cx, cy, 42).stroke();
     doc.strokeColor('#1d4ed8').lineWidth(0.8).circle(cx, cy, 38).stroke();
     doc.strokeColor('#1d4ed8').lineWidth(1).circle(cx, cy, 24).stroke();
@@ -386,6 +405,7 @@ export async function generateLetterPdfBuffer(letter: any): Promise<Buffer> {
       .fontSize(10.5)
       .font('Times-Italic')
       .text('ShilpaKumari', cx - 34, cy - 5, { width: 68, align: 'center' });
+    }
 
     // HR Name & Title below Stamp
     doc

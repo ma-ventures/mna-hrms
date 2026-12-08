@@ -24,6 +24,7 @@ export function WalkInPublicForm() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [department, setDepartment] = useState<RecruitmentDepartment>('SALES');
+  const [roleType, setRoleType] = useState<'FULL_TIME' | 'INTERN'>('FULL_TIME');
   const [experienceType, setExperienceType] = useState<'FRESHER' | 'EXPERIENCED'>('FRESHER');
   const [experienceYears, setExperienceYears] = useState('');
   const [currentCompany, setCurrentCompany] = useState('');
@@ -122,6 +123,10 @@ export function WalkInPublicForm() {
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 15);
+
+    if (roleType === 'INTERN') {
+      tags.unshift(department === 'SALES' ? 'Sales Intern' : 'Digital Intern');
+    }
 
     if (isExperienced && currentCtc.trim()) {
       tags.push(`Current CTC: ${currentCtc.trim()}`);
@@ -337,6 +342,36 @@ export function WalkInPublicForm() {
                     })}
                   </div>
                 )}
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
+                  Role Type *
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRoleType('FULL_TIME')}
+                    className={`py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                      roleType === 'FULL_TIME'
+                        ? 'bg-[#072b53] text-white border-[#072b53]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    Full-Time
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRoleType('INTERN')}
+                    className={`py-2 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                      roleType === 'INTERN'
+                        ? 'bg-[#072b53] text-white border-[#072b53]'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    Intern
+                  </button>
+                </div>
               </div>
 
               <div>

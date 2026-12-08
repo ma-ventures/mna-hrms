@@ -17,7 +17,8 @@ export interface NotificationsResponse {
 }
 
 export const notificationsApi = {
-  list: () => httpClient.get<NotificationsResponse>('/notifications'),
+  // Polled every few seconds; a saved copy would delay new notifications by up to 15 seconds.
+  list: () => httpClient.get<NotificationsResponse>('/notifications', { noCache: true }),
   markRead: (id: string) =>
     httpClient.patch<{ success: boolean }>(`/notifications/${id}/read`),
   markAllRead: () =>

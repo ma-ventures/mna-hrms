@@ -7,12 +7,14 @@ import {
   Body,
   Query,
   Req,
-  ForbiddenException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiQuery } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
+import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { RecruitmentService, type RequestMeta } from './recruitment.service.js';
 import { CreateCandidateDto } from './dto/create-candidate.dto.js';
@@ -20,16 +22,15 @@ import { EvaluateRoundDto } from './dto/evaluate-round.dto.js';
 import { UpdateCandidateStatusDto } from './dto/update-candidate-status.dto.js';
 import { CandidateFilterDto } from './dto/candidate-filter.dto.js';
 import { VerifyCandidateDto } from './dto/verify-candidate.dto.js';
-import { InterviewRoundType } from '@prisma/client';
 
 @ApiTags('Recruitment ATS & Walk-In Tracker')
 @ApiBearerAuth('JWT-auth')
-@Public()
 @Controller('recruitment')
 export class RecruitmentController {
   constructor(private readonly recruitmentService: RecruitmentService) {}
 
   @Get('team-leaders')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({ summary: 'Get list of active Team Leaders for walk-in candidate assignment' })
   @ApiResponse({ status: 200, description: 'Team leaders list retrieved.' })
   async getTeamLeaders() {
@@ -37,6 +38,7 @@ export class RecruitmentController {
   }
 
   @Get('hr-coordinators')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({ summary: 'Get list of active HR Coordinators for HR Round interviewer dropdown' })
   @ApiResponse({ status: 200, description: 'HR Coordinators list retrieved.' })
   async getHrCoordinators() {
@@ -45,6 +47,7 @@ export class RecruitmentController {
 
   @Post('walk-in')
   @Public()
+  @Throttle(RATE_LIMITS.publicForm)
   @ApiOperation({ summary: 'Public QR walk-in candidate self-registration endpoint' })
   @ApiResponse({ status: 201, description: 'Walk-in candidate registered in REGISTERED status.' })
   async registerWalkIn(@Body() dto: CreateCandidateDto, @Req() req: Request) {
@@ -57,6 +60,7 @@ export class RecruitmentController {
   }
 
   @Get('stats')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({
     summary: 'Get walk-in candidate metrics, selection rate & HR/MR rejection counts',
   })
@@ -87,6 +91,7 @@ export class RecruitmentController {
   }
 
   @Get('candidates')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({
     summary: 'List walk-in candidates with filters for Department, Status, Visit Date & Team Leader',
   })
@@ -99,6 +104,7 @@ export class RecruitmentController {
   }
 
   @Get('candidates/:id')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({ summary: 'Get candidate details with HR and MR evaluation logs' })
   @ApiResponse({ status: 200, description: 'Candidate profile found.' })
   @ApiResponse({ status: 404, description: 'Candidate not found.' })
@@ -110,6 +116,7 @@ export class RecruitmentController {
   }
 
   @Patch('candidates/:id/verify')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'HR validates walk-in candidate, assigns Team Lead & confidential notes, and forwards to HR Round' })
   @ApiResponse({ status: 200, description: 'Candidate verified and optionally moved to HR_ROUND.' })
   async verifyCandidate(
@@ -118,9 +125,6 @@ export class RecruitmentController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (!actor || !['SUPER_ADMIN', 'HR_ADMIN', 'HR_COORDINATOR'].includes(actor.role)) {
-      throw new ForbiddenException('Only HR or Management can verify walk-in candidates.');
-    }
     return this.recruitmentService.verifyAndForwardCandidate(
       id,
       dto,
@@ -130,6 +134,7 @@ export class RecruitmentController {
   }
 
   @Post('candidates')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Register a new walk-in candidate visiting the office' })
   @ApiResponse({ status: 201, description: 'Candidate walk-in registered in REGISTERED status.' })
   async createCandidate(
@@ -137,13 +142,11 @@ export class RecruitmentController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (actor?.role === 'TEAM_LEADER') {
-      throw new ForbiddenException('Team Leaders are not authorized to register walk-in candidates.');
-    }
-    return this.recruitmentService.createCandidate(dto, actor?.id, this.extractMeta(req));
+    return this.recruitmentService.createCandidate(dto, actor.id, this.extractMeta(req));
   }
 
   @Post('candidates/:id/evaluate-round')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({
     summary: 'Evaluate HR Round or MR Round (Pass to next round or Reject with reason)',
   })
@@ -157,23 +160,11 @@ export class RecruitmentController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    if (actor?.role === 'EMPLOYEE') {
-      throw new ForbiddenException('You do not have permission to evaluate interview rounds.');
-    }
-    if (dto.round === InterviewRoundType.HR_ROUND && actor?.role === 'TEAM_LEADER') {
-      throw new ForbiddenException('Team Leaders can only evaluate the MR Round.');
-    }
-    if (
-      dto.round === InterviewRoundType.MR_ROUND &&
-      actor?.role !== 'SUPER_ADMIN' &&
-      actor?.role !== 'TEAM_LEADER'
-    ) {
-      throw new ForbiddenException('Only Team Leaders or Management (MR) can evaluate the MR Round.');
-    }
-    return this.recruitmentService.evaluateRound(id, dto, actor?.id, this.extractMeta(req));
+    return this.recruitmentService.evaluateRound(id, dto, actor, this.extractMeta(req));
   }
 
   @Patch('candidates/:id/status')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Manual candidate status override' })
   @ApiResponse({ status: 200, description: 'Status updated.' })
   async updateStatus(

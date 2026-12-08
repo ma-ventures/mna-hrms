@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -108,7 +109,7 @@ export class NotificationsService {
   /**
    * Automatically delete old notifications older than NOTIFICATION_RETENTION_DAYS (default 14 days).
    */
-  @Cron(process.env.CRON_NOTIFICATIONS_CLEANUP || '0 3 * * *')
+  @Cron(process.env.CRON_NOTIFICATIONS_CLEANUP || '0 3 * * *', { timeZone: APP_TIMEZONE })
   async cleanupOldNotifications() {
     const retentionDays = Math.max(1, Number(process.env.NOTIFICATION_RETENTION_DAYS) || 14);
     const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);

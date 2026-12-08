@@ -14,7 +14,7 @@ export const employeesApi = {
     httpClient.get<{ departments: DepartmentOption[]; teams: TeamOption[] }>('/employees/meta'),
 
   generatePassword: () =>
-    httpClient.get<{ password: string }>('/employees/generate-password'),
+    httpClient.get<{ password: string }>('/employees/generate-password', { noCache: true }),
 
   getAll: (params?: {
     search?: string;
@@ -22,6 +22,22 @@ export const employeesApi = {
     teamId?: string;
     employmentStatus?: string;
   }) => httpClient.get<EmployeeRecord[]>('/employees', { params }),
+
+  getPage: (params: {
+    search?: string;
+    departmentId?: string;
+    teamId?: string;
+    employmentStatus?: string;
+    page: number;
+    limit: number;
+  }) =>
+    httpClient.get<{
+      data: EmployeeRecord[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>('/employees', { params }),
 
   getOne: (id: string) => httpClient.get<EmployeeRecord>(`/employees/${id}`),
 
@@ -57,4 +73,38 @@ export const employeesApi = {
 
   verifyDocument: (docId: string) =>
     httpClient.patch<EmployeeDocument>(`/employees/documents/${docId}/verify`),
+
+  notifyInternCompleted: (id: string) =>
+    httpClient.post<{ success: boolean; notifiedCount: number }>(
+      `/employees/${id}/intern-complete-notify`,
+    ),
+
+  convertInternToFullTime: (id: string, payload: { jobTitle: string; salary: number }) =>
+    httpClient.post<EmployeeRecord>(`/employees/${id}/intern-convert`, payload),
+
+  rejectInternPpo: (id: string, reason?: string) =>
+    httpClient.post<{ success: boolean }>(`/employees/${id}/intern-reject-ppo`, { reason }),
+
+  getNextId: () =>
+    httpClient.get<{ employeeId: string }>('/employees/next-id'),
+
+  bulkImport: (
+    rows: Array<{
+      employeeId?: string;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      department?: string;
+      team?: string;
+      jobTitle?: string;
+      employmentType?: string;
+      salary?: number;
+      hireDate?: string;
+    }>,
+  ) =>
+    httpClient.post<{ created: number; skipped: number; errors: string[] }>(
+      '/employees/bulk-import',
+      { rows },
+    ),
 };

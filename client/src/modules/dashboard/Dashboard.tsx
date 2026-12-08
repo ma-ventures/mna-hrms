@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Users,
   Clock,
@@ -8,557 +9,863 @@ import {
   Calendar,
   ArrowRight,
   ShieldCheck,
-  MapPin,
   QrCode,
-  Lock,
-  ArrowUpRight,
-  TrendingUp,
+  FileText,
+  Package,
+  UserPlus,
+  Briefcase,
+  IndianRupee,
+  Sparkles,
 } from 'lucide-react';
 import { useAuth, ROLES } from '../auth';
-import { TrainingProgressCard } from './components/TrainingProgressCard';
-import logoImg from '../../assets/malogo.png';
+import { employeesApi } from '../employees/employees.api';
+import type { EmployeeRecord } from '../employees/types';
+import { leaveApi } from '../leave/leave.api';
+import type { LeaveRequest } from '../leave/types';
+import { assetsApi } from '../assets/assets.api';
+import type { AssetAssignment } from '../assets/types';
+import { lettersApi } from '../letters/letters.api';
+import type { OfficialLetter } from '../letters/types';
+import { attendanceApi } from '../attendance/attendance.api';
+import type { AttendanceMasterRecord } from '../attendance/types';
+import { TodayPunchesCard } from './components/TodayPunchesCard';
 
 export function Dashboard() {
   const { user, employeeMode } = useAuth();
-  const [activeRange, setActiveRange] = useState<'today' | 'week' | 'month' | 'year'>('month');
-  const [personalView, setPersonalView] = useState(false);
+  const navigate = useNavigate();
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
+  const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
+  const [assets, setAssets] = useState<AssetAssignment[]>([]);
+  const [letters, setLetters] = useState<OfficialLetter[]>([]);
+  const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
+  const [approvalTab, setApprovalTab] = useState<'LEAVES' | 'INTERNS' | 'LETTERS'>('LEAVES');
+
+  useEffect(() => {
+    if (!user) return;
+    const isPersonal = user.role === 'EMPLOYEE' || employeeMode;
+
+    leaveApi.getHolidays().then((h) => setHolidays(h || [])).catch(() => {});
+    // In the personal (employee) view only my own records count. An HR Admin or
+    // Team Lead using Employee View still receives everyone's rows from the server.
+    leaveApi
+      .getRequests()
+      .then((l) => setLeaves((l || []).filter((x) => !isPersonal || x.userId === user.id)))
+      .catch(() => {});
+
+    if (isPersonal) {
+      const now = new Date();
+      const monthStartStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      const monthEndStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+      // The API scopes by the real role, so an HR user in Employee View gets
+      // everyone's rows; keep only the signed-in user's own.
+      attendanceApi
+        .getMaster({ startDate: monthStartStr, endDate: monthEndStr, mine: true })
+        .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
+        .catch(() => {});
+      assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
+      lettersApi
+        .getLetters()
+        .then((lt) => {
+          const email = (user.email || '').toLowerCase();
+          const empCode = user.employeeId || '';
+          setLetters(
+            (lt || []).filter(
+              (l) =>
+                (email && l.recipientEmail?.toLowerCase() === email) ||
+                (empCode && l.employeeCode === empCode),
+            ),
+          );
+        })
+        .catch(() => {});
+      return;
+    }
+
+    employeesApi.getAll().then((e) => setEmployees(e || [])).catch(() => {});
+    if (user.role === 'TEAM_LEADER') {
+      assetsApi.getTeamAssets().then((a) => setAssets(a || [])).catch(() => {});
+    } else {
+      assetsApi.list().then((a) => setAssets(a || [])).catch(() => {});
+      lettersApi
+        .getLetters()
+        .then((lt) => {
+          const email = (user.email || '').toLowerCase();
+          const empCode = user.employeeId || '';
+          setLetters(
+            (lt || []).filter(
+              (l) =>
+                (email && l.recipientEmail?.toLowerCase() === email) ||
+                (empCode && l.employeeCode === empCode),
+            ),
+          );
+        })
+        .catch(() => {});
+    }
+  }, [user, employeeMode]);
+
+  const activeScope = useMemo(() => {
+    if (!user) return 'EMPLOYEE' as const;
+    if (employeeMode || user.role === 'EMPLOYEE') return 'EMPLOYEE' as const;
+    return user.role;
+  }, [user, employeeMode]);
+
+  const activeEmployees = useMemo(
+    () => employees.filter((e) => !e.user?.isArchived),
+    [employees],
+  );
+  const salesCount = useMemo(
+    () =>
+      activeEmployees.filter((e) =>
+        (e.department?.name || '').toLowerCase().includes('sales'),
+      ).length,
+    [activeEmployees],
+  );
+  const digitalCount = useMemo(
+    () =>
+      activeEmployees.filter((e) =>
+        (e.department?.name || '').toLowerCase().includes('digital'),
+      ).length,
+    [activeEmployees],
+  );
+  const monthlyPayroll = useMemo(
+    () => activeEmployees.reduce((sum, e) => sum + Number(e.salary || 0), 0),
+    [activeEmployees],
+  );
+  // Every active employee whose KYC isn't verified yet, including those who
+  // haven't uploaded anything; the subset with uploads waiting for review is
+  // shown separately.
+  const pendingKycCount = useMemo(
+    () => activeEmployees.filter((e) => !e.kycVerified).length,
+    [activeEmployees],
+  );
+  const kycAwaitingReviewCount = useMemo(
+    () =>
+      activeEmployees.filter(
+        (e) => !e.kycVerified && (e.documents || []).some((d) => !d.isVerified),
+      ).length,
+    [activeEmployees],
+  );
+  const unassignedAssetsCount = useMemo(
+    () => assets.filter((a) => a.status === 'AVAILABLE').length,
+    [assets],
+  );
+  const pendingLeaves = useMemo(
+    () => leaves.filter((l) => l.status === 'PENDING'),
+    [leaves],
+  );
+  const pendingLettersCount = useMemo(
+    () => letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED').length,
+    [letters],
+  );
+  const upcomingHolidays = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const future = holidays
+      .filter((h) => String(h.date).slice(0, 10) >= todayStr)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+    const grouped: Array<{ id: string; title: string; startDate: string; endDate: string }> = [];
+    for (const h of future) {
+      const d = String(h.date).slice(0, 10);
+      const last = grouped[grouped.length - 1];
+      if (last && last.title.toLowerCase() === h.title.toLowerCase()) {
+        const prevEnd = new Date(`${last.endDate}T00:00:00Z`);
+        prevEnd.setUTCDate(prevEnd.getUTCDate() + 1);
+        if (prevEnd.toISOString().slice(0, 10) === d) {
+          last.endDate = d;
+          continue;
+        }
+      }
+      grouped.push({ id: h.id, title: h.title, startDate: d, endDate: d });
+    }
+    return grouped.slice(0, 4);
+  }, [holidays]);
+  const internsList = useMemo(
+    () =>
+      activeEmployees.filter(
+        (e) =>
+          (e as { employmentType?: string }).employmentType === 'INTERN' ||
+          (e.jobTitle || '').toLowerCase().includes('intern'),
+      ),
+    [activeEmployees],
+  );
 
   if (!user) return null;
   const roleConfig = ROLES[user.role];
 
-  // Core Phase 1 setup services for Mark Anthony Ventures self-hosted cluster
-  const setupMilestones = [
-    { title: 'Organization Master', status: 'Completed', detail: 'HQ & branch settings' },
-    { title: 'Departments & Designations', status: 'Completed', detail: '8 active departments' },
-    { title: 'Shift & Grace Logic', status: 'Completed', detail: '15m grace window' },
-    { title: 'Face-Scan Gate Webhook', status: 'Completed', detail: 'Biometric debounce active' },
-    { title: 'CRM Site Visit Ingestion', status: 'Completed', detail: 'GPS check-ins synced' },
-    { title: 'Manual KYC Vault', status: 'Completed', detail: 'Offline review pipeline' },
-    { title: 'Mail & Calendar Server', status: 'In Progress', detail: 'SMTP & invite dispatch' },
-  ];
-
-  // Dynamic Metrics based on active Role
-  const getCards = () => {
-    if (
-      user.role === 'EMPLOYEE' ||
-      employeeMode ||
-      (user.role !== 'SUPER_ADMIN' && personalView)
-    ) {
+  const kpiCards = (() => {
+    if (activeScope === 'SUPER_ADMIN') {
       return [
         {
-          title: 'My Monthly Attendance',
-          count: '96.4%',
-          note: '21 / 22 Working Days',
-          change: '+2.1% vs last month',
-          icon: Clock,
-          color: 'text-blue-600 dark:text-blue-400',
-          bg: 'bg-blue-50 dark:bg-blue-950/40',
+          title: 'Active Headcount',
+          value: String(activeEmployees.length),
+          sub: `Sales: ${salesCount} · Digital: ${digitalCount}`,
+          icon: Users,
+          accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
         },
         {
-          title: 'LOP Days Taken',
-          count: '0 Days',
-          note: 'All leaves are Loss of Pay',
-          change: 'Salary deducted per day',
+          title: 'Monthly Payroll Liability',
+          value: `₹${monthlyPayroll.toLocaleString('en-IN')}`,
+          sub: 'Active gross compensation',
+          icon: IndianRupee,
+          accent: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40',
+        },
+        {
+          title: 'Open Actions',
+          value: String(pendingLeaves.length + pendingKycCount + unassignedAssetsCount),
+          sub: `Leaves: ${pendingLeaves.length} · KYC: ${pendingKycCount} · Assets: ${unassignedAssetsCount}`,
+          icon: AlertCircle,
+          accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
+        },
+        {
+          title: 'Upcoming Holidays',
+          value: String(upcomingHolidays.length),
+          sub: upcomingHolidays[0]
+            ? `Next: ${upcomingHolidays[0].title} (${upcomingHolidays[0].startDate.split('-').reverse().join('-')}${
+                upcomingHolidays[0].endDate !== upcomingHolidays[0].startDate
+                  ? ` to ${upcomingHolidays[0].endDate.split('-').reverse().join('-')}`
+                  : ''
+              })`
+            : 'No upcoming holidays',
           icon: CalendarDays,
-          color: 'text-emerald-600 dark:text-emerald-400',
-          bg: 'bg-emerald-50 dark:bg-emerald-950/40',
-        },
-        {
-          title: 'CRM Site Visits Logged',
-          count: '18 Visits',
-          note: 'GPS Verified in Field',
-          change: 'Synced from CRM App',
-          icon: MapPin,
-          color: 'text-purple-600 dark:text-purple-400',
-          bg: 'bg-purple-50 dark:bg-purple-950/40',
-        },
-        {
-          title: 'Latest Payslip Status',
-          count: 'Generated',
-          note: 'October 2026 Salary',
-          change: 'Ready in My Payslips',
-          icon: CheckCircle2,
-          color: 'text-amber-600 dark:text-amber-400',
-          bg: 'bg-amber-50 dark:bg-amber-950/40',
+          accent: 'text-purple-600 bg-purple-50 dark:bg-purple-950/40',
         },
       ];
     }
 
-    if (user.role === 'TEAM_LEADER') {
+    if (activeScope === 'HR_ADMIN') {
+      return [
+        {
+          title: 'Pending Leave Approvals',
+          value: String(pendingLeaves.length),
+          sub: 'Awaiting HR decision',
+          icon: CalendarDays,
+          accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
+        },
+        {
+          title: 'Pending KYC Docs',
+          value: String(pendingKycCount),
+          sub: `Not KYC-verified · ${kycAwaitingReviewCount} with docs to review`,
+          icon: ShieldCheck,
+          accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
+        },
+        {
+          title: 'Pending Letters Dispatch',
+          value: String(pendingLettersCount),
+          sub: 'Issued, not yet emailed',
+          icon: FileText,
+          accent: 'text-purple-600 bg-purple-50 dark:bg-purple-950/40',
+        },
+        {
+          title: 'Active Interns',
+          value: String(internsList.length),
+          sub: 'Track PPO & completion',
+          icon: Sparkles,
+          accent: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40',
+        },
+      ];
+    }
+
+    if (activeScope === 'HR_COORDINATOR') {
+      const recentJoiners = activeEmployees.filter((e) => {
+        if (!e.hireDate) return false;
+        const diff = Date.now() - new Date(e.hireDate).getTime();
+        return diff <= 14 * 24 * 60 * 60 * 1000;
+      }).length;
+      return [
+        {
+          title: 'New Joiners (14d)',
+          value: String(recentJoiners),
+          sub: 'Recent onboarding cohort',
+          icon: UserPlus,
+          accent: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40',
+        },
+        {
+          title: 'Pending KYC',
+          value: String(pendingKycCount),
+          sub: `${kycAwaitingReviewCount} with documents awaiting review`,
+          icon: ShieldCheck,
+          accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
+        },
+        {
+          title: 'Available Assets',
+          value: String(unassignedAssetsCount),
+          sub: 'Ready for assignment',
+          icon: Package,
+          accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
+        },
+        {
+          title: 'Letter Dispatch Queue',
+          value: String(pendingLettersCount),
+          sub: 'Letters awaiting email',
+          icon: FileText,
+          accent: 'text-purple-600 bg-purple-50 dark:bg-purple-950/40',
+        },
+      ];
+    }
+
+    if (activeScope === 'TEAM_LEADER') {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const onLeaveToday = leaves.filter(
+        (l) =>
+          l.status === 'APPROVED' &&
+          String(l.startDate).slice(0, 10) <= todayStr &&
+          String(l.endDate).slice(0, 10) >= todayStr,
+      ).length;
       return [
         {
           title: 'Team Strength',
-          count: '18 Members',
-          note: user.department || 'Product Engineering',
-          change: '100% active roster',
+          value: String(activeEmployees.length),
+          sub: 'Active team members',
           icon: Users,
-          color: 'text-blue-600 dark:text-blue-400',
-          bg: 'bg-blue-50 dark:bg-blue-950/40',
+          accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
         },
         {
-          title: 'Team Present Today',
-          count: '16 / 18',
-          note: 'Gate & CRM verified',
-          change: '88.9% on-duty',
-          icon: Clock,
-          color: 'text-emerald-600 dark:text-emerald-400',
-          bg: 'bg-emerald-50 dark:bg-emerald-950/40',
-        },
-        {
-          title: 'Pending Leave Approvals',
-          count: '3 Requests',
-          note: 'Requires manager sign-off',
-          change: 'Balance auto-locked',
+          title: 'On Leave Today',
+          value: String(onLeaveToday),
+          sub: 'Approved leave today',
           icon: CalendarDays,
-          color: 'text-amber-600 dark:text-amber-400',
-          bg: 'bg-amber-50 dark:bg-amber-950/40',
+          accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
         },
         {
-          title: 'Assigned Scorecards',
-          count: '2 Candidates',
-          note: 'Technical Evaluation Round',
-          change: 'Due within 24 hours',
-          icon: CheckCircle2,
-          color: 'text-purple-600 dark:text-purple-400',
-          bg: 'bg-purple-50 dark:bg-purple-950/40',
-        },
-      ];
-    }
-
-    if (user.role === 'HR_COORDINATOR') {
-      return [
-        {
-          title: 'Active Pipeline',
-          count: '42 Candidates',
-          note: 'Across 6 open job openings',
-          change: '+8 new applicants this week',
-          icon: Users,
-          color: 'text-blue-600 dark:text-blue-400',
-          bg: 'bg-blue-50 dark:bg-blue-950/40',
-        },
-        {
-          title: 'Interviews Scheduled',
-          count: '14 This Week',
-          note: 'Google Calendar synced',
-          change: 'Automated invitations',
-          icon: Clock,
-          color: 'text-emerald-600 dark:text-emerald-400',
-          bg: 'bg-emerald-50 dark:bg-emerald-950/40',
-        },
-        {
-          title: 'Pending Scorecards',
-          count: '5 Evaluated',
-          note: 'Awaiting round recommendation',
-          change: 'Hire / No Hire / Hold',
+          title: 'Pending Team Leaves',
+          value: String(pendingLeaves.length),
+          sub: 'Awaiting your approval',
           icon: AlertCircle,
-          color: 'text-amber-600 dark:text-amber-400',
-          bg: 'bg-amber-50 dark:bg-amber-950/40',
+          accent: 'text-rose-600 bg-rose-50 dark:bg-rose-950/40',
         },
         {
-          title: 'Offer Letters Released',
-          count: '3 Dispatched',
-          note: 'Automated PDF with audit log',
-          change: '100% delivery rate',
-          icon: CheckCircle2,
-          color: 'text-purple-600 dark:text-purple-400',
-          bg: 'bg-purple-50 dark:bg-purple-950/40',
+          title: 'Team Assigned Assets',
+          value: String(assets.length),
+          sub: 'Hardware & SIMs with team',
+          icon: Package,
+          accent: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40',
         },
       ];
     }
 
-    // Default: Super Admin & HR Admin (Org-wide Scope)
+    // EMPLOYEE (Personal Scope)
+    const myApprovedLeaves = leaves.filter((l) => l.status === 'APPROVED').length;
     return [
       {
-        title: 'Total Active Workforce',
-        count: '148',
-        note: 'Across 8 departments',
-        change: '+4 new joiners this month',
-        icon: Users,
-        color: 'text-blue-600 dark:text-blue-400',
-        bg: 'bg-blue-50 dark:bg-blue-950/40',
-      },
-      {
-        title: 'Present Today',
-        count: '136',
-        note: 'Biometric gate & CRM visits',
-        change: '91.8% workforce attendance',
+        title: 'Work Schedule',
+        value: '9h / Day',
+        sub: 'Flexible completion rule',
         icon: Clock,
-        color: 'text-emerald-600 dark:text-emerald-400',
-        bg: 'bg-emerald-50 dark:bg-emerald-950/40',
+        accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
       },
       {
-        title: 'Approved On Leave (LOP)',
-        count: '9',
-        note: 'Synced to payroll LOP',
-        change: 'Salary deducted per day',
+        title: 'Approved Leaves',
+        value: String(myApprovedLeaves),
+        sub: `${pendingLeaves.length} pending request(s)`,
         icon: CalendarDays,
-        color: 'text-indigo-600 dark:text-indigo-400',
-        bg: 'bg-indigo-50 dark:bg-indigo-950/40',
+        accent: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40',
       },
       {
-        title: 'Latecomer Alerts',
-        count: '3 Flags',
-        note: 'Exceeded 15m shift grace',
-        change: 'Automated notification sent',
-        icon: AlertCircle,
-        color: 'text-rose-600 dark:text-rose-400',
-        bg: 'bg-rose-50 dark:bg-rose-950/40',
+        title: 'Assigned Assets',
+        value: String(assets.length),
+        sub: 'Company hardware & SIMs',
+        icon: Package,
+        accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
       },
       {
-        title: 'Monthly Payroll State',
-        count: user.role === 'SUPER_ADMIN' ? 'READY TO LOCK' : 'DRAFT REVIEW',
-        note: 'November 2026 Cycle',
-        change: 'Auto-calculated LOP deductions',
-        icon: Lock,
-        color: 'text-amber-600 dark:text-amber-400',
-        bg: 'bg-amber-50 dark:bg-amber-950/40',
+        title: 'Next Holiday',
+        value: upcomingHolidays[0] ? upcomingHolidays[0].title : 'None',
+        sub: upcomingHolidays[0]
+          ? upcomingHolidays[0].endDate !== upcomingHolidays[0].startDate
+            ? `${upcomingHolidays[0].startDate.split('-').reverse().join('-')} to ${upcomingHolidays[0].endDate.split('-').reverse().join('-')}`
+            : upcomingHolidays[0].startDate.split('-').reverse().join('-')
+          : 'No upcoming holidays',
+        icon: Calendar,
+        accent: 'text-purple-600 bg-purple-50 dark:bg-purple-950/40',
       },
     ];
-  };
+  })();
 
-  const cards = getCards();
+  const quickActions = (() => {
+    if (activeScope === 'SUPER_ADMIN') {
+      return [
+        { label: 'Add Employee', path: '/employees', icon: UserPlus },
+        { label: 'Payroll Engine', path: '/payroll', icon: IndianRupee },
+        { label: 'Announce Holiday', path: '/leave?tab=calendar', icon: CalendarDays },
+      ];
+    }
+    if (activeScope === 'HR_ADMIN') {
+      return [
+        { label: 'Release Letter', path: '/letters', icon: FileText },
+        { label: 'Run Payroll Draft', path: '/payroll', icon: IndianRupee },
+        { label: 'Mark Holiday', path: '/leave?tab=calendar', icon: CalendarDays },
+      ];
+    }
+    if (activeScope === 'HR_COORDINATOR') {
+      return [
+        { label: 'Assign Asset', path: '/assets', icon: Package },
+        { label: 'Verify KYC', path: '/employees', icon: ShieldCheck },
+        { label: 'Add Candidate', path: '/recruitment', icon: Briefcase },
+      ];
+    }
+    if (activeScope === 'TEAM_LEADER') {
+      return [
+        { label: 'Approve Leaves', path: '/leave', icon: CheckCircle2 },
+        { label: 'View Team Attendance', path: '/attendance', icon: Clock },
+        { label: 'Team Assets', path: '/assets', icon: Package },
+      ];
+    }
+    return [
+      { label: 'Apply Leave', path: '/leave?tab=calendar', icon: CalendarDays },
+      { label: 'My Attendance', path: '/attendance', icon: Clock },
+      { label: 'Show Digital QR ID', path: '/my-id-card', icon: QrCode },
+    ];
+  })();
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Top Header & Range Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+    <div className="p-6 lg:p-8 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            Dashboard
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Wednesday, November 25, 2026
-          </p>
-
-        </div>
-
-        {/* Action Controls */}
-        {user.role !== 'SUPER_ADMIN' && user.role !== 'EMPLOYEE' && (
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => setPersonalView(!personalView)}
-              className={`px-4 py-2.5 rounded-lg text-xs font-bold transition shadow-xs cursor-pointer ${personalView
-                ? 'bg-slate-900 text-white dark:bg-slate-700'
-                : 'bg-[#072b53] hover:bg-[#041c38] dark:bg-[#1e3a8a] text-white'
-                }`}
-            >
-              {personalView ? 'Switch to Org Dashboard' : 'My Personal Dashboard'}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Date Filter Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {(['today', 'week', 'month', 'year'] as const).map((r) => (
-            <button
-              key={r}
-              onClick={() => setActiveRange(r)}
-              className={`px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition capitalize cursor-pointer ${activeRange === r
-                ? 'bg-[#072b53] dark:bg-[#1e3a8a] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-            >
-              {r === 'week' ? 'This Week' : r === 'month' ? 'This Month' : r === 'year' ? 'This Year' : 'Today'}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
-          <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" /> 11/01/2026
-          </span>
-          <span className="text-slate-400">&rarr;</span>
-          <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono">
-            <Calendar className="w-3.5 h-3.5 text-slate-400" /> 11/30/2026
-          </span>
-        </div>
-      </div>
-
-      {/* Setup Milestone Progress Banner (Clean MNA Style, Non-Truncated) */}
-      {(user.role === 'SUPER_ADMIN' || user.role === 'HR_ADMIN') && (
-        <div className="bg-white dark:bg-[#111c35] border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-6 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-            <div className="flex items-center gap-3">
-              <img
-                src={logoImg}
-                alt="Mark Anthony"
-                className="w-10 h-10 object-contain shrink-0 drop-shadow-xs"
-              />
-              <div>
-                <h3 className="font-extrabold text-slate-900 dark:text-white text-sm sm:text-base">
-                  Mark Anthony Ventures Portal &bull; Phase 1 Services
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Core infrastructure and system services for self-hosted cluster
-                </p>
-              </div>
-            </div>
-            <span className="self-start sm:self-auto text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
-              6 of 7 Services Operational
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+              Welcome back, {user.name}
+            </h1>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#072b53]/10 text-[#072b53] dark:bg-amber-500/20 dark:text-amber-300">
+              {employeeMode ? 'Employee View' : roleConfig.title}
             </span>
           </div>
-
-          {/* Clean 7-Step Milestone Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-5">
-            {setupMilestones.map((step, idx) => (
-              <div
-                key={idx}
-                className={`p-3.5 rounded-lg border flex flex-col justify-between transition ${step.status === 'Completed'
-                  ? 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60'
-                  : 'bg-amber-50/50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-700 ring-2 ring-amber-400/20'
-                  }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500">
-                      0{idx + 1}
-                    </span>
-                    {step.status === 'Completed' ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    ) : (
-                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
-                    )}
-                  </div>
-                  <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-snug">
-                    {step.title}
-                  </h4>
-                </div>
-                <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-700/60">
-                  <span
-                    className={`text-[10px] font-extrabold uppercase tracking-wider ${step.status === 'Completed'
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-amber-700 dark:text-amber-400'
-                      }`}
-                  >
-                    {step.status}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="text-slate-600 dark:text-slate-300">
-              <strong className="text-slate-900 dark:text-white">Next Action:</strong> Configure SMTP &amp; Google Calendar integration for automated candidate invitations.
-            </div>
-            <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#041c38] dark:bg-[#1e3a8a] text-white font-bold text-xs transition shadow-xs cursor-pointer shrink-0">
-              Configure Service <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            {activeScope === 'SUPER_ADMIN'
+              ? 'Organization-wide headcount, payroll, and operational pulse.'
+              : activeScope === 'HR_ADMIN'
+                ? 'HR operations, approvals, letters, and compliance overview.'
+                : activeScope === 'HR_COORDINATOR'
+                  ? 'Onboarding, asset handovers, KYC verification, and recruitment execution.'
+                  : activeScope === 'TEAM_LEADER'
+                    ? 'Live team roster, leave approvals, and assigned assets.'
+                    : 'Your personal work schedule, leave balance, holidays, and official documents.'}
+          </p>
         </div>
-      )}
 
-      {/* Enlarged KPI Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-5">
-        {cards.map((card, i) => {
+        <div className="flex flex-wrap items-center gap-2">
+          {quickActions.map((act) => {
+            const Icon = act.icon;
+            return (
+              <button
+                key={act.label}
+                type="button"
+                onClick={() => navigate(act.path)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+              >
+                <Icon className="w-3.5 h-3.5 text-amber-400" />
+                {act.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* KPI Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {kpiCards.map((card) => {
           const Icon = card.icon;
           return (
             <div
-              key={i}
-              className="bg-white dark:bg-[#111c35] p-6 rounded-lg border border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition flex flex-col justify-between"
+              key={card.title}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-3"
             >
-              <div className="flex items-start justify-between mb-4">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  {card.title}
-                </span>
-                <div className={`p-2.5 rounded-lg ${card.bg} ${card.color}`}>
-                  <Icon className="w-5 h-5" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="text-xs font-semibold text-slate-500">{card.title}</div>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${card.accent}`}>
+                  <Icon className="w-4 h-4" />
                 </div>
               </div>
-
               <div>
-                <div className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                  {card.count}
+                <div className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                  {card.value}
                 </div>
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
-                  {card.note}
-                </div>
-                <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                  <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>{card.change}</span>
-                </div>
+                <div className="text-[11px] text-slate-500 mt-1">{card.sub}</div>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Induction & Training Progress — updates live from the Training Document module */}
-      {user.role !== 'SUPER_ADMIN' && <TrainingProgressCard />}
-
-      {/* Spacious Attendance Sync Feeds & Real-Time Stream */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Real-Time Live Feed Table */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#111c35] rounded-lg border border-slate-200 dark:border-slate-800 p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-              <div>
-                <h3 className="font-extrabold text-slate-900 dark:text-white text-base tracking-tight">
-                  Live Attendance &amp; Gate-Lock Sync
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  First-In, Last-Out logic with 10-minute double-swipe debounce protection
-                </p>
-              </div>
-              <span className="self-start sm:self-auto shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                Face-Scan Webhook Active
-              </span>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
-                    <th className="pb-3 font-bold">Team Member</th>
-                    <th className="pb-3 font-bold">Biometric ID</th>
-                    <th className="pb-3 font-bold">Punch Source</th>
-                    <th className="pb-3 font-bold">Event &amp; Timestamp</th>
-                    <th className="pb-3 font-bold">Verification Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-slate-700 dark:text-slate-200">
-                  <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
-                    <td className="py-4">
-                      <div className="font-bold text-slate-900 dark:text-white">David Chen</div>
-                      <div className="text-[11px] text-slate-400">Software Engineer</div>
-                    </td>
-                    <td className="py-4 font-mono font-semibold text-slate-600 dark:text-slate-300">BIO-209</td>
-                    <td className="py-4">
-                      <span className="inline-flex items-center gap-1.5 text-blue-700 dark:text-blue-300 font-bold bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 rounded-md">
-                        <QrCode className="w-3.5 h-3.5" /> Face Scan Gate
-                      </span>
-                    </td>
-                    <td className="py-4 font-mono text-slate-700 dark:text-slate-300">
-                      09:12:18 AM <span className="text-emerald-600 dark:text-emerald-400 font-bold">(First-In)</span>
-                    </td>
-                    <td className="py-4">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                        On Time (Shift Grace OK)
-                      </span>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
-                    <td className="py-4">
-                      <div className="font-bold text-slate-900 dark:text-white">Pooja Sharma</div>
-                      <div className="text-[11px] text-slate-400">Account Executive</div>
-                    </td>
-                    <td className="py-4 font-mono font-semibold text-slate-600 dark:text-slate-300">BIO-182</td>
-                    <td className="py-4">
-                      <span className="inline-flex items-center gap-1.5 text-purple-700 dark:text-purple-300 font-bold bg-purple-50 dark:bg-purple-950/50 px-2.5 py-1 rounded-md">
-                        <MapPin className="w-3.5 h-3.5" /> CRM GPS Visit
-                      </span>
-                    </td>
-                    <td className="py-4 font-mono text-slate-700 dark:text-slate-300">
-                      09:38:40 AM <span className="text-emerald-600 dark:text-emerald-400 font-bold">(First-In)</span>
-                    </td>
-                    <td className="py-4">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                        Grace Late (+8m)
-                      </span>
-                    </td>
-                  </tr>
-
-                  <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
-                    <td className="py-4">
-                      <div className="font-bold text-slate-900 dark:text-white">Elena Rostova</div>
-                      <div className="text-[11px] text-slate-400">Engineering Manager</div>
-                    </td>
-                    <td className="py-4 font-mono font-semibold text-slate-600 dark:text-slate-300">BIO-104</td>
-                    <td className="py-4">
-                      <span className="inline-flex items-center gap-1.5 text-blue-700 dark:text-blue-300 font-bold bg-blue-50 dark:bg-blue-950/50 px-2.5 py-1 rounded-md">
-                        <QrCode className="w-3.5 h-3.5" /> Face Scan Gate
-                      </span>
-                    </td>
-                    <td className="py-4 font-mono text-slate-700 dark:text-slate-300">
-                      08:58:02 AM <span className="text-emerald-600 dark:text-emerald-400 font-bold">(First-In)</span>
-                    </td>
-                    <td className="py-4">
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
-                        On Time (Shift Grace OK)
-                      </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>Showing recent punches &bull; Auto-refreshes every 30 seconds</span>
-            <button className="font-bold text-[#072b53] dark:text-amber-400 hover:underline cursor-pointer inline-flex items-center gap-1">
-              View All Attendance Logs <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Security, Data Boundaries & Quick Action Queue */}
-        <div className="space-y-6">
-          <div className="bg-white dark:bg-[#111c35] rounded-lg border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-[#072b53] dark:text-blue-400">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900 dark:text-white text-sm">Security &amp; Scope Boundary</h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Mark Anthony Ventures Cluster</p>
-              </div>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                <span className="font-bold text-slate-800 dark:text-slate-200 block mb-1">Authenticated Account:</span>
-                <span className="text-slate-900 dark:text-white font-extrabold text-sm block">{user.name}</span>
-                <span className="text-slate-500 dark:text-slate-400 text-[11px]">{user.email}</span>
-              </div>
-
-              <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700">
-                <span className="font-bold text-slate-800 dark:text-slate-200 block mb-1">Enforced Data Boundary:</span>
-                <span className="inline-flex items-center gap-1.5 font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 px-2 py-0.5 rounded text-[11px]">
-                  {roleConfig.scope} Scope
-                </span>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">{roleConfig.description}</p>
-              </div>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400 font-medium text-center">
-              PostgreSQL Row-Level Security Enforced &bull; AES-256
-            </div>
-          </div>
-
-          <div className="bg-white dark:bg-[#111c35] rounded-lg border border-slate-200 dark:border-slate-800 p-6 shadow-xs">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">
-              Pending Approvals Queue
-            </h3>
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-slate-900 dark:text-white">David Chen (Leave)</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Loss of Pay (LOP) &bull; Nov 28 - Nov 29</div>
-                </div>
-                <div className="flex gap-1.5">
-                  <button className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 cursor-pointer">
-                    Approve
-                  </button>
-                  <button className="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11px] hover:bg-slate-300 dark:hover:bg-slate-600 cursor-pointer">
-                    Reject
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-slate-900 dark:text-white">Technical Scorecard</div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Candidate: Vikram Patel &bull; Tech Round</div>
-                </div>
-                <button className="px-2.5 py-1 rounded-lg bg-blue-700 text-white font-bold text-[11px] hover:bg-blue-800 cursor-pointer">
-                  Evaluate
+      {/* Role-Specific Widgets */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Left Widget (2 cols) */}
+        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          {activeScope === 'EMPLOYEE' ? (
+            <>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Recent Official Letters &amp; Documents
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/official-letters')}
+                  className="text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline"
+                >
+                  View All <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </div>
+              {letters.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  No official letters issued yet.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {letters.slice(0, 5).map((l) => (
+                    <div key={l.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {l.letterType.replace(/_/g, ' ')}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono">{l.refNumber}</div>
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {l.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : activeScope === 'TEAM_LEADER' ? (
+            <>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Team Roster ({activeEmployees.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/attendance')}
+                  className="text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline"
+                >
+                  Team Attendance <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {activeEmployees
+                  .filter((emp) => {
+                    const todayStr = new Date().toISOString().slice(0, 10);
+                    return !leaves.some(
+                      (l) =>
+                        l.userId === emp.userId &&
+                        l.status === 'APPROVED' &&
+                        String(l.startDate).slice(0, 10) <= todayStr &&
+                        String(l.endDate).slice(0, 10) >= todayStr,
+                    );
+                  })
+                  .slice(0, 8)
+                  .map((emp) => (
+                    <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {emp.user?.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {emp.user?.employeeId} · {emp.jobTitle || 'Team Member'}
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Present Today
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Operations &amp; Approval Queue
+                </h2>
+                <div className="flex items-center gap-1.5">
+                  {(['LEAVES', 'INTERNS', 'LETTERS'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setApprovalTab(tab)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                        approvalTab === tab
+                          ? 'bg-[#072b53] text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {tab === 'LEAVES'
+                        ? `Leaves (${pendingLeaves.length})`
+                        : tab === 'INTERNS'
+                          ? `Interns (${internsList.length})`
+                          : `Letters (${pendingLettersCount})`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {approvalTab === 'LEAVES' && (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {pendingLeaves.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-6 text-center">
+                      No pending leave requests.
+                    </p>
+                  ) : (
+                    pendingLeaves.slice(0, 5).map((lv) => (
+                      <div key={lv.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div>
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {lv.user?.name || 'Employee'}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {String(lv.startDate).slice(0, 10)} to {String(lv.endDate).slice(0, 10)} · {lv.leaveType}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/leave?tab=calendar')}
+                          className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold"
+                        >
+                          Review
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {approvalTab === 'INTERNS' && (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {internsList.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-6 text-center">
+                      No active interns.
+                    </p>
+                  ) : (
+                    internsList.slice(0, 5).map((intern) => (
+                      <div key={intern.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div>
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {intern.user?.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {intern.user?.employeeId} · {intern.department?.name || '—'}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/employees/${intern.id}`)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold"
+                        >
+                          Manage PPO
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {approvalTab === 'LETTERS' && (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED').length === 0 ? (
+                    <p className="text-xs text-slate-500 py-6 text-center">
+                      All issued letters have been dispatched.
+                    </p>
+                  ) : (
+                    letters
+                      .filter((l) => !l.emailSentAt && l.status !== 'REVOKED')
+                      .slice(0, 5)
+                      .map((l) => (
+                        <div key={l.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                          <div>
+                            <div className="font-semibold text-slate-900 dark:text-white">
+                              {l.recipientName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                              {l.refNumber} · {l.letterType.replace(/_/g, ' ')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate('/letters')}
+                            className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 text-[11px] font-semibold"
+                          >
+                            Dispatch
+                          </button>
+                        </div>
+                      ))
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* Right Column: Company Holidays + Who's Out Today (Team Lead) */}
+        <div className="space-y-6">
+          <TodayPunchesCard
+            personal={activeScope === 'EMPLOYEE'}
+            userId={user.id}
+            showSyncStatus={activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR'}
+          />
+
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Company Holidays
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/leave?tab=calendar')}
+              className="text-xs font-semibold text-purple-700 dark:text-purple-400 hover:underline"
+            >
+              Calendar
+            </button>
           </div>
+          {upcomingHolidays.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">
+              No upcoming holidays announced.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {upcomingHolidays.map((h) => (
+                <div
+                  key={h.id}
+                  className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-2"
+                >
+                  <span className="text-xs font-semibold text-purple-950 dark:text-purple-200 truncate">
+                    {h.title}
+                  </span>
+                  <span className="text-[11px] font-mono font-bold text-purple-700 dark:text-purple-400 shrink-0">
+                    {h.endDate !== h.startDate
+                      ? `${h.startDate.split('-').reverse().join('-')} to ${h.endDate.split('-').reverse().join('-')}`
+                      : h.startDate.split('-').reverse().join('-')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          </div>
+
+          {activeScope === 'EMPLOYEE' && (() => {
+            const presentCount = myAttendance.filter((r) => r.status === 'PRESENT').length;
+            const now = new Date();
+            const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const approvedThisMonth = leaves.filter(
+              (l) =>
+                l.userId === user.id &&
+                l.status === 'APPROVED' &&
+                (String(l.startDate).startsWith(monthPrefix) ||
+                  String(l.endDate).startsWith(monthPrefix)),
+            );
+            const wfhCount = Math.max(
+              myAttendance.filter((r) => r.status === 'WFH').length,
+              approvedThisMonth
+                .filter((l) => l.leaveType === 'WFH')
+                .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
+            );
+            const halfDayCount = Math.max(
+              myAttendance.filter((r) => r.status === 'HALF_DAY').length,
+              approvedThisMonth
+                .filter((l) => l.leaveType === 'HALF_DAY')
+                .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
+            );
+            const approvedLopDaysThisMonth = approvedThisMonth
+              .filter((l) => l.leaveType !== 'WFH' && l.leaveType !== 'HALF_DAY')
+              .reduce((sum, l) => sum + Number(l.totalDays || 1), 0);
+            // Approved leave only. A day with no punch is "Absent", shown on its own
+            // tile, so it is not mistaken for a leave the employee applied for.
+            const leaveCount = Math.max(
+              myAttendance.filter((r) => r.status === 'LOP' || r.status === 'ON_LEAVE').length,
+              approvedLopDaysThisMonth,
+            );
+            const absentCount = myAttendance.filter((r) => r.status === 'ABSENT').length;
+            const monthLabel = new Date().toLocaleDateString('en-IN', {
+              month: 'short',
+              year: 'numeric',
+            });
+            return (
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Monthly Attendance
+                  </h2>
+                  <span className="text-[11px] font-semibold text-slate-500">{monthLabel}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
+                    <div className="text-[11px] text-emerald-700 font-semibold">Present</div>
+                    <div className="text-lg font-bold text-emerald-900">{presentCount} Days</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200/70">
+                    <div className="text-[11px] text-sky-700 font-semibold">WFH</div>
+                    <div className="text-lg font-bold text-sky-900">{wfhCount} Days</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70">
+                    <div className="text-[11px] text-amber-700 font-semibold">Half Day</div>
+                    <div className="text-lg font-bold text-amber-900">{halfDayCount} Days</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-200/70">
+                    <div className="text-[11px] text-rose-700 font-semibold">Leave / LOP</div>
+                    <div className="text-lg font-bold text-rose-900">{leaveCount} Days</div>
+                  </div>
+                  <div className="col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <div className="text-[11px] text-slate-600 font-semibold">Absent</div>
+                      <div className="text-[10px] text-slate-500">No punch and no approved leave</div>
+                    </div>
+                    <div className="text-lg font-bold text-slate-900">{absentCount} Days</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {activeScope === 'TEAM_LEADER' && (() => {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const outToday = leaves.filter(
+              (l) =>
+                l.status === 'APPROVED' &&
+                String(l.startDate).slice(0, 10) <= todayStr &&
+                String(l.endDate).slice(0, 10) >= todayStr,
+            );
+            return (
+              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Who&apos;s Out Today
+                  </h2>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {todayStr.split('-').reverse().join('-')}
+                  </span>
+                </div>
+                {outToday.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">
+                    All team members are available today.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {outToday.map((l) => {
+                      const badge =
+                        l.leaveType === 'HALF_DAY'
+                          ? { text: 'Half Day', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+                          : l.leaveType === 'WFH'
+                            ? { text: 'WFH', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                            : { text: 'Full Day', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+                      return (
+                        <div
+                          key={l.id}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">
+                            {l.user?.name || 'Team Member'}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${badge.cls}`}>
+                            {badge.text}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

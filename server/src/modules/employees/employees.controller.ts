@@ -9,6 +9,8 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
@@ -34,7 +36,45 @@ export class EmployeesController {
     return this.employeesService.getDirectoryMeta();
   }
 
+  @Get('next-id')
+  @ApiOperation({ summary: 'Get next auto-generated MNAxxxx employee ID' })
+  getNextEmployeeId() {
+    return this.employeesService.getNextEmployeeId();
+  }
+
+  @Post('bulk-import')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
+  @ApiOperation({ summary: 'Bulk import employees from parsed Excel/CSV rows' })
+  bulkImport(
+    @Body()
+    body: {
+      rows: Array<{
+        employeeId?: string;
+        fullName: string;
+        email: string;
+        phone?: string;
+        role?: string;
+        department?: string;
+        team?: string;
+        jobTitle?: string;
+        employmentType?: string;
+        salary?: number;
+        hireDate?: string;
+      }>;
+    },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.bulkImport(
+      body.rows || [],
+      user.id,
+      user.role,
+      this.extractMeta(req),
+    );
+  }
+
   @Public()
+  @Throttle(RATE_LIMITS.publicLookup)
   @Get('verify-id/:employeeCode')
   @ApiOperation({ summary: 'Publicly verify an employee ID card QR code and record audit log' })
   verifyIdCard(@Param('employeeCode') employeeCode: string, @Req() req: Request) {
@@ -108,7 +148,7 @@ export class EmployeesController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.employeesService.createEmployee(dto, actor.id, this.extractMeta(req));
+    return this.employeesService.createEmployee(dto, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Patch(':id')
@@ -165,6 +205,41 @@ export class EmployeesController {
     @Req() req: Request,
   ) {
     return this.employeesService.verifyDocument(docId, user, this.extractMeta(req));
+  }
+
+  @Post(':id/intern-complete-notify')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
+  @ApiOperation({ summary: 'Notify Team Lead, HR Admin, and HR Coordinator of internship completion' })
+  notifyInternCompleted(
+    @Param('id') id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.notifyInternCompleted(id, user.id, this.extractMeta(req));
+  }
+
+  @Post(':id/intern-convert')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Convert an intern to full-time employee and record audit log' })
+  convertInternToFullTime(
+    @Param('id') id: string,
+    @Body() body: { jobTitle: string; salary: number },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.convertInternToFullTime(id, body, user.id, this.extractMeta(req));
+  }
+
+  @Post(':id/intern-reject-ppo')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Reject intern PPO, mark inactive for exit/asset collection, and record audit log' })
+  rejectInternPpo(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.employeesService.rejectInternPpo(id, body?.reason, user.id, this.extractMeta(req));
   }
 
   private extractMeta(req: Request): RequestMeta {

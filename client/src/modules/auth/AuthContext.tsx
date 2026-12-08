@@ -1,6 +1,11 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import type { User, LoginPayload } from './types';
 import { authApi } from './auth.api';
+import {
+  clearAccessToken,
+  refreshSession,
+  setAccessToken,
+} from '../../services/httpClient';
 
 interface AuthContextValue {
   user: User | null;
@@ -25,37 +30,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    let active = true;
     const savedUser = localStorage.getItem('mna_user');
-    const savedToken = localStorage.getItem('mna_token');
-
-    if (savedUser && savedToken) {
+    if (savedUser) {
       try {
         setUser(JSON.parse(savedUser));
-        setToken(savedToken);
-        // Sync live role & permissions from backend on reload
-        authApi
-          .getMe()
-          .then((freshProfile) => {
-            if (freshProfile) {
-              setUser(freshProfile);
-              localStorage.setItem('mna_user', JSON.stringify(freshProfile));
-            }
-          })
-          .catch(() => {
-            // Token refresh/expiry handled by httpClient
-          });
       } catch {
         localStorage.removeItem('mna_user');
-        localStorage.removeItem('mna_token');
-        localStorage.removeItem('mna_refresh_token');
       }
     }
-    setLoading(false);
+
+    // Silently restore in-memory access token from HttpOnly refresh cookie on reload
+    refreshSession()
+      .then(async (newToken) => {
+        if (!active) return;
+        if (newToken) {
+          setToken(newToken);
+          const freshProfile = await authApi.getMe().catch(() => null);
+          if (active && freshProfile) {
+            setUser(freshProfile);
+            localStorage.setItem('mna_user', JSON.stringify(freshProfile));
+          }
+        } else {
+          setUser(null);
+          setToken(null);
+          localStorage.removeItem('mna_user');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     const onExpired = () => {
       setUser(null);
       setToken(null);
-      localStorage.removeItem('mna_refresh_token');
+      clearAccessToken();
     };
     const onRefreshed = (event: Event) => {
       const detail = (event as CustomEvent<{ token?: string; user?: User }>).detail;
@@ -86,20 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         res?.data?.accessToken ||
         res?.data?.access_token;
 
-      const refreshToken =
-        res?.refreshToken ||
-        res?.refresh_token ||
-        res?.data?.refreshToken ||
-        res?.data?.refresh_token;
-
       if (!accessToken) {
         throw new Error('Authentication failed: no access token returned by server.');
       }
 
-      localStorage.setItem('mna_token', accessToken);
-      if (refreshToken) {
-        localStorage.setItem('mna_refresh_token', refreshToken);
-      }
+      setAccessToken(accessToken);
 
       const profile = res.user || res.data?.user || (await authApi.getMe());
       if (!profile) {
@@ -118,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     authApi.logout().catch(() => {});
+    clearAccessToken();
     setUser(null);
     setToken(null);
     setEmployeeMode(false);

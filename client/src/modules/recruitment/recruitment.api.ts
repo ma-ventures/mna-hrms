@@ -17,12 +17,34 @@ export const recruitmentApi = {
     teamLeaderId?: string;
     teamLeaderName?: string;
   }): Promise<RecruitmentStats> => {
+    // Always ask the server: this page reloads itself to show walk-ins as they
+    // arrive, and a saved copy would hide them for up to 15 seconds.
     return httpClient.get<RecruitmentStats>('/recruitment/stats', {
       params,
+      noCache: true,
     });
   },
 
   // 2. Get list of candidates with filters directly from Neon PostgreSQL
+  getCandidatesPage: async (params: {
+    department?: string;
+    status?: string;
+    visitDate?: string;
+    search?: string;
+    teamLeaderId?: string;
+    teamLeaderName?: string;
+    page: number;
+    limit: number;
+  }): Promise<{
+    data: Candidate[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> => {
+    return httpClient.get('/recruitment/candidates', { params, noCache: true });
+  },
+
   getCandidates: async (params?: {
     department?: string;
     status?: string;

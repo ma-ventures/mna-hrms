@@ -1,11 +1,9 @@
 import 'dotenv/config';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import { DocumentType, EmploymentStatus, LeaveType, PrismaClient, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL ?? '',
-});
+const adapter = new PrismaMariaDb(process.env.DATABASE_URL ?? '');
 const prisma = new PrismaClient({ adapter });
 
 const PERMISSIONS = [
@@ -302,16 +300,16 @@ async function main() {
 
     const user = await prisma.user.upsert({
       where: { employeeId: u.employeeId },
+      // Re-running the seed must not undo a password someone has changed,
+      // or reactivate an account that was deliberately deactivated.
       update: {
         email: u.email,
         name: u.name,
         phone: u.phone,
-        passwordHash,
         role: u.role,
         roleId,
         teamId,
         canImpersonate: u.canImpersonate,
-        employmentStatus: EmploymentStatus.ACTIVE,
       },
       create: {
         employeeId: u.employeeId,

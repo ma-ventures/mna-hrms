@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, IsString, IsUUID, Min } from 'class-validator';
 
 export class QueryEmployeesDto {
   @ApiPropertyOptional({ description: 'Search by name, email, or employeeId' })
@@ -23,4 +24,18 @@ export class QueryEmployeesDto {
   @IsString()
   @IsOptional()
   employmentStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Page number (1-indexed)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
+
+  @ApiPropertyOptional({ description: 'Items per page' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  limit?: number;
 }

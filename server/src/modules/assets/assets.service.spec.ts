@@ -3,6 +3,7 @@ import { AssetStatus, AssetType } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditService } from '../audit/audit.service.js';
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import { AssetsService } from './assets.service.js';
 
 describe('AssetsService', () => {
@@ -19,6 +20,7 @@ describe('AssetsService', () => {
     user: { findUnique: ReturnType<typeof vi.fn> };
   };
   let auditService: { log: ReturnType<typeof vi.fn> };
+  let notificationsService: { notifyUser: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     prisma = {
@@ -33,10 +35,12 @@ describe('AssetsService', () => {
       user: { findUnique: vi.fn().mockResolvedValue({ id: 'u-5' }) },
     };
     auditService = { log: vi.fn().mockResolvedValue({}) };
+    notificationsService = { notifyUser: vi.fn().mockResolvedValue(undefined) };
 
     service = new AssetsService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
+      notificationsService as unknown as NotificationsService,
     );
   });
 
@@ -106,6 +110,7 @@ describe('AssetsService', () => {
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({ actionType: 'ASSET_ASSIGNED' }),
     );
+    expect(notificationsService.notifyUser).toHaveBeenCalledWith('u-5', expect.any(Object));
   });
 
   it('rejects assigning an already ASSIGNED asset', async () => {

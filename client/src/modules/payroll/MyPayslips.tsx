@@ -206,7 +206,31 @@ export function MyPayslips() {
                 Offer &amp; HR Letters
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {letters.map((letter) => (
+                {letters
+                  .flatMap((letter) => {
+                    const isIntern =
+                      letter.probationMonths === 0 ||
+                      (letter.designation || '').toLowerCase().includes('intern');
+                    const hasSeparateRelieving = letters.some(
+                      (l) => l.letterType === 'RELIEVING_LETTER',
+                    );
+                    if (
+                      letter.letterType === 'EXPERIENCE_LETTER' &&
+                      !isIntern &&
+                      !hasSeparateRelieving
+                    ) {
+                      return [
+                        letter,
+                        {
+                          ...letter,
+                          id: `${letter.id}-relieving`,
+                          letterType: 'RELIEVING_LETTER',
+                        },
+                      ];
+                    }
+                    return [letter];
+                  })
+                  .map((letter) => (
                   <div
                     key={letter.id}
                     className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
@@ -215,7 +239,18 @@ export function MyPayslips() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                            {letter.letterType.replace(/_/g, ' ')}
+                            {(() => {
+                              const isIntern =
+                                letter.probationMonths === 0 ||
+                                (letter.designation || '').toLowerCase().includes('intern');
+                              if (letter.letterType === 'OFFER_LETTER') {
+                                return isIntern ? 'INTERNSHIP OFFER LETTER' : 'OFFER LETTER';
+                              }
+                              if (letter.letterType === 'EXPERIENCE_LETTER') {
+                                return isIntern ? 'COMPLETION CERTIFICATE' : 'EXPERIENCE LETTER';
+                              }
+                              return letter.letterType.replace(/_/g, ' ');
+                            })()}
                           </h2>
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
                             {letter.status}

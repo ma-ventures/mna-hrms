@@ -17,6 +17,7 @@ import { PayrollManagement, MyPayslips } from './modules/payroll';
 import { LettersManagement } from './modules/letters';
 import { OffboardingManagement } from './modules/offboarding';
 import { AssetsManagement } from './modules/assets';
+import { AuditLogs } from './modules/audit';
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -214,6 +215,14 @@ function AppRoutes() {
             requiredPermissions={['roles:manage']}
           >
             <SettingsManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/audit-logs"
+        element={
+          <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+            <AuditLogs />
           </ProtectedRoute>
         }
       />

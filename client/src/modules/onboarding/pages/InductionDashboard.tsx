@@ -23,8 +23,8 @@ export const InductionDashboard: React.FC = () => {
   const authEmployee = user
     ? {
       fullName: user.name,
-      department: user.department || 'Real Estate Advisory & Investments',
-      designation: user.designation || 'Senior Investment Advisor',
+      department: user.department || 'MA Ventures',
+      designation: user.designation || user.role || 'Team Member',
       email: user.email,
     }
     : undefined;

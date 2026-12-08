@@ -1,0 +1,64 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+
+@Injectable()
+export class S3StorageService {
+  private readonly logger = new Logger(S3StorageService.name);
+  private client: S3Client | null = null;
+
+  private readonly bucket = process.env.S3_BUCKET?.trim() || '';
+  private readonly region = process.env.S3_REGION?.trim() || 'ap-south-1';
+  private readonly endpoint = process.env.S3_ENDPOINT?.trim() || '';
+  private readonly accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim() || '';
+  private readonly secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim() || '';
+  private readonly publicUrl = process.env.S3_PUBLIC_URL?.trim() || '';
+
+  isConfigured(): boolean {
+    return Boolean(this.bucket && this.accessKeyId && this.secretAccessKey);
+  }
+
+  private getClient(): S3Client {
+    if (!this.client) {
+      this.client = new S3Client({
+        region: this.region,
+        ...(this.endpoint ? { endpoint: this.endpoint, forcePathStyle: false } : {}),
+        credentials: {
+          accessKeyId: this.accessKeyId,
+          secretAccessKey: this.secretAccessKey,
+        },
+      });
+    }
+    return this.client;
+  }
+
+  async uploadDataUrl(keyPrefix: string, dataUrl: string): Promise<string> {
+    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl.trim());
+    if (!match) {
+      throw new Error('Invalid image data URL format');
+    }
+
+    const contentType = match[1];
+    const ext = contentType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+    const buffer = Buffer.from(match[2], 'base64');
+    const key = `${keyPrefix.replace(/\/+$/, '')}-${Date.now()}.${ext}`;
+
+    await this.getClient().send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: contentType,
+        ACL: 'public-read',
+      }),
+    );
+
+    if (this.publicUrl) {
+      return `${this.publicUrl.replace(/\/+$/, '')}/${key}`;
+    }
+    if (this.endpoint) {
+      const cleanEndpoint = this.endpoint.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      return `https://${this.bucket}.${cleanEndpoint}/${key}`;
+    }
+    return `https://${this.bucket}.s3.${this.region}.amazonaws.com/${key}`;
+  }
+}

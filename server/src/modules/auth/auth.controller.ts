@@ -1,6 +1,19 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
+  Post,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import { Throttle } from '@nestjs/throttler';
+import { RATE_LIMITS } from '../../core/throttle/rate-limit.js';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { Public } from '../../core/decorators/public.decorator.js';
 import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
@@ -18,12 +31,22 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Throttle(RATE_LIMITS.login)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Authenticate with email and password' })
   @ApiResponse({ status: 200, type: AuthTokensResponseDto })
-  login(@Body() dto: LoginDto, @Req() req: Request): Promise<AuthTokensResponseDto> {
-    return this.authService.login(dto, this.extractMeta(req));
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.login(dto, this.extractMeta(req));
+    this.setRefreshCookie(res, result.refreshToken);
+    return {
+      accessToken: result.accessToken,
+      user: result.user,
+    };
   }
 
   @ApiBearerAuth('JWT-auth')
@@ -36,23 +59,42 @@ export class AuthController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ): Promise<AuthUserViewDto> {
-    return this.authService.register(dto, actor.id, this.extractMeta(req));
+    return this.authService.register(dto, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.tokenRefresh)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate access and refresh tokens' })
   @ApiResponse({ status: 200, type: AuthTokensResponseDto })
-  refresh(@Body() dto: RefreshTokenDto): Promise<AuthTokensResponseDto> {
-    return this.authService.refreshTokens(dto.refreshToken);
+  async refresh(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() dto?: Partial<RefreshTokenDto>,
+  ) {
+    const token = this.extractRefreshCookie(req) || dto?.refreshToken;
+    if (!token) {
+      throw new UnauthorizedException('Refresh token missing');
+    }
+    const result = await this.authService.refreshTokens(token);
+    this.setRefreshCookie(res, result.refreshToken);
+    return {
+      accessToken: result.accessToken,
+      user: result.user,
+    };
   }
 
   @ApiBearerAuth('JWT-auth')
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revoke refresh token and log out' })
-  logout(@CurrentUser() user: AuthenticatedUser, @Req() req: Request) {
+  async logout(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    this.clearRefreshCookie(res);
     return this.authService.logout(user.id, this.extractMeta(req));
   }
 
@@ -76,6 +118,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.passwordResetRequest)
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send a 6-digit password reset OTP (valid 45s) to employee email' })
@@ -84,6 +127,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.passwordResetVerify)
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Verify 6-digit password reset OTP within 45 seconds' })
@@ -92,6 +136,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(RATE_LIMITS.passwordResetVerify)
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset employee password (4-10 chars) after OTP verification' })
@@ -100,6 +145,39 @@ export class AuthController {
     @Req() req: Request,
   ) {
     return this.authService.resetPassword(body.email, body.otp, body.newPassword, this.extractMeta(req));
+  }
+
+  private setRefreshCookie(res: Response, refreshToken: string) {
+    const isProd = process.env.NODE_ENV === 'production';
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+  }
+
+  private clearRefreshCookie(res: Response) {
+    const isProd = process.env.NODE_ENV === 'production';
+    res.clearCookie('refreshToken', {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'strict',
+      path: '/',
+    });
+  }
+
+  private extractRefreshCookie(req: Request): string | undefined {
+    const cookieHeader = req.headers.cookie;
+    if (!cookieHeader) return undefined;
+    for (const part of cookieHeader.split(';')) {
+      const [rawName, ...rest] = part.trim().split('=');
+      if (rawName === 'refreshToken') {
+        return decodeURIComponent(rest.join('='));
+      }
+    }
+    return undefined;
   }
 
   private extractMeta(req: Request): RequestMeta {

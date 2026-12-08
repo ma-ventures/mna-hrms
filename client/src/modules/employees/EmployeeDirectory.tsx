@@ -1,4 +1,9 @@
+import * as XLSX from 'xlsx';
+import { Pagination } from '../../components/ui/Pagination';
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Building2,
@@ -22,23 +27,84 @@ import type {
   TeamOption,
 } from './types';
 
+/**
+ * Turns a hire date from an import sheet into YYYY-MM-DD.
+ * Excel stores real dates as a day count since 1900; text dates are read as
+ * year-month-day or, the Indian way, day/month/year. Anything else is passed
+ * through so the server can report it against the row.
+ */
+function toIsoDate(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  }
+  const text = String(value).trim();
+  const ymd = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
+  if (ymd) return `${ymd[1]}-${pad(Number(ymd[2]))}-${pad(Number(ymd[3]))}`;
+  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
+  if (dmy) return `${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`;
+  return text || undefined;
+}
+
+const FILTER_LABEL =
+  'block mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
+
 export function EmployeeDirectory() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, hasPermission } = useAuth();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [totalEmployees, setTotalEmployees] = useState(0);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search.trim());
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [teamFilter, setTeamFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'ALL'>('ACTIVE');
+  const [sortBy, setSortBy] = useState<'default' | 'name_asc' | 'name_desc' | 'empId_asc' | 'empId_desc'>('default');
 
   // Create Employee Modal
+  // Status "Active" and the default order are the normal view, so they do not count.
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) +
+    (departmentFilter ? 1 : 0) +
+    (teamFilter ? 1 : 0) +
+    (statusFilter !== 'ACTIVE' ? 1 : 0) +
+    (sortBy !== 'default' ? 1 : 0);
+  const resetFilters = () => {
+    setSearch('');
+    setDepartmentFilter('');
+    setTeamFilter('');
+    setStatusFilter('ACTIVE');
+    setSortBy('default');
+  };
+
   const [createOpen, setCreateOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importRows, setImportRows] = useState<
+    Array<{
+      employeeId?: string;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      department?: string;
+      team?: string;
+      jobTitle?: string;
+      employmentType?: string;
+      salary?: number;
+      hireDate?: string;
+    }>
+  >([]);
+  const [importBusy, setImportBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [loadingPassword, setLoadingPassword] = useState(false);
   const prefillAppliedRef = useRef(false);
@@ -53,6 +119,7 @@ export function EmployeeDirectory() {
     departmentId: '',
     teamId: '',
     jobTitle: '',
+    employmentType: 'FULL_TIME' as 'FULL_TIME' | 'INTERN',
     salary: '',
     bloodGroup: '',
     emergencyContactName: '',
@@ -71,26 +138,52 @@ export function EmployeeDirectory() {
     try {
       const [metaRes, listRes] = await Promise.all([
         employeesApi.getMeta(),
-        employeesApi.getAll({
-          search: search || undefined,
+        employeesApi.getPage({
+          search: debouncedSearch || undefined,
           departmentId: departmentFilter || undefined,
           teamId: teamFilter || undefined,
           employmentStatus: statusFilter,
+          page: sortBy === 'default' ? page : 1,
+          limit: sortBy === 'default' ? PAGE_SIZE : 500,
         }),
       ]);
       setDepartments(metaRes.departments);
       setTeams(metaRes.teams);
-      setEmployees(listRes);
+      setEmployees(listRes.data);
+      setTotalEmployees(listRes.total);
     } catch (err: any) {
       setError(err?.message || 'Failed to load employee directory');
     } finally {
       setLoading(false);
     }
-  }, [search, departmentFilter, teamFilter, statusFilter]);
+  }, [debouncedSearch, departmentFilter, teamFilter, statusFilter, page, sortBy]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, departmentFilter, teamFilter, statusFilter, sortBy]);
 
   useEffect(() => {
     void loadDirectory();
   }, [loadDirectory]);
+
+  const displayedEmployees = useMemo(() => {
+    if (sortBy === 'default') return employees;
+    const sorted = [...employees].sort((a, b) => {
+      if (sortBy === 'name_asc') return (a.user?.name || '').localeCompare(b.user?.name || '', undefined, { sensitivity: 'base' });
+      if (sortBy === 'name_desc') return (b.user?.name || '').localeCompare(a.user?.name || '', undefined, { sensitivity: 'base' });
+      const numA = parseInt((a.user?.employeeId || '').replace(/\D/g, ''), 10);
+      const numB = parseInt((b.user?.employeeId || '').replace(/\D/g, ''), 10);
+      const hasNumA = !Number.isNaN(numA);
+      const hasNumB = !Number.isNaN(numB);
+      if (hasNumA && hasNumB && numA !== numB) {
+        return sortBy === 'empId_asc' ? numA - numB : numB - numA;
+      }
+      if (sortBy === 'empId_asc') return (a.user?.employeeId || '').localeCompare(b.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
+      return (b.user?.employeeId || '').localeCompare(a.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
+    });
+    const start = (page - 1) * PAGE_SIZE;
+    return sorted.slice(start, start + PAGE_SIZE);
+  }, [employees, sortBy, page]);
 
   const fillUniquePassword = useCallback(async () => {
     setLoadingPassword(true);
@@ -130,6 +223,11 @@ export function EmployeeDirectory() {
         email: prefill.email || prev.email,
         phone: prefill.phone || prev.phone,
         jobTitle: prefill.jobTitle || prev.jobTitle,
+        employmentType:
+          prefill.employmentType === 'INTERN' ||
+          (prefill.jobTitle || '').toLowerCase().includes('intern')
+            ? 'INTERN'
+            : prev.employmentType,
         salary: prefill.salary || prev.salary,
         departmentId: matchedDept?.id || prev.departmentId,
       }));
@@ -163,6 +261,7 @@ export function EmployeeDirectory() {
         departmentId: form.departmentId || undefined,
         teamId: form.teamId || undefined,
         jobTitle: form.jobTitle.trim() || undefined,
+        employmentType: form.employmentType,
         salary: form.salary ? Number(form.salary) : undefined,
         bloodGroup: form.bloodGroup.trim() || undefined,
         emergencyContactName: form.emergencyContactName.trim() || undefined,
@@ -180,6 +279,7 @@ export function EmployeeDirectory() {
         departmentId: '',
         teamId: '',
         jobTitle: '',
+    employmentType: 'FULL_TIME' as 'FULL_TIME' | 'INTERN',
         salary: '',
         bloodGroup: '',
         emergencyContactName: '',
@@ -260,17 +360,38 @@ export function EmployeeDirectory() {
             Refresh
           </button>
           {isHrAdminOrSuper && (
-            <button
-              type="button"
-              onClick={() => {
-                setCreateError(null);
-                setCreateOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-amber-400" />
-              Add Employee
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setImportRows([]);
+                  setImportOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs text-xs font-bold cursor-pointer"
+              >
+                Import Excel / CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateOpen(true);
+                  employeesApi
+                    .getNextId()
+                    .then((res) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        employeeId: prev.employeeId || res.employeeId,
+                      })),
+                    )
+                    .catch(() => {});
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-amber-400" />
+                Add Employee
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -315,53 +436,101 @@ export function EmployeeDirectory() {
 
       {/* Filters + Table */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              placeholder="Search name, email, or EMP ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"
-            />
+        <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
+          {/* Search on its own line, with the result count and a reset beside it */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search by name, email or employee ID"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full pl-9 pr-9 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#072b53]/30 focus:border-[#072b53]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#072b53] dark:text-sky-300 bg-[#072b53]/5 hover:bg-[#072b53]/10 dark:bg-sky-400/10 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                Clear filters ({activeFilterCount})
+              </button>
+            )}
           </div>
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-          >
-            <option value="">All Departments</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={teamFilter}
-            onChange={(e) => setTeamFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-          >
-            <option value="">All Teams</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(e.target.value as 'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'ALL')
-            }
-            className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
-          >
-            <option value="ACTIVE">Status: Active</option>
-            <option value="INACTIVE">Status: Inactive / Exited</option>
-            <option value="ON_NOTICE">Status: On Notice</option>
-            <option value="ALL">Status: All</option>
-          </select>
+
+          {/* Four labelled filters in equal columns */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className={FILTER_LABEL}>Department</label>
+              <SelectDropdown
+                value={departmentFilter}
+                onChange={(val) => setDepartmentFilter(val)}
+                className="w-full"
+                options={[
+                  { value: '', label: 'All departments' },
+                  ...departments.map((d) => ({ value: d.id, label: d.name })),
+                ]}
+              />
+            </div>
+            <div>
+              <label className={FILTER_LABEL}>Team</label>
+              <SelectDropdown
+                value={teamFilter}
+                onChange={(val) => setTeamFilter(val)}
+                className="w-full"
+                options={[
+                  { value: '', label: 'All teams' },
+                  ...teams.map((t) => ({ value: t.id, label: t.name })),
+                ]}
+              />
+            </div>
+            <div>
+              <label className={FILTER_LABEL}>Status</label>
+              <SelectDropdown
+                value={statusFilter}
+                onChange={(val) =>
+                  setStatusFilter(val as 'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'ALL')
+                }
+                className="w-full"
+                options={[
+                  { value: 'ACTIVE', label: 'Active' },
+                  { value: 'ON_NOTICE', label: 'On notice' },
+                  { value: 'INACTIVE', label: 'Inactive / Exited' },
+                  { value: 'ALL', label: 'All statuses' },
+                ]}
+              />
+            </div>
+            <div>
+              <label className={FILTER_LABEL}>Sort by</label>
+              <SelectDropdown
+                value={sortBy}
+                onChange={(val) =>
+                  setSortBy(val as 'default' | 'name_asc' | 'name_desc' | 'empId_asc' | 'empId_desc')
+                }
+                className="w-full"
+                options={[
+                  { value: 'default', label: 'Default order' },
+                  { value: 'name_asc', label: 'Name: A → Z' },
+                  { value: 'name_desc', label: 'Name: Z → A' },
+                  { value: 'empId_asc', label: 'Employee ID: low to high' },
+                  { value: 'empId_desc', label: 'Employee ID: high to low' },
+                ]}
+              />
+            </div>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -379,11 +548,7 @@ export function EmployeeDirectory() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
-                    Loading employees...
-                  </td>
-                </tr>
+                <TableSkeleton rows={6} cols={7} />
               ) : employees.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-slate-500">
@@ -391,7 +556,7 @@ export function EmployeeDirectory() {
                   </td>
                 </tr>
               ) : (
-                employees.map((emp) => {
+                displayedEmployees.map((emp) => {
                   const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
                   return (
                     <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -530,7 +695,121 @@ export function EmployeeDirectory() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          total={totalEmployees}
+          page={page}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+        />
       </div>
+
+      {importOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          onClick={() => setImportOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Import Employees (Excel / CSV)
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  const csv =
+                    'employeeId,fullName,email,phone,role,department,team,jobTitle,employmentType,salary,hireDate\n' +
+                    'MNA0426,Rahul Verma,rahul@markanthony.in,9876543210,EMPLOYEE,Sales,Sales,Sales Executive,FULL_TIME,35000,2025-06-01\n';
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'employees_import_template.csv';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="text-xs font-semibold text-[#072b53] hover:underline"
+              >
+                Download Template CSV
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Upload your `.xlsx`, `.xls`, or `.csv` file with existing employees. Duplicate emails or employee IDs are skipped automatically.
+            </p>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const buf = await file.arrayBuffer();
+                const wb = XLSX.read(buf, { type: 'array', raw: true });
+                const sheet = wb.Sheets[wb.SheetNames[0]];
+                const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+                const mapped = raw
+                  .map((r) => ({
+                    employeeId: r.employeeId ? String(r.employeeId).trim() : undefined,
+                    fullName: String(r.fullName || r.name || '').trim(),
+                    email: String(r.email || '').trim(),
+                    phone: r.phone ? String(r.phone).trim() : undefined,
+                    role: r.role ? String(r.role).trim() : undefined,
+                    department: r.department ? String(r.department).trim() : undefined,
+                    team: r.team ? String(r.team).trim() : undefined,
+                    jobTitle: r.jobTitle ? String(r.jobTitle).trim() : undefined,
+                    employmentType: r.employmentType ? String(r.employmentType).trim() : undefined,
+                    salary: r.salary ? Number(r.salary) : undefined,
+                    hireDate: toIsoDate(r.hireDate),
+                  }))
+                  .filter((r) => r.fullName && r.email);
+                setImportRows(mapped);
+              }}
+              className="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold"
+            />
+            {importRows.length > 0 && (
+              <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                Ready to import {importRows.length} employee(s).
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importBusy || importRows.length === 0}
+                onClick={async () => {
+                  try {
+                    setImportBusy(true);
+                    const res = await employeesApi.bulkImport(importRows);
+                    setImportOpen(false);
+                    setImportRows([]);
+                    await loadDirectory();
+                    notifySuccess(`Imported: ${res.created}, Skipped: ${res.skipped}`);
+                    if (res.errors.length > 0) {
+                      notifyError(
+                        `${res.errors.length} row(s) not imported. ${res.errors.slice(0, 3).join(' | ')}`,
+                      );
+                    }
+                  } catch {
+                    notifyError('Failed to import employees.');
+                  } finally {
+                    setImportBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-50 text-white text-xs font-semibold"
+              >
+                {importBusy ? 'Importing...' : 'Import Employees'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Employee Modal */}
       {createOpen && (
@@ -596,7 +875,7 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Initial Password * (6-Digit Unique)
+                    Initial Password * (6-Digit)
                   </label>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -612,7 +891,7 @@ export function EmployeeDirectory() {
                       type="button"
                       disabled={loadingPassword}
                       onClick={() => void fillUniquePassword()}
-                      title="Generate new 6-digit unique password"
+                      title="Generate new 6-digit password"
                       className="p-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingPassword ? 'animate-spin' : ''}`} />
@@ -631,9 +910,11 @@ export function EmployeeDirectory() {
                     <option value="EMPLOYEE">Employee</option>
                     <option value="TEAM_LEADER">Team Lead</option>
                     <option value="HR_COORDINATOR">HR Coordinator</option>
-                    <option value="HR_ADMIN">HR Admin</option>
                     {user?.role === 'SUPER_ADMIN' && (
-                      <option value="SUPER_ADMIN">SuperAdmin</option>
+                      <>
+                        <option value="HR_ADMIN">HR Admin</option>
+                        <option value="SUPER_ADMIN">SuperAdmin</option>
+                      </>
                     )}
                   </select>
                 </div>
@@ -652,35 +933,23 @@ export function EmployeeDirectory() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Department
                   </label>
-                  <select
+                  <SelectDropdown
                     value={form.departmentId}
-                    onChange={(e) => setForm({ ...form, departmentId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">Select Department</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, departmentId: val })}
+                    placeholder="Select Department"
+                    options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Team
                   </label>
-                  <select
+                  <SelectDropdown
                     value={form.teamId}
-                    onChange={(e) => setForm({ ...form, teamId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">Select Team</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setForm({ ...form, teamId: val })}
+                    placeholder="Select Team"
+                    options={teams.map((t) => ({ value: t.id, label: t.name }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -695,7 +964,27 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Monthly Gross Salary (INR)
+                    Employment Type
+                  </label>
+                  <select
+                    value={form.employmentType}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
+                      })
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                  >
+                    <option value="FULL_TIME">Full-Time</option>
+                    <option value="INTERN">Intern</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {form.employmentType === 'INTERN'
+                      ? 'Monthly Stipend (INR)'
+                      : 'Monthly Gross Salary (INR)'}
                   </label>
                   <input
                     type="number"

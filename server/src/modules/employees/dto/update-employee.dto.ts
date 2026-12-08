@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsDateString,
+  IsEmail,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -15,6 +16,13 @@ export class UpdateEmployeeDto {
   @IsString()
   @IsOptional()
   name?: string;
+
+  @ApiPropertyOptional({
+    description: 'Work email, which is also the sign-in ID. HR Admin / Super Admin only.',
+  })
+  @IsEmail()
+  @IsOptional()
+  email?: string;
 
   @ApiPropertyOptional({ description: 'Employee profile / ID card photo (data URL or HTTPS URL)' })
   @IsString()
@@ -45,6 +53,11 @@ export class UpdateEmployeeDto {
   @IsString()
   @IsOptional()
   jobTitle?: string;
+
+  @ApiPropertyOptional({ enum: ['FULL_TIME', 'INTERN'] })
+  @IsString()
+  @IsOptional()
+  employmentType?: string;
 
   @ApiPropertyOptional()
   @IsNumber()

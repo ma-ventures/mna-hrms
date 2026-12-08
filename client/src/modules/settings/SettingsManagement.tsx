@@ -1,3 +1,5 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Briefcase,
@@ -468,7 +470,10 @@ export function SettingsManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {filteredUsers.map((u) => (
+                  {loading && filteredUsers.length === 0 ? (
+                    <TableSkeleton rows={6} cols={4} />
+                  ) : (
+                    filteredUsers.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">
@@ -481,62 +486,59 @@ export function SettingsManagement() {
                       </td>
                       <td className="py-3 px-4">
                         {isSuperAdmin && roles.length > 0 ? (
-                          <select
+                          <SelectDropdown
                             disabled={busy || u.id === user?.id}
                             value={u.roleId ?? roles.find((r) => r.name === u.role)?.id ?? ''}
-                            onChange={(e) => void handleAssignUserRole(u.id, e.target.value)}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
-                          >
-                            {roles.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.displayName} ({r.name})
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => void handleAssignUserRole(u.id, val)}
+                            className="w-56"
+                            options={roles.map((r) => ({
+                              value: r.id,
+                              label: `${r.displayName} (${r.name})`,
+                            }))}
+                          />
                         ) : (
                           <span className="font-semibold text-indigo-700">{u.role}</span>
                         )}
                       </td>
                       <td className="py-3 px-4">
-                        <select
+                        <SelectDropdown
                           disabled={busy}
                           value={u.teamId ?? ''}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             void handleUpdateUserAccess(u.id, {
-                              teamId: e.target.value || null,
+                              teamId: val || null,
                             })
                           }
-                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
-                        >
-                          <option value="">No Team</option>
-                          {teams.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name}
-                            </option>
-                          ))}
-                        </select>
+                          className="w-40"
+                          options={[
+                            { value: '', label: 'No Team' },
+                            ...teams.map((t) => ({ value: t.id, label: t.name })),
+                          ]}
+                        />
                       </td>
                       <td className="py-3 px-4">
-                        <select
+                        <SelectDropdown
                           disabled={busy || u.id === user?.id}
                           value={u.employmentStatus}
-                          onChange={(e) => {
-                            const status = e.target.value as SettingsUser['employmentStatus'];
+                          onChange={(val) => {
+                            const status = val as SettingsUser['employmentStatus'];
                             void handleUpdateUserAccess(u.id, {
                               employmentStatus: status,
                               isArchived: status === 'ARCHIVED',
                             });
                           }}
-                          className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs"
-                        >
-                          <option value="ACTIVE">ACTIVE</option>
-                          <option value="ON_NOTICE">ON_NOTICE</option>
-                          <option value="INACTIVE">INACTIVE</option>
-                          <option value="ARCHIVED">ARCHIVED</option>
-                        </select>
+                          className="w-36"
+                          options={[
+                            { value: 'ACTIVE', label: 'ACTIVE' },
+                            { value: 'ON_NOTICE', label: 'ON_NOTICE' },
+                            { value: 'INACTIVE', label: 'INACTIVE' },
+                            { value: 'ARCHIVED', label: 'ARCHIVED' },
+                          ]}
+                        />
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

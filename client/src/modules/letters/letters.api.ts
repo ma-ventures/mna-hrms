@@ -12,6 +12,18 @@ export const lettersApi = {
     return httpClient.get<OfficialLetter[]>('/letters', { params: filter });
   },
 
+  getLettersPage: async (
+    filter: LetterFilter & { page: number; limit: number },
+  ): Promise<{
+    data: OfficialLetter[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> => {
+    return httpClient.get('/letters', { params: filter });
+  },
+
   getLetterById: async (id: string): Promise<OfficialLetter> => {
     return httpClient.get<OfficialLetter>(`/letters/${id}`);
   },

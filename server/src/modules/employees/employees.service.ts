@@ -12,11 +12,15 @@ import {
   Role,
 } from '@prisma/client';
 import { randomInt } from 'crypto';
+import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
+import { assertCanAssignRole, isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
@@ -65,6 +69,7 @@ export class EmployeesService {
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
     private readonly notificationsService: NotificationsService,
+    private readonly s3Storage: S3StorageService,
   ) {}
 
   async getDirectoryMeta() {
@@ -118,15 +123,37 @@ export class EmployeesService {
         ...(search
           ? {
               OR: [
-                { name: { contains: search, mode: 'insensitive' } },
-                { email: { contains: search, mode: 'insensitive' } },
-                { employeeId: { contains: search, mode: 'insensitive' } },
+                { name: { contains: search } },
+                { email: { contains: search } },
+                { employeeId: { contains: search } },
               ],
             }
           : {}),
       },
       ...(query.departmentId ? { departmentId: query.departmentId } : {}),
     };
+
+    if (query.page !== undefined || query.limit !== undefined) {
+      const page = Math.max(1, query.page ?? 1);
+      const limit = Math.min(100, Math.max(1, query.limit ?? 10));
+      const [rows, total] = await Promise.all([
+        this.prisma.employee.findMany({
+          where,
+          include: EMPLOYEE_INCLUDE,
+          orderBy: { user: { employeeId: 'asc' } },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.employee.count({ where }),
+      ]);
+      return {
+        data: rows.map((emp) => this.sanitizeEmployee(emp, currentUser)),
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
+    }
 
     const rows = await this.prisma.employee.findMany({
       where,
@@ -163,20 +190,6 @@ export class EmployeesService {
   }
 
   async generateUniquePassword(): Promise<{ password: string }> {
-    const users = await this.prisma.user.findMany({
-      select: { passwordHash: true },
-    });
-
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-      const candidate = String(randomInt(100000, 1000000));
-      const matches = await Promise.all(
-        users.map((u) => bcrypt.compare(candidate, u.passwordHash)),
-      );
-      if (!matches.some(Boolean)) {
-        return { password: candidate };
-      }
-    }
-
     return { password: String(randomInt(100000, 1000000)) };
   }
 
@@ -184,7 +197,10 @@ export class EmployeesService {
     dto: CreateEmployeeDto,
     actorUserId: string,
     meta: RequestMeta,
+    actorRole: AppRole,
   ) {
+    assertCanAssignRole(actorRole, dto.role ?? AppRole.EMPLOYEE);
+
     const normalizedEmail = dto.email.trim().toLowerCase();
     const trimmedPhone = dto.phone?.trim();
     const phoneDigits = trimmedPhone ? trimmedPhone.replace(/\D/g, '') : '';
@@ -241,6 +257,7 @@ export class EmployeesService {
           userId: user.id,
           departmentId: dto.departmentId,
           jobTitle: dto.jobTitle,
+          employmentType: dto.employmentType || 'FULL_TIME',
           hireDate: dto.hireDate ? new Date(dto.hireDate) : new Date(),
           salary: dto.salary,
           gender: dto.gender,
@@ -319,17 +336,42 @@ Shilpa Kumari.P
 Head of Human Resource /Finance
 Mark Anthony Ventures`;
 
+      // HTML version: the same words, with the three sign-in details in a
+      // bordered card instead of a dashed list. Tables and inline styles are
+      // used because mail apps ignore most other CSS.
+      const esc = (value: string) =>
+        value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const para = 'margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;';
+      const labelCell =
+        'padding: 12px 16px; width: 130px; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid #e2e8f0;';
+      const valueCell =
+        'padding: 12px 16px; font-size: 15px; font-weight: 700; color: #072b53; border-bottom: 1px solid #e2e8f0;';
       const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b; margin: 0; padding: 12px 0;">
-  ${text
-    .split('\n\n')
-    .map(
-      (p) =>
-        `<p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;">${p.replace(/\n/g, '<br>')}</p>`,
-    )
-    .join('\n')}
+  <p style="${para}">Dear ${esc(created.user.name)},</p>
+  <p style="${para}">Welcome to Mark Anthony Ventures! Your employee account has been created.</p>
+  <p style="${para}">Here are your login credentials for the HRMS portal:</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0; width: 100%; max-width: 460px; border: 1px solid #cbd5e1; border-radius: 10px; border-collapse: separate; background: #f8fafc;">
+    <tr>
+      <td colspan="2" style="padding: 10px 16px; background: #072b53; color: #fbbf24; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; border-radius: 9px 9px 0 0;">HRMS Login Details</td>
+    </tr>
+    <tr>
+      <td style="${labelCell}">Employee ID</td>
+      <td style="${valueCell}">${esc(created.user.employeeId)}</td>
+    </tr>
+    <tr>
+      <td style="${labelCell}">Email</td>
+      <td style="${valueCell}">${esc(created.user.email)}</td>
+    </tr>
+    <tr>
+      <td style="${labelCell} border-bottom: 0;">Password</td>
+      <td style="${valueCell} border-bottom: 0;"><span style="display: inline-block; padding: 4px 12px; border: 1px dashed #072b53; border-radius: 6px; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-size: 18px; letter-spacing: 3px;">${esc(plainPassword)}</span></td>
+    </tr>
+  </table>
+  <p style="${para}">You can change your password anytime after logging in once (via Forgot Password) to maintain your personal privacy. If you choose not to change it, you can continue using these credentials without any problem.</p>
+  <p style="${para}">Best regards,<br>Shilpa Kumari.P<br>Head of Human Resource /Finance<br>Mark Anthony Ventures</p>
 </body>
 </html>`.trim();
 
@@ -404,6 +446,34 @@ Mark Anthony Ventures`;
       );
     }
 
+    if (dto.role !== undefined && dto.role !== (employee.user.role as unknown as AppRole)) {
+      assertCanAssignRole(currentUser.role, dto.role, employee.user.role);
+    }
+
+    // The email is the sign-in ID and where password-reset codes are sent, so
+    // changing it hands over the account. Only HR Admin / Super Admin may do it,
+    // and only a Super Admin may do it to another admin's account.
+    const oldEmail = employee.user.email;
+    const newEmail = dto.email?.trim().toLowerCase();
+    const emailChanged = newEmail !== undefined && newEmail !== oldEmail.toLowerCase();
+    if (emailChanged) {
+      if (!isHrOrAdmin) {
+        throw new ForbiddenException('Only HR Admin or SuperAdmin can change an email address');
+      }
+      if (currentUser.role !== AppRole.SUPER_ADMIN && isPrivilegedRole(employee.user.role)) {
+        throw new ForbiddenException(
+          'Only a SuperAdmin can change the email of an HR Admin or SuperAdmin account',
+        );
+      }
+      const taken = await this.prisma.user.findFirst({
+        where: { email: newEmail, NOT: { id: employee.userId } },
+        select: { id: true },
+      });
+      if (taken) {
+        throw new ConflictException('Another employee already uses this email address');
+      }
+    }
+
     let roleIdUpdate: string | undefined;
     if (dto.role) {
       const roleDef = await this.prisma.roleDefinition.findUnique({
@@ -413,9 +483,22 @@ Mark Anthony Ventures`;
       roleIdUpdate = roleDef?.id;
     }
 
+    let resolvedPhotoUrl = dto.photoUrl;
+    if (
+      resolvedPhotoUrl &&
+      resolvedPhotoUrl.startsWith('data:image/') &&
+      this.s3Storage.isConfigured()
+    ) {
+      resolvedPhotoUrl = await this.s3Storage.uploadDataUrl(
+        `id-cards/${employee.user.employeeId || employee.id}`,
+        resolvedPhotoUrl,
+      );
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       if (
         dto.name !== undefined ||
+        emailChanged ||
         dto.phone !== undefined ||
         dto.role !== undefined ||
         dto.teamId !== undefined
@@ -424,6 +507,7 @@ Mark Anthony Ventures`;
           where: { id: employee.userId },
           data: {
             ...(dto.name !== undefined ? { name: dto.name } : {}),
+            ...(emailChanged ? { email: newEmail } : {}),
             ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
             ...(dto.role !== undefined ? { role: dto.role as unknown as Role } : {}),
             ...(roleIdUpdate ? { roleId: roleIdUpdate } : {}),
@@ -437,6 +521,7 @@ Mark Anthony Ventures`;
         data: {
           ...(dto.departmentId !== undefined ? { departmentId: dto.departmentId } : {}),
           ...(dto.jobTitle !== undefined ? { jobTitle: dto.jobTitle } : {}),
+          ...(dto.employmentType !== undefined ? { employmentType: dto.employmentType } : {}),
           ...(dto.salary !== undefined ? { salary: dto.salary } : {}),
           ...(dto.gender !== undefined ? { gender: dto.gender } : {}),
           ...(dto.dateOfBirth !== undefined ? { dateOfBirth: new Date(dto.dateOfBirth) } : {}),
@@ -456,7 +541,7 @@ Mark Anthony Ventures`;
           ...(dto.panNumber !== undefined ? { panNumber: dto.panNumber } : {}),
           ...(dto.aadhaarNumber !== undefined ? { aadhaarNumber: dto.aadhaarNumber } : {}),
           ...(dto.uanNumber !== undefined ? { uanNumber: dto.uanNumber } : {}),
-          ...(dto.photoUrl !== undefined ? { photoUrl: dto.photoUrl } : {}),
+          ...(resolvedPhotoUrl !== undefined ? { photoUrl: resolvedPhotoUrl } : {}),
         },
         include: EMPLOYEE_INCLUDE,
       });
@@ -472,6 +557,19 @@ Mark Anthony Ventures`;
         updatedFields: Object.keys(dto),
       },
     });
+
+    if (emailChanged) {
+      // Its own entry, with both addresses, because it changes how the person signs in.
+      await this.auditService.log({
+        actorUserId: currentUser.id,
+        targetUserId: employee.userId,
+        actionType: 'EMPLOYEE_EMAIL_CHANGED',
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        oldValuePayload: { email: oldEmail },
+        newValuePayload: { email: newEmail },
+      });
+    }
 
     return this.sanitizeEmployee(updated, currentUser);
   }
@@ -811,7 +909,7 @@ Mark Anthony Ventures`;
     const emp = await this.prisma.employee.findFirst({
       where: {
         user: {
-          employeeId: { equals: code, mode: 'insensitive' },
+          employeeId: { equals: code },
         },
       },
       include: {
@@ -820,11 +918,8 @@ Mark Anthony Ventures`;
             id: true,
             employeeId: true,
             name: true,
-            email: true,
-            phone: true,
             employmentStatus: true,
             isArchived: true,
-            role: true,
           },
         },
         department: {
@@ -862,13 +957,311 @@ Mark Anthony Ventures`;
       name: emp.user.name || '',
       designation: emp.jobTitle || '',
       department: emp.department?.name || null,
-      email: emp.user.email || null,
-      phone: emp.user.phone || null,
+      // Anyone can open this page by guessing an employee code, so it shows
+      // only what is printed on the card front: no email or phone number.
       profileImage: emp.photoUrl || null,
       joiningDate: emp.hireDate,
       isActive,
       status: emp.user.employmentStatus,
     };
+  }
+
+  @Cron(process.env.CRON_INTERNSHIP_LAST_DAY || '0 9 * * *', { timeZone: APP_TIMEZONE })
+  async checkCompletedInternships() {
+    const cutoff = new Date();
+    cutoff.setMonth(cutoff.getMonth() - 3);
+
+    const interns = await this.prisma.employee.findMany({
+      where: {
+        employmentType: 'INTERN',
+        hireDate: { lte: cutoff },
+        user: {
+          isArchived: false,
+          employmentStatus: { in: [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE] },
+        },
+      },
+      include: {
+        user: { select: { id: true, name: true, employeeId: true, teamId: true } },
+      },
+    });
+
+    for (const intern of interns) {
+      const alreadyNotified = await this.prisma.systemAuditLog.findFirst({
+        where: {
+          targetUserId: intern.userId,
+          actionType: 'INTERNSHIP_COMPLETED_NOTIFIED',
+        },
+      });
+      if (alreadyNotified) continue;
+      await this.notifyInternCompleted(intern.id, intern.userId).catch((err) => {
+        this.logger.warn(`Failed to notify internship completion for ${intern.id}: ${(err as Error).message}`);
+      });
+    }
+  }
+
+  async notifyInternCompleted(id: string, actorUserId: string, meta?: RequestMeta) {
+    const emp = await this.prisma.employee.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, name: true, employeeId: true, teamId: true } } },
+    });
+    if (!emp) throw new NotFoundException('Employee not found');
+
+    const recipients = await this.prisma.user.findMany({
+      where: {
+        isArchived: false,
+        OR: [
+          { role: { in: [Role.HR_ADMIN, Role.HR_COORDINATOR] } },
+          ...(emp.user.teamId
+            ? [{ role: Role.TEAM_LEADER, teamId: emp.user.teamId }]
+            : []),
+        ],
+      },
+      select: { id: true },
+    });
+
+    await Promise.all(
+      recipients.map((r) =>
+        this.notificationsService.notifyUser(r.id, {
+          title: 'Internship Completed',
+          message: `${emp.user.name} (${emp.user.employeeId}) has completed their internship. Review for PPO conversion or completion certificate.`,
+          type: 'INTERNSHIP_COMPLETED',
+          link: `/employees/${emp.id}`,
+        }),
+      ),
+    );
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: emp.userId,
+      actionType: 'INTERNSHIP_COMPLETED_NOTIFIED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: {
+        employeeId: emp.id,
+        employeeCode: emp.user.employeeId,
+        notifiedCount: recipients.length,
+      },
+    });
+
+    return { success: true, notifiedCount: recipients.length };
+  }
+
+  async convertInternToFullTime(
+    id: string,
+    dto: { jobTitle: string; salary: number },
+    actorUserId: string,
+    meta?: RequestMeta,
+  ) {
+    const emp = await this.prisma.employee.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, name: true, employeeId: true, employmentStatus: true } } },
+    });
+    if (!emp) throw new NotFoundException('Employee not found');
+
+    const updated = await this.prisma.employee.update({
+      where: { id },
+      data: {
+        jobTitle: dto.jobTitle.trim(),
+        salary: Number(dto.salary),
+        employmentType: 'FULL_TIME',
+      },
+      include: EMPLOYEE_INCLUDE,
+    });
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: emp.userId,
+      actionType: 'INTERN_CONVERTED_TO_FULL_TIME',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      oldValuePayload: { jobTitle: emp.jobTitle, salary: emp.salary },
+      newValuePayload: { jobTitle: updated.jobTitle, salary: updated.salary },
+    });
+
+    return updated;
+  }
+
+  async rejectInternPpo(
+    id: string,
+    reason: string | undefined,
+    actorUserId: string,
+    meta?: RequestMeta,
+  ) {
+    const emp = await this.prisma.employee.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, name: true, employeeId: true, employmentStatus: true } } },
+    });
+    if (!emp) throw new NotFoundException('Employee not found');
+
+    const now = new Date();
+    const existingOffboarding = await this.prisma.offboardingRequest.findFirst({
+      where: { userId: emp.userId, status: { in: ['PENDING_APPROVAL', 'IN_NOTICE'] } },
+    });
+    if (!existingOffboarding) {
+      await this.prisma.offboardingRequest.create({
+        data: {
+          userId: emp.userId,
+          employeeId: emp.id,
+          resignationDate: now,
+          lastWorkingDay: now,
+          reason: reason || 'Internship completed — PPO not offered',
+          status: 'IN_NOTICE',
+        },
+      });
+    }
+
+    await this.prisma.user.update({
+      where: { id: emp.userId },
+      data: { employmentStatus: EmploymentStatus.ON_NOTICE },
+    });
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId: emp.userId,
+      actionType: 'INTERN_PPO_REJECTED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      oldValuePayload: { employmentStatus: emp.user.employmentStatus },
+      newValuePayload: { employmentStatus: EmploymentStatus.INACTIVE, reason: reason || null },
+    });
+
+    return { success: true };
+  }
+
+  async getNextEmployeeId(): Promise<{ employeeId: string }> {
+    const users = await this.prisma.user.findMany({
+      where: { employeeId: { startsWith: 'MNA' } },
+      select: { employeeId: true },
+    });
+    let maxNum = 0;
+    for (const u of users) {
+      const m = /^MNA(\d+)$/i.exec(u.employeeId.trim());
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    return { employeeId: `MNA${String(maxNum + 1).padStart(4, '0')}` };
+  }
+
+  async bulkImport(
+    rows: Array<{
+      employeeId?: string;
+      fullName: string;
+      email: string;
+      phone?: string;
+      role?: string;
+      department?: string;
+      team?: string;
+      jobTitle?: string;
+      employmentType?: string;
+      salary?: number;
+      hireDate?: string;
+    }>,
+    actorUserId: string,
+    actorRole: AppRole,
+    meta?: RequestMeta,
+  ) {
+    const departments = await this.prisma.department.findMany({ select: { id: true, name: true } });
+    const teams = await this.prisma.team.findMany({ select: { id: true, name: true } });
+    const deptByName = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]));
+    const teamByName = new Map(teams.map((t) => [t.name.toLowerCase(), t.id]));
+    const roleDefs = await this.prisma.roleDefinition.findMany({ select: { id: true, name: true } });
+    const roleIdByName = new Map(roleDefs.map((r) => [String(r.name), r.id]));
+
+    let nextSeq = Number((await this.getNextEmployeeId()).employeeId.slice(3)) || 1;
+    let created = 0;
+    let skipped = 0;
+    const errors: string[] = [];
+
+    for (const row of rows) {
+      const email = (row.email || '').trim().toLowerCase();
+      const fullName = (row.fullName || '').trim();
+      if (!email || !fullName) {
+        skipped++;
+        continue;
+      }
+
+      const empId = (row.employeeId || '').trim() || `MNA${String(nextSeq++).padStart(4, '0')}`;
+      const existing = await this.prisma.user.findFirst({
+        where: { OR: [{ email }, { employeeId: empId }] },
+        select: { id: true },
+      });
+      if (existing) {
+        skipped++;
+        continue;
+      }
+
+      const rawPassword = String(randomInt(100000, 999999));
+      const passwordHash = await bcrypt.hash(rawPassword, 10);
+      const roleVal = (row.role || 'EMPLOYEE').toUpperCase();
+      const role = Object.values(Role).includes(roleVal as Role) ? (roleVal as Role) : Role.EMPLOYEE;
+      if (actorRole !== AppRole.SUPER_ADMIN && isPrivilegedRole(role)) {
+        skipped++;
+        errors.push(`${empId} (${email}): only a Super Admin can import a user as ${role}`);
+        continue;
+      }
+      const departmentId = row.department ? deptByName.get(row.department.trim().toLowerCase()) : undefined;
+      const teamId = row.team ? teamByName.get(row.team.trim().toLowerCase()) : undefined;
+      const hireDate = row.hireDate ? new Date(row.hireDate) : new Date();
+      if (Number.isNaN(hireDate.getTime())) {
+        skipped++;
+        errors.push(`${empId} (${email}): hire date "${row.hireDate}" is not a valid date (use YYYY-MM-DD)`);
+        continue;
+      }
+
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({
+            data: {
+              employeeId: empId,
+              email,
+              name: fullName,
+              phone: row.phone?.trim() || null,
+              role,
+              roleId: roleIdByName.get(role) ?? null,
+              passwordHash,
+              teamId: teamId || null,
+              dateOfJoining: hireDate,
+              employmentStatus: EmploymentStatus.ACTIVE,
+            },
+          });
+          await tx.employee.create({
+            data: {
+              userId: user.id,
+              departmentId: departmentId || null,
+              jobTitle: row.jobTitle?.trim() || null,
+              employmentType: (row.employmentType || 'FULL_TIME').toUpperCase() === 'INTERN' ? 'INTERN' : 'FULL_TIME',
+              salary: row.salary ? Number(row.salary) : null,
+              hireDate,
+            },
+          });
+          await tx.leaveBalance.createMany({
+            data: DEFAULT_LEAVE_ALLOCATIONS.map((a) => ({
+              userId: user.id,
+              leaveType: a.leaveType,
+              year: new Date().getFullYear(),
+              allocatedDays: a.days,
+              usedDays: 0,
+              remainingDays: a.days,
+            })),
+          });
+        });
+        created++;
+      } catch (err) {
+        errors.push(`${empId} (${email}): ${(err as Error).message}`);
+      }
+    }
+
+    await this.auditService.log({
+      actorUserId,
+      actionType: 'EMPLOYEES_BULK_IMPORTED',
+      ipAddress: meta?.ipAddress,
+      userAgent: meta?.userAgent,
+      newValuePayload: { total: rows.length, created, skipped, errorCount: errors.length },
+    });
+
+    return { created, skipped, errors };
   }
 
   private maskValue(value: string) {

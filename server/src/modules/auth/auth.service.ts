@@ -3,14 +3,17 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import { EmploymentStatus, Role } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { getRequiredEnv } from '../../core/config/app.config.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
+import { assertCanAssignRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
@@ -27,11 +30,28 @@ export interface RequestMeta {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly BCRYPT_ROUNDS = 10;
+  /** How long a code may be entered after it is emailed. */
+  private readonly OTP_ENTRY_WINDOW_MS = 45 * 1000;
+  /** How long a verified code stays usable for choosing the new password. */
+  private readonly OTP_VERIFIED_WINDOW_MS = 10 * 60 * 1000;
+  /** Wrong guesses allowed before the code is thrown away. */
+  private readonly OTP_MAX_ATTEMPTS = 5;
   private readonly resetCodes = new Map<
     string,
-    { code: string; expiresAt: number; verified: boolean }
+    { code: string; expiresAt: number; verified: boolean; attempts: number }
   >();
+
+  /** Counts a wrong guess and discards the code once the limit is reached. */
+  private registerWrongOtp(email: string): void {
+    const record = this.resetCodes.get(email);
+    if (!record) return;
+    record.attempts += 1;
+    if (record.attempts >= this.OTP_MAX_ATTEMPTS) {
+      this.resetCodes.delete(email);
+    }
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -39,6 +59,31 @@ export class AuthService {
     private readonly auditService: AuditService,
     private readonly mailService: MailService,
   ) {}
+
+  /**
+   * Records a rejected sign-in against the account it was aimed at.
+   * Attempts for emails that match no account are not stored: the audit
+   * table needs a user, and the typed text may not be an email at all.
+   * A failed write must never change the response the caller gets.
+   */
+  private async recordFailedLogin(
+    userId: string,
+    reason: 'INVALID_PASSWORD' | 'ACCOUNT_INACTIVE',
+    meta: RequestMeta,
+  ): Promise<void> {
+    try {
+      await this.auditService.log({
+        actorUserId: userId,
+        targetUserId: userId,
+        actionType: 'LOGIN_FAILED',
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        newValuePayload: { reason },
+      });
+    } catch (error) {
+      this.logger.warn(`Could not record failed sign-in: ${(error as Error).message}`);
+    }
+  }
 
   async login(dto: LoginDto, meta: RequestMeta): Promise<AuthTokensResponseDto> {
     const user = await this.prisma.user.findUnique({
@@ -56,6 +101,7 @@ export class AuthService {
       user.employmentStatus === EmploymentStatus.ARCHIVED ||
       user.employmentStatus === EmploymentStatus.INACTIVE
     ) {
+      await this.recordFailedLogin(user.id, 'ACCOUNT_INACTIVE', meta);
       throw new ForbiddenException('Account is inactive or archived');
     }
 
@@ -88,6 +134,7 @@ export class AuthService {
 
     const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!isPasswordValid) {
+      await this.recordFailedLogin(user.id, 'INVALID_PASSWORD', meta);
       throw new UnauthorizedException('Invalid credentials');
     }
 
@@ -136,7 +183,10 @@ export class AuthService {
     dto: RegisterUserDto,
     actorUserId: string,
     meta: RequestMeta,
+    actorRole: AppRole,
   ): Promise<AuthUserViewDto> {
+    assertCanAssignRole(actorRole, dto.role ?? AppRole.EMPLOYEE);
+
     const normalizedEmail = dto.email.toLowerCase();
     const existing = await this.prisma.user.findFirst({
       where: {
@@ -322,11 +372,13 @@ export class AuthService {
       user.employmentStatus !== EmploymentStatus.ARCHIVED &&
       user.employmentStatus !== EmploymentStatus.INACTIVE
     ) {
-      const code = String(Math.floor(100000 + Math.random() * 900000));
+      // randomInt is cryptographically secure; Math.random is predictable.
+      const code = String(randomInt(100000, 1000000));
       this.resetCodes.set(normalizedEmail, {
         code,
-        expiresAt: Date.now() + 45 * 1000,
+        expiresAt: Date.now() + this.OTP_ENTRY_WINDOW_MS,
         verified: false,
+        attempts: 0,
       });
 
       if (this.mailService.isConfigured()) {
@@ -337,24 +389,34 @@ We received a request to reset your password for your Mark Anthony Ventures CRM 
 
 Your 6-digit password reset OTP is: ${code}
 
-Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.
+Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.`;
 
-Best regards,
-Shilpa Kumari.P
-Head of Human Resource /Finance
-Mark Anthony Ventures`;
+        // HTML version: the same words, with each OTP digit large in its own box.
+        // Tables and inline styles are used because mail apps ignore most other CSS.
+        const safeName = user.name
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const para = 'margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;';
+        const digitBoxes = code
+          .split('')
+          .map(
+            (digit) =>
+              `<td style="width: 46px; height: 56px; border: 2px solid #072b53; border-radius: 8px; background: #f1f5f9; text-align: center; vertical-align: middle; font-family: 'Courier New', Courier, monospace; font-size: 30px; font-weight: 700; color: #072b53;">${digit}</td>`,
+          )
+          .join('<td style="width: 8px;"></td>');
 
         const html = `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b; margin: 0; padding: 12px 0;">
-  ${text
-    .split('\n\n')
-    .map(
-      (p) =>
-        `<p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.6; color: #1e293b;">${p.replace(/\n/g, '<br>')}</p>`,
-    )
-    .join('\n')}
+  <p style="${para}">Dear ${safeName},</p>
+  <p style="${para}">We received a request to reset your password for your Mark Anthony Ventures CRM &amp; HRMS account.</p>
+  <p style="${para}">Your 6-digit password reset OTP is:</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0; border-collapse: separate;">
+    <tr>${digitBoxes}</tr>
+  </table>
+  <p style="${para}">Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.</p>
 </body>
 </html>`.trim();
 
@@ -412,6 +474,7 @@ Mark Anthony Ventures`;
     }
 
     if (record.code !== (otp || '').trim()) {
+      this.registerWrongOtp(normalizedEmail);
       if (user) {
         await this.auditService.log({
           actorUserId: user.id,
@@ -426,6 +489,8 @@ Mark Anthony Ventures`;
     }
 
     record.verified = true;
+    // A verified code no longer lives forever: the new password must be set soon.
+    record.expiresAt = Date.now() + this.OTP_VERIFIED_WINDOW_MS;
     this.resetCodes.set(normalizedEmail, record);
 
     if (user) {
@@ -451,11 +516,12 @@ Mark Anthony Ventures`;
     const normalizedEmail = (email || '').trim().toLowerCase();
     const record = this.resetCodes.get(normalizedEmail);
 
-    if (
-      !record ||
-      record.code !== (otp || '').trim() ||
-      (!record.verified && Date.now() > record.expiresAt)
-    ) {
+    if (!record || Date.now() > record.expiresAt) {
+      this.resetCodes.delete(normalizedEmail);
+      throw new BadRequestException('OTP is invalid or expired. Please request a new OTP.');
+    }
+    if (record.code !== (otp || '').trim()) {
+      this.registerWrongOtp(normalizedEmail);
       throw new BadRequestException('OTP is invalid or expired. Please request a new OTP.');
     }
 

@@ -10,6 +10,7 @@ import {
   FileCheck,
   Laptop,
   Settings,
+  ScrollText,
   ChevronLeft,
   Menu,
   X,
@@ -21,7 +22,7 @@ import {
   ArrowLeftRight,
   CreditCard,
 } from 'lucide-react';
-import { useAuth, ROLES } from '../../modules/auth';
+import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
 import { notifyInfo } from '../../services/toast';
@@ -32,6 +33,8 @@ interface NavItem {
   path: string;
   icon: typeof LayoutDashboard;
   permissions?: string[];
+  /** Shown only to these roles, whatever permissions the user holds. */
+  roles?: UserRole[];
   hideWhenPermission?: string;
   badge?: string;
 }
@@ -137,6 +140,12 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         path: '/settings',
         icon: Settings,
         permissions: ['roles:manage'],
+      },
+      {
+        name: 'Audit Logs',
+        path: '/audit-logs',
+        icon: ScrollText,
+        roles: ['SUPER_ADMIN'],
       },
     ],
   },
@@ -290,6 +299,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
               if (user.isOffboardedGraceAccess) {
                 return item.path === '/official-letters';
               }
+              if (item.roles && !item.roles.includes(user.role)) {
+                return false;
+              }
               if (
                 (user.role === 'SUPER_ADMIN' ||
                   user.role === 'HR_ADMIN' ||
@@ -428,9 +440,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     {user.name}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
-                    {employeeMode
-                      ? `Employee (${user.employeeId ?? 'Self'})`
-                      : roleConfig.title}
+                    {employeeMode ? 'Employee' : roleConfig.title}
                   </div>
                 </div>
                 <button
@@ -612,7 +622,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8 min-w-0 max-w-full">
-          {children}
+          <div key={location.pathname} className="animate-page-enter">
+            {children}
+          </div>
         </main>
       </div>
 

@@ -1,4 +1,5 @@
 import type { OfficialLetter } from '../types';
+import hrStampImg from '../../../assets/hr-stamp.png';
 
 interface LetterDocumentProps {
   letter: Partial<OfficialLetter>;
@@ -41,6 +42,10 @@ export function LetterDocument({
   const relievingDateSlash = formatDateDDMMYYYY(letter.relievingDate, '/');
 
   const isOffer = letter.letterType === 'OFFER_LETTER' || !letter.letterType;
+  const isIntern = Boolean(
+    (letter.designation || '').toLowerCase().includes('intern') ||
+      letter.probationMonths === 0,
+  );
   const isExperience = letter.letterType === 'EXPERIENCE_LETTER';
   const isRelieving = letter.letterType === 'RELIEVING_LETTER';
 
@@ -70,7 +75,7 @@ export function LetterDocument({
       {(showWatermark || isExperience || isOffer || isRelieving) && (
         <div
           className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none"
-          style={{ opacity: 0.08 }}
+          style={{ opacity: 0.13 }}
         >
           <div className="flex flex-col items-center">
             <img
@@ -205,10 +210,14 @@ export function LetterDocument({
             }}
           >
             {isOffer
-              ? 'Letter Of Intent'
+              ? isIntern
+                ? 'Internship Offer Letter'
+                : 'Offer Letter'
               : isRelieving
                 ? 'RELIEVING LETTER'
-                : 'TO WHOMSOEVER IT MAY CONCERN'}
+                : isIntern
+                  ? 'INTERNSHIP COMPLETION CERTIFICATE'
+                  : 'EXPERIENCE LETTER'}
           </div>
 
           {isOffer && (
@@ -260,7 +269,7 @@ export function LetterDocument({
                   <tbody>
                     <tr>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb', width: '36%' }}>
-                        Designation &amp; Department
+                        {isIntern ? 'Internship Role & Department' : 'Designation & Department'}
                       </td>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
                         {letter.designation || 'Designation'} &bull; {letter.department || 'Department'}
@@ -268,7 +277,7 @@ export function LetterDocument({
                     </tr>
                     <tr>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
-                        Work Location &amp; Reporting Manager
+                        {isIntern ? 'Work Location & Reporting Mentor' : 'Work Location & Reporting Manager'}
                       </td>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
                         {letter.workLocation || 'Bangalore, Karnataka'} &bull; Reporting to:{' '}
@@ -277,20 +286,20 @@ export function LetterDocument({
                     </tr>
                     <tr>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
-                        Date of Joining (DOJ)
+                        {isIntern ? 'Internship Duration' : 'Date of Joining (DOJ)'}
                       </td>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700 }}>
-                        {joiningDateFormatted}
+                        {isIntern ? `${(letter as { internDuration?: string }).internDuration || '3'} Months (From ${joiningDateFormatted})` : joiningDateFormatted}
                       </td>
                     </tr>
                     <tr>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
-                        Probation &amp; Notice Period
+                        {isIntern ? 'Notice Period' : 'Probation & Notice Period'}
                       </td>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
-                        {letter.probationMonths ?? 3} Months Probation &bull; Notice:{' '}
-                        {letter.noticePeriodProbation || '15 days'} (during probation) /{' '}
-                        {letter.noticePeriodConfirmed || '30 days'} (after confirmation)
+                        {isIntern
+                          ? '7 days written notice by either party during the internship tenure'
+                          : `${letter.probationMonths ?? 3} Months Probation • Notice: ${letter.noticePeriodProbation || '15 days'} (during probation) / ${letter.noticePeriodConfirmed || '30 days'} (after confirmation)`}
                       </td>
                     </tr>
                     <tr>
@@ -308,10 +317,26 @@ export function LetterDocument({
                     </tr>
                     <tr>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
-                        Monthly Fixed Salary (Gross)
+                        {isIntern ? 'Monthly Stipend' : 'Monthly Fixed Salary (Gross)'}
                       </td>
                       <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700 }}>
-                        &#8377;{Number(letter.monthlyGross || 0).toLocaleString('en-IN')} / month (Annual Gross: &#8377;{Number(letter.annualGrossCtc || 0).toLocaleString('en-IN')}) &bull; Payout: {letter.salaryPayoutDate || '7th of every month'}
+                        {isIntern ? (
+                          <>&#8377;{Number(letter.monthlyGross || 0).toLocaleString('en-IN')} / month &bull; Payout: {letter.salaryPayoutDate || '7th of every month'}</>
+                        ) : (
+                          <>&#8377;{Number(letter.monthlyGross || 0).toLocaleString('en-IN')} / month (Annual Gross: &#8377;{Number(letter.annualGrossCtc || 0).toLocaleString('en-IN')}) &bull; Payout: {letter.salaryPayoutDate || '7th of every month'}</>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        {isIntern ? 'Conversion / PPO' : 'Performance Incentives'}
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        {isIntern
+                          ? 'Eligible for Pre-Placement Offer (PPO) / performance incentives based on evaluation'
+                          : (letter.department || '').toLowerCase().includes('sales')
+                            ? 'Applicable as per Sales Closure Performance Policy'
+                            : 'Applicable as per Digital Lead Performance Policy'}
                       </td>
                     </tr>
                   </tbody>
@@ -320,36 +345,33 @@ export function LetterDocument({
                 {/* Department-Specific Clauses */}
                 <div style={{ marginBottom: '12px' }}>
                   <div style={{ fontWeight: 700, color: '#111827', marginBottom: '4px', fontSize: '12px' }}>
-                    {(letter.department || '').toLowerCase().includes('sales')
-                      ? 'Sales Department Terms & Confidentiality:'
-                      : 'Digital Department IP & Confidentiality:'}
+                    Department Terms, Confidentiality &amp; Compliance:
                   </div>
-                  {(letter.department || '').toLowerCase().includes('sales') ? (
-                    <ul style={{ paddingLeft: '18px', margin: 0, listStyleType: 'disc' }}>
-                      <li style={{ marginBottom: '4px' }}>
-                        <strong>Field &amp; Site-Visit Requirement:</strong> Your role requires active field travel, property/site visits, and client meetings as per business needs.
-                      </li>
-                      <li style={{ marginBottom: '4px' }}>
-                        <strong>Client Data Confidentiality:</strong> All CRM leads, client contact details, pricing sheets, and builder agreements are strictly confidential company property.
-                      </li>
-                      <li>
-                        <strong>Non-Solicitation:</strong> During employment and for 12 months after separation, you shall not poach, solicit, or divert any company leads, clients, or builder contacts.
-                      </li>
-                    </ul>
-                  ) : (
-                    <ul style={{ paddingLeft: '18px', margin: 0, listStyleType: 'disc' }}>
-                      <li style={{ marginBottom: '4px' }}>
-                        <strong>Intellectual Property (IP) Ownership:</strong> All source code, software, ad creatives, designs, copy, and marketing campaigns created during your employment belong exclusively to Mark Anthony Ventures.
-                      </li>
-                      <li>
-                        <strong>Strict Non-Disclosure (NDA):</strong> You shall maintain strict confidentiality over all proprietary systems, ad accounts, analytics, client lists, and internal strategies during and after your tenure.
-                      </li>
-                    </ul>
-                  )}
+                  <ul style={{ paddingLeft: '18px', margin: 0, listStyleType: 'disc' }}>
+                    <li style={{ marginBottom: '4px' }}>
+                      <strong>Role &amp; Operational Scope:</strong>{' '}
+                      {isIntern
+                        ? (letter.department || '').toLowerCase().includes('sales')
+                          ? 'Assisting with client site visits, property/project briefings, CRM lead follow-ups, and builder coordination.'
+                          : 'Assisting with ad campaign setup, social media creatives, lead funnel tracking, and performance analytics.'
+                        : (letter.department || '').toLowerCase().includes('sales')
+                          ? 'Active field travel, property/site visits, and client consultations as per business needs.'
+                          : 'Managing real estate ad campaigns, lead funnels, creative assets, and analytics.'}
+                    </li>
+                    <li style={{ marginBottom: '4px' }}>
+                      <strong>Client &amp; Digital Data Confidentiality:</strong> All CRM leads, client contact details, pricing sheets, builder agreements, ad accounts, and campaign data are strictly confidential property of Mark Anthony Ventures.
+                    </li>
+                    <li style={{ marginBottom: '4px' }}>
+                      <strong>Non-Solicitation:</strong> During employment and for 12 months after separation, you shall not poach, solicit, or divert any company leads, clients, vendors, or builder contacts.
+                    </li>
+                    <li>
+                      <strong>Joining Documents:</strong> Please submit copies of your Government ID (Aadhaar/PAN), educational certificates, and previous employment/relieving documents (if applicable) on your Date of Joining.
+                    </li>
+                  </ul>
                 </div>
 
                 <p style={{ marginBottom: '8px' }}>
-                  Looking forward to welcoming you on board! Please sign and accept this offer to confirm your joining.
+                  Looking forward to welcoming you on board! Please accept this offer to confirm your joining.
                 </p>
               </div>
             </>
@@ -385,20 +407,111 @@ export function LetterDocument({
                 </div>
               </div>
 
-              <div style={{ color: '#111827', fontSize: '13px', lineHeight: 1.65 }}>
-                <p style={{ marginBottom: '14px' }}>
+              <div style={{ color: '#111827', fontSize: '12.5px', lineHeight: 1.6 }}>
+                {isIntern ? (
+                  <>
+                    <p style={{ marginBottom: '12px' }}>
+                      This is to certify that{' '}
+                      <strong style={{ fontWeight: 700 }}>
+                        {pronouns.prefix} {letter.recipientName || 'Intern Full Name'}
+                      </strong>{' '}
+                      (Intern ID: <strong style={{ fontWeight: 700 }}>{empIdDisplay}</strong>) has
+                      successfully completed an internship with{' '}
+                      <strong style={{ fontWeight: 700 }}>Mark Anthony Ventures</strong> in the{' '}
+                      <strong style={{ fontWeight: 700 }}>
+                        {letter.department || 'Department'}
+                      </strong>{' '}
+                      department from <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong>{' '}
+                      to <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>.
+                    </p>
+
+                    <table
+                      style={{
+                        width: '100%',
+                        borderCollapse: 'collapse',
+                        marginBottom: '14px',
+                        fontSize: '12px',
+                      }}
+                    >
+                      <tbody>
+                        <tr>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb', width: '36%' }}>
+                            Intern Name &amp; ID
+                          </td>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                            {letter.recipientName || 'Intern Full Name'} &bull; {empIdDisplay}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                            Internship Role &amp; Department
+                          </td>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                            {letter.designation || 'Intern'} &bull; {letter.department || 'Department'}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                            Internship Duration
+                          </td>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700 }}>
+                            {joiningDateSlash} to {relievingDateSlash} ({(letter as { internDuration?: string }).internDuration || '3'} Months)
+                          </td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                            Work Location &amp; Mentor
+                          </td>
+                          <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                            {letter.workLocation || 'Bangalore, Karnataka'} &bull; Reporting to:{' '}
+                            {letter.reportingManager || 'Department Head / Team Lead'}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <div style={{ marginBottom: '12px' }}>
+                      <div style={{ fontWeight: 700, color: '#111827', marginBottom: '4px', fontSize: '12px' }}>
+                        Key Responsibilities &amp; Contributions:
+                      </div>
+                      <ul style={{ paddingLeft: '18px', margin: 0, listStyleType: 'disc' }}>
+                        <li style={{ marginBottom: '4px' }}>
+                          <strong>{(letter.department || '').toLowerCase().includes('sales') ? 'Sales Track' : 'Digital Track'}:</strong>{' '}
+                          {(letter.department || '').toLowerCase().includes('sales')
+                            ? 'Assisted in real estate client consultations, property/site visits, lead follow-ups, and CRM pipeline management for residential and commercial projects.'
+                            : 'Supported digital lead-generation campaigns, real estate landing pages/portals, creative assets, and campaign performance reporting across digital channels.'}
+                        </li>
+                        <li>
+                          <strong>Professional Conduct:</strong> Demonstrated strong initiative, adaptability, punctuality, and teamwork throughout the internship tenure.
+                        </li>
+                      </ul>
+                    </div>
+
+                    <p style={{ marginBottom: '10px' }}>
+                      During this period,{' '}
+                      <strong style={{ fontWeight: 700 }}>
+                        {(letter.recipientName || 'Intern').split(/\s+/)[0]}
+                      </strong>{' '}
+                      exhibited sincere dedication and a keen willingness to learn within a fast-paced
+                      real estate environment. We appreciate {pronouns.poss} contributions and wish{' '}
+                      {pronouns.obj}{' '}
+                      <strong style={{ fontWeight: 700 }}>
+                        every success in future academic and professional endeavors.
+                      </strong>
+                    </p>
+                  </>
+                ) : (
+                  <>
+                <p style={{ marginBottom: '12px' }}>
                   This is to certify that{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {pronouns.prefix} {letter.recipientName || 'Employee Name'}
                   </strong>{' '}
                   (Employee ID: <strong style={{ fontWeight: 700 }}>{empIdDisplay}</strong>) was
-                  employed with <strong style={{ fontWeight: 700 }}>Mark Anthony Ventures</strong>{' '}
-                  from <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong> to{' '}
-                  <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>.
-                </p>
-
-                <p style={{ marginBottom: '14px' }}>
-                  At the time of separation, {pronouns.subj} last held the designation of{' '}
+                  employed with <strong style={{ fontWeight: 700 }}>Mark Anthony Ventures (M and A Ventures)</strong>,{' '}
+                  Bangalore, from <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong> to{' '}
+                  <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>. At the time of
+                  separation, {pronouns.subj} held the position of{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {letter.designation || 'Designation'}
                   </strong>{' '}
@@ -409,21 +522,82 @@ export function LetterDocument({
                   department.
                 </p>
 
-                <p style={{ marginBottom: '14px' }}>
-                  During their tenure, we found them to be sincere, hardworking, and professional.
+                <table
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    marginBottom: '14px',
+                    fontSize: '12px',
+                  }}
+                >
+                  <tbody>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb', width: '36%' }}>
+                        Designation &amp; Department
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        {letter.designation || 'Designation'} &bull; {letter.department || 'Department'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Employment Tenure
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700 }}>
+                        {joiningDateSlash} to {relievingDateSlash}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Work Location
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        {letter.workLocation || 'Bangalore, Karnataka'}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div style={{ marginBottom: '12px' }}>
+                  <div style={{ fontWeight: 700, color: '#111827', marginBottom: '4px', fontSize: '12px' }}>
+                    Key Contributions &amp; Performance Highlights:
+                  </div>
+                  <ul style={{ paddingLeft: '18px', margin: 0, listStyleType: 'disc' }}>
+                    <li style={{ marginBottom: '4px' }}>
+                      <strong>Role Execution:</strong>{' '}
+                      {isIntern
+                        ? (letter.department || '').toLowerCase().includes('sales')
+                          ? 'Assisted in client site visits, property consultations, CRM lead management, and sales operations.'
+                          : 'Assisted in real estate digital campaigns, lead generation funnels, creative assets, and analytics.'
+                        : (letter.department || '').toLowerCase().includes('sales')
+                          ? 'Effectively managed client site visits, property consultations, and builder coordination to drive real estate closures.'
+                          : 'Executed high-converting real estate performance campaigns, lead generation funnels, and digital brand assets.'}
+                    </li>
+                    <li>
+                      <strong>Professional Conduct:</strong> Demonstrated strong ownership, target orientation, and collaborative teamwork across our real estate operations.
+                    </li>
+                  </ul>
+                </div>
+
+                <p style={{ marginBottom: '12px' }}>
+                  During {pronouns.poss} tenure with Mark Anthony Ventures, we found{' '}
+                  <strong style={{ fontWeight: 700 }}>
+                    {letter.recipientName || 'Employee Name'}
+                  </strong>{' '}
+                  to be sincere, hardworking, and professional in {pronouns.poss} conduct.{' '}
+                  <span style={{ textTransform: 'capitalize' }}>{pronouns.subj}</span> has been relieved
+                  from services after completing all handover formalities.
                 </p>
 
-                <p style={{ marginBottom: '14px' }}>
-                  We wish {pronouns.obj}{' '}
+                <p style={{ marginBottom: '10px' }}>
+                  We appreciate {pronouns.poss} valuable contributions to our organization and wish{' '}
+                  {pronouns.obj}{' '}
                   <strong style={{ fontWeight: 700 }}>
-                    success and prosperity in all future endeavors.
+                    continued growth and success in all future endeavors.
                   </strong>
                 </p>
-
-                <p style={{ marginBottom: '14px' }}>
-                  This Experience Certificate is issued upon the employee&apos;s request for
-                  verification and employment record purposes.
-                </p>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -458,40 +632,104 @@ export function LetterDocument({
                 </div>
               </div>
 
-              <div style={{ color: '#111827', fontSize: '13px', lineHeight: 1.65 }}>
-                <p style={{ marginBottom: '14px' }}>
-                  Dear{' '}
+              <div style={{ color: '#111827', fontSize: '12.5px', lineHeight: 1.6 }}>
+                    <p style={{ marginBottom: '12px' }}>
+                      Dear{' '}
                   <strong style={{ fontWeight: 700 }}>
                     {pronouns.prefix} {letter.recipientName || 'Employee Name'}
                   </strong>
                   ,
                 </p>
 
-                <p style={{ marginBottom: '14px' }}>
-                  With reference to your resignation and subsequent separation from{' '}
-                  <strong style={{ fontWeight: 700 }}>Mark Anthony Ventures</strong>, we hereby
-                  confirm that you have been relieved from your duties as{' '}
+                <p style={{ marginBottom: '12px' }}>
+                  With reference to your resignation dated{' '}
+                  <strong style={{ fontWeight: 700 }}>{issueDateSlash}</strong>, we confirm that your
+                  resignation has been accepted by the management of{' '}
                   <strong style={{ fontWeight: 700 }}>
-                    {letter.designation || 'Designation'}
-                  </strong>{' '}
-                  in the{' '}
-                  <strong style={{ fontWeight: 700 }}>
-                    {letter.department || 'Department'}
-                  </strong>{' '}
-                  department with effect from the close of business hours on{' '}
+                    Mark Anthony Ventures (M and A Ventures)
+                  </strong>
+                  . You are hereby relieved from your duties and responsibilities effective from the
+                  close of business hours on{' '}
                   <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>.
                 </p>
 
-                <p style={{ marginBottom: '14px' }}>
-                  We confirm that you have completed all required handover formalities, asset
-                  returns, and exit clearance procedures with the organization.
-                </p>
+                <table
+                  style={{
+                    width: '100%',
+                    borderCollapse: 'collapse',
+                    marginBottom: '14px',
+                    fontSize: '12px',
+                  }}
+                >
+                  <tbody>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb', width: '36%' }}>
+                        Employee ID
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontFamily: 'monospace', fontWeight: 700 }}>
+                        {empIdDisplay}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Designation &amp; Department
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        {letter.designation || 'Designation'} &bull; {letter.department || 'Department'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Work Location
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        {letter.workLocation || 'Bangalore, Karnataka'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Date of Joining (DOJ)
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        {joiningDateSlash}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Last Working Day (LWD)
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700 }}>
+                        {relievingDateSlash}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb', fontWeight: 700, backgroundColor: '#f9fafb' }}>
+                        Full &amp; Final Clearance
+                      </td>
+                      <td style={{ padding: '6px 10px', border: '1px solid #e5e7eb' }}>
+                        Handover completed &amp; all company assets/dues cleared
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
 
-                <p style={{ marginBottom: '14px' }}>
-                  We thank you for your contributions during your tenure with us (from{' '}
-                  <strong style={{ fontWeight: 700 }}>{joiningDateSlash}</strong> to{' '}
-                  <strong style={{ fontWeight: 700 }}>{relievingDateSlash}</strong>) and wish you
-                  all the best in your future endeavors.
+                <div style={{ marginBottom: '12px' }}>
+                  <div style={{ fontWeight: 700, color: '#111827', marginBottom: '4px', fontSize: '12px' }}>
+                    Post-Separation Confidentiality &amp; Non-Solicitation Obligations:
+                  </div>
+                  <ul style={{ paddingLeft: '18px', margin: 0, listStyleType: 'disc' }}>
+                    <li style={{ marginBottom: '4px' }}>
+                      <strong>Company Data &amp; Asset Confidentiality:</strong> All CRM leads, client contact databases, property pricing sheets, builder agreements, digital ad accounts, and proprietary creatives remain strictly confidential property of Mark Anthony Ventures.
+                    </li>
+                    <li>
+                      <strong>Non-Solicitation:</strong> For a period of 12 months following your separation, you shall not poach, solicit, or divert any company leads, clients, or builder contacts.
+                    </li>
+                  </ul>
+                </div>
+
+                <p style={{ marginBottom: '10px' }}>
+                  We thank you for your contributions during your tenure with us and wish you every
+                  success in your future professional endeavors.
                 </p>
               </div>
             </>
@@ -510,89 +748,13 @@ export function LetterDocument({
                 {isOffer ? 'For M and A Ventures' : 'For Mark Anthony Ventures'}
               </div>
 
-            {/* Official Blue Circular Stamp with Signature Inside */}
+            {/* Official company stamp with the signature (scanned original) */}
             <div style={{ margin: '8px 0 14px 4px' }}>
-              <svg
-                width="116"
-                height="116"
-                viewBox="0 0 120 120"
-                xmlns="http://www.w3.org/2000/svg"
-                style={{ transform: 'rotate(-6deg)' }}
-              >
-                <defs>
-                  <path id="stampTopArc" d="M 22,60 A 38,38 0 1,1 98,60" />
-                  <path id="stampBottomArc" d="M 22,64 A 38,38 0 0,0 98,64" />
-                </defs>
-
-                {/* Outer & Inner Blue Stamp Rings */}
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="52"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="2.2"
-                />
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="48"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="0.9"
-                />
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="31"
-                  fill="none"
-                  stroke="#1d4ed8"
-                  strokeWidth="1.2"
-                />
-
-                {/* Top Curved Text: M & A VENTURES */}
-                <text
-                  fill="#1d4ed8"
-                  fontSize="10.2"
-                  fontWeight="700"
-                  letterSpacing="1.1"
-                  fontFamily="Arial, Helvetica, sans-serif"
-                >
-                  <textPath href="#stampTopArc" startOffset="50%" textAnchor="middle">
-                    M &amp; A VENTURES
-                  </textPath>
-                </text>
-
-                {/* Bottom Curved Text: BANGALORE */}
-                <text
-                  fill="#1d4ed8"
-                  fontSize="9.8"
-                  fontWeight="700"
-                  letterSpacing="1.6"
-                  fontFamily="Arial, Helvetica, sans-serif"
-                >
-                  <textPath href="#stampBottomArc" startOffset="50%" textAnchor="middle">
-                    BANGALORE
-                  </textPath>
-                </text>
-
-                {/* Side Dots */}
-                <circle cx="20" cy="60" r="1.5" fill="#1d4ed8" />
-                <circle cx="100" cy="60" r="1.5" fill="#1d4ed8" />
-
-                {/* Signature Inside Stamp */}
-                <text
-                  x="60"
-                  y="64"
-                  textAnchor="middle"
-                  fill="#1e40af"
-                  fontSize="12.5"
-                  fontStyle="italic"
-                  fontFamily="Georgia, 'Times New Roman', serif"
-                >
-                  ShilpaKumari
-                </text>
-              </svg>
+              <img
+                src={hrStampImg}
+                alt="M & A Ventures, Bangalore: company stamp and authorised signature"
+                style={{ width: '128px', height: 'auto', display: 'block' }}
+              />
             </div>
 
             <div style={{ marginTop: '14px', fontSize: '12.5px', color: '#111827' }}>{hrName}</div>

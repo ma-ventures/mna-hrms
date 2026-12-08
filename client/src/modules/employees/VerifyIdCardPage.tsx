@@ -6,19 +6,16 @@ import {
   Building2,
   Calendar,
   CheckCircle2,
-  Mail,
-  Phone,
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
+import { API_BASE_URL } from '../../services/httpClient';
 
 interface VerifiedEmployee {
   employeeCode: string;
   name: string;
   designation: string;
   department: string | null;
-  email: string | null;
-  phone: string | null;
   profileImage: string | null;
   joiningDate: string;
   isActive: boolean;
@@ -41,7 +38,7 @@ export function VerifyIdCardPage() {
 
     setLoading(true);
     setError(null);
-    const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+    const baseUrl = API_BASE_URL;
     fetch(`${baseUrl}/employees/verify-id/${encodeURIComponent(employeeCode)}`)
       .then(async (res) => {
         if (!res.ok) throw new Error('Not found');
@@ -181,28 +178,6 @@ export function VerifyIdCardPage() {
                   })}
                 </span>
               </div>
-              {data.email && (
-                <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-                  <span className="text-slate-500 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5" />
-                    Email
-                  </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                    {data.email}
-                  </span>
-                </div>
-              )}
-              {data.phone && (
-                <div className="px-4 py-2.5 flex items-center justify-between gap-2">
-                  <span className="text-slate-500 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5" />
-                    Phone
-                  </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    {data.phone}
-                  </span>
-                </div>
-              )}
             </div>
 
             <p className="text-[11px] text-center text-slate-400">

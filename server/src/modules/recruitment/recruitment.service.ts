@@ -4,11 +4,14 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { WhatsAppService } from '../notifications/whatsapp.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import {
   CandidateRecruitmentStatus,
@@ -37,6 +40,7 @@ export class RecruitmentService {
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
     private readonly mailService: MailService,
+    private readonly whatsAppService: WhatsAppService,
   ) {}
 
   async getHrCoordinators() {
@@ -118,9 +122,9 @@ export class RecruitmentService {
       const tlOr: any[] = [];
       if (tlId) tlOr.push({ teamLeaderId: tlId });
       if (tlName) {
-        tlOr.push({ teamLeaderName: { contains: tlName, mode: 'insensitive' } });
-        tlOr.push({ tags: { has: `TL:${tlName}` } });
-        tlOr.push({ tags: { has: `TL: ${tlName}` } });
+        tlOr.push({ teamLeaderName: { contains: tlName } });
+        tlOr.push({ tags: { array_contains: `TL:${tlName}` } });
+        tlOr.push({ tags: { array_contains: `TL: ${tlName}` } });
       }
       where.AND = where.AND || [];
       where.AND.push({ OR: tlOr });
@@ -212,9 +216,9 @@ export class RecruitmentService {
       const tlOr: any[] = [];
       if (tlId) tlOr.push({ teamLeaderId: tlId });
       if (tlName) {
-        tlOr.push({ teamLeaderName: { contains: tlName, mode: 'insensitive' } });
-        tlOr.push({ tags: { has: `TL:${tlName}` } });
-        tlOr.push({ tags: { has: `TL: ${tlName}` } });
+        tlOr.push({ teamLeaderName: { contains: tlName } });
+        tlOr.push({ tags: { array_contains: `TL:${tlName}` } });
+        tlOr.push({ tags: { array_contains: `TL: ${tlName}` } });
       }
       where.AND = where.AND || [];
       where.AND.push({ OR: tlOr });
@@ -222,14 +226,44 @@ export class RecruitmentService {
 
     if (filter?.search) {
       const searchOr = [
-        { fullName: { contains: filter.search, mode: 'insensitive' } },
-        { email: { contains: filter.search, mode: 'insensitive' } },
-        { appliedRole: { contains: filter.search, mode: 'insensitive' } },
-        { phone: { contains: filter.search, mode: 'insensitive' } },
-        { teamLeaderName: { contains: filter.search, mode: 'insensitive' } },
+        { fullName: { contains: filter.search } },
+        { email: { contains: filter.search } },
+        { appliedRole: { contains: filter.search } },
+        { phone: { contains: filter.search } },
+        { teamLeaderName: { contains: filter.search } },
       ];
       where.AND = where.AND || [];
       where.AND.push({ OR: searchOr });
+    }
+
+    if (filter?.page !== undefined || filter?.limit !== undefined) {
+      const page = Math.max(1, filter.page ?? 1);
+      const limit = Math.min(100, Math.max(1, filter.limit ?? 10));
+      const [rawList, total] = await Promise.all([
+        this.prisma.candidate.findMany({
+          where,
+          include: {
+            evaluations: {
+              orderBy: { evaluatedAt: 'desc' },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        this.prisma.candidate.count({ where }),
+      ]);
+      const data =
+        actor?.role === 'TEAM_LEADER'
+          ? rawList.map(({ confidentialNotes: _hidden, ...rest }) => rest)
+          : rawList;
+      return {
+        data,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      };
     }
 
     const list = await this.prisma.candidate.findMany({
@@ -282,7 +316,7 @@ export class RecruitmentService {
     const existingCandidates = await this.prisma.candidate.findMany({
       where: {
         OR: [
-          { email: { equals: normalizedEmail, mode: 'insensitive' } },
+          { email: { equals: normalizedEmail } },
           { phone: trimmedPhone },
           ...(last10Digits.length === 10 ? [{ phone: { endsWith: last10Digits } }] : []),
         ],
@@ -306,7 +340,7 @@ export class RecruitmentService {
       where: {
         isArchived: false,
         OR: [
-          { email: { equals: normalizedEmail, mode: 'insensitive' } },
+          { email: { equals: normalizedEmail } },
           { phone: trimmedPhone },
           ...(last10Digits.length === 10 ? [{ phone: { endsWith: last10Digits } }] : []),
         ],
@@ -346,7 +380,7 @@ export class RecruitmentService {
       if (tl) finalTeamLeaderName = tl.name;
     } else if (!finalTeamLeaderId && finalTeamLeaderName) {
       const tl = await this.prisma.user.findFirst({
-        where: { name: { contains: finalTeamLeaderName.trim(), mode: 'insensitive' }, role: 'TEAM_LEADER' },
+        where: { name: { contains: finalTeamLeaderName.trim() }, role: 'TEAM_LEADER' },
         select: { id: true, name: true },
       });
       if (tl) {
@@ -416,6 +450,46 @@ export class RecruitmentService {
           link: '/recruitment',
         },
       );
+      if (process.env.HR_WHATSAPP_PHONE) {
+        const checkInTime = new Date(created.createdAt ?? Date.now()).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        });
+        const hrmsBaseUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+        const message = [
+          `*New Walk-In Candidate Arrived*`,
+          ``,
+          `*Name:* ${created.fullName}`,
+          `*Phone:* ${created.phone}`,
+          ...(created.email ? [`*Email:* ${created.email}`] : []),
+          `*Department:* ${created.department}`,
+          `*Applied Role:* ${created.appliedRole}`,
+          `*Check-In Time:* ${checkInTime}`,
+          ``,
+          `*View in HRMS:* ${hrmsBaseUrl}/recruitment`,
+          ``,
+          `_~ Mark Anthony Ventures HRMS_`,
+        ].join('\n');
+
+        const recipients = process.env.HR_WHATSAPP_PHONE.split(',')
+          .map((n) => n.trim())
+          .filter(Boolean);
+        for (const phone of recipients) {
+          void this.whatsAppService.sendTemplate(
+            phone,
+            'walkincandidate',
+            [
+              created.fullName,
+              created.phone,
+              created.department,
+              created.appliedRole,
+              checkInTime,
+            ],
+            'en',
+          );
+        }
+      }
     }
 
     return created;
@@ -523,9 +597,21 @@ export class RecruitmentService {
   async evaluateRound(
     candidateId: string,
     dto: EvaluateRoundDto,
-    actorUserId?: string,
+    currentActor: { id: string; role: string },
     meta?: RequestMeta,
   ) {
+    if (dto.round === InterviewRoundType.HR_ROUND && currentActor.role === 'TEAM_LEADER') {
+      throw new ForbiddenException('Team Leaders can only evaluate the MR Round.');
+    }
+    if (
+      dto.round === InterviewRoundType.MR_ROUND &&
+      currentActor.role !== 'SUPER_ADMIN' &&
+      currentActor.role !== 'TEAM_LEADER'
+    ) {
+      throw new ForbiddenException('Only Team Leaders or Management (MR) can evaluate the MR Round.');
+    }
+
+    const actorUserId = currentActor.id;
     const candidate = await this.getCandidateById(candidateId);
 
     // 1. Guard against re-evaluating already finalized candidates
@@ -667,6 +753,10 @@ export class RecruitmentService {
     // Dispatch role-targeted in-app notifications (no internal emails)
     if (dto.round === InterviewRoundType.HR_ROUND) {
       if (dto.result === RoundEvaluationResult.PASSED) {
+        void this.whatsAppService.sendText(
+          updatedCandidate.phone,
+          `Hi ${updatedCandidate.fullName}, congratulations! You have cleared the HR Round for ${updatedCandidate.appliedRole} at Mark Anthony Ventures and have been moved to the MR Round.`,
+        );
         await this.notificationsService.notifyRoles(
           [Role.SUPER_ADMIN, Role.HR_ADMIN, Role.HR_COORDINATOR],
           {
@@ -802,7 +892,7 @@ export class RecruitmentService {
    * Runs every 5 minutes: dispatches candidate rejection emails 1 hour after
    * HR or MR round rejection.
    */
-  @Cron(process.env.CRON_RECRUITMENT_REJECTION_EMAIL || '*/5 * * * *')
+  @Cron(process.env.CRON_RECRUITMENT_REJECTION_EMAIL || '*/5 * * * *', { timeZone: APP_TIMEZONE })
   async processDelayedRejectionEmails() {
     if (!this.mailService.isConfigured()) return;
 

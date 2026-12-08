@@ -59,6 +59,11 @@ export class CreateEmployeeDto {
   @IsOptional()
   jobTitle?: string;
 
+  @ApiPropertyOptional({ example: 'FULL_TIME', enum: ['FULL_TIME', 'INTERN'] })
+  @IsString()
+  @IsOptional()
+  employmentType?: string;
+
   @ApiPropertyOptional({ example: '2026-01-15' })
   @IsDateString()
   @IsOptional()

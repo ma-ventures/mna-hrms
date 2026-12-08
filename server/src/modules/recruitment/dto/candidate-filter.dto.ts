@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { RecruitmentDepartment, CandidateRecruitmentStatus } from '@prisma/client';
 
 export class CandidateFilterDto {
@@ -32,4 +33,18 @@ export class CandidateFilterDto {
   @IsString()
   @IsOptional()
   teamLeaderName?: string;
+
+  @ApiPropertyOptional({ description: 'Page number (1-indexed)' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
+
+  @ApiPropertyOptional({ description: 'Items per page' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  limit?: number;
 }

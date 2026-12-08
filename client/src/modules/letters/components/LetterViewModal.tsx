@@ -196,6 +196,11 @@ export function LetterViewModal({
                               email: letter.recipientEmail,
                               phone: letter.recipientPhone || '',
                               jobTitle: letter.designation,
+                              employmentType:
+                                letter.probationMonths === 0 ||
+                                (letter.designation || '').toLowerCase().includes('intern')
+                                  ? 'INTERN'
+                                  : 'FULL_TIME',
                               departmentName: letter.department,
                               salary: letter.monthlyGross
                                 ? String(Math.round(letter.monthlyGross))

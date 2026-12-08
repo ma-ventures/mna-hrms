@@ -42,4 +42,13 @@ export const leaveApi = {
 
   cancelLeave: (id: string) =>
     httpClient.patch<LeaveRequest>(`/leave/requests/${id}/cancel`),
+
+  getHolidays: () =>
+    httpClient.get<Array<{ id: string; date: string; title: string }>>('/leave/holidays'),
+
+  createHoliday: (payload: { date: string; endDate?: string; title: string }) =>
+    httpClient.post<{ id: string; date: string; title: string }>('/leave/holidays', payload),
+
+  deleteHoliday: (id: string) =>
+    httpClient.delete<{ success: boolean }>(`/leave/holidays/${id}`),
 };

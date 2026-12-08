@@ -1,4 +1,7 @@
+import { Pagination } from '../../components/ui/Pagination';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo } from 'react';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   Users,
   Calendar,
@@ -61,7 +64,8 @@ export function RecruitmentPipeline() {
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedDept, setSelectedDept] = useState<'ALL' | RecruitmentDepartment>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const searchQuery = useDebouncedValue(searchInput);
   const [viewMode, setViewMode] = useState<'KANBAN' | 'LIST'>('KANBAN');
 
   // Modals
@@ -70,6 +74,9 @@ export function RecruitmentPipeline() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [candidatePage, setCandidatePage] = useState(1);
+  const [candidateTotal, setCandidateTotal] = useState(0);
+  const CANDIDATE_PAGE_SIZE = 10;
 
   useEffect(() => {
     void loadData();
@@ -84,7 +91,11 @@ export function RecruitmentPipeline() {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('hrms:new-notification', handleFocus);
     };
-  }, [selectedDate, isTeamLeader, user?.id]);
+  }, [selectedDate, isTeamLeader, user?.id, candidatePage, selectedDept, selectedStatus, searchQuery]);
+
+  useEffect(() => {
+    setCandidatePage(1);
+  }, [selectedDate, selectedDept, selectedStatus, searchQuery]);
 
   const loadData = async (silent = false) => {
     try {
@@ -95,11 +106,20 @@ export function RecruitmentPipeline() {
         ? { teamLeaderId: user.id, teamLeaderName: user.name }
         : undefined;
 
-      const [candsData, statsData] = await Promise.all([
-        recruitmentApi.getCandidates({ visitDate: dateParam, ...tlParams }),
+      const [candsRes, statsData] = await Promise.all([
+        recruitmentApi.getCandidatesPage({
+          visitDate: dateParam,
+          ...tlParams,
+          department: selectedDept === 'ALL' ? undefined : selectedDept,
+          status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+          search: searchQuery.trim() || undefined,
+          page: candidatePage,
+          limit: CANDIDATE_PAGE_SIZE,
+        }),
         recruitmentApi.getStats({ visitDate: dateParam, ...tlParams }),
       ]);
-      setCandidates(candsData || []);
+      setCandidates(candsRes.data || []);
+      setCandidateTotal(candsRes.total ?? 0);
       setStats(statsData);
     } catch (err: any) {
       if (!silent) {
@@ -318,13 +338,17 @@ export function RecruitmentPipeline() {
         {/* 5 Core Metrics Cards */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           {/* Card 1: Total Walk-Ins */}
-          <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
             <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
               Total Walk-Ins Came
             </span>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-slate-900 dark:text-white">
-                {displayStats?.totalWalkIns ?? filteredCandidates.length}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.totalWalkIns ?? filteredCandidates.length
+                )}
               </span>
               <span className="text-[10px] font-semibold text-slate-500">Candidates</span>
             </div>
@@ -336,13 +360,17 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 2: Candidates in HR Round */}
-          <div className="p-3.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
             <span className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300 block">
               In HR Round
             </span>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-sky-900 dark:text-sky-100">
-                {displayStats?.stages.inHrRound ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.stages.inHrRound ?? 0
+                )}
               </span>
               <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-300">
                 Round 1
@@ -354,13 +382,17 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 3: In MR Round */}
-          <div className="p-3.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
             <span className="text-[10px] font-bold uppercase text-indigo-700 dark:text-indigo-300 block">
               In MR Round
             </span>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-indigo-900 dark:text-indigo-100">
-                {displayStats?.stages.inMrRound ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.stages.inMrRound ?? 0
+                )}
               </span>
               <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
                 Round 2
@@ -372,7 +404,7 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 4: Total Selected */}
-          <div className="p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
                 Selected / Hired
@@ -381,7 +413,11 @@ export function RecruitmentPipeline() {
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-2xl font-black text-emerald-900 dark:text-emerald-100">
-                {displayStats?.stages.selected ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  displayStats?.stages.selected ?? 0
+                )}
               </span>
               <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                 {displayStats?.selectionRate ?? 0}% Rate
@@ -393,10 +429,10 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Card 5: Rejections (HR vs MR) */}
-          <div className="p-3.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+          <div className="animate-card-enter p-3.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
-                Rejected ({displayStats?.rejections.totalRejected ?? 0})
+                Rejected ({loading ? '…' : displayStats?.rejections.totalRejected ?? 0})
               </span>
               <XCircle className="w-3.5 h-3.5 text-rose-600" />
             </div>
@@ -428,8 +464,8 @@ export function RecruitmentPipeline() {
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search candidate name, phone, role..."
               className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
             />
@@ -438,33 +474,35 @@ export function RecruitmentPipeline() {
           {/* Department Filter (Only Digital or Sales) */}
           <div className="flex items-center gap-1.5">
             <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-            <select
+            <SelectDropdown
               value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value as any)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-            >
-              <option value="ALL">All Departments (Digital + Sales)</option>
-              <option value="DIGITAL">Digital Department</option>
-              <option value="SALES">Sales Department</option>
-            </select>
+              onChange={(val) => setSelectedDept(val as any)}
+              className="w-56"
+              options={[
+                { value: 'ALL', label: 'All Departments (Digital + Sales)' },
+                { value: 'DIGITAL', label: 'Digital Department' },
+                { value: 'SALES', label: 'Sales Department' },
+              ]}
+            />
           </div>
 
           {/* Status Filter */}
           <div className="flex items-center gap-1.5">
             <Filter className="w-4 h-4 text-slate-400 shrink-0" />
-            <select
+            <SelectDropdown
               value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-            >
-              <option value="ALL">All Pipeline Stages</option>
-              <option value="REGISTERED">Walk-In Registered</option>
-              <option value="HR_ROUND">1. In HR Round</option>
-              <option value="MR_ROUND">2. In MR Round</option>
-              <option value="SELECTED">Selected / Hired</option>
-              <option value="REJECTED_HR">Rejected at HR Round</option>
-              <option value="REJECTED_MR">Rejected at MR Round</option>
-            </select>
+              onChange={(val) => setSelectedStatus(val)}
+              className="w-48"
+              options={[
+                { value: 'ALL', label: 'All Pipeline Stages' },
+                { value: 'REGISTERED', label: 'Walk-In Registered' },
+                { value: 'HR_ROUND', label: '1. In HR Round' },
+                { value: 'MR_ROUND', label: '2. In MR Round' },
+                { value: 'SELECTED', label: 'Selected / Hired' },
+                { value: 'REJECTED_HR', label: 'Rejected at HR Round' },
+                { value: 'REJECTED_MR', label: 'Rejected at MR Round' },
+              ]}
+            />
           </div>
         </div>
 
@@ -667,6 +705,12 @@ export function RecruitmentPipeline() {
               </tbody>
             </table>
           </div>
+          <Pagination
+            total={candidateTotal}
+            page={candidatePage}
+            pageSize={CANDIDATE_PAGE_SIZE}
+            onPageChange={setCandidatePage}
+          />
         </div>
       )}
 
