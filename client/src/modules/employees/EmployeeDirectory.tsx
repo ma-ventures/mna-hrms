@@ -267,6 +267,7 @@ export function EmployeeDirectory() {
         emergencyContactName: form.emergencyContactName.trim() || undefined,
         emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
       });
+      const newEmail = form.email.trim();
       setCreateOpen(false);
       navigate(location.pathname, { replace: true, state: null });
       setForm({
@@ -286,7 +287,7 @@ export function EmployeeDirectory() {
         emergencyContactPhone: '',
       });
       await loadDirectory();
-      notifySuccess('Employee provisioned successfully.');
+      notifySuccess(`Employee added. Their login details are being emailed to ${newEmail}.`);
     } catch (err: any) {
       const msg = err?.message || 'Failed to create employee';
       setCreateError(msg);

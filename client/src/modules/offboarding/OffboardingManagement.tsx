@@ -218,7 +218,11 @@ export function OffboardingManagement() {
           reason: reason.trim(),
           handoverNotes: handoverNotes.trim() || undefined,
         });
-        notifySuccess('Resignation / offboarding request submitted.');
+        notifySuccess(
+          isHr
+            ? 'Offboarding request created. Accept it from the list to start the notice period.'
+            : 'Resignation sent to HR. You will get a notification when HR accepts it, and your notice period starts then.',
+        );
       }
       setModalOpen(false);
       await loadOffboardings();
@@ -273,7 +277,7 @@ export function OffboardingManagement() {
         try {
           setBusyId(rec.id);
           await offboardingApi.approve(rec.id);
-          notifySuccess(`Resignation accepted for ${rec.user.name}.`);
+          notifySuccess(`Resignation accepted for ${rec.user.name}. Their notice period has started, and they have been informed by email and in the portal.`);
           await loadOffboardings();
         } catch (err: any) {
           notifyError(err, 'Failed to approve resignation.');

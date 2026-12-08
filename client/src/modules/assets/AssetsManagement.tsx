@@ -351,7 +351,7 @@ export function AssetsManagement() {
         authorizedSignedDate: assignForm.authorizedSignedDate || undefined,
       });
       setAssignTarget(null);
-      notifySuccess(`Assigned ${assignTarget.assetTag} to ${assignForm.employeeName}.`);
+      notifySuccess(`Assigned ${assignTarget.assetTag} to ${assignForm.employeeName}. They have been notified and can see it on their Assets page.`);
       await loadData();
     } catch (err) {
       notifyError(err, 'Failed to assign asset');
