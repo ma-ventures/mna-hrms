@@ -81,6 +81,8 @@ export interface PayrollRunSummary {
 
 export interface PayrollRunDetail extends PayrollRunSummary {
   payslips: PayslipItem[];
+  /** DRAFT only: payslips whose day counts no longer match current attendance. */
+  attendanceOutOfSync?: number;
 }
 
 export interface SendPayslipEmailsResponse {
