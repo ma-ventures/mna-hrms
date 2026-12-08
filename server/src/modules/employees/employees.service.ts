@@ -320,6 +320,9 @@ export class EmployeesService {
     // Dispatch HRMS login credentials email in the background so UI responds immediately
     if (this.mailService.isConfigured()) {
       const subject = 'Your Mark Anthony Ventures HRMS Login Credentials';
+      // CLIENT_URL is the web app address: localhost in development, the live
+      // site once deployed, so the link is right without changing code.
+      const loginUrl = `${(process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')}/login`;
       const text = `Dear ${created.user.name},
 
 Welcome to Mark Anthony Ventures! Your employee account has been created.
@@ -328,6 +331,8 @@ Here are your login credentials for the HRMS portal:
 - Employee ID: ${created.user.employeeId}
 - Email: ${created.user.email}
 - Password: ${plainPassword}
+
+Sign in here: ${loginUrl}
 
 You can change your password anytime after logging in once (via Forgot Password) to maintain your personal privacy. If you choose not to change it, you can continue using these credentials without any problem.
 
@@ -370,6 +375,14 @@ Mark Anthony Ventures`;
       <td style="${valueCell} border-bottom: 0;"><span style="display: inline-block; padding: 4px 12px; border: 1px dashed #072b53; border-radius: 6px; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-size: 18px; letter-spacing: 3px;">${esc(plainPassword)}</span></td>
     </tr>
   </table>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 8px 0;">
+    <tr>
+      <td style="border-radius: 8px; background: #072b53;">
+        <a href="${esc(loginUrl)}" target="_blank" style="display: inline-block; padding: 12px 28px; font-size: 14px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 8px;">Login to HRMS</a>
+      </td>
+    </tr>
+  </table>
+  <p style="margin: 0 0 20px 0; font-size: 12px; line-height: 1.6; color: #64748b;">Or open this link: <a href="${esc(loginUrl)}" target="_blank" style="color: #072b53;">${esc(loginUrl)}</a></p>
   <p style="${para}">You can change your password anytime after logging in once (via Forgot Password) to maintain your personal privacy. If you choose not to change it, you can continue using these credentials without any problem.</p>
   <p style="${para}">Best regards,<br>Shilpa Kumari.P<br>Head of Human Resource /Finance<br>Mark Anthony Ventures</p>
 </body>

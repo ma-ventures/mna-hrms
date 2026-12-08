@@ -27,6 +27,16 @@ import { assetsApi } from './assets.api';
 import { buildAssetReportHtml, downloadAssetReportFile } from './downloadAssetReport';
 import type { AssetAssignment, AssetStatus, AssetType } from './types';
 
+/**
+ * The current time as `YYYY-MM-DDTHH:mm` in the browser's own time zone, the
+ * format date and datetime-local inputs expect. toISOString() is UTC, which
+ * showed 9:30 AM at 3:00 PM IST.
+ */
+function localDateTimeValue(date = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 function statusBadge(status: AssetStatus) {
   if (status === 'AVAILABLE') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   if (status === 'ASSIGNED') return 'bg-indigo-50 text-indigo-700 border-indigo-200';
@@ -143,8 +153,8 @@ export function AssetsManagement() {
   const [returnStatus, setReturnStatus] = useState<AssetStatus>('AVAILABLE');
   const [returnNotes, setReturnNotes] = useState('');
 
-  const todayDate = new Date().toISOString().slice(0, 10);
-  const nowDateTime = new Date().toISOString().slice(0, 16);
+  const todayDate = localDateTimeValue().slice(0, 10);
+  const nowDateTime = localDateTimeValue();
 
   const [inventoryForm, setInventoryForm] = useState({
     assetType: 'LAPTOP' as AssetType,
@@ -313,7 +323,7 @@ export function AssetsManagement() {
       department: prefill?.department ?? '',
       designation: prefill?.designation ?? '',
       contactNumber: prefill?.contactNumber ?? '',
-      collectedAt: new Date().toISOString().slice(0, 16),
+      collectedAt: localDateTimeValue(),
       chargerReceived: asset.chargerReceived,
       mouseReceived: asset.mouseReceived,
       keyboardReceived: asset.keyboardReceived,

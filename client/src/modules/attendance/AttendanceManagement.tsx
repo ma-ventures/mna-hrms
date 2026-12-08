@@ -98,7 +98,7 @@ export function AttendanceManagement() {
   // Regularization Modal
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regForm, setRegForm] = useState({
-    attendanceDate: new Date().toISOString().slice(0, 10),
+    attendanceDate: istToday(),
     reason: '',
   });
   const [regError, setRegError] = useState<string | null>(null);
@@ -246,7 +246,7 @@ export function AttendanceManagement() {
         reason: regForm.reason,
       });
       setRegModalOpen(false);
-      setRegForm({ attendanceDate: new Date().toISOString().slice(0, 10), reason: '' });
+      setRegForm({ attendanceDate: istToday(), reason: '' });
       await loadData();
       notifySuccess('Request sent. Your Team Lead or HR will review it, and you will get a notification with the result.');
     } catch (err: any) {
