@@ -217,17 +217,19 @@ export function Login() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-white selection:bg-blue-100 selection:text-blue-900 font-sans">
+    // html/body/#root are overflow:hidden app-wide, so this page scrolls itself.
+    <div className="h-full w-full overflow-y-auto overscroll-contain flex flex-col lg:flex-row bg-white selection:bg-blue-100 selection:text-blue-900 font-sans">
       {/* Left Column: Mark Anthony Ventures Corporate Showcase */}
-      <div className="relative w-full lg:w-[48%] xl:w-[50%] min-h-[520px] lg:min-h-screen bg-gradient-to-br from-[#062548] via-[#072b53] to-[#041c38] flex flex-col justify-between p-8 sm:p-12 xl:p-14 overflow-hidden text-white">
+      <div className="relative w-full lg:w-[48%] xl:w-[50%] shrink-0 lg:min-h-full bg-gradient-to-br from-[#062548] via-[#072b53] to-[#041c38] flex flex-col justify-between px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-20 sm:p-10 sm:pb-20 lg:p-12 xl:p-14 overflow-hidden text-white">
         <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#133d6d] opacity-35 pointer-events-none" />
-        <div className="absolute top-36 left-16 w-12 h-12 rounded-full bg-white opacity-85 pointer-events-none" />
-        <div className="absolute bottom-28 right-14 w-28 h-28 rounded-full bg-[#123863] pointer-events-none" />
-        <div className="absolute bottom-12 left-14 w-7 h-7 rounded-full bg-white opacity-40 pointer-events-none" />
+        <div className="hidden lg:block absolute top-36 left-16 w-12 h-12 rounded-full bg-white opacity-85 pointer-events-none" />
+        <div className="hidden lg:block absolute bottom-28 right-14 w-28 h-28 rounded-full bg-[#123863] pointer-events-none" />
+        <div className="hidden lg:block absolute bottom-12 left-14 w-7 h-7 rounded-full bg-white opacity-40 pointer-events-none" />
 
-        <div className="relative z-10 flex items-center justify-between">
-          <BrandLogo size="lg" light />
-          <div className="hidden sm:flex flex-col text-right">
+        <div className="relative z-10 flex items-center justify-center lg:justify-between">
+          <div className="lg:hidden"><BrandLogo size="md" light /></div>
+          <div className="hidden lg:block"><BrandLogo size="lg" light /></div>
+          <div className="hidden lg:flex flex-col text-right">
             <span className="text-xs uppercase tracking-widest font-black text-amber-400">
               Enterprise Suite
             </span>
@@ -237,11 +239,11 @@ export function Login() {
           </div>
         </div>
 
-        <div className="relative z-10 my-auto py-6 w-full flex items-center justify-center">
+        <div className="relative z-10 my-auto py-6 w-full hidden lg:flex items-center justify-center">
           <HrmsIllustration className="scale-100 lg:scale-105" />
         </div>
 
-        <div className="relative z-10 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-300/80 pt-3 border-t border-white/10 gap-2">
+        <div className="relative z-10 hidden lg:flex flex-row items-center justify-between text-xs text-slate-300/80 pt-3 border-t border-white/10 gap-2">
           <span className="font-semibold tracking-wide">
             <strong className="text-white font-extrabold">HRMS:</strong> Human Resource Management System
           </span>
@@ -250,8 +252,9 @@ export function Login() {
       </div>
 
       {/* Right Column: Enlarged, Professional Authentication Card */}
-      <div className="relative flex-1 flex flex-col justify-center items-center px-6 py-12 sm:px-12 lg:px-16 xl:px-20 bg-white overflow-hidden min-h-screen">
-        <div className="absolute top-0 right-0 w-72 sm:w-96 h-64 sm:h-80 pointer-events-none select-none z-0">
+      <div className="relative z-10 -mt-8 sm:-mt-10 lg:mt-0 flex-1 flex flex-col justify-center-safe items-center rounded-t-[28px] lg:rounded-none px-6 pt-8 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-12 lg:px-16 xl:px-20 bg-white shadow-[0_-12px_30px_-18px_rgba(2,12,27,0.45)] lg:shadow-none overflow-hidden lg:min-h-full">
+        {/* Decorative corner wave: desktop/tablet only (on phones it collided with the form). */}
+        <div className="hidden lg:block absolute top-0 right-0 w-96 h-80 pointer-events-none select-none z-0">
           <svg
             viewBox="0 0 320 240"
             fill="none"
@@ -273,8 +276,8 @@ export function Login() {
           </svg>
         </div>
 
-        <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white rounded-3xl shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] border border-slate-100 p-8 sm:p-12">
-          <div className="text-center mb-8">
+        <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-3xl sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">
+          <div className="text-center mb-6 sm:mb-8">
             <h2
               className="text-3xl sm:text-4xl font-serif font-black text-[#072b53] tracking-tight"
               style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}
@@ -402,8 +405,8 @@ export function Login() {
       </div>
 
       {forgotOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="relative w-full max-w-md bg-white rounded-lg shadow-2xl border border-slate-200 p-7">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
+          <div className="relative w-full max-w-md max-h-full overflow-y-auto bg-white rounded-lg shadow-2xl border border-slate-200 p-5 sm:p-7 my-auto">
             <button
               type="button"
               onClick={() => setForgotOpen(false)}
@@ -533,7 +536,7 @@ export function Login() {
                     minLength={4}
                     maxLength={10}
                     required
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
+                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
                   />
                 </div>
                 <div>
@@ -548,7 +551,7 @@ export function Login() {
                     minLength={4}
                     maxLength={10}
                     required
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
+                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
                   />
                 </div>
 
@@ -572,7 +575,7 @@ export function Login() {
                     onChange={(e) => setForgotEmail(e.target.value)}
                     placeholder="name@markanthony.in"
                     required
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
+                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
                   />
                 </div>
 
