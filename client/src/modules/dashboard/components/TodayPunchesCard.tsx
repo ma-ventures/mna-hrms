@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Fingerprint, LogIn, LogOut } from 'lucide-react';
+import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
 
@@ -21,9 +21,32 @@ function timeLabel(iso?: string | null): string {
 
 function hoursLabel(hours?: number): string {
   if (!hours || hours <= 0) return '';
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
+  const totalMinutes = Math.round(hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
   return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+/**
+ * Total time in office today. With a punch-out: first punch-in to last
+ * punch-out (what payroll uses). Only a punch-in so far: time since then,
+ * ticking, marked "so far".
+ */
+function useTotalToday(rec: AttendanceMasterRecord | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  const running = Boolean(rec?.firstPunchIn && !rec.lastPunchOut);
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [running]);
+  if (!rec?.firstPunchIn) return null;
+  if (rec.lastPunchOut) {
+    const fromSpan = (new Date(rec.lastPunchOut).getTime() - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
+    return { label: hoursLabel(rec.totalWorkHours || fromSpan) || '0h 00m', running: false };
+  }
+  const since = (now - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
+  return { label: hoursLabel(since) || '0h 00m', running: true };
 }
 
 /** Latest punch of a record, for "most recent first" ordering. */
@@ -78,6 +101,7 @@ export function TodayPunchesCard({
   // The API scopes by the real role (an HR user in Employee View gets
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
+  const total = useTotalToday(mine);
 
   return (
     <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
@@ -112,12 +136,23 @@ export function TodayPunchesCard({
                 <LogOut className="w-3 h-3" /> Last Punch Out
               </div>
               <div className="text-lg font-bold text-sky-900 dark:text-sky-100">{timeLabel(mine.lastPunchOut)}</div>
-              {hoursLabel(mine.totalWorkHours) && (
-                <div className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5">
-                  {hoursLabel(mine.totalWorkHours)} worked
-                </div>
-              )}
             </div>
+            {total && (
+              <div className="col-span-2 p-3 rounded-xl bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold inline-flex items-center gap-1">
+                    <Timer className="w-3 h-3" /> Total time today
+                  </div>
+                  <div className="text-[10px] text-indigo-600/80 dark:text-indigo-300/70">
+                    {total.running ? 'Since punch-in (no punch-out yet)' : 'Punch in to last punch out'}
+                  </div>
+                </div>
+                <div className="text-lg font-bold text-indigo-900 dark:text-indigo-100 whitespace-nowrap">
+                  {total.label}
+                  {total.running && <span className="ml-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">so far</span>}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-xs text-slate-500 py-4 text-center">No punch recorded today yet.</p>
