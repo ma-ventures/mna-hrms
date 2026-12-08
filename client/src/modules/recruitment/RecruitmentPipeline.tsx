@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../auth';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { recruitmentApi } from './recruitment.api';
+import { istToday } from '../attendance/components/DailyPresenceBoard';
 import type {
   Candidate,
   CandidateStatus,
@@ -55,7 +56,7 @@ export function RecruitmentPipeline() {
   const canEvaluateMr = isSuperAdmin || isTeamLeader;
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const walkInUrl = `${window.location.origin}/walk-in`;
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = istToday();
 
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [stats, setStats] = useState<RecruitmentStats | null>(null);
@@ -80,9 +81,11 @@ export function RecruitmentPipeline() {
 
   useEffect(() => {
     void loadData();
+    // Every 30 s, and only while the tab is visible. New walk-ins still appear at
+    // once through the focus and hrms:new-notification refreshes below.
     const interval = setInterval(() => {
-      void loadData(true);
-    }, 6000);
+      if (document.visibilityState === 'visible') void loadData(true);
+    }, 30000);
     const handleFocus = () => void loadData(true);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('hrms:new-notification', handleFocus);
