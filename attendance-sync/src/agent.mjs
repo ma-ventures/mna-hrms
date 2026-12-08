@@ -240,6 +240,9 @@ async function doSync(trigger, force, requestedBy) {
       }
     }
     summary.ok = true;
+    // Stamp the finish time before saving, so the summary resent after a restart is complete.
+    summary.finishedAt = new Date().toISOString();
+    summary.durationMs = Date.now() - started.getTime();
     state.lastSummary = summary;
     await saveState(state);
   } catch (err) {
@@ -464,7 +467,7 @@ function connect() {
     let frame;
     try {
       frame = JSON.parse(raw.toString('utf8'));
-    } catch {
+    } catch { 
       log('WARN', 'Ignored non-JSON message from server.');
       return;
     }
