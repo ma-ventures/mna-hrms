@@ -36,6 +36,42 @@ export interface SmtpStatusResult {
   error?: string;
 }
 
+export interface SmtpFailureReason {
+  /** Short stable code, safe to show to users (e.g. SMTP_AUTH). */
+  code: string;
+  /** One plain-English line, with no hostnames, usernames or raw server replies. */
+  reason: string;
+}
+
+/**
+ * Classifies a nodemailer error into a safe, user-facing reason.
+ * Uses nodemailer's `code` (EAUTH, ETIMEDOUT, ...) and the SMTP `responseCode`.
+ */
+export function classifySmtpError(error: unknown): SmtpFailureReason {
+  const err = (error as { cause?: unknown })?.cause ?? error;
+  const e = (err ?? {}) as { code?: string; responseCode?: number; message?: string };
+  const code = String(e.code ?? '').toUpperCase();
+  const rc = Number(e.responseCode ?? 0);
+  const msg = String(e.message ?? '').toLowerCase();
+
+  if (code === 'EAUTH' || rc === 534 || rc === 535 || msg.includes('invalid login')) {
+    return { code: 'SMTP_AUTH', reason: 'The email server rejected our sign-in details.' };
+  }
+  if (msg.includes('certificate') || msg.includes('ssl') || msg.includes('tls') || code === 'ETLS') {
+    return { code: 'SMTP_TLS', reason: 'A secure connection to the email server could not be set up.' };
+  }
+  if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'EGREETING'].includes(code)) {
+    return { code: 'SMTP_UNREACHABLE', reason: 'Our server could not connect to the email server.' };
+  }
+  if (code === 'EENVELOPE' || rc === 550 || rc === 553 || rc === 501) {
+    return { code: 'SMTP_RECIPIENT', reason: 'The email server refused to deliver to this address.' };
+  }
+  if ([421, 450, 451, 452, 454].includes(rc) || msg.includes('rate') || msg.includes('quota')) {
+    return { code: 'SMTP_BUSY', reason: 'The email server is busy or has hit its sending limit.' };
+  }
+  return { code: 'SMTP_ERROR', reason: 'The email server returned an unexpected error.' };
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -121,7 +157,8 @@ export class MailService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to send email';
       this.logger.error(`Failed to send email: ${message}`);
-      throw new ServiceUnavailableException(`SMTP delivery failed: ${message}`);
+      // Keep the original nodemailer error as `cause` so callers can classify it.
+      throw new ServiceUnavailableException(`SMTP delivery failed: ${message}`, { cause: error });
     }
   }
 

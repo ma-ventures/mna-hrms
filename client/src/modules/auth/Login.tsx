@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
@@ -9,8 +9,71 @@ import { OtpInput } from '../../components/ui/OtpInput';
 import { authApi } from './auth.api';
 import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
+import { TypingText } from '../../components/ui/TypingText';
+import { FloatingInput } from '../../components/ui/FloatingInput';
+
+
+/**
+ * Turns a forgot-password error into a short title + one friendly line.
+ * Raw technical errors (SMTP, network, server) never reach the user as-is.
+ */
+interface FriendlyError {
+  title: string;
+  detail: string;
+  /** Safe reason from the server, e.g. "The email server rejected our sign-in details." */
+  reason?: string;
+  code?: string;
+  ref?: string;
+  hint?: string;
+}
+
+/** What to do next, per server error code. */
+const SMTP_HINTS: Record<string, string> = {
+  SMTP_AUTH: 'The HRMS email account needs its SMTP username/password (or Gmail App Password) updated.',
+  SMTP_UNREACHABLE: 'The email server host/port may be wrong, or the network is blocking it.',
+  SMTP_TLS: 'The SMTP secure/port setting may not match the email server (465 = secure, 587 = STARTTLS).',
+  SMTP_RECIPIENT: 'Check that the email address on your HRMS account is correct.',
+  SMTP_BUSY: 'Wait a few minutes and try again.',
+  SMTP_ERROR: 'Please share the code and reference below with HR or IT.',
+};
+
+function friendlyForgotError(raw: string): FriendlyError {
+  const msg = raw.trim();
+  // Newer servers send: "... Reason: <text> (Code: SMTP_X, Ref: <time>)"
+  const structured = msg.match(/Reason:\s*(.+?)\s*\(Code:\s*([A-Z_]+)(?:,\s*Ref:\s*([^)]+))?\)/);
+  if (structured) {
+    const [, reason, code, ref] = structured;
+    return {
+      title: "Couldn't send the reset code",
+      detail: 'Your account is fine. The problem is on our email side.',
+      reason,
+      code,
+      ref,
+      hint: SMTP_HINTS[code] ?? SMTP_HINTS.SMTP_ERROR,
+    };
+  }
+  const technical = /smtp|econn|etimedout|eauth|socket|tls|ssl|getaddrinfo|5\d\d |gmail|nodemailer|internal server/i;
+  if (/couldn't send the reset code|smtp|nodemailer/i.test(msg)) {
+    return {
+      title: "Couldn't send the reset code",
+      detail: 'Our email service is having trouble right now. Please try again in a few minutes, or contact HR if it keeps happening.',
+    };
+  }
+  if (/failed to fetch|network|load failed/i.test(msg)) {
+    return { title: "Can't reach the server", detail: 'Check your internet connection and try again.' };
+  }
+  if (technical.test(msg) || msg.length > 160) {
+    return { title: 'Something went wrong', detail: 'Please try again in a moment. If it keeps happening, contact HR.' };
+  }
+  if (/expired/i.test(msg)) return { title: 'Code expired', detail: msg };
+  if (/otp|code/i.test(msg) && /invalid|incorrect|wrong/i.test(msg)) return { title: 'Incorrect code', detail: msg };
+  if (/password/i.test(msg)) return { title: 'Check your password', detail: msg };
+  return { title: 'Please check and try again', detail: msg };
+}
 
 export function Login() {
+  // Subtitle starts typing once the heading has finished.
+  const [headingTyped, setHeadingTyped] = useState(false);
   const navigate = useNavigate();
   const { login, loading } = useAuth();
 
@@ -216,10 +279,24 @@ export function Login() {
               className="text-3xl sm:text-4xl font-serif font-black text-[#072b53] tracking-tight"
               style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}
             >
-              Welcome Back
+              <TypingText
+                segments={[{ text: 'Welcome Back' }]}
+                speed={70}
+                startDelay={250}
+                onDone={() => setHeadingTyped(true)}
+              />
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-2 tracking-wide">
-              Sign in to your <span className="text-[#072b53] font-bold">Human Resource Management System</span>
+            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-2 tracking-wide min-h-[1.25rem]">
+              {headingTyped && (
+                <TypingText
+                  speed={22}
+                  startDelay={120}
+                  segments={[
+                    { text: 'Sign in to your ' },
+                    { text: 'Human Resource Management System', className: 'text-[#072b53] font-bold' },
+                  ]}
+                />
+              )}
             </p>
           </div>
 
@@ -231,53 +308,36 @@ export function Login() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                Work Email Address
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                  <Mail className="w-5 h-5 stroke-[1.8]" />
-                </div>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@markanthony.in"
-                  required
-                  className="w-full pl-12 pr-4 py-3.5 rounded-lg border-2 border-slate-700 text-sm sm:text-base focus:outline-none focus:border-[#072b53] focus:ring-2 focus:ring-[#072b53]/20 transition-all placeholder:text-slate-400 font-normal bg-white text-slate-900"
-                />
-              </div>
-            </div>
+            <FloatingInput
+              label="Work Email Address"
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              icon={<Mail className="w-5 h-5 stroke-[1.8]" />}
+            />
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                Account Password
-              </label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                  <Lock className="w-5 h-5 stroke-[1.8]" />
-                </div>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your portal password"
-                  required
-                  className="w-full pl-12 pr-12 py-3.5 rounded-lg border-2 border-slate-300 text-sm sm:text-base focus:outline-none focus:border-[#072b53] focus:ring-2 focus:ring-[#072b53]/20 transition-all placeholder:text-slate-400 font-normal bg-white text-slate-900"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-5 h-5 stroke-[1.8]" />
-                  ) : (
-                    <Eye className="w-5 h-5 stroke-[1.8]" />
-                  )}
-                </button>
-              </div>
+              <FloatingInput
+                label="Account Password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                icon={<Lock className="w-5 h-5 stroke-[1.8]" />}
+                trailing={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="h-full pr-4 pl-2 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-5 h-5 stroke-[1.8]" /> : <Eye className="w-5 h-5 stroke-[1.8]" />}
+                  </button>
+                }
+              />
 
               <div className="text-right mt-2.5">
                 <button
@@ -367,11 +427,50 @@ export function Login() {
                 : 'Your password has been updated securely.'}
             </p>
 
-            {forgotError && (
-              <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-                {forgotError}
+            {forgotError && (() => {
+              const fe = friendlyForgotError(forgotError);
+              return (
+              <div
+                key={forgotError}
+                role="alert"
+                className="forgot-error mb-4 flex items-start gap-3 p-3.5 rounded-xl bg-rose-50/80 border border-rose-200"
+              >
+                <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertCircle className="w-4 h-4 stroke-[2.2]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-rose-800">{fe.title}</p>
+                  <p className="text-xs text-rose-700/90 mt-0.5 leading-relaxed">{fe.detail}</p>
+                  {fe.reason && (
+                    <div className="mt-2.5 rounded-lg bg-white/70 border border-rose-100 px-2.5 py-2 space-y-1">
+                      <p className="text-[11px] text-slate-700 leading-snug">
+                        <span className="font-semibold text-slate-900">What happened: </span>
+                        {fe.reason}
+                      </p>
+                      {fe.hint && (
+                        <p className="text-[11px] text-slate-600 leading-snug">
+                          <span className="font-semibold text-slate-900">Fix: </span>
+                          {fe.hint}
+                        </p>
+                      )}
+                      <p className="pt-0.5 text-[10px] font-mono text-slate-400 select-all">
+                        {fe.code}
+                        {fe.ref && ` · ${fe.ref}`}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setForgotError('')}
+                  aria-label="Dismiss"
+                  className="p-1 -m-1 rounded-md text-rose-400 hover:text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
-            )}
+              );
+            })()}
 
             {forgotStep === 'DONE' ? (
               <div className="p-4 rounded-lg bg-emerald-50 text-emerald-800 text-xs font-semibold flex items-center gap-2.5 border border-emerald-200">
