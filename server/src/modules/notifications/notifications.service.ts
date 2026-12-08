@@ -19,6 +19,21 @@ export interface NotificationPayload {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
+  /**
+   * One delivery route per notification. The open app asks for notifications
+   * every 5 s; if this user's app asked within PUSH_SKIP_IF_POLLED_SECONDS
+   * (default 15), it will show the new one itself on its next check, so no
+   * push is sent. Push only goes out when the app is closed or asleep.
+   */
+  private readonly lastPollAt = new Map<string, number>();
+
+  private appIsPolling(userId: string): boolean {
+    const raw = Number(process.env.PUSH_SKIP_IF_POLLED_SECONDS);
+    const windowMs = (Number.isFinite(raw) && raw >= 0 ? raw : 15) * 1000;
+    const last = this.lastPollAt.get(userId);
+    return last !== undefined && Date.now() - last < windowMs;
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
@@ -26,6 +41,7 @@ export class NotificationsService {
   ) {}
 
   async getMyNotifications(userId: string) {
+    this.lastPollAt.set(userId, Date.now());
     try {
       const [items, unreadCount] = await Promise.all([
         this.prisma.portalNotification.findMany({
@@ -94,13 +110,15 @@ export class NotificationsService {
           link: payload.link,
         },
       });
-      this.pushService.sendToUsers([userId], {
-        title: payload.title,
-        body: payload.message,
-        link: payload.link,
-        type: payload.type,
-        id: created.id,
-      });
+      if (!this.appIsPolling(userId)) {
+        this.pushService.sendToUsers([userId], {
+          title: payload.title,
+          body: payload.message,
+          link: payload.link,
+          type: payload.type,
+          id: created.id,
+        });
+      }
       return created;
     } catch (err: any) {
       this.logger.warn(`Failed to create notification for user ${userId}: ${err?.message}`);

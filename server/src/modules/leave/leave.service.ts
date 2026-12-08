@@ -1164,6 +1164,22 @@ export class LeaveService {
     });
     // The day is a working day again, so leaves across it count it once more.
     await this.resyncLeavesAfterHolidayChange(deleted.date, deleted.date, actorUserId);
+
+    const activeUsers = await this.prisma.user.findMany({
+      where: { isArchived: false },
+      select: { id: true },
+    });
+    const dateText = deleted.date.toISOString().slice(0, 10).split('-').reverse().join('-');
+    await Promise.all(
+      activeUsers.map((u) =>
+        this.notificationsService.notifyUser(u.id, {
+          title: 'Company Holiday Removed',
+          message: `${deleted.title} on ${dateText} is no longer a company holiday. It is a working day now.`,
+          type: 'HOLIDAY_REMOVED',
+          link: '/leave',
+        }),
+      ),
+    );
     return { success: true };
   }
 }

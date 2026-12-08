@@ -8,14 +8,21 @@ self.addEventListener('push', (event) => {
   }
   const title = data.title || 'MA HRMS';
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: data.body || '',
-      icon: '/pwa/icon-192.png',
-      badge: '/pwa/icon-192.png',
-      tag: data.tag || undefined,
-      renotify: Boolean(data.tag),
-      data: { url: data.url || '/' },
-    }),
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // Open HRMS tabs refresh their list right away (instead of waiting for a poll).
+      wins.forEach((w) => w.postMessage({ type: 'hrms:push' }));
+      // HRMS is on screen: it shows its own in-app card, so no second system notification.
+      if (wins.some((w) => w.visibilityState === 'visible')) return;
+      await self.registration.showNotification(title, {
+        body: data.body || '',
+        icon: '/pwa/icon-192.png',
+        badge: '/pwa/icon-192.png',
+        tag: data.tag || undefined,
+        renotify: Boolean(data.tag),
+        data: { url: data.url || '/' },
+      });
+    })(),
   );
 });
 

@@ -30,7 +30,8 @@ const pushTtlSeconds = () => {
 /**
  * Web Push (browser + installed PWA notifications) via VAPID.
  *
- * Needs VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT in .env
+ * Off by default. Needs PUSH_ENABLED=true plus VAPID_PUBLIC_KEY,
+ * VAPID_PRIVATE_KEY and VAPID_SUBJECT in .env
  * (generate a pair with `npx web-push generate-vapid-keys`). Without them,
  * push is simply off and in-app notifications keep working.
  *
@@ -46,6 +47,12 @@ export class PushService implements OnModuleInit {
   constructor(private readonly prisma: PrismaService) {}
 
   onModuleInit() {
+    // Off unless PUSH_ENABLED=true: the open app's 5 s polling delivers
+    // notifications; push (alerts while HRMS is closed) is switched on later.
+    if (process.env.PUSH_ENABLED?.trim().toLowerCase() !== 'true') {
+      this.logger.log('Web Push: OFF (PUSH_ENABLED is not true)');
+      return;
+    }
     const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
     const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
     const subject = process.env.VAPID_SUBJECT?.trim() || 'mailto:hr@markanthony.in';

@@ -37,6 +37,11 @@ type Popup =
   | { kind: 'summary'; key: number; count: number }
   | { kind: 'notification'; key: number; item: PortalNotification };
 
+/**
+ * The bell asks the server every 5 s while HRMS is open. The server skips the
+ * push for anyone whose app asked in the last few seconds (the poll shows it),
+ * and pushes only when the app is closed or asleep: one route per notification.
+ */
 const POLL_MS = 5000;
 const GREETING_MS = 3200;
 const SUMMARY_MS = 5500;
@@ -52,7 +57,7 @@ async function showDesktopAlert(n: PortalNotification, onOpen: (n: PortalNotific
     body: n.message,
     icon: '/pwa/icon-192.png',
     badge: '/pwa/icon-192.png',
-    tag: n.id,
+    tag: `hrms-${n.id}`, // same tag as a push for it, so the two never stack
     data: { url: n.link || '/' },
   };
   try {
@@ -224,8 +229,9 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
           list.forEach((n) => seen.add(n.id));
           if (fresh.length > 0) {
             ring();
-            // Tab in the background: also pop a desktop alert (unless Web Push already sends one).
-            if (document.visibilityState === 'hidden' && pushStateRef.current !== 'on') {
+            // Tab in the background: pop the system alert ourselves. The server
+            // skipped the push because this tab is still checking in.
+            if (document.visibilityState === 'hidden') {
               fresh.slice(0, 3).forEach((n) => void showDesktopAlert(n, (x) => openItemRef.current(x)));
             }
             if (toastRecentlyShown()) {
@@ -247,12 +253,34 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
     };
 
     void fetchNotifications();
-    const timer = window.setInterval(fetchNotifications, POLL_MS);
-    window.addEventListener('focus', fetchNotifications);
+    let lastFetchAt = Date.now();
+    const timer = window.setInterval(() => {
+      lastFetchAt = Date.now();
+      void fetchNotifications();
+    }, POLL_MS);
+    const fetchNow = () => {
+      // Focus + visibilitychange often fire together; one request is enough.
+      if (Date.now() - lastFetchAt < 1000) return;
+      lastFetchAt = Date.now();
+      void fetchNotifications();
+    };
+    const onVisibility = () => document.visibilityState === 'visible' && fetchNow();
+    // A push arrived (push-sw.js tells open tabs): fetch now instead of waiting.
+    const onSwMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'hrms:push') {
+        lastFetchAt = 0;
+        fetchNow();
+      }
+    };
+    window.addEventListener('focus', fetchNow);
+    document.addEventListener('visibilitychange', onVisibility);
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
     return () => {
       active = false;
       window.clearInterval(timer);
-      window.removeEventListener('focus', fetchNotifications);
+      window.removeEventListener('focus', fetchNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
       window.clearTimeout(popupTimerRef.current);
     };
   }, [user.id, showPopup]);
@@ -646,8 +674,6 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
                   </button>
                 )}
               </span>
-            ) : pushState === 'server-off' ? (
-              <span className="text-[11px] text-slate-400">Device alerts aren't set up on the server yet</span>
             ) : pushState === 'unsupported' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? (
               <span className="text-[11px] text-amber-600 dark:text-amber-400 leading-snug">
                 {window.isSecureContext

@@ -25,9 +25,22 @@ describe('PushService', () => {
     sendNotification.mockReset();
     process.env.VAPID_PUBLIC_KEY = 'pub';
     process.env.VAPID_PRIVATE_KEY = 'priv';
+    process.env.PUSH_ENABLED = 'true';
   });
   afterEach(() => {
     process.env = { ...env };
+  });
+
+  it('stays off by default (PUSH_ENABLED not set), even with keys', async () => {
+    delete process.env.PUSH_ENABLED;
+    const prisma = makePrisma([{ id: '1', endpoint: 'https://p/1', p256dh: 'k', auth: 'a' }]);
+    const svc = new PushService(prisma as never);
+    svc.onModuleInit();
+    svc.sendToUsers(['u1'], { title: 't', body: 'b' });
+    await flush();
+    expect(svc.isEnabled).toBe(false);
+    expect(svc.publicKey).toBeNull();
+    expect(sendNotification).not.toHaveBeenCalled();
   });
 
   it('stays off and sends nothing without VAPID keys', async () => {
