@@ -341,9 +341,9 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 /* ── Floating label input (login) ────────────────────────────────── */
 /* Floated (focused or filled): label sits on the top border, small. */
 .floating-label {
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  transform: translate(0, -50%) scale(0.85);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  transform: translate(0, -50%) scale(0.78);
   transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1), color 0.2s ease, top 0.2s cubic-bezier(0.25, 1, 0.5, 1);
   white-space: nowrap;
 }
@@ -356,9 +356,6 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 }
 .floating-field[data-icon] .peer:placeholder-shown:not(:focus) ~ .floating-label {
   transform: translate(2rem, -50%) scale(1);
-}
-@media (min-width: 640px) {
-  .floating-label { font-size: 1rem; line-height: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .floating-label { transition: color 0.2s ease; }
@@ -373,3 +370,15 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 }
 .forgot-error { animation: forgotErrorIn 0.38s cubic-bezier(0.25, 1, 0.5, 1) both; }
 @media (prefers-reduced-motion: reduce) { .forgot-error { animation: none; } }
+
+/* ── PWA update prompt ───────────────────────────────────────────── */
+@keyframes pwaUpdateIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.pwa-update { animation: pwaUpdateIn 0.28s cubic-bezier(0.25, 1, 0.5, 1) both; }
+@media (prefers-reduced-motion: reduce) { .pwa-update { animation: none; } }
+
+/* ── PWA install prompt (phones) ─────────────────────────────────── */
+@keyframes pwaInstallIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes pwaInstallOut { to { opacity: 0; transform: translateY(24px); } }
+.pwa-install { animation: pwaInstallIn 0.32s cubic-bezier(0.25, 1, 0.5, 1) both; }
+.pwa-install.pwa-install-out { animation: pwaInstallOut 0.2s ease-in both; }
+@media (prefers-reduced-motion: reduce) { .pwa-install, .pwa-install.pwa-install-out { animation: none; } }

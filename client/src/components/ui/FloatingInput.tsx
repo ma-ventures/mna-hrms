@@ -27,7 +27,7 @@ export const FloatingInput = forwardRef<HTMLInputElement, FloatingInputProps>(fu
         id={inputId}
         // A single space keeps :placeholder-shown true while the field is empty.
         placeholder=" "
-        className={`peer w-full ${icon ? 'pl-12' : 'pl-4'} ${trailing ? 'pr-12' : 'pr-4'} py-3.5 rounded-lg border-2 border-slate-300 bg-white text-slate-900 text-sm sm:text-base font-normal transition-[border-color,box-shadow] duration-200 hover:border-slate-400 focus:outline-none focus:border-[#072b53] focus:ring-2 focus:ring-[#072b53]/20`}
+        className={`peer w-full ${icon ? 'pl-12' : 'pl-4'} ${trailing ? 'pr-12' : 'pr-4'} py-3.5 rounded-lg border-2 border-slate-300 bg-white text-slate-900 text-base font-normal transition-[border-color,box-shadow] duration-200 hover:border-slate-400 focus:outline-none focus:border-[#072b53] focus:ring-2 focus:ring-[#072b53]/20`}
         {...props}
       />
       {icon && (
