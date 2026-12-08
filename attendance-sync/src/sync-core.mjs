@@ -84,8 +84,10 @@ function isAlive(pid) {
   }
 }
 
-/** read-device.ps1 exit code when FK_ConnectNet fails (device busy or offline). */
+/** read-device.ps1 exit codes worth retrying: connect failed (busy/offline), download broke off (ret=-4 etc.). */
 const EXIT_CONNECT_FAILED = 3;
+const EXIT_LOAD_FAILED = 4;
+const RETRYABLE = new Set([EXIT_CONNECT_FAILED, EXIT_LOAD_FAILED]);
 const BUSY_RETRIES = Number(process.env.DEVICE_BUSY_RETRIES || 3);
 const BUSY_RETRY_DELAY_MS = Number(process.env.DEVICE_BUSY_RETRY_SECONDS || 20) * 1000;
 
@@ -105,12 +107,44 @@ export async function readPunchesFromDevice(since, log = () => {}) {
       try {
         return await readOnce(since, log);
       } catch (err) {
-        if (err?.code !== EXIT_CONNECT_FAILED || attempt > BUSY_RETRIES) throw err;
-        log(`Device busy or unreachable (another program such as CP TAMs may be using it). Retry ${attempt}/${BUSY_RETRIES} in ${BUSY_RETRY_DELAY_MS / 1000}s...`);
+        if (!RETRYABLE.has(err?.code) || attempt > BUSY_RETRIES) throw err;
+        const why =
+          err.code === EXIT_LOAD_FAILED
+            ? 'Download from the device broke off (network hiccup)'
+            : 'Device busy or unreachable (another program such as CP TAMs may be using it)';
+        log(`${why}. Retry ${attempt}/${BUSY_RETRIES} in ${BUSY_RETRY_DELAY_MS / 1000}s...`);
         await new Promise((r) => setTimeout(r, BUSY_RETRY_DELAY_MS));
       }
     }
   });
+}
+
+/**
+ * How many punches the device stores (under a second, no download). Returns
+ * null if the device can't say, so the caller falls back to a full read.
+ */
+export async function readDeviceLogCount(log = () => {}) {
+  try {
+    return await withDeviceLock(async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const { stdout } = await execFileAsync(
+            PS32,
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'read-device.ps1'), '-CountOnly'],
+            { timeout: 30_000, windowsHide: true },
+          );
+          const m = /COUNT,(\d+)/.exec(stdout);
+          return m ? Number(m[1]) : null;
+        } catch (err) {
+          if (err?.code !== EXIT_CONNECT_FAILED || attempt > BUSY_RETRIES) throw err;
+          await new Promise((r) => setTimeout(r, BUSY_RETRY_DELAY_MS));
+        }
+      }
+    });
+  } catch (err) {
+    log(`Could not read the device's punch count (${String(err?.message || err).split('\n')[0]}); doing a full read.`);
+    return null;
+  }
 }
 
 async function readOnce(since, log) {

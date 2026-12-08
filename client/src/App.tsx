@@ -18,6 +18,7 @@ import { LettersManagement } from './modules/letters';
 import { OffboardingManagement } from './modules/offboarding';
 import { AssetsManagement } from './modules/assets';
 import { AuditLogs } from './modules/audit';
+import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -239,6 +240,7 @@ export default function App() {
   return (
     <AuthProvider>
       <AppRoutes />
+      <SessionEndedScreen />
       <ToastContainer
         position="top-right"
         autoClose={3500}

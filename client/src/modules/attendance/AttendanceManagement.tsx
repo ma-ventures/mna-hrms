@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { useAuth } from '../auth';
-import { attendanceApi } from './attendance.api';
+import { attendanceApi, type LateRule } from './attendance.api';
 import type {
   AttendanceMasterRecord,
   AttendanceRawLog,
@@ -75,6 +75,11 @@ export function AttendanceManagement() {
   const [siteVisits, setSiteVisits] = useState<SiteVisitRecord[]>([]);
   const [regularizations, setRegularizations] = useState<AttendanceRegularization[]>([]);
   const [loading, setLoading] = useState(true);
+  const [latePolicy, setLatePolicy] = useState<{ mine: LateRule; sales: LateRule; default: LateRule } | null>(null);
+
+  useEffect(() => {
+    attendanceApi.getLatePolicy().then(setLatePolicy).catch(() => setLatePolicy(null));
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -306,8 +311,18 @@ export function AttendanceManagement() {
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {canReviewReg && !employeeMode
-              ? 'Immutable Tier 1 punch logs, field sales GPS site visits, 09:45 AM latecomer engine & leave-synced reconciliation.'
-              : 'Your attendance comes from the office biometric device. No punch by 9:45 AM is marked late.'}
+              ? `Immutable Tier 1 punch logs, field sales GPS site visits, latecomer engine & leave-synced reconciliation.${
+                  latePolicy
+                    ? ` Late after ${latePolicy.default.cutoffLabel} (Sales: after ${latePolicy.sales.cutoffLabel}).`
+                    : ''
+                }`
+              : `Your attendance comes from the office biometric device.${
+                  latePolicy
+                    ? ` Office starts at ${latePolicy.mine.startLabel}${
+                        latePolicy.mine.graceMinutes ? ` (${latePolicy.mine.graceMinutes} min grace)` : ''
+                      }; a first punch after ${latePolicy.mine.cutoffLabel} is marked late.`
+                    : ' A first punch after your start time is marked late.'
+                }`}
           </p>
         </div>
 

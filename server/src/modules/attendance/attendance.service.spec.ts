@@ -195,6 +195,75 @@ describe('AttendanceService', () => {
       expect(past).toBe(AttendanceStatus.HALF_DAY);
       expect(current).toBe(AttendanceStatus.PRESENT);
     });
+
+    it('marks late against each person\'s own start time: Sales 10:00, others 9:30 + 5 min', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'u-dig', employeeId: 'MNA0001', employee: { department: { name: 'Digital' } }, team: null },
+        { id: 'u-sal', employeeId: 'MNA0002', employee: { department: { name: 'Sales' } }, team: null },
+      ]);
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      const day = (enroll: string, time: string) => ({ enroll, date: '2026-12-01', times: [time, '18:30:00'] });
+      const lateFor = async (enroll: string, time: string) => {
+        prisma.attendanceMaster.upsert.mockClear();
+        await service.ingestBiometricDays([day(enroll, time)]);
+        return prisma.attendanceMaster.upsert.mock.calls[0][0].update.isLate;
+      };
+      expect(await lateFor('1', '09:35:59')).toBe(false); // within grace
+      expect(await lateFor('1', '09:36:00')).toBe(true);
+      expect(await lateFor('2', '09:50:00')).toBe(false); // Sales: fine until 10:00
+      expect(await lateFor('2', '10:00:59')).toBe(false);
+      expect(await lateFor('2', '10:01:00')).toBe(true);
+    });
+
+    describe('latecomer scan', () => {
+      const users = [
+        { id: 'u-dig', employeeId: 'MNA0001', employee: { department: { name: 'Digital' } }, team: null },
+        { id: 'u-sal', employeeId: 'MNA0002', employee: { department: { name: 'Sales' } }, team: null },
+      ];
+      const runAt = async (istTime: string) => {
+        // 2026-12-02 is a Wednesday: a working day for both groups.
+        vi.setSystemTime(new Date(`2026-12-02T${istTime}:00+05:30`));
+        prisma.user.findMany.mockResolvedValue(users);
+        prisma.attendanceRawLog.count.mockResolvedValue(0);
+        prisma.attendanceMaster.findUnique.mockResolvedValue(null);
+        prisma.attendanceMaster.upsert.mockClear();
+        await service.runLatecomerScan();
+        return prisma.attendanceMaster.upsert.mock.calls.map(([a]) => [a.where.userId_attendanceDate.userId, a.update.remarks]);
+      };
+
+      it('flags others after 9:35 but leaves Sales until after 10:00', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+          (prisma as any).companyHoliday = { findUnique: vi.fn().mockResolvedValue(null) };
+          expect(await runAt('09:35')).toEqual([]);
+          expect(await runAt('09:40')).toEqual([['u-dig', 'Latecomer Alert (No punch by 9:35 AM)']]);
+          expect(await runAt('10:05')).toEqual([
+            ['u-dig', 'Latecomer Alert (No punch by 9:35 AM)'],
+            ['u-sal', 'Latecomer Alert (No punch by 10:00 AM)'],
+          ]);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('does not re-flag someone an earlier run already flagged', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+          (prisma as any).companyHoliday = { findUnique: vi.fn().mockResolvedValue(null) };
+          vi.setSystemTime(new Date('2026-12-02T10:30:00+05:30'));
+          prisma.user.findMany.mockResolvedValue(users);
+          prisma.attendanceRawLog.count.mockResolvedValue(0);
+          prisma.attendanceMaster.findUnique.mockResolvedValue({ isLate: true, status: 'ABSENT', firstPunchIn: null });
+          prisma.attendanceMaster.upsert.mockClear();
+          const res = await service.runLatecomerScan();
+          expect(res.flaggedCount).toBe(0);
+          expect(prisma.attendanceMaster.upsert).not.toHaveBeenCalled();
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
   });
 
 });

@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
 import { AuthService } from './auth.service.js';
+import type { AuthSessionService } from './auth-session.service.js';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -63,6 +64,13 @@ describe('AuthService', () => {
         isConfigured: vi.fn().mockReturnValue(false),
         sendMail: vi.fn(),
       } as unknown as MailService,
+      // Behaves as if the auth_sessions table doesn't exist: legacy single-session path.
+      {
+        create: vi.fn().mockResolvedValue(false),
+        rotate: vi.fn().mockResolvedValue(false),
+        end: vi.fn().mockResolvedValue(false),
+        endAll: vi.fn().mockResolvedValue(false),
+      } as unknown as AuthSessionService,
     );
   });
 
@@ -95,6 +103,60 @@ describe('AuthService', () => {
         actionType: 'LOGIN',
       }),
     );
+  });
+
+  describe('single-device sign-in', () => {
+    const activeUser = async () => ({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'admin@markanthony.in',
+      name: 'Super Admin',
+      passwordHash: await bcrypt.hash('Secret@123', 4),
+      role: Role.SUPER_ADMIN,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+    });
+    const withSessions = () => {
+      const sessions = {
+        create: vi.fn().mockResolvedValue(true),
+        endOthers: vi.fn().mockResolvedValue(undefined),
+      };
+      const svc = new AuthService(
+        prisma as unknown as PrismaService,
+        jwtService as unknown as JwtService,
+        auditService as unknown as AuditService,
+        { isConfigured: vi.fn().mockReturnValue(false), sendMail: vi.fn() } as unknown as MailService,
+        sessions as unknown as AuthSessionService,
+      );
+      return { svc, sessions };
+    };
+    const saved = process.env.SINGLE_DEVICE_LOGIN;
+    afterEach(() => {
+      if (saved === undefined) delete process.env.SINGLE_DEVICE_LOGIN;
+      else process.env.SINGLE_DEVICE_LOGIN = saved;
+    });
+
+    it('signing in ends the other devices and ties both tokens to the new session', async () => {
+      delete process.env.SINGLE_DEVICE_LOGIN;
+      prisma.user.findUnique.mockResolvedValue(await activeUser());
+      prisma.user.update.mockResolvedValue({});
+      const { svc, sessions } = withSessions();
+      await svc.login({ email: 'admin@markanthony.in', password: 'Secret@123' }, {});
+      const sessionId = sessions.create.mock.calls[0][3];
+      expect(sessionId).toEqual(expect.any(String));
+      expect(sessions.endOthers).toHaveBeenCalledWith('user-1', sessionId);
+      const payloads = jwtService.signAsync.mock.calls.slice(-2).map((c) => c[0] as { sid?: string });
+      expect(payloads.every((pl) => pl.sid === sessionId)).toBe(true);
+    });
+
+    it('SINGLE_DEVICE_LOGIN=false keeps the other devices signed in', async () => {
+      process.env.SINGLE_DEVICE_LOGIN = 'false';
+      prisma.user.findUnique.mockResolvedValue(await activeUser());
+      prisma.user.update.mockResolvedValue({});
+      const { svc, sessions } = withSessions();
+      await svc.login({ email: 'admin@markanthony.in', password: 'Secret@123' }, {});
+      expect(sessions.endOthers).not.toHaveBeenCalled();
+    });
   });
 
   it('should reject invalid password with UnauthorizedException', async () => {

@@ -164,12 +164,19 @@ export class AttendanceController {
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
   @RequirePermissions('attendance:latecomer_control')
   @Post('latecomer-scan')
-  @ApiOperation({ summary: 'Manually trigger 09:45 AM latecomer scan (HR Admin / SuperAdmin)' })
+  @ApiOperation({ summary: 'Manually run the latecomer scan now: flags people past their own start time + grace with no punch (HR Admin / SuperAdmin)' })
   runLatecomerScan(@CurrentUser() actor: AuthenticatedUser, @Req() req: Request) {
     return this.attendanceService.runLatecomerScan({
       actorUserId: actor.id,
       meta: this.extractMeta(req),
     });
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Get('late-policy')
+  @ApiOperation({ summary: "When the signed-in user's first punch counts as late (from .env), plus both groups" })
+  getLatePolicy(@CurrentUser() user: AuthenticatedUser) {
+    return this.attendanceService.getLatePolicy(user.id);
   }
 
   private extractMeta(req: Request): RequestMeta {

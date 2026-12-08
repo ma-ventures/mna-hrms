@@ -22,6 +22,9 @@ export class AuthUserViewDto {
 
   @ApiProperty({ required: false, description: 'True when employee is in 7-day post-offboarding download-only window' })
   isOffboardedGraceAccess?: boolean;
+
+  @ApiProperty({ required: false, nullable: true, description: 'Profile photo (https URL or small data URL)' })
+  photoUrl?: string | null;
 }
 
 export class AuthTokensResponseDto {

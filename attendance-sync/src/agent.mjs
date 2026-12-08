@@ -26,7 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import crypto from 'node:crypto';
-import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, LOOKBACK_DAYS, readPunchesFromDevice } from './sync-core.mjs';
+import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, LOOKBACK_DAYS, readDeviceLogCount, readPunchesFromDevice } from './sync-core.mjs';
 
 const VERSION = '2.0.0';
 const AGENT_WS_PATH = '/ws/attendance-agent';
@@ -40,6 +40,14 @@ let WS_URL = '';
 const AGENT_KEY = (process.env.ATTENDANCE_AGENT_KEY || '').trim();
 const AGENT_ID = (process.env.AGENT_ID || 'windows-node').trim();
 const EVERY_MIN = Math.max(1, Number(process.env.SYNC_EVERY_MINUTES || 15));
+/**
+ * A sync first asks the device how many punches it stores (under a second).
+ * Same count as the last full read = nothing new, so the ~30 s download is
+ * skipped. A full read still happens at least this often, and after midnight,
+ * in case the device's memory is full and old punches are being overwritten
+ * (then the count stops changing).
+ */
+const FULL_READ_EVERY_MS = Math.max(5, Number(process.env.FULL_READ_EVERY_MINUTES || 60)) * 60_000;
 const MANUAL_MIN_GAP_MS = Number(process.env.MANUAL_SYNC_MIN_GAP_SECONDS || 30) * 1000;
 const MAX_FRAME = 16 * 1024; // largest frame accepted FROM the server
 const DAYS_PER_BATCH = 200; // employee-days per upload frame (server caps at 500)
@@ -209,37 +217,63 @@ async function doSync(trigger, force, requestedBy) {
   try {
     const state = await loadState();
     const since = force ? fullResyncSince() : localDateDaysAgo(LOOKBACK_DAYS);
-    log('INFO', `Reading punches from device (since ${since})...`);
-    const punches = await readPunchesFromDevice(since, (m) => log('INFO', m));
-    const records = groupIntoDays(punches);
-    summary.punchesRead = punches.length;
-    summary.latestPunchAt = punches.length ? punches.map((p) => p.time).sort().at(-1) : null;
+    const today = localDateDaysAgo(0);
+    syncPhase = 'checking device';
+    const deviceCount = force ? null : await readDeviceLogCount((m) => log('INFO', m));
+    const fullReadDue =
+      !state.lastFullReadAt ||
+      state.lastFullReadDay !== today ||
+      Date.now() - Date.parse(state.lastFullReadAt) >= FULL_READ_EVERY_MS;
 
-    // Forget fingerprints of days that left the lookback window.
-    const windowKeys = new Set(records.map((r) => r.key));
-    for (const k of Object.keys(state.dayFingerprints)) {
-      if (!windowKeys.has(k) && k.split('|')[1] < since) delete state.dayFingerprints[k];
-    }
-
-    const changed = force ? records : records.filter((r) => state.dayFingerprints[r.key] !== r.fingerprint);
-    summary.changedDays = changed.length;
-    log('INFO', `${punches.length} punches -> ${records.length} employee-days; ${changed.length} new/changed.`);
-
-    if (changed.length === 0) {
+    if (!force && deviceCount !== null && deviceCount === state.lastLogCount && !fullReadDue) {
       summary.skippedNoChanges = true;
+      summary.punchesRead = 0;
+      summary.changedDays = 0;
       summary.upserted = 0;
-      log('OK', 'No new punches - nothing sent to HRMS.');
+      summary.latestPunchAt = state.lastSummary?.latestPunchAt ?? null;
+      log('OK', `No new punches (device still holds ${deviceCount}) - skipped the download.`);
     } else {
-      syncPhase = `uploading ${changed.length} day(s)`;
-      const res = await uploadDays(changed, state);
-      summary.upserted = res.upserted;
-      summary.unmatchedEnrollNos = res.unmatchedEnrollNos;
-      log('OK', `HRMS saved ${res.upserted} attendance row(s).`);
-      if (res.unmatchedEnrollNos.length) {
-        log('WARN', `No HRMS employee for device enroll no(s): ${res.unmatchedEnrollNos.join(', ')} (add them in HRMS, then Full resync).`);
+      syncPhase = 'reading device';
+      log('INFO', `Reading punches from device (since ${since})...`);
+      const punches = await readPunchesFromDevice(since, (m) => log('INFO', m));
+      const records = groupIntoDays(punches);
+      summary.punchesRead = punches.length;
+      summary.latestPunchAt = punches.length ? punches.map((p) => p.time).sort().at(-1) : null;
+
+      // Forget fingerprints of days that left the lookback window.
+      const windowKeys = new Set(records.map((r) => r.key));
+      for (const k of Object.keys(state.dayFingerprints)) {
+        if (!windowKeys.has(k) && k.split('|')[1] < since) delete state.dayFingerprints[k];
       }
+
+      const changed = force ? records : records.filter((r) => state.dayFingerprints[r.key] !== r.fingerprint);
+      summary.changedDays = changed.length;
+      log('INFO', `${punches.length} punches -> ${records.length} employee-days; ${changed.length} new/changed.`);
+
+      if (changed.length === 0) {
+        summary.skippedNoChanges = true;
+        summary.upserted = 0;
+        log('OK', 'No new punches - nothing sent to HRMS.');
+      } else {
+        syncPhase = `uploading ${changed.length} day(s)`;
+        const res = await uploadDays(changed, state);
+        summary.upserted = res.upserted;
+        summary.unmatchedEnrollNos = res.unmatchedEnrollNos;
+        log('OK', `HRMS saved ${res.upserted} attendance row(s).`);
+        if (res.unmatchedEnrollNos.length) {
+          log('WARN', `No HRMS employee for device enroll no(s): ${res.unmatchedEnrollNos.join(', ')} (add them in HRMS, then Full resync).`);
+        }
+      }
+      // Everything up to this count is now in HRMS; later syncs skip the download until it changes.
+      if (deviceCount !== null) state.lastLogCount = deviceCount;
+      else delete state.lastLogCount;
+      state.lastFullReadAt = new Date().toISOString();
+      state.lastFullReadDay = today;
     }
     summary.ok = true;
+    // Stamp the finish time before saving, so the summary resent after a restart is complete.
+    summary.finishedAt = new Date().toISOString();
+    summary.durationMs = Date.now() - started.getTime();
     state.lastSummary = summary;
     await saveState(state);
   } catch (err) {
@@ -464,7 +498,7 @@ function connect() {
     let frame;
     try {
       frame = JSON.parse(raw.toString('utf8'));
-    } catch {
+    } catch { 
       log('WARN', 'Ignored non-JSON message from server.');
       return;
     }

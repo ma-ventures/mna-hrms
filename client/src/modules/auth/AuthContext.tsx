@@ -5,7 +5,10 @@ import {
   clearAccessToken,
   refreshSession,
   setAccessToken,
+  type SessionEndReason,
 } from '../../services/httpClient';
+
+import { resetNotificationGreeting } from '../../components/notifications/NotificationCenter';
 
 interface AuthContextValue {
   user: User | null;
@@ -17,6 +20,9 @@ interface AuthContextValue {
   hasPermission: (permission: string) => boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Set when the session ended on its own (expired, signed out elsewhere); drives the "session ended" screen. */
+  sessionEnded: { reason: SessionEndReason; name?: string } | null;
+  dismissSessionEnded: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -28,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [employeeMode, setEmployeeMode] = useState<boolean>(
     () => sessionStorage.getItem('mna_employee_mode') === '1',
   );
+  const [sessionEnded, setSessionEnded] = useState<AuthContextValue['sessionEnded']>(null);
 
   useEffect(() => {
     let active = true;
@@ -40,29 +47,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Silently restore in-memory access token from HttpOnly refresh cookie on reload
-    refreshSession()
-      .then(async (newToken) => {
-        if (!active) return;
-        if (newToken) {
-          setToken(newToken);
-          const freshProfile = await authApi.getMe().catch(() => null);
-          if (active && freshProfile) {
-            setUser(freshProfile);
-            localStorage.setItem('mna_user', JSON.stringify(freshProfile));
-          }
-        } else {
-          setUser(null);
-          setToken(null);
-          localStorage.removeItem('mna_user');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const savedName = (() => {
+      try {
+        return savedUser ? (JSON.parse(savedUser).name as string) : undefined;
+      } catch {
+        return undefined;
+      }
+    })();
 
-    const onExpired = () => {
+    // Silently restore the in-memory access token from the HttpOnly refresh cookie on reload.
+    let retryTimer: number | undefined;
+    const restore = async (attempt: number): Promise<void> => {
+      const result = await refreshSession();
+      if (!active) return;
+      if (result.token) {
+        setToken(result.token);
+        const freshProfile = await authApi.getMe().catch(() => null);
+        if (active && freshProfile) {
+          setUser(freshProfile);
+          localStorage.setItem('mna_user', JSON.stringify(freshProfile));
+        }
+        setLoading(false);
+        return;
+      }
+      if (result.reason === 'network' && savedUser) {
+        // Server unreachable (restarting, Wi-Fi blip): stay signed in and try again
+        // instead of throwing the user out. Give up after ~1 minute.
+        setLoading(false);
+        if (attempt < 12) retryTimer = window.setTimeout(() => void restore(attempt + 1), 5000);
+        return;
+      }
       setUser(null);
+      setToken(null);
+      localStorage.removeItem('mna_user');
+      // They were signed in before this reload: explain instead of silently showing the login page.
+      if (savedUser) setSessionEnded({ reason: result.reason === 'network' ? 'expired' : result.reason ?? 'expired', name: savedName });
+      setLoading(false);
+    };
+    void restore(0);
+
+    const onExpired = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: SessionEndReason }>).detail?.reason ?? 'expired';
+      setUser((prev) => {
+        if (prev) setSessionEnded({ reason, name: prev.name });
+        return null;
+      });
       setToken(null);
       clearAccessToken();
     };
@@ -74,6 +103,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener('auth:expired', onExpired);
     window.addEventListener('auth:refreshed', onRefreshed);
     return () => {
+      active = false;
+      window.clearTimeout(retryTimer);
       window.removeEventListener('auth:expired', onExpired);
       window.removeEventListener('auth:refreshed', onRefreshed);
     };
@@ -108,6 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setUser(profile);
       setToken(accessToken);
+      setSessionEnded(null);
+      resetNotificationGreeting(); // every sign-in gets its "Good morning" greeting
       setEmployeeMode(false);
       sessionStorage.removeItem('mna_employee_mode');
       localStorage.setItem('mna_user', JSON.stringify(profile));
@@ -123,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setEmployeeMode(false);
     sessionStorage.removeItem('mna_employee_mode');
+    resetNotificationGreeting();
     localStorage.removeItem('mna_user');
     localStorage.removeItem('mna_token');
     localStorage.removeItem('mna_refresh_token');
@@ -165,6 +199,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hasPermission,
         login,
         logout,
+        sessionEnded,
+        dismissSessionEnded: () => setSessionEnded(null),
       }}
     >
       {children}
