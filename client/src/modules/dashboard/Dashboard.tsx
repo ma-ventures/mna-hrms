@@ -28,6 +28,7 @@ import { lettersApi } from '../letters/letters.api';
 import type { OfficialLetter } from '../letters/types';
 import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
+import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
 
@@ -155,7 +156,7 @@ export function Dashboard() {
   const hasTodoTab = activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR';
   const queueTab = approvalTab === 'TODO' && !hasTodoTab ? 'LEAVES' : approvalTab;
   const upcomingHolidays = useMemo(() => {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = istToday();
     const future = holidays
       .filter((h) => String(h.date).slice(0, 10) >= todayStr)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -301,7 +302,7 @@ export function Dashboard() {
     }
 
     if (activeScope === 'TEAM_LEADER') {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = istToday();
       const onLeaveToday = leaves.filter(
         (l) =>
           l.status === 'APPROVED' &&
@@ -545,7 +546,7 @@ export function Dashboard() {
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {activeEmployees
                   .filter((emp) => {
-                    const todayStr = new Date().toISOString().slice(0, 10);
+                    const todayStr = istToday();
                     return !leaves.some(
                       (l) =>
                         l.userId === emp.userId &&
@@ -828,7 +829,7 @@ export function Dashboard() {
           })()}
 
           {activeScope === 'TEAM_LEADER' && (() => {
-            const todayStr = new Date().toISOString().slice(0, 10);
+            const todayStr = istToday();
             const outToday = leaves.filter(
               (l) =>
                 l.status === 'APPROVED' &&

@@ -19,6 +19,14 @@ type FieldErrors = Partial<
   >
 >;
 
+/**
+ * Capitalises the first letter of every word (after a space or comma) as the
+ * candidate types. Other letters are left as typed, so "CRM" or "McDonald" survive.
+ */
+function capitalizeWords(value: string) {
+  return value.replace(/(^|[\s,])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
 export function WalkInPublicForm() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -214,7 +222,7 @@ export function WalkInPublicForm() {
                   value={fullName}
                   onChange={(e) => {
                     const onlyChars = e.target.value.replace(/[^a-zA-Z\s]/g, '');
-                    setFullName(onlyChars);
+                    setFullName(capitalizeWords(onlyChars));
                     clearFieldError('fullName');
                   }}
                   placeholder="e.g. Rohan Deshmukh"
@@ -456,7 +464,7 @@ export function WalkInPublicForm() {
                       required
                       value={currentCompany}
                       onChange={(e) => {
-                        setCurrentCompany(e.target.value);
+                        setCurrentCompany(capitalizeWords(e.target.value));
                         clearFieldError('currentCompany');
                       }}
                       placeholder="e.g. ABC Realty"
@@ -532,7 +540,7 @@ export function WalkInPublicForm() {
                 <input
                   type="text"
                   value={skillsInput}
-                  onChange={(e) => setSkillsInput(e.target.value)}
+                  onChange={(e) => setSkillsInput(capitalizeWords(e.target.value))}
                   placeholder="e.g. Real Estate Sales, CRM, Negotiation"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#072b53]/20"
                 />
