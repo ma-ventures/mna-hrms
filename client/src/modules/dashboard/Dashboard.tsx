@@ -29,9 +29,10 @@ import type { OfficialLetter } from '../letters/types';
 import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
+import { TodoCard } from './components/TodoCard';
 
 export function Dashboard() {
-  const { user, employeeMode } = useAuth();
+  const { user, employeeMode, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
@@ -87,19 +88,10 @@ export function Dashboard() {
       assetsApi.getTeamAssets().then((a) => setAssets(a || [])).catch(() => {});
     } else {
       assetsApi.list().then((a) => setAssets(a || [])).catch(() => {});
+      // HR dashboard: every issued letter counts towards "Pending Letters Dispatch".
       lettersApi
         .getLetters()
-        .then((lt) => {
-          const email = (user.email || '').toLowerCase();
-          const empCode = user.employeeId || '';
-          setLetters(
-            (lt || []).filter(
-              (l) =>
-                (email && l.recipientEmail?.toLowerCase() === email) ||
-                (empCode && l.employeeCode === empCode),
-            ),
-          );
-        })
+        .then((lt) => setLetters(lt || []))
         .catch(() => {});
     }
   }, [user, employeeMode]);
@@ -461,6 +453,20 @@ export function Dashboard() {
           })}
         </div>
       </div>
+
+      {/* Work waiting for Team Leads and HR, each with a button that opens it */}
+      {(activeScope === 'TEAM_LEADER' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR') && (
+        <TodoCard
+          scope={activeScope === 'TEAM_LEADER' ? 'TEAM_LEADER' : 'HR'}
+          userId={user.id}
+          leaves={leaves}
+          kycToReview={
+            hasPermission('employees:manage_all') || hasPermission('documents:vault_all')
+              ? kycAwaitingReviewCount
+              : undefined
+          }
+        />
+      )}
 
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

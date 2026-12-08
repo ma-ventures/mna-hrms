@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, CalendarDays, CheckCircle2, ClipboardList, Clock, ShieldCheck, UserX } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import type { LeaveRequest } from '../../leave/types';
+import type { AttendanceRegularization } from '../../attendance/types';
+import { attendanceApi } from '../../attendance/attendance.api';
+import { offboardingApi } from '../../offboarding/offboarding.api';
+
+interface TodoItem {
+  key: string;
+  count: number;
+  label: string;
+  action: string;
+  path: string;
+  icon: LucideIcon;
+}
+
+interface TodoCardProps {
+  /** TEAM_LEADER sees the first approval stage; HR roles see the final one. */
+  scope: 'TEAM_LEADER' | 'HR';
+  userId: string;
+  leaves: LeaveRequest[];
+  /** Employees with KYC documents waiting for review; shown only when the user can open Employees. */
+  kycToReview?: number;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** "Your to-do" list: work waiting for this person, each with a button that opens it. */
+export function TodoCard({ scope, userId, leaves, kycToReview }: TodoCardProps) {
+  const navigate = useNavigate();
+  const [regularizations, setRegularizations] = useState<AttendanceRegularization[]>([]);
+  const [pendingResignations, setPendingResignations] = useState(0);
+
+  useEffect(() => {
+    attendanceApi.getRegularizations().then((r) => setRegularizations(r || [])).catch(() => {});
+    if (scope === 'HR') {
+      offboardingApi
+        .list('PENDING_APPROVAL')
+        .then((rows) => setPendingResignations((rows || []).length))
+        .catch(() => {});
+    }
+  }, [scope]);
+
+  // Nobody approves their own requests, so those are left out.
+  const leavesForMe = leaves.filter(
+    (l) =>
+      l.status === 'PENDING' &&
+      l.userId !== userId &&
+      (scope === 'TEAM_LEADER'
+        ? l.teamLeadStatus === 'PENDING'
+        : l.teamLeadStatus !== 'PENDING' && l.hrStatus === 'PENDING'),
+  ).length;
+  const regsForMe = regularizations.filter((r) => r.status === 'PENDING' && r.userId !== userId).length;
+
+  const items: TodoItem[] = [
+    {
+      key: 'leave',
+      count: leavesForMe,
+      label:
+        scope === 'TEAM_LEADER'
+          ? `${plural(leavesForMe, 'leave request is', 'leave requests are')} waiting for your approval`
+          : `${plural(leavesForMe, 'leave request is', 'leave requests are')} waiting for final HR approval`,
+      action: 'Review',
+      path: '/leave?status=PENDING',
+      icon: CalendarDays,
+    },
+    {
+      key: 'regularization',
+      count: regsForMe,
+      label: `${plural(regsForMe, 'attendance correction is', 'attendance corrections are')} waiting for review`,
+      action: 'Review',
+      path: '/attendance?tab=regularizations',
+      icon: Clock,
+    },
+  ];
+  if (scope === 'HR') {
+    items.push({
+      key: 'resignation',
+      count: pendingResignations,
+      label: `${plural(pendingResignations, 'resignation is', 'resignations are')} waiting to be accepted`,
+      action: 'Open',
+      path: '/offboarding',
+      icon: UserX,
+    });
+    if (kycToReview !== undefined) {
+      items.push({
+        key: 'kyc',
+        count: kycToReview,
+        label: `${plural(kycToReview, 'employee has', 'employees have')} KYC documents to verify`,
+        action: 'Open',
+        path: '/employees',
+        icon: ShieldCheck,
+      });
+    }
+  }
+
+  const open = items.filter((i) => i.count > 0);
+
+  return (
+    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
+      <div className="flex items-center gap-2 mb-3">
+        <ClipboardList className="w-4 h-4 text-amber-500" />
+        <h2 className="text-sm font-bold text-slate-900 dark:text-white">Your to-do</h2>
+        {open.length > 0 && (
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900">
+            {open.reduce((sum, i) => sum + i.count, 0)} waiting
+          </span>
+        )}
+      </div>
+
+      {open.length === 0 ? (
+        <p className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 className="w-4 h-4" />
+          You are all caught up. Nothing is waiting for you.
+        </p>
+      ) : (
+        <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          {open.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.key} className="py-2.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">{item.label}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+                >
+                  {item.action} <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

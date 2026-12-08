@@ -409,7 +409,7 @@ export function CreateLetterModal({
       };
 
       const created = await lettersApi.createLetter(payload);
-      notifySuccess(`Official letter ${created.refNumber} created.`);
+      notifySuccess(`Letter ${created.refNumber} created. Now send it by email so the person receives it.`);
       onSuccess(created);
     } catch (err: any) {
       const msg = err?.message || 'Failed to create official letter.';

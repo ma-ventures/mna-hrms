@@ -325,15 +325,34 @@ export class AttendanceService {
       newValuePayload: { regularizationId: created.id, attendanceDate: dto.attendanceDate },
     });
 
-    await this.notificationsService.notifyRoles(
-      [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.TEAM_LEADER],
-      {
-        title: 'Attendance Regularization Request',
-        message: `${created.user.name} (${created.user.employeeId}) requested attendance regularization for ${dto.attendanceDate}.`,
-        type: 'ATTENDANCE_REGULARIZATION',
-        link: '/attendance',
-      },
-    );
+    const regNotice = {
+      title: 'Attendance Regularization Request',
+      message: `${created.user.name} (${created.user.employeeId}) requested attendance regularization for ${dto.attendanceDate}.`,
+      type: 'ATTENDANCE_REGULARIZATION',
+      link: '/attendance?tab=regularizations',
+    };
+    await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], regNotice);
+
+    // Only the requester's own Team Lead(s) can review it, so only they are told.
+    const requester = await this.prisma.user.findUnique({
+      where: { id: currentUser.id },
+      select: { teamId: true },
+    });
+    if (requester?.teamId) {
+      const teamLeads = await this.prisma.user.findMany({
+        where: {
+          role: Role.TEAM_LEADER,
+          teamId: requester.teamId,
+          id: { not: currentUser.id },
+          isArchived: false,
+          employmentStatus: { in: ['ACTIVE', 'ON_NOTICE'] },
+        },
+        select: { id: true },
+      });
+      for (const tl of teamLeads) {
+        await this.notificationsService.notifyUser(tl.id, regNotice);
+      }
+    }
 
     return created;
   }
@@ -465,7 +484,7 @@ export class AttendanceService {
       title: `Attendance Regularization ${dto.decision}`,
       message: `Your attendance regularization request was ${dto.decision.toLowerCase()}.${dto.remarks ? ` Remarks: ${dto.remarks}` : ''}`,
       type: `ATTENDANCE_${dto.decision}`,
-      link: '/attendance',
+      link: '/attendance?tab=regularizations',
     });
 
     return updated;

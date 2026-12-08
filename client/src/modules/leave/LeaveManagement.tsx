@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
@@ -60,12 +61,15 @@ const LEAVE_TYPE_META: Record<
   },
 };
 
-function decisionBadge(decision: ApprovalDecision) {
+function decisionBadge(decision: ApprovalDecision | 'CANCELLED') {
   if (decision === 'APPROVED') {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   }
   if (decision === 'REJECTED') {
     return 'bg-rose-50 text-rose-700 border-rose-200';
+  }
+  if (decision === 'CANCELLED') {
+    return 'bg-slate-50 text-slate-500 border-slate-200';
   }
   return 'bg-amber-50 text-amber-700 border-amber-200';
 }
@@ -138,6 +142,11 @@ export function LeaveManagement() {
       : 'requests',
   );
   const [statusFilter, setStatusFilter] = useState<'ALL' | LeaveStatus>('ALL');
+  // Filter the requests on screen were loaded with (lets the deep link wait for fresh data).
+  const [loadedFilter, setLoadedFilter] = useState<'ALL' | LeaveStatus | null>(null);
+  // Request opened from a notification link (?request=<id>), highlighted for a few seconds.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
   const [calendarMonth, setCalendarMonth] = useState(() => new Date().getUTCMonth() + 1);
   const [calendarYear, setCalendarYear] = useState(() => new Date().getUTCFullYear());
   const [calSelectStart, setCalSelectStart] = useState('');
@@ -176,6 +185,7 @@ export function LeaveManagement() {
       ]);
       setBalances(balRes);
       setRequests(reqRes);
+      setLoadedFilter(statusFilter);
       setCalendarItems(calRes);
       setMyProfile(profileRes);
     } catch (err: any) {
@@ -188,6 +198,42 @@ export function LeaveManagement() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Links from notifications: ?status=PENDING&request=<id> or ?tab=calendar.
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'calendar' || tab === 'requests') setActiveTab(tab);
+    const status = searchParams.get('status');
+    const request = searchParams.get('request');
+    if (status && ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(status)) {
+      setStatusFilter(status as LeaveStatus);
+    } else if (request) {
+      setStatusFilter('ALL');
+    }
+    if (request) {
+      setActiveTab('requests');
+      setFocusId(request);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (!focusId || loading || loadedFilter !== statusFilter) return;
+    const el = document.querySelector(`[data-request-id="${focusId}"]`);
+    if (!el) {
+      // Already decided by someone else, so not under PENDING: look in all requests.
+      if (statusFilter !== 'ALL') setStatusFilter('ALL');
+      else setFocusId(null);
+      return;
+    }
+    // Scroll the page area only (scrollIntoView would also move the top bar).
+    const main = document.querySelector('main');
+    if (main) {
+      const top = el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - main.clientHeight / 3;
+      main.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+    const timer = window.setTimeout(() => setFocusId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [focusId, loading, loadedFilter, statusFilter]);
 
   const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
   const holidayMap = useMemo(() => {
@@ -426,7 +472,11 @@ export function LeaveManagement() {
       setCalSelectStart('');
       setCalSelectEnd('');
       await loadData();
-      notifySuccess('Leave request submitted.');
+      notifySuccess(
+        user?.role === 'EMPLOYEE'
+          ? 'Leave request sent to your Team Lead. After their approval it goes to HR. You will get a notification at each step.'
+          : 'Leave request sent to HR for approval. You will get a notification when they decide.',
+      );
     } catch (err: any) {
       const msg = err?.message || 'Failed to submit leave request';
       setFormError(msg);
@@ -464,7 +514,13 @@ export function LeaveManagement() {
         await leaveApi.submitHrDecision(req.id, decision, remarks || undefined);
       }
       await loadData();
-      notifySuccess(`Leave ${decision.toLowerCase()} successfully.`);
+      notifySuccess(
+        decision === 'REJECTED'
+          ? `Leave rejected. ${req.user.name} has been notified.`
+          : stage === 'TEAM_LEAD'
+            ? `Leave approved. It now goes to HR for final approval, and ${req.user.name} has been notified.`
+            : `Leave approved. ${req.user.name} has been notified and their attendance for those days is updated.`,
+      );
     } catch (err: any) {
       const msg = err?.message || 'Failed to update leave approval';
       setError(msg);
@@ -481,13 +537,18 @@ export function LeaveManagement() {
   const confirmCancel = async () => {
     if (!cancelTargetId) return;
     const id = cancelTargetId;
+    const wasApproved = requests.find((r) => r.id === id)?.status === 'APPROVED';
     setCancelTargetId(null);
     setActionBusyId(id);
     setError(null);
     try {
       await leaveApi.cancelLeave(id);
       await loadData();
-      notifySuccess('Leave request cancelled.');
+      notifySuccess(
+        wasApproved
+          ? 'Leave cancelled. HR has been informed.'
+          : 'Leave request cancelled. It no longer waits for approval.',
+      );
     } catch (err: any) {
       const msg = err?.message || 'Failed to cancel leave request';
       setError(msg);
@@ -767,7 +828,8 @@ export function LeaveManagement() {
                 return (
                   <div
                     key={req.id}
-                    className="p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+                    data-request-id={req.id}
+                    className={`p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
                     <div className="space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -803,22 +865,36 @@ export function LeaveManagement() {
                       <p className="text-xs text-slate-500">Reason: {req.reason}</p>
 
                       {/* Dual-Stage Approval Badges */}
+                      {req.status === 'CANCELLED' &&
+                      req.teamLeadStatus === 'PENDING' &&
+                      req.hrStatus === 'PENDING' ? (
+                        <div className="pt-1 text-[11px] font-semibold text-slate-500">
+                          Cancelled by the employee before any approval.
+                        </div>
+                      ) : (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.teamLeadStatus)}`}
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus)}`}
                         >
                           <ShieldCheck className="w-3 h-3" />
-                          Team Lead: {req.teamLeadStatus}
+                          Team Lead:{' '}
+                          {req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING'
+                            ? 'NOT NEEDED'
+                            : req.teamLeadStatus}
                           {req.teamLeadApprovedBy ? ` (${req.teamLeadApprovedBy.name})` : ''}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.hrStatus)}`}
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.hrStatus === 'PENDING' ? 'CANCELLED' : req.hrStatus)}`}
                         >
                           <ShieldCheck className="w-3 h-3" />
-                          HR: {req.hrStatus}
+                          HR:{' '}
+                          {req.status === 'CANCELLED' && req.hrStatus === 'PENDING'
+                            ? 'NOT NEEDED'
+                            : req.hrStatus}
                           {req.hrApprovedBy ? ` (${req.hrApprovedBy.name})` : ''}
                         </span>
                       </div>
+                      )}
                     </div>
 
                     {/* Action Buttons */}

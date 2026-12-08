@@ -320,12 +320,25 @@ Head of Human Resource /Finance
 Mark Anthony Ventures`,
     );
 
+    // This is a resignation, not a termination: tell the employee what happens next.
     await this.notificationsService.notifyUser(created.userId, {
-      title: 'Employment Terminated',
-      message: `Your employment has been terminated effective ${this.formatDateDDMMYYYY(created.lastWorkingDay)}.`,
-      type: 'OFFBOARDING_TERMINATED',
+      title: isHr ? 'Notice Period Started' : 'Resignation Submitted',
+      message: isHr
+        ? `Your offboarding has started. Your 30-day notice period ends on ${this.formatDateDDMMYYYY(created.lastWorkingDay)}.`
+        : 'Your resignation has been sent to HR. You will be notified when HR accepts it and your notice period starts.',
+      type: isHr ? 'OFFBOARDING_STARTED' : 'OFFBOARDING_SUBMITTED',
       link: '/offboarding',
     });
+
+    // An employee's own resignation must reach HR so they can accept it.
+    if (!isHr) {
+      await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], {
+        title: 'New Resignation Request',
+        message: `${created.user.name} (${created.user.employeeId}) has submitted a resignation. Accept it to start the notice period.`,
+        type: 'OFFBOARDING_RESIGNATION',
+        link: '/offboarding',
+      });
+    }
 
     return created;
   }
