@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
 import { disablePush, enablePush, getPushState, syncPushSubscription, type PushState } from '../../services/push';
 import {
@@ -78,6 +79,25 @@ async function showDesktopAlert(n: PortalNotification, onOpen: (n: PortalNotific
  */
 let greetedUserThisLoad: string | null = null;
 const seenByUser = new Map<string, Set<string>>();
+
+/**
+ * Action confirmations ("Company holiday marked on calendar.") are toasts. The
+ * notification that same action creates arrives a few seconds later; showing
+ * its popup too would stack two cards about one event, so while a toast is on
+ * screen (or was in the last few seconds) a new notification only rings the bell.
+ */
+const activeToasts = new Set<string | number>();
+let lastToastAt = 0;
+const TOAST_QUIET_MS = 8000;
+toast.onChange((t) => {
+  if (t.status === 'added') {
+    activeToasts.add(t.id);
+    lastToastAt = Date.now();
+  } else if (t.status === 'removed') {
+    activeToasts.delete(t.id);
+  }
+});
+const toastRecentlyShown = () => activeToasts.size > 0 || Date.now() - lastToastAt < TOAST_QUIET_MS;
 
 /** The "turn on notifications" card is offered at most once per page load. */
 let pushAskedThisLoad = false;
@@ -208,7 +228,9 @@ export function NotificationCenter({ user }: NotificationCenterProps) {
             if (document.visibilityState === 'hidden' && pushStateRef.current !== 'on') {
               fresh.slice(0, 3).forEach((n) => void showDesktopAlert(n, (x) => openItemRef.current(x)));
             }
-            if (fresh.length === 1) {
+            if (toastRecentlyShown()) {
+              // Just confirmed by a toast (usually the user's own action): bell + list only.
+            } else if (fresh.length === 1) {
               showPopup({ kind: 'notification', key: Date.now(), item: fresh[0] }, NOTIFICATION_MS);
             } else {
               showPopup({ kind: 'summary', key: Date.now(), count: fresh.length }, SUMMARY_MS);
