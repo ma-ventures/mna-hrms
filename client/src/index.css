@@ -223,3 +223,153 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 .animate-card-enter {
   animation: cardEnter 0.25s ease-out both;
 }
+
+/* ---------- Portal tour ---------- */
+/* One easing for every tour movement: quick start, soft landing. */
+:root {
+  --tour-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --tour-move: 0.32s;
+}
+
+@keyframes tourFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tourCardIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Step text slides in from the side you are moving towards. */
+@keyframes tourContentNext {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes tourContentBack {
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Soft glow that breathes around the highlighted element. */
+@keyframes tourPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); }
+}
+
+/* Indeterminate bar shown while the next page is loading. */
+@keyframes tourLoading {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+.tour-overlay { animation: tourFadeIn 0.14s ease-out both; }
+.tour-overlay.tour-closing { opacity: 0; transition: opacity 0.18s ease-in; }
+
+.tour-spotlight {
+  transition:
+    top var(--tour-move) var(--tour-ease),
+    left var(--tour-move) var(--tour-ease),
+    width var(--tour-move) var(--tour-ease),
+    height var(--tour-move) var(--tour-ease),
+    border-radius var(--tour-move) var(--tour-ease),
+    border-color 0.2s ease;
+  will-change: top, left, width, height;
+}
+.tour-spotlight-pulse { animation: tourPulse 2s ease-in-out infinite; }
+
+/* The grey layer over the rest of the page; the hole follows the spotlight. */
+.tour-dim {
+  background: rgba(15, 23, 42, 0.66);
+  -webkit-backdrop-filter: grayscale(0.85) blur(2px);
+  backdrop-filter: grayscale(0.85) blur(2px);
+  transition: clip-path var(--tour-move) var(--tour-ease), backdrop-filter 0.15s ease;
+  will-change: clip-path;
+}
+/* No blur while the hole moves: redrawing a full-screen blur every frame is what made it lag. */
+.tour-dim.tour-dim-moving {
+  -webkit-backdrop-filter: grayscale(0.85);
+  backdrop-filter: grayscale(0.85);
+}
+.dark .tour-dim { background: rgba(2, 6, 23, 0.7); }
+
+.tour-card {
+  animation: tourCardIn 0.24s var(--tour-ease) both;
+  transition: top var(--tour-move) var(--tour-ease), left var(--tour-move) var(--tour-ease);
+  will-change: top, left;
+}
+.tour-content-next { animation: tourContentNext 0.2s var(--tour-ease) both; }
+.tour-content-back { animation: tourContentBack 0.2s var(--tour-ease) both; }
+.tour-loading-bar { animation: tourLoading 0.9s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-overlay,
+  .tour-card,
+  .tour-content-next,
+  .tour-content-back,
+  .tour-spotlight-pulse,
+  .tour-loading-bar {
+    animation: none;
+  }
+  .tour-spotlight,
+  .tour-dim,
+  .tour-card,
+  .tour-overlay.tour-closing {
+    transition: none;
+  }
+}
+
+/* ── Logout progress ─────────────────────────────────────────────── */
+@keyframes logoutViewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes logoutProgress { from { width: 0%; } to { width: 100%; } }
+.logout-progress-view { animation: logoutViewIn 0.18s ease-out both; }
+.logout-progress-bar { width: 0%; animation-name: logoutProgress; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); animation-fill-mode: forwards; }
+
+/* ── Typing animation (login heading) ────────────────────────────── */
+@keyframes typingCaretBlink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+.typing-caret {
+  display: inline-block; width: 2px; height: 1em; margin-left: 2px; margin-right: -4px;
+  vertical-align: -0.12em; background: currentColor; border-radius: 1px;
+  animation: typingCaretBlink 0.9s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logout-progress-view { animation: none; }
+  .typing-caret { animation: none; }
+}
+
+/* ── Floating label input (login) ────────────────────────────────── */
+/* Floated (focused or filled): label sits on the top border, small. */
+.floating-label {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  transform: translate(0, -50%) scale(0.85);
+  transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1), color 0.2s ease, top 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+  white-space: nowrap;
+}
+/* Resting (empty, not focused): label sits inside the box like a placeholder. */
+.floating-field .peer:placeholder-shown:not(:focus) ~ .floating-label {
+  top: 50%;
+  transform: translate(0, -50%) scale(1);
+  font-weight: 400;
+  color: rgb(148 163 184); /* slate-400 */
+}
+.floating-field[data-icon] .peer:placeholder-shown:not(:focus) ~ .floating-label {
+  transform: translate(2rem, -50%) scale(1);
+}
+@media (min-width: 640px) {
+  .floating-label { font-size: 1rem; line-height: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floating-label { transition: color 0.2s ease; }
+}
+
+/* ── Forgot-password error card ──────────────────────────────────── */
+@keyframes forgotErrorIn {
+  0% { opacity: 0; transform: translateY(-4px); }
+  60% { opacity: 1; transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+  100% { opacity: 1; transform: none; }
+}
+.forgot-error { animation: forgotErrorIn 0.38s cubic-bezier(0.25, 1, 0.5, 1) both; }
+@media (prefers-reduced-motion: reduce) { .forgot-error { animation: none; } }

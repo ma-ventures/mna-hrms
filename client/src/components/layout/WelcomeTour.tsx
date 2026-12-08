@@ -8,7 +8,10 @@ const CARD_HEIGHT = 220;
 const GAP = 14;
 const MIN_SCREEN_WIDTH = 1024; // the side menu is hidden below this width
 const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
-const SETTLE_MS = 450; // lets the page-enter animation finish before measuring
+const SETTLE_MS = 350; // after opening a page: lets its enter animation finish before measuring
+const SAME_PAGE_SETTLE_MS = 40; // same page: only wait for the scroll to apply
+const CLOSE_MS = 180; // matches .tour-closing in index.css
+const MOVE_MS = 340; // matches the spotlight glide in index.css
 
 const storageKey = (userId: string) => `mna_tour_done:${userId}`;
 
@@ -49,6 +52,23 @@ function scrollWithin(el: Element) {
   const tall = er.height > area.clientHeight * 0.7;
   const top = tall ? offset - 12 : offset - (area.clientHeight - er.height) / 2;
   area.scrollTo({ top: Math.max(0, top) });
+}
+
+/**
+ * Full-screen shape with a rounded hole over the highlighted element (even-odd fill),
+ * used as the clip-path of the grey layer. The command list is the same for every
+ * hole (a zero-size one included), so the browser can animate between steps.
+ */
+function holePath(spot: { top: number; left: number; width: number; height: number; borderRadius: number }) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const { top: y, left: x, width: w, height: h } = spot;
+  const r = Math.min(spot.borderRadius, w / 2, h / 2);
+  const hole =
+    `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}` +
+    `A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}` +
+    `V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  return `path(evenodd, "M0 0H${vw}V${vh}H0Z${hole}")`;
 }
 
 function cardPosition(box: Box | null): { top: number; left: number } {
@@ -104,6 +124,12 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   const [box, setBox] = useState<Box | null>(null);
   const [ready, setReady] = useState(false);
   const [isPageTour, setIsPageTour] = useState(false);
+  /** The step the card is showing. It changes only once the next target is found,
+   *  so the old text stays put (dimmed) while the next page loads. */
+  const [shown, setShown] = useState<{ step: TourStep; index: number } | null>(null);
+  const [closing, setClosing] = useState(false);
+  /** True while the spotlight glides: the blur is dropped then, it's too costly to redraw every frame. */
+  const [moving, setMoving] = useState(false);
   const direction = useRef(1);
   const startPath = useRef('/dashboard');
   const pathRef = useRef(location.pathname);
@@ -122,6 +148,10 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     direction.current = 1;
     setIndex(0);
     setReady(false);
+    setShown(null);
+    setBox(null);
+    setClosing(false);
+    setMoving(false);
     setSteps(list);
   }, [role]);
 
@@ -141,18 +171,25 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   const finish = useCallback(() => {
     localStorage.setItem(storageKey(userId), '1');
-    setSteps(null);
-    setIndex(0);
-    if (pathRef.current !== startPath.current) navigate(startPath.current);
+    setClosing(true); // fade out first, then unmount
+    window.setTimeout(() => {
+      setSteps(null);
+      setIndex(0);
+      setShown(null);
+      setBox(null);
+      setClosing(false);
+      if (pathRef.current !== startPath.current) navigate(startPath.current);
+    }, CLOSE_MS);
   }, [userId, navigate]);
 
   const go = useCallback(
     (delta: number) => {
+      if (!ready) return; // ignore double clicks while the next step loads
       direction.current = delta;
       setReady(false);
       setIndex((i) => i + delta);
     },
-    [],
+    [ready],
   );
 
   const step = steps ? steps[index] : undefined;
@@ -166,7 +203,8 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     }
     let cancelled = false;
     let timer = 0;
-    if (step.path && pathRef.current !== step.path) navigate(step.path);
+    const changesPage = !!step.path && pathRef.current !== step.path;
+    if (changesPage) navigate(step.path!);
 
     const began = Date.now();
     const show = (el: Element | null) => {
@@ -176,8 +214,11 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       timer = window.setTimeout(() => {
         if (cancelled) return;
         setBox(el ? boxOf(el) : null);
+        setMoving(true);
+        window.setTimeout(() => !cancelled && setMoving(false), MOVE_MS);
+        setShown({ step, index });
         setReady(true);
-      }, el ? SETTLE_MS : 0);
+      }, el ? (changesPage ? SETTLE_MS : SAME_PAGE_SETTLE_MS) : 0);
     };
     const look = () => {
       if (cancelled) return;
@@ -209,6 +250,8 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     if (!steps) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') finish();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft' && index > 0) go(-1);
     };
     const onResize = () => {
       const el = step?.find?.();
@@ -220,78 +263,109 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
     };
-  }, [steps, step, finish]);
+  }, [steps, step, finish, go, index]);
 
   if (!steps || !step) return null;
+  // Nothing on screen until the first item is found: the layer then fades in with its
+  // hole already on that item. Showing it earlier flashed the whole page undimmed while
+  // the spotlight grew out of the middle of the screen.
+  if (!shown) return null;
 
   const isFirst = index === 0;
-  const greet = isFirst && !isPageTour; // name and role only on the first-login tour
   const isLast = index >= steps.length - 1;
   const cardStyle = cardPosition(box);
+  // With no target the spotlight shrinks to a point in the middle, so the whole
+  // screen dims; with one it glides to it. It never unmounts between steps.
+  const spot = box
+    ? { top: box.top - 6, left: box.left - 6, width: box.width + 12, height: box.height + 12, borderRadius: 12 }
+    : { top: window.innerHeight / 2, left: window.innerWidth / 2, width: 0, height: 0, borderRadius: 9999 };
+  const view = shown ?? { step, index };
+  const progress = ((view.index + 1) / steps.length) * 100;
+  const greetView = view.index === 0 && !isPageTour; // name and role only on the first-login tour
 
   return (
-    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label="Portal tour">
-      {ready && box ? (
-        <div
-          className="absolute rounded-xl border-2 border-amber-400 pointer-events-none transition-all duration-300"
-          style={{
-            top: box.top - 6,
-            left: box.left - 6,
-            width: box.width + 12,
-            height: box.height + 12,
-            boxShadow: '0 0 0 9999px rgba(4, 28, 56, 0.6)',
-          }}
-        />
-      ) : (
-        <div className="absolute inset-0 bg-[#041c38]/60" />
-      )}
+    <div
+      className={`tour-overlay fixed inset-0 z-[100] ${closing ? 'tour-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Portal tour"
+    >
+      {/* Everything except the highlighted item: darkened, greyed out and softly blurred. */}
+      <div className={`tour-dim absolute inset-0 ${moving ? 'tour-dim-moving' : ''}`} style={{ clipPath: holePath(spot) }} />
+      <div
+        className={`tour-spotlight absolute border-2 pointer-events-none ${
+          box ? (ready ? 'border-amber-400 tour-spotlight-pulse' : 'border-amber-400/40') : 'border-transparent'
+        }`}
+        style={spot}
+      />
 
-      {ready && (
+      {(
         <div
-          className="absolute bg-white dark:bg-[#0f172a] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 p-4 transition-all duration-300"
+          className="tour-card absolute bg-white dark:bg-[#0f172a] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
           style={{ ...cardStyle, width: CARD_WIDTH }}
         >
-          <p className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
-            Step {index + 1} of {steps.length}
-          </p>
-          <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
-            {greet ? `${step.title}, ${firstName}` : step.title}
-          </h4>
-          {greet && (
-            <p className="text-xs font-semibold text-[#072b53] dark:text-blue-300 mt-1.5">
-              You are signed in as {roleTitle}.
-            </p>
-          )}
-          <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
-            {tourText(step, role)}
-          </p>
+          {/* Progress, or a moving bar while the next page loads */}
+          <div className="h-1 bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
+            {ready ? (
+              <div
+                className="h-full bg-amber-400 transition-[width] duration-500 ease-out"
+                style={{ width: `${progress}%` }}
+              />
+            ) : (
+              <div className="tour-loading-bar absolute inset-y-0 w-2/5 bg-amber-400/80 rounded-full" />
+            )}
+          </div>
 
-          <div className="flex items-center justify-between mt-4">
-            <button
-              type="button"
-              onClick={finish}
-              className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+          <div className={`p-4 transition-opacity duration-200 ${ready ? 'opacity-100' : 'opacity-50'}`}>
+            <div
+              key={view.index}
+              className={direction.current < 0 ? 'tour-content-back' : 'tour-content-next'}
             >
-              {isLast ? 'Close' : 'Skip tour'}
-            </button>
-            <div className="flex items-center gap-2">
-              {!isFirst && (
-                <button
-                  type="button"
-                  onClick={() => go(-1)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  Back
-                </button>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
+                Step {view.index + 1} of {steps.length}
+              </p>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                {greetView ? `${view.step.title}, ${firstName}` : view.step.title}
+              </h4>
+              {greetView && (
+                <p className="text-xs font-semibold text-[#072b53] dark:text-blue-300 mt-1.5">
+                  You are signed in as {roleTitle}.
+                </p>
               )}
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                {tourText(view.step, role)}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between mt-4">
               <button
                 type="button"
-                autoFocus
-                onClick={() => (isLast ? finish() : go(1))}
-                className="px-3.5 py-1.5 rounded-lg bg-[#072b53] text-white text-xs font-bold cursor-pointer hover:bg-[#0f3d75]"
+                onClick={finish}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
               >
-                {isLast ? 'Got it' : 'Next'}
+                {isLast ? 'Close' : 'Skip tour'}
               </button>
+              <div className="flex items-center gap-2">
+                {!isFirst && (
+                  <button
+                    type="button"
+                    onClick={() => go(-1)}
+                    disabled={!ready}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-all hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 disabled:cursor-wait"
+                  >
+                    Back
+                  </button>
+                )}
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => (isLast ? finish() : go(1))}
+                  disabled={!ready}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#072b53] text-white text-xs font-bold cursor-pointer transition-all hover:bg-[#0f3d75] hover:shadow-md active:scale-95 disabled:cursor-wait"
+                >
+                  {isLast ? 'Got it' : 'Next'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

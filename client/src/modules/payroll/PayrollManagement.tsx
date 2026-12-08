@@ -1,7 +1,7 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   CreditCard,
@@ -15,6 +15,7 @@ import {
   Play,
   Printer,
   RefreshCw,
+  Search,
   Users,
   X,
 } from 'lucide-react';
@@ -70,6 +71,7 @@ export function PayrollManagement() {
   const [activeRun, setActiveRun] = useState<PayrollRunDetail | null>(null);
   const [payslipPage, setPayslipPage] = useState(1);
   const PAYSLIP_PAGE_SIZE = 10;
+  const [payslipQuery, setPayslipQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,6 +170,17 @@ export function PayrollManagement() {
   };
 
   const [payrollConfirm, setPayrollConfirm] = useState<'LOCK' | 'PAID' | null>(null);
+
+  // Search runs on the payslips already loaded for this run (name, employee ID, job title).
+  const filteredPayslips = useMemo(() => {
+    const slips = activeRun?.payslips ?? [];
+    const q = payslipQuery.trim().toLowerCase();
+    if (!q) return slips;
+    return slips.filter((slip) =>
+      [slip.user.name, slip.user.employeeId, slip.user.employee?.jobTitle]
+        .some((v) => v?.toLowerCase().includes(q)),
+    );
+  }, [activeRun, payslipQuery]);
 
   const handleLock = () => {
     if (!activeRun) return;
@@ -531,8 +544,47 @@ export function PayrollManagement() {
             </div>
           </div>
 
+          {activeRun.status === 'DRAFT' && (activeRun.attendanceOutOfSync ?? 0) > 0 && (
+            <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
+              <span>
+                <strong>Attendance changed since this draft was generated.</strong>{' '}
+                {activeRun.attendanceOutOfSync} payslip{activeRun.attendanceOutOfSync === 1 ? '' : 's'} no longer
+                match the present / half-day / LOP days. Recalculate before locking.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleGenerate()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Recalculate Draft
+              </button>
+            </div>
+          )}
+
           {/* Payslips Table */}
           <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={payslipQuery}
+                  onChange={(e) => {
+                    setPayslipQuery(e.target.value);
+                    setPayslipPage(1);
+                  }}
+                  placeholder="Search name, employee ID or role"
+                  aria-label="Search payslips"
+                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-64"
+                />
+              </div>
+              {payslipQuery.trim() && (
+                <span className="text-[11px] text-slate-500">
+                  {filteredPayslips.length} of {activeRun.payslips.length} employees
+                </span>
+              )}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -550,7 +602,14 @@ export function PayrollManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {activeRun.payslips
+                  {filteredPayslips.length === 0 && (
+                    <tr>
+                      <td colSpan={10} className="py-8 text-center text-slate-500">
+                        No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.
+                      </td>
+                    </tr>
+                  )}
+                  {filteredPayslips
                     .slice((payslipPage - 1) * PAYSLIP_PAGE_SIZE, payslipPage * PAYSLIP_PAGE_SIZE)
                     .map((slip) => (
                     <tr key={slip.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
@@ -627,7 +686,7 @@ export function PayrollManagement() {
               </table>
             </div>
             <Pagination
-              total={activeRun.payslips.length}
+              total={filteredPayslips.length}
               page={payslipPage}
               pageSize={PAYSLIP_PAGE_SIZE}
               onPageChange={setPayslipPage}

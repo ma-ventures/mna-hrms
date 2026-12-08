@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
@@ -16,7 +17,7 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { assertCanAssignRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { MailService } from '../../shared/mail/mail.service.js';
+import { MailService, classifySmtpError } from '../../shared/mail/mail.service.js';
 import type { AuthTokensResponseDto, AuthUserViewDto } from './dto/auth-response.dto.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -420,12 +421,27 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
 </body>
 </html>`.trim();
 
-        await this.mailService.sendMail({
-          to: user.email,
-          subject,
-          text,
-          html,
-        });
+        try {
+          await this.mailService.sendMail({
+            to: user.email,
+            subject,
+            text,
+            html,
+          });
+        } catch (error) {
+          // The full SMTP error goes to the server log. The sign-in page (which anyone
+          // can open) gets a safe one-line reason + code, plus a reference time so
+          // the matching log line is easy to find. No hosts, usernames or raw replies.
+          this.resetCodes.delete(normalizedEmail);
+          const { code, reason } = classifySmtpError(error);
+          const ref = new Date().toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+          this.logger.error(
+            `[${code}] [ref ${ref}] Password reset OTP email to ${user.email} failed: ${(error as Error).message}`,
+          );
+          throw new ServiceUnavailableException(
+            `We couldn't send the reset code. Reason: ${reason} (Code: ${code}, Ref: ${ref})`,
+          );
+        }
       }
 
       await this.auditService.log({

@@ -125,6 +125,48 @@ export function computePayslipNumbers(
   };
 }
 
+/** Monday (1) is the weekly off for Sales; Sunday (0) for Digital and every other department. */
+function weekOffDayFor(emp: {
+  team?: { name: string } | null;
+  employee?: { department?: { name: string } | null } | null;
+}): number {
+  const deptAndTeam = `${emp.employee?.department?.name ?? ''} ${emp.team?.name ?? ''}`.toLowerCase();
+  return deptAndTeam.includes('sales') ? 1 : 0;
+}
+
+/**
+ * Present / half / LOP days from a month of attendance rows, skipping the weekly
+ * off and company holidays. A half day is 0.5 present + 0.5 LOP.
+ */
+export function countAttendanceDays(
+  rows: Array<{ status: AttendanceStatus; attendanceDate: Date }>,
+  weekOffDay: number,
+  holidaySet: Set<string>,
+) {
+  let presentDays = 0;
+  let halfDays = 0;
+  let lopDays = 0;
+  for (const row of rows) {
+    const dateKey = row.attendanceDate.toISOString().slice(0, 10);
+    if (row.attendanceDate.getUTCDay() === weekOffDay || holidaySet.has(dateKey)) continue;
+    const st = row.status;
+    if (st === AttendanceStatus.PRESENT || st === AttendanceStatus.WFH) {
+      presentDays += 1;
+    } else if (st === AttendanceStatus.HALF_DAY) {
+      halfDays += 1;
+      presentDays += 0.5;
+      lopDays += 0.5;
+    } else if (
+      st === AttendanceStatus.LOP ||
+      st === AttendanceStatus.ABSENT ||
+      st === AttendanceStatus.ON_LEAVE
+    ) {
+      lopDays += 1;
+    }
+  }
+  return { presentDays, halfDays, lopDays };
+}
+
 @Injectable()
 export class PayrollService {
   constructor(
@@ -152,7 +194,64 @@ export class PayrollService {
     if (!run) {
       throw new NotFoundException('Payroll run not found');
     }
-    return run;
+    // A draft is a snapshot of attendance taken when it was generated. Tell HR how
+    // many payslips no longer match today's attendance so they can recalculate.
+    const attendanceOutOfSync =
+      run.status === PayrollRunStatus.DRAFT ? await this.countPayslipsOutOfSync(run) : 0;
+    return { ...run, attendanceOutOfSync };
+  }
+
+  /** Payslips whose present / half / LOP days differ from the current attendance. */
+  private async countPayslipsOutOfSync(run: {
+    month: number;
+    year: number;
+    payslips: Array<{ userId: string; presentDays: number; halfDays: number; lopDays: number }>;
+  }): Promise<number> {
+    if (run.payslips.length === 0) return 0;
+    const lastDay = new Date(Date.UTC(run.year, run.month, 0)).getUTCDate();
+    const monthStart = new Date(Date.UTC(run.year, run.month - 1, 1));
+    const monthEnd = new Date(Date.UTC(run.year, run.month - 1, lastDay));
+    const userIds = run.payslips.map((p) => p.userId);
+    const [users, rows, holidays] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: {
+          id: true,
+          team: { select: { name: true } },
+          employee: { select: { department: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.attendanceMaster.findMany({
+        where: { userId: { in: userIds }, attendanceDate: { gte: monthStart, lte: monthEnd } },
+        select: { userId: true, status: true, attendanceDate: true },
+      }),
+      this.prisma.companyHoliday.findMany({
+        where: { date: { gte: monthStart, lte: monthEnd } },
+        select: { date: true },
+      }),
+    ]);
+    const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const rowsByUser = new Map<string, typeof rows>();
+    for (const r of rows) rowsByUser.set(r.userId, [...(rowsByUser.get(r.userId) ?? []), r]);
+
+    let outOfSync = 0;
+    for (const slip of run.payslips) {
+      const user = userById.get(slip.userId);
+      const now = countAttendanceDays(
+        rowsByUser.get(slip.userId) ?? [],
+        user ? weekOffDayFor(user) : 0,
+        holidaySet,
+      );
+      if (
+        Number(slip.presentDays) !== now.presentDays ||
+        Number(slip.halfDays) !== now.halfDays ||
+        Number(slip.lopDays) !== now.lopDays
+      ) {
+        outOfSync++;
+      }
+    }
+    return outOfSync;
   }
 
   async getMyPayslips(userId: string) {
@@ -306,34 +405,8 @@ export class PayrollService {
 
     const preparedPayslips = employees.map((emp) => {
       const rows = attendanceByUser.get(emp.id) ?? [];
-      const deptAndTeam = `${emp.employee?.department?.name ?? ''} ${emp.team?.name ?? ''}`.toLowerCase();
-      // Monday (1) is week off for Sales; Sunday (0) is week off for Digital & other departments
-      const weekOffDay = deptAndTeam.includes('sales') ? 1 : 0;
-
-      let presentDays = 0;
-      let halfDays = 0;
-      let lopDays = 0;
-
-      for (const row of rows) {
-        const dateKey = row.attendanceDate.toISOString().slice(0, 10);
-        if (row.attendanceDate.getUTCDay() === weekOffDay || holidaySet.has(dateKey)) {
-          continue;
-        }
-        const st = row.status;
-        if (st === AttendanceStatus.PRESENT || st === AttendanceStatus.WFH) {
-          presentDays += 1;
-        } else if (st === AttendanceStatus.HALF_DAY) {
-          halfDays += 1;
-          presentDays += 0.5;
-          lopDays += 0.5;
-        } else if (
-          st === AttendanceStatus.LOP ||
-          st === AttendanceStatus.ABSENT ||
-          st === AttendanceStatus.ON_LEAVE
-        ) {
-          lopDays += 1;
-        }
-      }
+      const weekOffDay = weekOffDayFor(emp);
+      const { presentDays, halfDays, lopDays } = countAttendanceDays(rows, weekOffDay, holidaySet);
 
       const prev = existingPayslipByUser.get(emp.id);
       const bonus = prev?.bonus ?? 0;
