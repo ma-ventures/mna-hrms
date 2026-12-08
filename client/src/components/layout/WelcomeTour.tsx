@@ -92,8 +92,9 @@ interface WelcomeTourProps {
 }
 
 /**
- * Portal walkthrough. It opens each page the user can reach and points at what
- * is on it. Runs once on first sign-in and again from the Tour button.
+ * Portal walkthrough. On first sign-in it shows the main parts of the portal
+ * (menu, bell, Tour button, sign out). The Tour button explains only the page
+ * that is open, in a few steps.
  */
 export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }: WelcomeTourProps) {
   const navigate = useNavigate();
@@ -102,6 +103,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const [ready, setReady] = useState(false);
+  const [isPageTour, setIsPageTour] = useState(false);
   const direction = useRef(1);
   const startPath = useRef('/dashboard');
   const pathRef = useRef(location.pathname);
@@ -109,14 +111,13 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   const allowed = TOUR_ROLES.includes(role);
 
-  const start = useCallback(() => {
-    // Only pages in this user's menu, and only steps written for this role.
-    const list = TOUR_STEPS.filter(
-      (s) =>
-        tourText(s, role) !== '' &&
-        (!s.path || document.querySelector(`nav [data-tour="${s.path}"]`)) &&
-        (s.path || !s.find || s.find()),
-    );
+  const start = useCallback((pageOnly: boolean) => {
+    const forRole = TOUR_STEPS.filter((s) => tourText(s, role) !== '');
+    // Tour button: the steps of the page that is open.
+    const pageSteps = pageOnly ? forRole.filter((s) => s.path === pathRef.current) : [];
+    // First sign-in, or a page with no steps: the general steps (no page of their own).
+    const list = pageSteps.length > 0 ? pageSteps : forRole.filter((s) => !s.path && (!s.find || s.find()));
+    setIsPageTour(pageSteps.length > 0);
     startPath.current = pathRef.current;
     direction.current = 1;
     setIndex(0);
@@ -128,13 +129,13 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     if (!allowed || window.innerWidth < MIN_SCREEN_WIDTH) return;
     if (localStorage.getItem(storageKey(userId))) return;
     // Wait for the page to settle before pointing at things.
-    const timer = window.setTimeout(start, 900);
+    const timer = window.setTimeout(() => start(false), 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, allowed]);
 
   useEffect(() => {
-    if (startSignal > 0 && allowed) start();
+    if (startSignal > 0 && allowed) start(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startSignal]);
 
@@ -224,6 +225,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   if (!steps || !step) return null;
 
   const isFirst = index === 0;
+  const greet = isFirst && !isPageTour; // name and role only on the first-login tour
   const isLast = index >= steps.length - 1;
   const cardStyle = cardPosition(box);
 
@@ -253,9 +255,9 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
             Step {index + 1} of {steps.length}
           </p>
           <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
-            {isFirst ? `${step.title}, ${firstName}` : step.title}
+            {greet ? `${step.title}, ${firstName}` : step.title}
           </h4>
-          {isFirst && (
+          {greet && (
             <p className="text-xs font-semibold text-[#072b53] dark:text-blue-300 mt-1.5">
               You are signed in as {roleTitle}.
             </p>
