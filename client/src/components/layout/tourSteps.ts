@@ -69,7 +69,12 @@ const table = (find: () => Element | null) => () => find()?.closest('table') ?? 
 export const TOUR_STEPS: TourStep[] = [
   {
     title: 'Welcome to the HRMS portal',
-    text: { all: 'This tour opens each page you can use and points at what is on it. Click Next to move on, or Skip tour to stop.' },
+    text: { all: 'Here is a quick look at the main parts of the portal. Later, on any page, click Tour to see what that page is for.' },
+  },
+  {
+    find: sel('[data-tour="menu"]'),
+    title: 'Your menu',
+    text: { all: 'Every page opens from this menu on the left. You see only the pages your role is allowed to use.' },
   },
 
   // ---- Dashboard ----
@@ -211,7 +216,6 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Missing punch',
     text: {
       EMPLOYEE: 'If you were at work but a punch is missing, click here, choose the date and write the reason. HR reviews it.',
-      all: 'Use this to ask for a correction to your own attendance.',
     },
   },
 
@@ -471,8 +475,8 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     find: sel('[data-tour="tour-button"]'),
-    title: 'See this tour again',
-    text: { all: 'Click this button any time to run the tour again.' },
+    title: 'Help on any page',
+    text: { all: 'Stuck on a page? Click Tour and it explains that page in a few steps.' },
   },
   {
     find: sel('[data-tour="logout"]'),
