@@ -23,12 +23,16 @@ interface TodoCardProps {
   leaves: LeaveRequest[];
   /** Employees with KYC documents waiting for review; shown only when the user can open Employees. */
   kycToReview?: number;
+  /** Shown inside another panel (the HR approval queue): no card frame or heading of its own. */
+  embedded?: boolean;
+  /** Reports the total number of waiting items, e.g. for a tab label. */
+  onCount?: (total: number) => void;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** "Your to-do" list: work waiting for this person, each with a button that opens it. */
-export function TodoCard({ scope, userId, leaves, kycToReview }: TodoCardProps) {
+export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount }: TodoCardProps) {
   const navigate = useNavigate();
   const [regularizations, setRegularizations] = useState<AttendanceRegularization[]>([]);
   const [pendingResignations, setPendingResignations] = useState(0);
@@ -97,21 +101,36 @@ export function TodoCard({ scope, userId, leaves, kycToReview }: TodoCardProps) 
   }
 
   const open = items.filter((i) => i.count > 0);
+  const total = open.reduce((sum, i) => sum + i.count, 0);
+
+  useEffect(() => {
+    onCount?.(total);
+  }, [total, onCount]);
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-      <div className="flex items-center gap-2 mb-3">
-        <ClipboardList className="w-4 h-4 text-amber-500" />
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white">Your to-do</h2>
-        {open.length > 0 && (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900">
-            {open.reduce((sum, i) => sum + i.count, 0)} waiting
-          </span>
-        )}
-      </div>
+    <div
+      className={
+        embedded
+          ? ''
+          : 'rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs'
+      }
+    >
+      {!embedded && (
+        <div className="flex items-center gap-2 mb-3">
+          <ClipboardList className="w-4 h-4 text-amber-500" />
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Your to-do</h2>
+          {open.length > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900">
+              {total} waiting
+            </span>
+          )}
+        </div>
+      )}
 
       {open.length === 0 ? (
-        <p className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+        <p
+          className={`flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 ${embedded ? 'justify-center py-6' : ''}`}
+        >
           <CheckCircle2 className="w-4 h-4" />
           You are all caught up. Nothing is waiting for you.
         </p>
