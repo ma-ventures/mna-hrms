@@ -126,7 +126,10 @@ export function Login() {
       // After a "session ended" screen, go back to the page they were on.
       const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
       sessionStorage.removeItem(RETURN_TO_KEY);
-      navigate(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard');
+      // replace: the login page leaves the history, so Back can't return to it.
+      navigate(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard', {
+        replace: true,
+      });
     } catch (err: any) {
       const msg = err?.message || 'Authentication failed. Please verify credentials.';
       setError(msg);
