@@ -77,6 +77,24 @@ function ProtectedRoute({
   return withLayout ? <AppLayout>{children}</AppLayout> : children;
 }
 
+/**
+ * Pages only for signed-out people (the login page). Someone already signed in
+ * goes to the dashboard instead; `replace` keeps /login out of the history, so
+ * Back doesn't bounce them there. They reach /login again only by logging out.
+ */
+function GuestOnlyRoute({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 font-semibold text-xs">
+        Loading workspace...
+      </div>
+    );
+  }
+  if (user) return <Navigate to="/dashboard" replace />;
+  return children;
+}
+
 function AppRoutes() {
   const { user } = useAuth();
 
@@ -86,7 +104,7 @@ function AppRoutes() {
         path="/"
         element={user ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />}
       />
-      <Route path="/login" element={<Login />} />
+      <Route path="/login" element={<GuestOnlyRoute><Login /></GuestOnlyRoute>} />
       <Route path="/walk-in" element={<WalkInPublicForm />} />
       <Route path="/verify-id/:employeeCode" element={<VerifyIdCardPage />} />
 
