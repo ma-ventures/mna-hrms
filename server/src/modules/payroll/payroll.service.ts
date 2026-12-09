@@ -314,6 +314,11 @@ export class PayrollService {
         joiningDate: true,
         relievingDate: true,
         workLocation: true,
+        // Everything the letter itself prints, so the employee's copy matches what HR issued.
+        reportingManager: true,
+        noticePeriodProbation: true,
+        noticePeriodConfirmed: true,
+        salaryPayoutDate: true,
         probationMonths: true,
         ceoName: true,
         ceoTitle: true,
