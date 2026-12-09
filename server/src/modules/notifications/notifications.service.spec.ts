@@ -14,7 +14,7 @@ describe('NotificationsService.remindAppInstall', () => {
         create: vi.fn().mockResolvedValue({}),
       },
     };
-    service = new NotificationsService(prisma as any, {} as any, { sendToUsers: vi.fn() } as any);
+    service = new NotificationsService(prisma as any, {} as any);
     delete process.env.APP_INSTALL_REMINDER_DAYS;
   });
   afterEach(() => {

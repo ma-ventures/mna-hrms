@@ -8,8 +8,6 @@ import {
   type SessionEndReason,
 } from '../../services/httpClient';
 
-import { resetNotificationGreeting } from '../../components/notifications/NotificationCenter';
-
 interface AuthContextValue {
   user: User | null;
   token: string | null;
@@ -140,7 +138,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(profile);
       setToken(accessToken);
       setSessionEnded(null);
-      resetNotificationGreeting(); // every sign-in gets its "Good morning" greeting
       setEmployeeMode(false);
       sessionStorage.removeItem('mna_employee_mode');
       localStorage.setItem('mna_user', JSON.stringify(profile));
@@ -156,7 +153,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(null);
     setEmployeeMode(false);
     sessionStorage.removeItem('mna_employee_mode');
-    resetNotificationGreeting();
     localStorage.removeItem('mna_user');
     localStorage.removeItem('mna_token');
     localStorage.removeItem('mna_refresh_token');

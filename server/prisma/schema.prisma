@@ -70,7 +70,6 @@ model User {
   offboardingRequests     OffboardingRequest[]       @relation("OffboardingUser")
   initiatedOffboardings   OffboardingRequest[]       @relation("OffboardingInitiator")
   portalNotifications     PortalNotification[]
-  pushSubscriptions       PushSubscription[]
   authSessions            AuthSession[]
 
   createdAt DateTime @default(now())
@@ -537,23 +536,6 @@ model AuthSession {
   @@map("auth_sessions")
 }
 
-/// Browser/PWA Web Push subscriptions: one row per device that allowed notifications.
-model PushSubscription {
-  id        String   @id @default(uuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// Push service URL for this device (unique per browser install).
-  endpoint  String   @db.VarChar(768)
-  p256dh    String   @db.VarChar(255)
-  auth      String   @db.VarChar(255)
-  userAgent String?  @db.VarChar(255)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([endpoint])
-  @@index([userId])
-  @@map("push_subscriptions")
-}
 
 enum PunchSource {
   FACIAL_DEVICE

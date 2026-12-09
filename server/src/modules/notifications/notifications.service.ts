@@ -4,7 +4,6 @@ import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { PushService } from './push.service.js';
 
 export const APP_INSTALL_TYPE = 'APP_INSTALL';
 
@@ -19,29 +18,12 @@ export interface NotificationPayload {
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  /**
-   * One delivery route per notification. The open app asks for notifications
-   * every 30 s; if this user's app asked within PUSH_SKIP_IF_POLLED_SECONDS
-   * (default 45, longer than the poll gap), it will show the new one itself on its next check, so no
-   * push is sent. Push only goes out when the app is closed or asleep.
-   */
-  private readonly lastPollAt = new Map<string, number>();
-
-  private appIsPolling(userId: string): boolean {
-    const raw = Number(process.env.PUSH_SKIP_IF_POLLED_SECONDS);
-    const windowMs = (Number.isFinite(raw) && raw >= 0 ? raw : 45) * 1000;
-    const last = this.lastPollAt.get(userId);
-    return last !== undefined && Date.now() - last < windowMs;
-  }
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
-    private readonly pushService: PushService,
   ) {}
 
   async getMyNotifications(userId: string) {
-    this.lastPollAt.set(userId, Date.now());
     try {
       const [items, unreadCount] = await Promise.all([
         this.prisma.portalNotification.findMany({
@@ -71,26 +53,6 @@ export class NotificationsService {
     return { success: true };
   }
 
-  async markUnread(userId: string, id: string) {
-    await this.prisma.portalNotification.updateMany({
-      where: { id, userId },
-      data: { isRead: false },
-    });
-    return { success: true };
-  }
-
-  /** Removes one of the user's own notifications (dismiss). */
-  async remove(userId: string, id: string) {
-    await this.prisma.portalNotification.deleteMany({ where: { id, userId } });
-    return { success: true };
-  }
-
-  /** Removes all of the user's already-read notifications. */
-  async clearRead(userId: string) {
-    const res = await this.prisma.portalNotification.deleteMany({ where: { userId, isRead: true } });
-    return { success: true, deleted: res.count };
-  }
-
   async markAllRead(userId: string) {
     await this.prisma.portalNotification.updateMany({
       where: { userId, isRead: false },
@@ -101,7 +63,7 @@ export class NotificationsService {
 
   async notifyUser(userId: string, payload: NotificationPayload) {
     try {
-      const created = await this.prisma.portalNotification.create({
+      return await this.prisma.portalNotification.create({
         data: {
           userId,
           title: payload.title,
@@ -110,16 +72,6 @@ export class NotificationsService {
           link: payload.link,
         },
       });
-      if (!this.appIsPolling(userId)) {
-        this.pushService.sendToUsers([userId], {
-          title: payload.title,
-          body: payload.message,
-          link: payload.link,
-          type: payload.type,
-          id: created.id,
-        });
-      }
-      return created;
     } catch (err: any) {
       this.logger.warn(`Failed to create notification for user ${userId}: ${err?.message}`);
       return null;
@@ -156,18 +108,6 @@ export class NotificationsService {
     return { sent: true };
   }
 
-  /** "Send a test" from the bell panel: in-app plus every device this user turned push on for. */
-  async sendTest(userId: string) {
-    const time = new Intl.DateTimeFormat('en-IN', { timeZone: APP_TIMEZONE, hour: 'numeric', minute: '2-digit' }).format(new Date());
-    await this.notifyUser(userId, {
-      title: 'Test notification',
-      message: `Sent at ${time}. If this also appeared in your phone's or computer's notification bar, device alerts are working.`,
-      type: 'GENERAL',
-      link: '/dashboard',
-    });
-    return { sent: true, pushEnabled: this.pushService.isEnabled, devices: await this.pushService.deviceCount(userId) };
-  }
-
   async notifyRoles(roles: Role[], payload: NotificationPayload) {
     try {
       const users = await this.prisma.user.findMany({
@@ -190,10 +130,6 @@ export class NotificationsService {
           link: payload.link,
         })),
       });
-      this.pushService.sendToUsers(
-        users.map((u) => u.id),
-        { title: payload.title, body: payload.message, link: payload.link, type: payload.type },
-      );
 
       return users;
     } catch (err: any) {
