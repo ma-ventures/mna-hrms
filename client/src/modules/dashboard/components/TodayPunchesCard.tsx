@@ -164,7 +164,14 @@ export function TodayPunchesCard({
           {sorted.slice(0, 25).map((r) => (
             <div key={r.id} className="py-2 flex items-center justify-between gap-3 text-xs">
               <div className="min-w-0">
-                <div className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {(r.user?.employee?.department?.name ?? r.user?.team?.name) && (
+                    <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                      {r.user?.employee?.department?.name ?? r.user?.team?.name}
+                    </span>
+                  )}
+                  <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</span>
+                </div>
                 <div className="text-[11px] text-slate-500 truncate">{r.user?.employeeId}</div>
               </div>
               <div className="text-right shrink-0 font-mono text-[11px]">

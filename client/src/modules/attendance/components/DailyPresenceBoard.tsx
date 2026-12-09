@@ -245,11 +245,23 @@ function Panel({
   );
 }
 
+/** Department name (or team, if no department is set) shown in front of the name. */
+function departmentOf(r: AttendanceMasterRecord): string {
+  return r.user?.employee?.department?.name ?? r.user?.team?.name ?? '';
+}
+
 function Row({ r, children }: { r: AttendanceMasterRecord; children: React.ReactNode }) {
   return (
     <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
       <div className="min-w-0">
-        <div className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name}</div>
+        <div className="flex items-center gap-1.5 min-w-0">
+          {departmentOf(r) && (
+            <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+              {departmentOf(r)}
+            </span>
+          )}
+          <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name}</span>
+        </div>
         <div className="text-[10px] font-mono text-slate-500 truncate">
           {r.user?.employeeId}
           {r.user?.team?.name ? ` · ${r.user.team.name}` : ''}
