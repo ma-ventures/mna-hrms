@@ -19,6 +19,7 @@ import { OffboardingManagement } from './modules/offboarding';
 import { AssetsManagement } from './modules/assets';
 import { AuditLogs } from './modules/audit';
 import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
+import { LoadingScreen } from './components/ui/LoadingScreen';
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -34,11 +35,7 @@ function ProtectedRoute({
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 font-semibold text-xs">
-        Loading workspace...
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (!user) {
@@ -85,11 +82,7 @@ function ProtectedRoute({
 function GuestOnlyRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 font-semibold text-xs">
-        Loading workspace...
-      </div>
-    );
+    return <LoadingScreen />;
   }
   if (user) return <Navigate to="/dashboard" replace />;
   return children;
