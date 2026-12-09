@@ -3,6 +3,7 @@
 Reads punches **directly from the CP Plus biometric device** (192.168.0.224:5005) and uploads them to the HRMS API, which validates them and writes attendance. This PC holds **no database credentials**. CP TAMs and the HR laptop are not needed.
 
 - Syncs every 15 min **on the clock** (:00/:15/:30/:45) and sends only employee-days with new punches.
+- Pauses outside sync hours (`SYNC_ACTIVE_FROM`–`SYNC_ACTIVE_UNTIL` in `.env`, e.g. 08:00–21:00) and resumes in the morning; overnight punches go up with the first morning sync.
 - HR can trigger a sync from the dashboard (**Attendance → Sync from Biometric**). The command and the uploads use one key-protected WebSocket (`wss://` required outside the office LAN).
 - Runs in a visible cmd window. Logs are in `logs\agent-YYYY-MM-DD.log` and kept 30 days.
 
