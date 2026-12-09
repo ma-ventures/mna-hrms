@@ -105,6 +105,10 @@ export interface OfficialLetterItem {
   joiningDate?: string | null;
   relievingDate?: string | null;
   workLocation?: string | null;
+  reportingManager?: string | null;
+  noticePeriodProbation?: string | null;
+  noticePeriodConfirmed?: string | null;
+  salaryPayoutDate?: string | null;
   probationMonths?: number | null;
   ceoName: string;
   ceoTitle: string;
