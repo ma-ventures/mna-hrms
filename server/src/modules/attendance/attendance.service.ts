@@ -995,10 +995,47 @@ export class AttendanceService {
     }
     // All-or-nothing, so the node never records a half-written batch as done.
     if (writes.length) await this.prisma.$transaction(writes);
+    await this.clearLateFlagsForOnTimePunches(today, cutoffByUser);
     return {
       upserted: writes.length,
       unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)),
     };
+  }
+
+  /**
+   * Nobody whose first punch is at or before their cutoff can be late. Clears
+   * today's late flags that break that rule, e.g. set by a server running old
+   * code. Runs after every node sync, so a bad flag lasts about 10 minutes.
+   * Only rows written by machines are touched (remark from the device sync or
+   * the latecomer scan), so a late mark HR set by hand stays.
+   */
+  private async clearLateFlagsForOnTimePunches(today: Date, cutoffByUser: Map<string, number>) {
+    const flagged = await this.prisma.attendanceMaster.findMany({
+      where: {
+        attendanceDate: today,
+        isLate: true,
+        firstPunchIn: { not: null },
+        OR: [{ remarks: { startsWith: 'Latecomer Alert' } }, { remarks: { startsWith: DEVICE_SYNC_REMARK_PREFIX } }],
+      },
+      select: { id: true, userId: true, firstPunchIn: true, remarks: true },
+    });
+    const wrong = flagged.filter((r) => {
+      const cutoff = cutoffByUser.get(r.userId);
+      return cutoff !== undefined && minutesNowInAppTimezone(r.firstPunchIn!) <= cutoff;
+    });
+    if (!wrong.length) return;
+    await this.prisma.$transaction(
+      wrong.map((r) =>
+        this.prisma.attendanceMaster.update({
+          where: { id: r.id },
+          data: {
+            isLate: false,
+            ...(r.remarks?.startsWith('Latecomer Alert') ? { remarks: `${DEVICE_SYNC_REMARK_PREFIX} biometric device` } : {}),
+          },
+        }),
+      ),
+    );
+    this.logger.log(`Cleared ${wrong.length} late flag(s) on punches before the cutoff`);
   }
 
   private toUtcDay(date: Date): Date {

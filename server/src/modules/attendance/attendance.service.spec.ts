@@ -46,7 +46,7 @@ describe('AttendanceService', () => {
     prisma = {
       user: { findUnique: vi.fn(), findMany: vi.fn() },
       attendanceRawLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
-      attendanceMaster: { findUnique: vi.fn(), findMany: vi.fn(), upsert: vi.fn(), update: vi.fn() },
+      attendanceMaster: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn(), update: vi.fn() },
       siteVisit: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
       $transaction: vi.fn(async (cb) => cb(prisma)),
     };
@@ -214,6 +214,28 @@ describe('AttendanceService', () => {
       expect(await lateFor('2', '09:50:00')).toBe(false); // Sales: fine until 10:00
       expect(await lateFor('2', '10:00:59')).toBe(false);
       expect(await lateFor('2', '10:01:00')).toBe(true);
+    });
+
+    it('clears today\'s late flags on punches at or before the cutoff, keeps real ones', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'u-dig', employeeId: 'MNA0001', employee: { department: { name: 'Digital' } }, team: null },
+        { id: 'u-sal', employeeId: 'MNA0002', employee: { department: { name: 'Sales' } }, team: null },
+        { id: 'u-late', employeeId: 'MNA0003', employee: { department: { name: 'Digital' } }, team: null },
+      ]);
+      prisma.attendanceMaster.findMany.mockResolvedValue([
+        { id: 'm-dig', userId: 'u-dig', firstPunchIn: new Date('2026-12-09T07:56:00+05:30'), remarks: 'Latecomer Alert (No punch by 09:45 AM)' },
+        { id: 'm-sal', userId: 'u-sal', firstPunchIn: new Date('2026-12-09T09:58:00+05:30'), remarks: 'Synced from biometric device' },
+        { id: 'm-late', userId: 'u-late', firstPunchIn: new Date('2026-12-09T09:50:00+05:30'), remarks: 'Synced from biometric device' },
+      ]);
+      prisma.attendanceMaster.update.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      await service.ingestBiometricDays([]);
+      const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
+      expect(where.isLate).toBe(true);
+      expect(prisma.attendanceMaster.update.mock.calls.map(([a]) => [a.where.id, a.data])).toEqual([
+        ['m-dig', { isLate: false, remarks: 'Synced from biometric device' }],
+        ['m-sal', { isLate: false }],
+      ]);
     });
 
     describe('latecomer scan', () => {
