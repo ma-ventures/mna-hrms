@@ -2,7 +2,7 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
-import { notifyError } from '../../services/toast';
+import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { useAuth } from './AuthContext';
 import { OtpInput } from '../../components/ui/OtpInput';
@@ -122,7 +122,7 @@ export function Login() {
 
     try {
       await login(email, password);
-      // No toast here: the dashboard greets the user ("Good morning, …") instead.
+      notifySuccess('Signed in successfully.');
       // After a "session ended" screen, go back to the page they were on.
       const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
       sessionStorage.removeItem(RETURN_TO_KEY);

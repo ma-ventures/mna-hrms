@@ -189,9 +189,7 @@ export class AuthSessionService {
   }
 
   /**
-   * Single-device sign-in: ends the user's other sessions and clears their push
-   * registrations, so alerts follow the device that just signed in (it
-   * re-registers itself on load; a signed-out device stops getting alerts).
+   * Single-device sign-in: ends the user's other sessions.
    */
   async endOthers(userId: string, keepSessionId: string) {
     try {
@@ -202,7 +200,6 @@ export class AuthSessionService {
     } catch (err) {
       this.onMissing(err);
     }
-    await this.prisma.pushSubscription.deleteMany({ where: { userId } }).catch(() => {});
   }
 
   /** Ends every session of a user (password changed or reset). */

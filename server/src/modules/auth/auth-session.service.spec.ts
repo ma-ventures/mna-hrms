@@ -16,7 +16,6 @@ function makePrisma(session: Record<string, unknown> | null) {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       count: vi.fn().mockResolvedValue(1),
     },
-    pushSubscription: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
 }
 
@@ -70,14 +69,12 @@ describe('AuthSessionService', () => {
   });
 
   describe('single-device sign-in', () => {
-    it('a new sign-in ends the other sessions and moves push alerts to the new device', async () => {
+    it('a new sign-in ends the other sessions', async () => {
       const prisma = makePrisma(null);
       prisma.authSession.deleteMany.mockResolvedValue({ count: 1 });
       const svc = new AuthSessionService(prisma as never);
       await svc.endOthers('u1', 'new-session');
       expect(prisma.authSession.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', id: { not: 'new-session' } } });
-      // The signed-in device re-registers itself on load; signed-out ones stop getting alerts.
-      expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1' } });
     });
 
     it('the replaced device is told it signed in elsewhere; a password reset clears that note', async () => {
