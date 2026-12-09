@@ -49,6 +49,26 @@ const EVERY_MIN = Math.max(1, Number(process.env.SYNC_EVERY_MINUTES || 15));
  */
 const FULL_READ_EVERY_MS = Math.max(5, Number(process.env.FULL_READ_EVERY_MINUTES || 60)) * 60_000;
 const MANUAL_MIN_GAP_MS = Number(process.env.MANUAL_SYNC_MIN_GAP_SECONDS || 30) * 1000;
+/**
+ * Sync hours. Scheduled syncs only run from SYNC_ACTIVE_FROM to SYNC_ACTIVE_UNTIL
+ * (local HH:MM, both inclusive, so a sync exactly at the end time still runs).
+ * Outside them the agent pauses until the next start time. A window may cross
+ * midnight (e.g. 22:00 -> 06:00). Leave either empty to sync around the clock.
+ */
+const BAD_HOURS = [];
+function parseHHMM(name) {
+  const raw = (process.env[name] || '').trim();
+  if (!raw) return null;
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(raw);
+  if (!m) {
+    BAD_HOURS.push(`${name}="${raw}"`);
+    return null;
+  }
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+const ACTIVE_FROM = parseHHMM('SYNC_ACTIVE_FROM');
+const ACTIVE_UNTIL = parseHHMM('SYNC_ACTIVE_UNTIL');
+const HAS_WINDOW = ACTIVE_FROM !== null && ACTIVE_UNTIL !== null && ACTIVE_FROM !== ACTIVE_UNTIL;
 const MAX_FRAME = 16 * 1024; // largest frame accepted FROM the server
 const DAYS_PER_BATCH = 200; // employee-days per upload frame (server caps at 500)
 const BATCH_ACK_TIMEOUT_MS = 60_000;
@@ -121,6 +141,8 @@ function renderStatus() {
   if (running) {
     spinIndex = (spinIndex + 1) % SPINNER.length;
     main = `\x1b[35m${SPINNER[spinIndex]} Syncing: ${syncPhase || 'working'}  ${clock(Date.now() - syncStartedAtMs)}\x1b[0m`;
+  } else if (nextSyncAt && pausedForNight) {
+    main = `\x1b[33mPaused (outside sync hours)\x1b[0m - resumes ${hhmm(nextSyncAt)}  \x1b[1m${clock(nextSyncAt - Date.now())}\x1b[0m left`;
   } else if (nextSyncAt) {
     const left = nextSyncAt - Date.now();
     const done = 1 - left / (EVERY_MIN * 60_000);
@@ -370,16 +392,45 @@ function msUntilNextSlot(now = new Date()) {
   const next = Math.floor(localMs / slotMs) * slotMs + slotMs;
   return next - localMs;
 }
+const fmtMinutes = (mins) => `${pad(Math.floor(mins / 60))}:${pad(mins % 60)}`;
+function inActiveHours(d = new Date()) {
+  if (!HAS_WINDOW) return true;
+  const mins = d.getHours() * 60 + d.getMinutes();
+  return ACTIVE_FROM < ACTIVE_UNTIL
+    ? mins >= ACTIVE_FROM && mins <= ACTIVE_UNTIL
+    : mins >= ACTIVE_FROM || mins <= ACTIVE_UNTIL; // window crosses midnight
+}
+/** First moment the sync window opens after `after`. */
+function nextWindowStart(after) {
+  const start = new Date(after);
+  start.setHours(Math.floor(ACTIVE_FROM / 60), ACTIVE_FROM % 60, 0, 0);
+  if (start <= after) start.setDate(start.getDate() + 1);
+  return start;
+}
+
+let pausedForNight = false; // true while waiting outside sync hours (status line)
+
 function scheduleNext() {
-  const wait = msUntilNextSlot();
-  const at = new Date(Date.now() + wait);
+  const now = new Date();
+  let at = new Date(now.getTime() + msUntilNextSlot(now));
+  pausedForNight = !inActiveHours(at);
+  if (pausedForNight) {
+    at = nextWindowStart(at);
+    const day = at.toDateString() === now.toDateString() ? 'today' : 'tomorrow';
+    log('INFO', `Outside sync hours (${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)}) - paused. Next scheduled sync ${day} at ${hhmm(at.getTime())}.`);
+  } else {
+    log('INFO', `Next scheduled sync at ${hhmm(at.getTime())}.`);
+  }
   nextSyncAt = at.getTime();
-  log('INFO', `Next scheduled sync at ${pad(at.getHours())}:${pad(at.getMinutes())}.`);
   setTimeout(async () => {
-    const summary = await runSync('scheduled');
-    sendFrame('sync-report', { summary });
+    pausedForNight = false;
+    // The PC may have slept past the window; only sync if we're still inside it.
+    if (inActiveHours()) {
+      const summary = await runSync('scheduled');
+      sendFrame('sync-report', { summary });
+    }
     scheduleNext();
-  }, wait + 500); // +0.5s so we never fire a hair early
+  }, Math.max(0, at.getTime() - Date.now()) + 500); // +0.5s so we never fire a hair early
 }
 
 // ---------------------------------------------------------------- websocket
@@ -481,7 +532,7 @@ function connect() {
     log('OK', 'Connected to HRMS - dashboard sync button is live.');
     sendFrame('hello', { agentId: AGENT_ID, hostname: os.hostname(), version: VERSION, scheduleMinutes: EVERY_MIN });
     if (lastSummary) sendFrame('sync-report', { summary: lastSummary });
-    if (retryOnReconnect) {
+    if (retryOnReconnect && inActiveHours()) { // outside sync hours the morning sync picks it up
       retryOnReconnect = false;
       // Short pause so a flapping link settles before we read the device again.
       setTimeout(() => {
@@ -573,6 +624,10 @@ acquireInstanceLock();
 pruneOldLogs();
 log('INFO', `Attendance agent v${VERSION} on ${os.hostname()} | every ${EVERY_MIN} min on the clock | checks ${LOOKBACK_DAYS ? 'yesterday + today' : 'today'} | full resync from ${fullResyncSince()}`);
 log('INFO', 'Keys: [S] sync now   [F] full resync   [Q] quit');
+if (BAD_HOURS.length) log('ERROR', `Ignoring invalid ${BAD_HOURS.join(', ')} - use HH:MM (24 h), e.g. 08:00. Syncing around the clock.`);
+log('INFO', HAS_WINDOW
+  ? `Sync hours ${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)}; paused outside them (dashboard and [S]/[F] still work).`
+  : 'Sync hours: around the clock (set SYNC_ACTIVE_FROM / SYNC_ACTIVE_UNTIL to pause at night).');
 lastSummary = (await loadState()).lastSummary;
 if (validateWsConfig()) connect();
 scheduleNext();

@@ -183,6 +183,7 @@ Why not reuse the dashboard JWT? JWTs expire and belong to people. A long-lived 
 | `ATTENDANCE_AGENT_KEY` | — | Same value as the server's. At least 32 characters. **Secret.** |
 | `AGENT_ID` | `windows-node` | Sent as `x-agent-id` when connecting; must equal `ATTENDANCE_AGENT_ID` on the server. Letters, digits, `.`, `_`, `-`. |
 | `SYNC_EVERY_MINUTES` | `15` | Clock-aligned interval |
+| `SYNC_ACTIVE_FROM` / `SYNC_ACTIVE_UNTIL` | empty (24 h) | Sync hours, local `HH:MM`, both inclusive. Outside them scheduled syncs pause until the next start time (may cross midnight, e.g. `22:00`/`06:00`). Dashboard button and console keys still work. |
 | `MANUAL_SYNC_MIN_GAP_SECONDS` | `30` | Repeat clicks within this gap get the previous result |
 | `DEVICE_IP` / `DEVICE_PORT` | `192.168.0.224` / `5005` | Change if the device's IP changes |
 | `DEVICE_MACHINE_NO` | `1` | Device No in the device menu |
