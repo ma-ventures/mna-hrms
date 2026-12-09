@@ -238,6 +238,24 @@ describe('AttendanceService', () => {
       ]);
     });
 
+    it('names today\'s punchers for the node console, not past days', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'u-1', employeeId: 'MNA0335', name: 'Asha Rao', employee: { department: { name: 'Sales' } }, team: null },
+      ]);
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const res = await service.ingestBiometricDays([
+        { enroll: '335', date: '2026-12-01', times: ['09:10:00'] },
+        { enroll: '335', date: today, times: ['10:05:00'] },
+        { enroll: '999', date: today, times: ['09:00:00'] },
+      ]);
+      expect(res.people).toEqual([
+        { enroll: '335', employeeId: 'MNA0335', name: 'Asha Rao', department: 'Sales', late: true },
+      ]);
+      expect(res.unmatchedEnrollNos).toEqual(['999']);
+    });
+
     describe('latecomer scan', () => {
       const users = [
         { id: 'u-dig', employeeId: 'MNA0001', employee: { department: { name: 'Digital' } }, team: null },

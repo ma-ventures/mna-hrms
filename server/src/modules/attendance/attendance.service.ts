@@ -43,6 +43,15 @@ const FULL_DAY_HOURS = 8.5;
 const HALF_DAY_HOURS = 4.0;
 /** Rows written by a device sync (the biometric agent, or the legacy CP TAMS sync). */
 const DEVICE_SYNC_REMARK_PREFIX = 'Synced from';
+
+/** A person whose punches today were just saved; shown in the node's console. */
+export interface BiometricPerson {
+  enroll: string;
+  employeeId: string;
+  name: string;
+  department: string;
+  late: boolean;
+}
 // One HR list request covers a month for the whole company (~45 people x 31 days).
 const MASTER_RANGE_MAX_ROWS = 5000;
 const MASTER_DEFAULT_MAX_ROWS = 200;
@@ -945,11 +954,13 @@ export class AttendanceService {
       select: {
         id: true,
         employeeId: true,
+        name: true,
         team: { select: { name: true } },
         employee: { select: { department: { select: { name: true } } } },
       },
     });
     const byCode = new Map<string, string>();
+    const userById = new Map(users.map((u) => [u.id, u]));
     // Late cutoff per person: Sales and everyone else start at different times (late-policy.ts).
     const cutoffByUser = new Map<string, number>();
     for (const u of users) {
@@ -963,6 +974,8 @@ export class AttendanceService {
 
     const unmatched = new Set<string>();
     const writes: Prisma.PrismaPromise<unknown>[] = [];
+    // Who punched today, so the node's console can name them (past days stay anonymous).
+    const people: BiometricPerson[] = [];
     for (const day of days) {
       const userId = byCode.get(day.enroll.replace(/^0+/, ''));
       if (!userId) {
@@ -985,6 +998,16 @@ export class AttendanceService {
         isLate: rec.isLate,
         remarks: `${DEVICE_SYNC_REMARK_PREFIX} biometric device`,
       };
+      if (rec.attendanceDate.getTime() === today.getTime()) {
+        const u = userById.get(userId);
+        people.push({
+          enroll: day.enroll,
+          employeeId: u?.employeeId ?? '',
+          name: u?.name ?? '',
+          department: u?.employee?.department?.name ?? u?.team?.name ?? '',
+          late: rec.isLate,
+        });
+      }
       writes.push(
         this.prisma.attendanceMaster.upsert({
           where: { userId_attendanceDate: { userId, attendanceDate: rec.attendanceDate } },
@@ -999,6 +1022,7 @@ export class AttendanceService {
     return {
       upserted: writes.length,
       unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)),
+      people,
     };
   }
 
