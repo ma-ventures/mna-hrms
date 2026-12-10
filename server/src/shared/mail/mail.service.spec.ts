@@ -1,5 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import nodemailer from 'nodemailer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockVerify = vi.fn();
 const mockSendMail = vi.fn();
@@ -28,6 +29,8 @@ describe('MailService', () => {
     process.env.SMTP_USER = 'sachin.markanthony@gmail.com';
     process.env.SMTP_PASSWORD = 'test-app-password';
     process.env.SMTP_FROM = 'Mark Anthony HRMS <sachin.markanthony@gmail.com>';
+    delete process.env.ZEPTOMAIL_API_KEY;
+    delete process.env.ZEPTOMAIL_API_URL;
   });
 
   it('should report configured and verify connection when credentials exist', async () => {
@@ -84,5 +87,117 @@ describe('MailService', () => {
     await expect(service.sendMail({ to: 'user@example.com', subject: 'Hi', text: 'Test' })).rejects.toThrow(
       ServiceUnavailableException,
     );
+  });
+
+  describe('ZeptoMail API', () => {
+    const fetchMock = vi.fn();
+
+    beforeEach(() => {
+      fetchMock.mockReset();
+      vi.stubGlobal('fetch', fetchMock);
+      process.env.ZEPTOMAIL_API_KEY = 'secret-key';
+      process.env.ZEPTOMAIL_API_URL = 'https://api.zeptomail.in/v1.1/email';
+      process.env.SMTP_USER = '';
+      process.env.SMTP_PASSWORD = '';
+      process.env.SMTP_FROM = 'Team HR <hr@markanthony.in>';
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const reply = (status: number, json: unknown) =>
+      fetchMock.mockResolvedValueOnce({ ok: status < 300, status, json: async () => json });
+
+    it('is configured without SMTP credentials and never builds an SMTP transport', async () => {
+      const { MailService } = await import('./mail.service.js');
+      const service = new MailService();
+      expect(service.isConfigured()).toBe(true);
+      expect(nodemailer.createTransport).not.toHaveBeenCalled();
+      expect(await service.verifyConnection()).toMatchObject({
+        provider: 'zeptomail',
+        configured: true,
+        host: 'api.zeptomail.in',
+        port: 443,
+        secure: true,
+        user: 'hr@markanthony.in',
+      });
+    });
+
+    it('posts the mail to the API with the key header and a base64 attachment', async () => {
+      reply(201, { request_id: 'req-123', message: 'OK', data: [] });
+      const { MailService } = await import('./mail.service.js');
+      const service = new MailService();
+
+      const result = await service.sendMail({
+        to: 'Asha Rao <asha@example.com>',
+        cc: ['boss@example.com', 'hr2@example.com'],
+        subject: 'Offer',
+        html: '<p>Hi</p>',
+        text: 'Hi',
+        replyTo: 'Team HR <hr@markanthony.in>',
+        attachments: [{ filename: 'offer.pdf', content: Buffer.from('%PDF-1'), contentType: 'application/pdf' }],
+      });
+
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('https://api.zeptomail.in/v1.1/email');
+      expect(init.method).toBe('POST');
+      expect(init.headers.Authorization).toBe('Zoho-enczapikey secret-key');
+      const body = JSON.parse(init.body);
+      expect(body.from).toEqual({ address: 'hr@markanthony.in', name: 'Team HR' });
+      expect(body.to).toEqual([{ email_address: { address: 'asha@example.com', name: 'Asha Rao' } }]);
+      expect(body.cc).toHaveLength(2);
+      expect(body.bcc).toBeUndefined();
+      expect(body.reply_to).toEqual([{ address: 'hr@markanthony.in', name: 'Team HR' }]);
+      expect(body.htmlbody).toBe('<p>Hi</p>');
+      expect(body.textbody).toBe('Hi');
+      expect(body.attachments).toEqual([
+        { name: 'offer.pdf', mime_type: 'application/pdf', content: Buffer.from('%PDF-1').toString('base64') },
+      ]);
+      expect(result).toEqual({
+        messageId: 'req-123',
+        accepted: ['asha@example.com', 'boss@example.com', 'hr2@example.com'],
+        rejected: [],
+      });
+    });
+
+    it('does not double the key prefix when the full header value was pasted into the env', async () => {
+      process.env.ZEPTOMAIL_API_KEY = 'Zoho-enczapikey secret-key';
+      reply(201, { request_id: 'req-1' });
+      const { MailService } = await import('./mail.service.js');
+      await new MailService().sendMail({ to: 'a@example.com', subject: 'x', text: 'y' });
+      expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Zoho-enczapikey secret-key');
+    });
+
+    it('maps a rejected key to an auth failure the UI can explain', async () => {
+      reply(401, { error: { code: 'TM_4001', message: 'Access Denied' } });
+      const { MailService, classifySmtpError } = await import('./mail.service.js');
+      const err = await new MailService()
+        .sendMail({ to: 'a@example.com', subject: 'x', text: 'y' })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ServiceUnavailableException);
+      expect(classifySmtpError(err).code).toBe('SMTP_AUTH');
+    });
+
+    it('maps rate limits to busy and network failures to unreachable', async () => {
+      const { MailService, classifySmtpError } = await import('./mail.service.js');
+      const service = new MailService();
+
+      reply(429, { message: 'too many requests' });
+      const busy = await service.sendMail({ to: 'a@example.com', subject: 'x' }).catch((e: unknown) => e);
+      expect(classifySmtpError(busy).code).toBe('SMTP_BUSY');
+
+      fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'));
+      const down = await service.sendMail({ to: 'a@example.com', subject: 'x' }).catch((e: unknown) => e);
+      expect(classifySmtpError(down).code).toBe('SMTP_UNREACHABLE');
+    });
+
+    it('refuses to send with no recipient', async () => {
+      const { MailService } = await import('./mail.service.js');
+      await expect(new MailService().sendMail({ to: [], subject: 'x' })).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

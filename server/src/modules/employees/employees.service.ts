@@ -503,7 +503,7 @@ Mark Anthony Ventures`;
       this.s3Storage.isConfigured()
     ) {
       resolvedPhotoUrl = await this.s3Storage.uploadDataUrl(
-        `id-cards/${employee.user.employeeId || employee.id}`,
+        `employees/photos/${employee.user.employeeId || employee.id}`,
         resolvedPhotoUrl,
       );
     }

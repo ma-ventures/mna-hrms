@@ -1,0 +1,26 @@
+# Used when building with the repo root as context (docker build -f server/Dockerfile .)
+.git
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/*.mp4
+
+# Only two client files are needed (the letter PDFs); skip the rest of the web app.
+client/*
+!client/public
+client/public/*
+!client/public/malogo.png
+!client/src
+client/src/*
+!client/src/assets
+client/src/assets/*
+!client/src/assets/hr-stamp.png
+
+attendance-sync
+server/.agents
+server/test
+server/docs
+server/coverage

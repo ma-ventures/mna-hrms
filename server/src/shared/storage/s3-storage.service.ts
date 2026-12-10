@@ -11,7 +11,9 @@ export class S3StorageService {
   private readonly endpoint = process.env.S3_ENDPOINT?.trim() || '';
   private readonly accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim() || '';
   private readonly secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim() || '';
-  private readonly publicUrl = process.env.S3_PUBLIC_URL?.trim() || '';
+  /** Top-level folder inside the bucket (shared bucket → keep HRMS under its own folder). */
+  private readonly keyBase = process.env.S3_KEY_PREFIX?.trim() || '';
+  private readonly publicUrl =process.env.S3_PUBLIC_URL?.trim() || '';
 
   isConfigured(): boolean {
     return Boolean(this.bucket && this.accessKeyId && this.secretAccessKey);
@@ -40,7 +42,13 @@ export class S3StorageService {
     const contentType = match[1];
     const ext = contentType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
     const buffer = Buffer.from(match[2], 'base64');
-    const key = `${keyPrefix.replace(/\/+$/, '')}-${Date.now()}.${ext}`;
+    // Layout: <S3_KEY_PREFIX>/<folder>/<timestamp>.<ext>, e.g.
+    // hrms/employees/photos/EMP001/1796878711031.jpg
+    const folder = [this.keyBase, keyPrefix]
+      .map((part) => part.replace(/^\/+|\/+$/g, ''))
+      .filter(Boolean)
+      .join('/');
+    const key = `${folder}/${Date.now()}.${ext}`;
 
     await this.getClient().send(
       new PutObjectCommand({
