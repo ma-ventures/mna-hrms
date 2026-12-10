@@ -75,6 +75,10 @@ const BATCH_ACK_TIMEOUT_MS = 60_000;
 const STATE_FILE = path.join(ROOT, '.agent-state.json');
 const LOG_DIR = path.join(ROOT, 'logs');
 const LOCK_FILE = path.join(ROOT, '.agent.lock');
+// Touched every 30 s by a timer. If the event loop is frozen (e.g. the console
+// window is paused and every write blocks), it goes stale and
+// scripts/agent-watchdog.ps1 restarts the agent.
+const HEARTBEAT_FILE = path.join(ROOT, '.agent-heartbeat');
 const LOG_KEEP_DAYS = 30;
 
 // ---------------------------------------------------------------- logging
@@ -697,3 +701,6 @@ if (validateWsConfig()) connect();
 scheduleNext();
 setupKeys();
 setInterval(pruneOldLogs, 86_400_000).unref();
+const beat = () => { try { fs.writeFileSync(HEARTBEAT_FILE, `${process.pid} ${new Date().toISOString()}`); } catch {} };
+beat();
+setInterval(beat, 30_000).unref();
