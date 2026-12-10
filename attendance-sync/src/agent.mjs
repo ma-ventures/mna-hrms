@@ -392,10 +392,12 @@ function logPunches(chunk, res, state, allDays) {
           : last.times.length > 1
             ? `last visit ${dayName(last.date)}: in ${hm(last.times[0])}, out ${hm(last.times.at(-1))}`
             : `last visit ${dayName(last.date)}: in ${hm(last.times[0])}, NO punch-out`;
-        log('PUNCH', `IN  ${hm(t)}  ${who}${p?.late ? '  LATE' : ''} - first punch today; ${lastVisit}`);
+        const hr = p?.regularized ? '; day corrected by HR, HR\'s times kept' : '';
+        log('PUNCH', `IN  ${hm(t)}  ${who}${p?.late ? '  LATE' : ''} - first punch today; ${lastVisit}${hr}`);
       } else {
         const earlierOut = i >= 2 ? `earlier punch-out ${hm(d.times[i - 1])}` : 'no earlier punch-out today';
-        log('PUNCH', `OUT ${hm(t)}  ${who} - punch #${i + 1}; in since ${hm(d.times[0])} (${span(d.times[0], t)}); ${earlierOut}`);
+        const hr = p?.regularized ? '; day corrected by HR, HR\'s times kept' : '';
+        log('PUNCH', `OUT ${hm(t)}  ${who} - punch #${i + 1}; in since ${hm(d.times[0])} (${span(d.times[0], t)}); ${earlierOut}${hr}`);
       }
     });
   }
@@ -434,7 +436,7 @@ function onBatchResult(d) {
     ? d.people
         .slice(0, 300)
         .filter((x) => x && typeof x.enroll === 'string')
-        .map((x) => ({ enroll: text(x.enroll, 20), employeeId: text(x.employeeId, 20), name: text(x.name, 60), department: text(x.department, 40), late: x.late === true }))
+        .map((x) => ({ enroll: text(x.enroll, 20), employeeId: text(x.employeeId, 20), name: text(x.name, 60), department: text(x.department, 40), late: x.late === true, regularized: x.regularized === true }))
     : [];
   p.resolve({
     upserted: Number.isInteger(d.upserted) && d.upserted >= 0 ? d.upserted : 0,

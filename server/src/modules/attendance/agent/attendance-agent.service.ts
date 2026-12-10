@@ -238,6 +238,7 @@ export class AttendanceAgentService {
           name: p.name.slice(0, 60),
           department: p.department.slice(0, 40),
           late: p.late,
+          ...(p.regularized ? { regularized: true } : {}),
         })),
       });
     } catch (err) {

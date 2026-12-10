@@ -29,6 +29,7 @@ describe('AttendanceService', () => {
       findMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
+    attendanceRegularization: { findMany: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let auditService: { log: ReturnType<typeof vi.fn> };
@@ -48,6 +49,7 @@ describe('AttendanceService', () => {
       attendanceRawLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
       attendanceMaster: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn(), update: vi.fn() },
       siteVisit: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+      attendanceRegularization: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn() },
       $transaction: vi.fn(async (cb) => cb(prisma)),
     };
     auditService = { log: vi.fn().mockResolvedValue({}) };
@@ -173,7 +175,7 @@ describe('AttendanceService', () => {
       expect(changed).toBe(3);
       const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
       expect(where.status).toBe(AttendanceStatus.PRESENT);
-      expect(where.remarks).toEqual({ startsWith: 'Synced from' });
+      expect(where.OR).toEqual([{ remarks: { startsWith: 'Synced from' } }, { remarks: { startsWith: 'Regularized:' } }]);
     });
 
     it('never finalizes today, which is still in progress', async () => {
@@ -306,4 +308,98 @@ describe('AttendanceService', () => {
     });
   });
 
+
+  describe('HR corrections (regularization)', () => {
+    const hrAdmin: AuthenticatedUser = {
+      id: 'hr-1',
+      email: 'hr@markanthony.in',
+      employeeId: 'MNA0001',
+      name: 'HR Admin',
+      role: AppRole.HR_ADMIN,
+      permissions: [],
+    };
+    const ist = (date: string, hm: string) => new Date(`${date}T${hm}:00+05:30`);
+
+    it('the biometric sync keeps HR\'s in time and takes the later punch as the out', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'u-1', employeeId: 'MNA0388', name: 'Asha', employee: { department: { name: 'Digital' } }, team: null },
+      ]);
+      prisma.attendanceRegularization.findMany.mockResolvedValue([
+        { userId: 'u-1', attendanceDate: new Date('2026-12-01T00:00:00Z'), requestedIn: ist('2026-12-01', '09:30'), requestedOut: null, reason: 'Forgot to punch' },
+      ]);
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      await service.ingestBiometricDays([{ enroll: '388', date: '2026-12-01', times: ['10:20:00', '18:30:00'] }]);
+      const update = prisma.attendanceMaster.upsert.mock.calls[0][0].update;
+      expect(update.firstPunchIn).toEqual(ist('2026-12-01', '09:30'));
+      expect(update.lastPunchOut).toEqual(ist('2026-12-01', '18:30'));
+      expect(update.totalWorkHours).toBe(9);
+      expect(update.isLate).toBe(false);
+      expect(update.status).toBe(AttendanceStatus.PRESENT);
+      expect(update.remarks).toBe('Regularized: Forgot to punch');
+    });
+
+    it('the biometric sync writes device times as before when nobody corrected the day', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0388' }]);
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      await service.ingestBiometricDays([{ enroll: '388', date: '2026-12-01', times: ['10:20:00', '18:30:00'] }]);
+      const update = prisma.attendanceMaster.upsert.mock.calls[0][0].update;
+      expect(update.firstPunchIn).toEqual(ist('2026-12-01', '10:20'));
+      expect(update.isLate).toBe(true);
+      expect(update.remarks).toBe('Synced from biometric device');
+    });
+
+    it('approving an in-time-only request uses the recorded out time, not 8.5 h', async () => {
+      prisma.attendanceRegularization = {
+        ...prisma.attendanceRegularization,
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'reg-1', userId: 'u-1', status: 'PENDING', attendanceDate: new Date('2026-12-01T00:00:00Z'),
+          requestedIn: ist('2026-12-01', '09:30'), requestedOut: null, reason: 'Device was down', user: { id: 'u-1', teamId: null },
+        }),
+        update: vi.fn().mockResolvedValue({ id: 'reg-1' }),
+      } as never;
+      prisma.attendanceMaster.findUnique.mockResolvedValue({
+        firstPunchIn: ist('2026-12-01', '11:00'), lastPunchOut: ist('2026-12-01', '14:30'), isLate: true,
+      });
+      await service.decideRegularization('reg-1', hrAdmin, { decision: 'APPROVED' }, {} as never);
+      const update = prisma.attendanceMaster.upsert.mock.calls[0][0].update;
+      expect(update.firstPunchIn).toEqual(ist('2026-12-01', '09:30'));
+      expect(update.lastPunchOut).toEqual(ist('2026-12-01', '14:30'));
+      expect(update.totalWorkHours).toBe(5);
+      expect(update.status).toBe(AttendanceStatus.HALF_DAY);
+      expect(update.isLate).toBe(false);
+    });
+
+    it('HR edit records an approved regularization and corrects the day', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u-1', name: 'Asha', isArchived: false });
+      prisma.attendanceRegularization.create.mockResolvedValue({ id: 'reg-9' });
+      prisma.attendanceMaster.findUnique.mockResolvedValue(null);
+      await service.hrEditAttendance(
+        hrAdmin,
+        { userId: 'u-1', attendanceDate: '2026-12-01', inTime: ist('2026-12-01', '09:15').toISOString(), outTime: ist('2026-12-01', '18:00').toISOString(), reason: 'Card reader fault' },
+        {} as never,
+      );
+      const reg = prisma.attendanceRegularization.create.mock.calls[0][0].data;
+      expect(reg.status).toBe('APPROVED');
+      expect(reg.reviewedById).toBe('hr-1');
+      const create = prisma.attendanceMaster.upsert.mock.calls[0][0].create;
+      expect(create.totalWorkHours).toBe(8.75);
+      expect(create.status).toBe(AttendanceStatus.PRESENT);
+      expect(create.remarks).toBe('Regularized: Card reader fault');
+      expect(auditService.log.mock.calls[0][0].actionType).toBe('ATTENDANCE_EDITED_BY_HR');
+    });
+
+    it('HR edit refuses own attendance, future dates, times on another day, and out before in', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u-1', name: 'Asha', isArchived: false });
+      const edit = (over: Record<string, unknown>, who = hrAdmin) =>
+        service.hrEditAttendance(who, { userId: 'u-1', attendanceDate: '2026-12-01', inTime: ist('2026-12-01', '09:15').toISOString(), reason: 'Fix', ...over } as never, {} as never);
+      await expect(edit({ userId: 'hr-1' })).rejects.toThrow('own attendance');
+      await expect(edit({ attendanceDate: '2099-01-01', inTime: ist('2099-01-01', '09:00').toISOString() })).rejects.toThrow('future');
+      await expect(edit({ inTime: ist('2026-12-02', '09:15').toISOString() })).rejects.toThrow('fall on the date');
+      await expect(edit({ outTime: ist('2026-12-01', '09:00').toISOString() })).rejects.toThrow('after the in time');
+      await expect(edit({ inTime: undefined })).rejects.toThrow('in time, an out time');
+      await expect(edit({}, { ...hrAdmin, id: 'tl-1', role: AppRole.TEAM_LEADER })).rejects.toThrow('Only HR Admin');
+    });
+  });
 });

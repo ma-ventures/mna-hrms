@@ -84,6 +84,15 @@ export const attendanceApi = {
       remarks,
     }),
 
+  /** HR corrects one person's in/out time for a day (saved as an approved regularization). */
+  hrEditAttendance: (payload: {
+    userId: string;
+    attendanceDate: string;
+    inTime?: string;
+    outTime?: string;
+    reason: string;
+  }) => httpClient.post<AttendanceRegularization>('/attendance/hr-edit', payload),
+
   reconcile: (date?: string) =>
     httpClient.post<{ date: string; reconciledCount: number }>('/attendance/reconcile', undefined, {
       params: date ? { date } : undefined,
