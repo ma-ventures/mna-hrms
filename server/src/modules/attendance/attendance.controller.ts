@@ -27,6 +27,7 @@ import { HardwarePunchDto } from './dto/hardware-punch.dto.js';
 import { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
 import { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
+import { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
 import { SitePunchDto } from './dto/site-punch.dto.js';
 
 @ApiTags('Attendance & Site Visits')
@@ -128,6 +129,18 @@ export class AttendanceController {
     @Req() req: Request,
   ) {
     return this.attendanceService.requestRegularization(user, dto, this.extractMeta(req));
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
+  @Post('hr-edit')
+  @ApiOperation({ summary: "HR corrects an employee's in/out time for a day (recorded as an approved regularization)" })
+  hrEditAttendance(
+    @Body() dto: HrEditAttendanceDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.attendanceService.hrEditAttendance(user, dto, this.extractMeta(req));
   }
 
   @ApiBearerAuth('JWT-auth')

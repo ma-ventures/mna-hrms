@@ -1,6 +1,6 @@
 # Biometric → HRMS Attendance Sync
 
-_Last updated: 2026-12-07 (v2: node uploads punches to the HRMS API, server writes the DB; node holds no DB credentials)_
+_Last updated: 2026-12-09 (device capabilities and push-mode test, §11; agent shows each punch by name, §3.3). v2 (2026-12-07): node uploads punches to the HRMS API, server writes the DB; node holds no DB credentials._
 
 Attendance flows **from the CP Plus biometric terminal, through the HRMS API, into the HRMS database**. CP TAMs and the HR laptop are no longer involved, and the Windows node has **no database credentials**.
 
@@ -38,6 +38,7 @@ The node reads the device and uploads only the employee-days whose punches chang
 | Scheduled sync | Every 15 min **on the clock** (`SYNC_EVERY_MINUTES`) |
 | Manual sync | HRMS → Attendance → **Sync from Biometric** (HR roles only). The pill next to it shows whether the node is online. |
 | Logs | `C:\attendance-sync\logs\agent-YYYY-MM-DD.log`, one file per day, kept 30 days. Everything shown in the window is also in the log. |
+| Agent watchdog | Task **`Attendance-Agent-Watchdog`** (SYSTEM, every 2 min). Restarts a frozen or closed agent, see §3.3. Log: `logs\watchdog.log`. Create `C:\attendance-sync\.watchdog-off` to pause it for maintenance. |
 | Wi-Fi self-healing | Task **`WiFi-Watchdog`** (SYSTEM, always running), see §8. Log: `C:\ProgramData\WifiWatchdog\watchdog.log` |
 | Biometric device | CP Plus **CP-VTA-M1143**, `192.168.0.224`, port `5005` |
 | Remote access | `ssh -i ~/.ssh/cptams_laptop admin@192.168.0.246` (key-based, PowerShell shell) |
@@ -110,7 +111,14 @@ These rules match the old CP TAMs SQL query (`legacy/sync.mjs`), so HRMS screens
 - **Full resync** (`F` key or dashboard "Full resync") ignores the fingerprints and re-sends every day since the 1st of the previous month (e.g. all of November + December, ~1,300 employee-days in 7 batches). Use it after adding a missing employee in HRMS, or if a day was missed for longer than yesterday.
 - **Dashboard sync.** The agent keeps an outbound WebSocket open to the HRMS API. HR's click arrives as a `sync` command. The agent runs the sync and replies with a summary: punches read, days changed, rows written, unmatched enroll numbers, and any error. If a second click arrives within 30 s (`MANUAL_SYNC_MIN_GAP_SECONDS`), it returns the previous result instead of hitting the device again.
 - **Reconnects** with backoff 5 s → 10 s → … → 60 s. This covers the server restarting, the Wi-Fi dropping and a refused key. If a sync fails because the link is down, the agent retries it 5 s after reconnecting (trigger `retry`); the punches stay on the device meanwhile.
+- **One line per punch (added 2026-12-09).** After each upload the window and the log show today's new punches, with the name, employee ID, department and late flag taken from the server's `punch-batch-result`:
+  ```
+  [PUNCH] IN  10:05  Asha Rao (MNA0335, Sales)  LATE - first punch today; last visit Tue 08 Dec: in 09:40, NO punch-out
+  [PUNCH] OUT 18:45  Asha Rao (MNA0335, Sales) - punch #2; in since 10:05 (8h 40m); no earlier punch-out today
+  ```
+  The first punch of the day is IN and any later punch is OUT, the same rule HRMS uses. Past days aren't listed, so a full resync doesn't flood the window. If the server doesn't send names (older API), the line shows `Enroll 335`. It only says `(not in HRMS)` when the server reports that enroll number as unmatched. The agent keeps each day's punch times in `.agent-state.json` (`dayTimes`) to tell which punches are new, and accepts server frames up to 64 KB (was 16 KB).
 - **Live status line.** The bottom line of the window redraws every second: `Next sync 14:45 [██████░░░░] 06:12 left | ● HRMS connected | last 14:30 OK, 1 saved`. During a sync it shows a spinner, the phase (reading device / uploading N days) and elapsed time. It is screen-only (never in the log file); set `AGENT_STATUS_LINE=off` to hide it.
+- **Freeze watchdog (added 2026-12-09).** Node writes to the Windows console synchronously, so if the window is paused (a click or text selection, scrolling, a terminal host that ignores the QuickEdit switch), every write blocks and the agent's timers stop, while the process still looks alive. `run-agent.bat` is paused in the same console, so it can't recover either. This happened on 2026-12-07 13:17–14:00 and twice on 2026-12-09 (15:27–15:54, and again 15:54–16:02). The agent now touches `.agent-heartbeat` every 30 s, and `scripts\agent-watchdog.ps1` (task `Attendance-Agent-Watchdog`, SYSTEM, every 2 min, no window) checks it. If the heartbeat is older than 3 min, it kills the agent and its window and opens a fresh window on the logged-in desktop. If the agent isn't running at all (window closed, `Q` pressed), it starts it. Each action is logged in `logs\watchdog.log` and as a `Watchdog:` line in the agent log. Worst case, about 5 minutes of syncs are lost, and the next sync catches up. Tested 2026-12-09 16:02: a frozen agent was replaced in 17 s and the 16:10 sync ran normally. Installed by `install-agent.ps1`.
 - **Single instance.** `.agent.lock` stops a second copy from starting. A second copy exits with code 3, and `run-agent.bat` doesn't restart it.
 - **`run-agent.bat`** restarts the agent 10 s after a crash. It stops only when you press `Q` or close the window.
 
@@ -327,10 +335,91 @@ The HRMS originally got attendance via `sync.mjs`, which read CP TAMs' `cptamsDB
 ## 10. Known limitations / next steps
 
 - **New employees**: the device only stores names, not departments/designations. New joiners must be created in HRMS with an `employeeId` whose number matches their device enroll number (e.g. enroll `512` → `MNA0512`). Optional improvement: auto-create users from the device user list (`FK_GetAllUserID` / `FK_GetUserName`).
-- **Read-only today; device writes possible later**: the agent only reads (`FK_LoadGeneralLogData` with `readMark=0`) and never changes the device. The FK SDK can also write (e.g. set a user's name, add/delete enrolled users, set the device clock, clear logs), so HRMS could later manage device users. If built, keep the same model as the sync: a **fixed allowlist of node commands** (e.g. `set-user-name {enroll, name}`, `sync-device-time`), never a generic "call SDK function"; HR-admin role + audit log + confirmation in the dashboard; **no destructive commands** (delete user, clear logs) unless explicitly enabled in the node's `.env`, because they can wipe punches not yet in HRMS; and the same connect → act → disconnect pattern so CP TAMs can still reach the device.
+- **Read-only today; device writes possible later** (exact SDK signatures and what each call does are now in §11.2): the agent only reads (`FK_LoadGeneralLogData` with `readMark=0`) and never changes the device. The FK SDK can also write (e.g. set a user's name, add/delete enrolled users, set the device clock, clear logs), so HRMS could later manage device users. If built, keep the same model as the sync: a **fixed allowlist of node commands** (e.g. `set-user-name {enroll, name}`, `sync-device-time`), never a generic "call SDK function"; HR-admin role + audit log + confirmation in the dashboard; **no destructive commands** (delete user, clear logs) unless explicitly enabled in the node's `.env`, because they can wipe punches not yet in HRMS; and the same connect → act → disconnect pattern so CP TAMs can still reach the device.
 - **SDK dependency on CP TAMs install**: the DLLs are loaded from the CP TAMs folder. They could be copied into `attendance-sync\sdk` so CP TAMs can be uninstalled.
 - **Deployment**: the API isn't deployed yet, so the node currently connects to the dev server on the Mac (`192.168.0.245:3000`). After deploying, switch to `wss://`, use a new key and set `NODE_ENV=production` (§5.3).
 - **Regularized days**: like the old CP TAMs sync, a biometric upload overwrites that day's `attendance_master` row, including one HR regularized. Changes only happen when that day's punches change, but HR should know.
 - **Legacy sync**: disable the old `CPTAMS-HRMS-Sync` scheduled task on the HR laptop so two syncs don't write the same rows.
 - **Fixed IP**: the node (`192.168.0.246`, MAC `8C-90-2D-CA-ED-E0`) is reserved in the Markanthony_Digital TP-Link router. The biometric device (`192.168.0.224`, MAC `28-18-FD-6C-64-7B`) doesn't appear in the router's client list but has kept the same IP for days; if it ever changes, update `DEVICE_IP` in `C:\attendance-sync\.env`.
-- **Push mode (future)**: CP TAMs ships an MQTT client (`ServiceMQTTClient`) and `deviceMaster` has MQTT fields, suggesting some CP Plus terminals can push punches to a server. Not needed now, but would remove the need for the node entirely.
+- **Push mode**: the datasheet lists "push data", and the device has a server target set by `FK_SetServerNetInfo`. A first test on 2026-12-09 received nothing, and it was stopped before the device restart step. Status and next steps are in §11.3. Even if push works, the device most likely only sends plain HTTP, so something on the office LAN (the node) would still have to forward punches to a production `https` server.
+
+---
+
+## 11. Device capabilities and push-mode test (2026-12-09)
+
+### 11.1 Device identity
+Read from the device with `FK_GetProductData` (read-only, 2026-12-09 15:02 IST):
+
+| Index | Value |
+|---|---|
+| 1 | `2303013075000539` (serial number) |
+| 3 | `CP-VTA-M1143` (model) |
+| 4 | `CP PLUS` (vendor) |
+| 0, 2 | empty or not supported |
+
+`FK_GetDeviceVersion` returned `-6` (not supported). `FK_GetDeviceStatus` indexes 1–6 returned `2, 59, 60, 1, 0, 24`. Index 2 (59) matches the user count. The meaning of the others isn't confirmed. The datasheet ([CP-VTA-M1143.pdf](https://www.cpplusworld.com/prodassets/datasheet/CP-VTA-M1143.pdf)) lists: face + fingerprint + card + password, Linux, TCP/IP and USB host, **"push data"**, and **"Access Control: Support"**. It gives no wiring or push-protocol details.
+
+### 11.2 What the SDK can do
+`FK623Attend.dll` (CP TAMs folder) exports **126 functions** and is **32-bit**. Call it from `C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe`, otherwise you get `BadImageFormatException`. The exact P/Invoke signatures were read by reflection, without running any code, from CP TAMs' own wrapper `AdityaInFlow.Device.dll`. String out-parameters are `[MarshalAs(UnmanagedType.LPStr)] ref string`; pass a pre-filled string, e.g. 256 spaces.
+
+| Purpose | Signature (`h` = handle from `FK_ConnectNet`) |
+|---|---|
+| Connect / disconnect | `int FK_ConnectNet(int machineNo, string ip, int port, int timeout, int protocol, int netPassword, int license)` · `void FK_DisConnect(int h)` |
+| Product info | `int FK_GetProductData(int h, int index, ref string value)` |
+| Push server target | `int FK_GetServerNetInfo(int h, ref string ip, ref int port, ref int request)` · `int FK_SetServerNetInfo(int h, string ip, int port, int request)` |
+| Users: list | `int FK_ReadAllUserID(int h)` then repeat `int FK_GetAllUserID(int h, ref int enrollNo, ref int backupNo, ref int privilege, ref int enable)` |
+| Users: name | `int FK_GetUserName(int h, int enrollNo, ref string name)` · `int FK_SetUserName(int h, int enrollNo, string name)` |
+| Users: block / unblock | `int FK_EnableUser(int h, int enrollNo, int backupNo, int enableFlag)` |
+| Users: device admin or not | `int FK_ModifyPrivilege(int h, int enrollNo, int backupNo, int privilege)` |
+| Users: remove | `int FK_DeleteEnrollData(int h, int enrollNo, int backupNo)` |
+| Copy templates | `int FK_GetEnrollData(int h, int enrollNo, int backupNo, ref int privilege, byte[] data, ref int password)` · `int FK_PutEnrollData(int h, int enrollNo, int backupNo, int privilege, byte[] data, int password)` then `int FK_SaveEnrollData(int h)` |
+| Door | `int FK_GetDoorStatus(int h, ref int status)` · `int FK_SetDoorStatus(int h, int status)` |
+| Device settings | `int FK_GetDeviceInfo(int h, int index, ref int value)` · `int FK_SetDeviceInfo(int h, int index, int value)` · `int FK_EnableDevice(int h, byte flag)` |
+
+Return code `1` = success. Other codes seen: `-5` (invalid parameter / no data) and `-6` (not carried out / not supported).
+
+**Door:** CP TAMs' `enumDoorStatus` values are `0` = back to normal (`DOOR_CONROLRESET`), `1` = forced open (`DOOR_OPEND`, stays unlocked), `2` = forced closed (`DOOR_CLOSED`), `3` = open once (`DOOR_COMMNAD`). On 2026-12-09 15:51 we sent only `FK_SetDoorStatus(h, 3)` (open once). It returned `-6` (not carried out), and `FK_GetDoorStatus` also returns `-6`, so the device doesn't take door commands over the SDK. Most likely no lock is wired to the device relay, or access control is switched off in the device menu (Menu → Access Control). Codes `1`/`2` were deliberately not tried, because they leave the door forced open or closed. Script on the node: `door-open.ps1`.
+
+**Managing employees without CP TAMs** is possible with the user functions above. If it's built, follow the rules in §10: an allowlist of node commands over the existing agent WebSocket, HR-admin only, audit-logged, and no deletes unless enabled in the node's `.env`. Enrolling a new face or fingerprint still has to be done at the device.
+
+### 11.3 Push-mode test
+**Why:** if the device pushed each punch as it happens, the 10-minute polling and the "device busy" retries would go away.
+
+**How FK-family devices push**, from open-source implementations ([Node.js server](https://github.com/100xRahul/biometric-attendance-server-nodejs), [Frappe integration](https://github.com/azharul-islam/biometric_integration), [protocol write-up](https://www.onlydarshan.com/posts/first_blog)). It isn't confirmed for this model:
+- The device sends `POST` (usually plain HTTP/1.0) to the configured IP and port. HTTP headers carry `request_code` (`realtime_glog` = punch, `realtime_enroll_data` = user data, `receive_cmd` = poll for queued commands about every 3 s, `send_cmd_result`), plus `dev_id`, `trans_id` and sometimes `blk_no` / `blk_len`.
+- The body is JSON, sometimes with a binary length prefix, e.g. `{"user_id":"1","io_time":"20181005165917","verify_mode":3,"io_mode":1,...}`. Older firmware posts to `/hdata.aspx` with a `cmd_id` header instead.
+- The server replies `200` with header `response_code: OK` and an empty body (`/hdata.aspx` variant: body `OK`).
+- **Nginx drops header names with underscores** unless `underscores_in_headers on;` is set.
+- **Never queue `CLEAR_ENROLL_DATA`, `CLEAR_LOG_DATA` or `CLEAR_ALL_ADMIN`** as a test. They wipe the device at once.
+
+**What was done (2026-12-09):**
+1. The device's existing target was `192.168.0.109:5005`, `request=0` (push off). `192.168.0.109` doesn't exist on the network anymore: no ping, no ARP entry, no open ports. It's a leftover from an old CP TAMs setup.
+2. Started a capture server on the node: `push-capture.mjs`, a raw TCP logger on port 5006 that acks `realtime_glog` and never sends commands. Added a firewall rule allowing 5006 from `192.168.0.224` only.
+3. 15:12:57: `FK_SetServerNetInfo(h, "192.168.0.246", 5006, 1)` returned `1`, and the device read back `192.168.0.246:5006 request=1`.
+4. Someone punched once at the device. **Nothing arrived** at the capture server (no connection at all). A `pktmon` capture of all traffic from the device was started, but the test was **stopped before the device restart**, on purpose, to avoid any risk.
+5. **Rolled back at 15:17:45:**
+   - device restored to `192.168.0.109:5005 request=0` (read back to confirm),
+   - capture server, scheduled task, firewall rule and `pktmon` filter removed.
+
+   The agent's 15:20 sync worked normally.
+
+**Result: inconclusive.** "No push" isn't proven, because these causes weren't ruled out:
+1. **The setting needs a device restart** before the push connection starts. This is the most likely cause, and it's the untested step.
+2. **Push has its own enable switch in the device menu.** The SDK may only set the address. Look under Menu → Comm./Network → *Server / Cloud / Push / Server mode*.
+3. **"Push data" means CP Plus's cloud/app service**, not an arbitrary server.
+4. **Firmware only pushes to port 80 or to a domain name.**
+
+**Next steps (in this order, all reversible):**
+1. **No risk:** photograph every screen under the device's **Menu → Communication/Network** without changing anything, and check for a server/cloud/push switch.
+2. **Only if a switch or restart is needed:** after office hours, point the device at the node with the command below, switch push on in the menu, restart the device, punch once, and read the capture log. Expect about 5 minutes. Restore afterwards with the same script.
+
+**Scripts** are on the node in `C:\attendance-sync\` (not in the repo):
+- `probe.ps1`: read-only device info.
+- `setsrv.ps1 [-ServerIp ip] [-ServerPort n] [-Request 0|1]`: prints the server target before and after. **Restore with:**
+  ```
+  C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\attendance-sync\setsrv.ps1 -ServerIp 192.168.0.109 -ServerPort 5005 -Request 0
+  ```
+
+Run device scripts between the agent's syncs (not at :x8–:x2), because the device only allows one session at a time.
+
+**If push works:** the device will most likely send plain HTTP, and only on the LAN. So the node stays as a LAN receiver that forwards punches to HRMS over the existing `wss` link. Push would replace polling, not the node.

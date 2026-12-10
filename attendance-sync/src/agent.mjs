@@ -69,17 +69,21 @@ function parseHHMM(name) {
 const ACTIVE_FROM = parseHHMM('SYNC_ACTIVE_FROM');
 const ACTIVE_UNTIL = parseHHMM('SYNC_ACTIVE_UNTIL');
 const HAS_WINDOW = ACTIVE_FROM !== null && ACTIVE_UNTIL !== null && ACTIVE_FROM !== ACTIVE_UNTIL;
-const MAX_FRAME = 16 * 1024; // largest frame accepted FROM the server
+const MAX_FRAME = 64 * 1024; // largest frame accepted FROM the server (batch results carry names)
 const DAYS_PER_BATCH = 200; // employee-days per upload frame (server caps at 500)
 const BATCH_ACK_TIMEOUT_MS = 60_000;
 const STATE_FILE = path.join(ROOT, '.agent-state.json');
 const LOG_DIR = path.join(ROOT, 'logs');
 const LOCK_FILE = path.join(ROOT, '.agent.lock');
+// Touched every 30 s by a timer. If the event loop is frozen (e.g. the console
+// window is paused and every write blocks), it goes stale and
+// scripts/agent-watchdog.ps1 restarts the agent.
+const HEARTBEAT_FILE = path.join(ROOT, '.agent-heartbeat');
 const LOG_KEEP_DAYS = 30;
 
 // ---------------------------------------------------------------- logging
 fs.mkdirSync(LOG_DIR, { recursive: true });
-const COLORS = { INFO: '\x1b[36m', OK: '\x1b[32m', WARN: '\x1b[33m', ERROR: '\x1b[31m', SYNC: '\x1b[35m' };
+const COLORS = { INFO: '\x1b[36m', OK: '\x1b[32m', WARN: '\x1b[33m', ERROR: '\x1b[31m', SYNC: '\x1b[35m', PUNCH: '\x1b[97m' };
 const pad = (n) => String(n).padStart(2, '0');
 function stamp(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -267,6 +271,10 @@ async function doSync(trigger, force, requestedBy) {
       for (const k of Object.keys(state.dayFingerprints)) {
         if (!windowKeys.has(k) && k.split('|')[1] < since) delete state.dayFingerprints[k];
       }
+      state.dayTimes ??= {};
+      for (const k of Object.keys(state.dayTimes)) {
+        if (k.split('|')[1] < since) delete state.dayTimes[k];
+      }
 
       const changed = force ? records : records.filter((r) => state.dayFingerprints[r.key] !== r.fingerprint);
       summary.changedDays = changed.length;
@@ -278,7 +286,7 @@ async function doSync(trigger, force, requestedBy) {
         log('OK', 'No new punches - nothing sent to HRMS.');
       } else {
         syncPhase = `uploading ${changed.length} day(s)`;
-        const res = await uploadDays(changed, state);
+        const res = await uploadDays(changed, state, records);
         summary.upserted = res.upserted;
         summary.unmatchedEnrollNos = res.unmatchedEnrollNos;
         log('OK', `HRMS saved ${res.upserted} attendance row(s).`);
@@ -322,7 +330,7 @@ async function doSync(trigger, force, requestedBy) {
  * ones go again on a full resync). If the link drops, unconfirmed days stay
  * "changed" and are sent at the next sync.
  */
-async function uploadDays(days, state) {
+async function uploadDays(days, state, allDays = days) {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     throw Object.assign(new Error('Not connected to HRMS - punches kept on the device and sent once reconnected.'), { linkDown: true });
   }
@@ -334,11 +342,65 @@ async function uploadDays(days, state) {
     upserted += res.upserted;
     for (const e of res.unmatchedEnrollNos) unmatched.add(e);
     if (res.rejected.length) log('WARN', `HRMS rejected ${res.rejected.length} entr(ies): ${res.rejected.slice(0, 3).join('; ')}`);
-    for (const d of chunk) state.dayFingerprints[d.key] = d.fingerprint;
+    logPunches(chunk, res, state, allDays);
+    state.dayTimes ??= {};
+    for (const d of chunk) {
+      state.dayFingerprints[d.key] = d.fingerprint;
+      state.dayTimes[d.key] = d.times;
+    }
     await saveState(state);
     log('INFO', `Batch ${i / DAYS_PER_BATCH + 1}: ${chunk.length} day(s) sent, ${res.upserted} saved by HRMS.`);
   }
   return { upserted, unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)) };
+}
+
+/**
+ * One console line per new punch today: who (name from HRMS), IN or OUT, and
+ * context - for an IN their last visit and whether they punched out then, for
+ * a later punch when they came in and whether they punched out earlier today.
+ * HRMS counts the first punch of the day as IN and the last as OUT.
+ * Past days (resyncs) are not listed, so a full resync doesn't flood the window.
+ */
+function logPunches(chunk, res, state, allDays) {
+  const today = localDateDaysAgo(0);
+  const byEnroll = new Map((res.people || []).map((p) => [p.enroll, p]));
+  const unmatched = new Set(res.unmatchedEnrollNos || []);
+  const hm = (t) => t.slice(0, 5);
+  const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const span = (a, b) => {
+    const m = Math.max(0, mins(b) - mins(a));
+    return `${Math.floor(m / 60)}h ${pad(m % 60)}m`;
+  };
+  const dayName = (date) =>
+    new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
+
+  for (const d of chunk) {
+    if (d.date !== today) continue;
+    const p = byEnroll.get(d.enroll);
+    const who = p
+      ? `${p.name || 'Unnamed'} (${p.employeeId || 'enroll ' + d.enroll}${p.department ? ', ' + p.department : ''})`
+      : `Enroll ${d.enroll}${unmatched.has(d.enroll) ? ' (not in HRMS)' : ''}`;
+    const before = new Set(state.dayTimes?.[d.key] || []);
+    d.times.forEach((t, i) => {
+      if (before.has(t)) return;
+      if (i === 0) {
+        const last = allDays
+          .filter((x) => x.enroll === d.enroll && x.date < today)
+          .sort((a, b) => b.date.localeCompare(a.date))[0];
+        const lastVisit = !last
+          ? 'no visit in the last few days'
+          : last.times.length > 1
+            ? `last visit ${dayName(last.date)}: in ${hm(last.times[0])}, out ${hm(last.times.at(-1))}`
+            : `last visit ${dayName(last.date)}: in ${hm(last.times[0])}, NO punch-out`;
+        const hr = p?.regularized ? '; day corrected by HR, HR\'s times kept' : '';
+        log('PUNCH', `IN  ${hm(t)}  ${who}${p?.late ? '  LATE' : ''} - first punch today; ${lastVisit}${hr}`);
+      } else {
+        const earlierOut = i >= 2 ? `earlier punch-out ${hm(d.times[i - 1])}` : 'no earlier punch-out today';
+        const hr = p?.regularized ? '; day corrected by HR, HR\'s times kept' : '';
+        log('PUNCH', `OUT ${hm(t)}  ${who} - punch #${i + 1}; in since ${hm(d.times[0])} (${span(d.times[0], t)}); ${earlierOut}${hr}`);
+      }
+    });
+  }
 }
 
 const pendingBatches = new Map(); // batchId -> { resolve, reject, timer }
@@ -369,10 +431,18 @@ function onBatchResult(d) {
     return;
   }
   const strings = (v, n) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, n).map((x) => x.slice(0, 120)) : []);
+  const text = (v, n) => (typeof v === 'string' ? v.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, n) : '');
+  const people = Array.isArray(d.people)
+    ? d.people
+        .slice(0, 300)
+        .filter((x) => x && typeof x.enroll === 'string')
+        .map((x) => ({ enroll: text(x.enroll, 20), employeeId: text(x.employeeId, 20), name: text(x.name, 60), department: text(x.department, 40), late: x.late === true, regularized: x.regularized === true }))
+    : [];
   p.resolve({
     upserted: Number.isInteger(d.upserted) && d.upserted >= 0 ? d.upserted : 0,
     unmatchedEnrollNos: strings(d.unmatchedEnrollNos, 200),
     rejected: strings(d.rejected, 20),
+    people,
   });
 }
 
@@ -633,3 +703,6 @@ if (validateWsConfig()) connect();
 scheduleNext();
 setupKeys();
 setInterval(pruneOldLogs, 86_400_000).unref();
+const beat = () => { try { fs.writeFileSync(HEARTBEAT_FILE, `${process.pid} ${new Date().toISOString()}`); } catch {} };
+beat();
+setInterval(beat, 30_000).unref();

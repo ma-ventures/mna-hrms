@@ -2,6 +2,7 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
+import { EditAttendanceModal } from './components/EditAttendanceModal';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Pencil,
   RefreshCw,
   ShieldAlert,
   X,
@@ -104,9 +106,16 @@ export function AttendanceManagement() {
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regForm, setRegForm] = useState({
     attendanceDate: istToday(),
+    inTime: '',
+    outTime: '',
     reason: '',
   });
   const [regError, setRegError] = useState<string | null>(null);
+
+  // HR edits a day directly (HR Admin / Super Admin, never their own row; the API enforces the same).
+  const [editing, setEditing] = useState<AttendanceMasterRecord | null>(null);
+  const canHrEdit = user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN';
+  const canEditRow = (r: AttendanceMasterRecord) => canHrEdit && r.userId !== user?.id;
 
   const isHrAdminOrSuper =
     user?.role === 'SUPER_ADMIN' ||
@@ -246,12 +255,18 @@ export function AttendanceManagement() {
     setRegError(null);
     setBusy(true);
     try {
+      if (regForm.inTime && regForm.outTime && regForm.outTime <= regForm.inTime) {
+        throw new Error('Out time must be after the in time.');
+      }
+      const iso = (hm: string) => new Date(`${regForm.attendanceDate}T${hm}:00+05:30`).toISOString();
       await attendanceApi.requestRegularization({
         attendanceDate: regForm.attendanceDate,
+        ...(regForm.inTime ? { requestedIn: iso(regForm.inTime) } : {}),
+        ...(regForm.outTime ? { requestedOut: iso(regForm.outTime) } : {}),
         reason: regForm.reason,
       });
       setRegModalOpen(false);
-      setRegForm({ attendanceDate: istToday(), reason: '' });
+      setRegForm({ attendanceDate: istToday(), inTime: '', outTime: '', reason: '' });
       await loadData();
       notifySuccess('Request sent. Your Team Lead or HR will review it, and you will get a notification with the result.');
     } catch (err: any) {
@@ -473,7 +488,14 @@ export function AttendanceManagement() {
             </div>
           )}
           {!employeeMode && canReviewReg && !heatmapDateFilter && masterView === 'day' ? (
-            <DailyPresenceBoard date={dayDate} onDateChange={setDayDate} records={dayRecords} loading={dayLoading} />
+            <DailyPresenceBoard
+              date={dayDate}
+              onDateChange={setDayDate}
+              records={dayRecords}
+              loading={dayLoading}
+              canEdit={canEditRow}
+              onEdit={canHrEdit ? setEditing : undefined}
+            />
           ) : (
           <>
           {heatmapDateFilter && (
@@ -500,14 +522,15 @@ export function AttendanceManagement() {
                   <th className="py-3 px-4">Hours (Office + Site)</th>
                   <th className="py-3 px-4">Status</th>
                   <th className="py-3 px-4">Remarks</th>
+                  {canHrEdit && <th className="py-3 px-4" aria-label="Actions" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                 {loading && master.length === 0 ? (
-                  <TableSkeleton rows={6} cols={6} />
+                  <TableSkeleton rows={6} cols={canHrEdit ? 7 : 6} />
                 ) : visibleMaster.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={canHrEdit ? 7 : 6} className="py-8 text-center text-slate-500">
                       No reconciled attendance records yet.
                     </td>
                   </tr>
@@ -543,6 +566,21 @@ export function AttendanceManagement() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-slate-500">{row.remarks ?? '—'}</td>
+                      {canHrEdit && (
+                        <td className="py-3 px-4 text-right">
+                          {canEditRow(row) && (
+                            <button
+                              type="button"
+                              onClick={() => setEditing(row)}
+                              title="Edit in/out time"
+                              aria-label={`Edit attendance for ${row.user.name}`}
+                              className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
@@ -666,6 +704,16 @@ export function AttendanceManagement() {
         )}
       </div>
 
+      {editing && (
+        <EditAttendanceModal
+          record={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            await Promise.all([loadData(), loadDay()]);
+          }}
+        />
+      )}
+
       {/* Regularization Modal */}
       {regModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -697,6 +745,29 @@ export function AttendanceManagement() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Correct in time (optional)</label>
+                  <input
+                    type="time"
+                    value={regForm.inTime}
+                    onChange={(e) => setRegForm({ ...regForm, inTime: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Correct out time (optional)</label>
+                  <input
+                    type="time"
+                    value={regForm.outTime}
+                    onChange={(e) => setRegForm({ ...regForm, outTime: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Leave both empty to ask for the whole day to be counted as present.
+              </p>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Reason</label>
                 <textarea

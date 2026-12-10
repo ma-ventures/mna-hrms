@@ -30,6 +30,15 @@ import type { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js
 import type { SitePunchDto } from './dto/site-punch.dto.js';
 import { type BiometricDay, buildDayRecord } from './agent/biometric-ingest.js';
 import { isSalesStaff, latePolicies, latePolicyFor } from './late-policy.js';
+import type { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
+import {
+  type ApprovedTimes,
+  type MergedTimes,
+  REGULARIZED_REMARK_PREFIX,
+  combineApproved,
+  mergeTimes,
+  regularizedRemark,
+} from './regularization.js';
 
 /** Who started a job by hand, as opposed to the scheduler. */
 export interface ManualTrigger {
@@ -43,6 +52,17 @@ const FULL_DAY_HOURS = 8.5;
 const HALF_DAY_HOURS = 4.0;
 /** Rows written by a device sync (the biometric agent, or the legacy CP TAMS sync). */
 const DEVICE_SYNC_REMARK_PREFIX = 'Synced from';
+
+/** A person whose punches today were just saved; shown in the node's console. */
+export interface BiometricPerson {
+  enroll: string;
+  employeeId: string;
+  name: string;
+  department: string;
+  late: boolean;
+  /** HR corrected this day, so HR's times were kept over the device's. */
+  regularized?: boolean;
+}
 // One HR list request covers a month for the whole company (~45 people x 31 days).
 const MASTER_RANGE_MAX_ROWS = 5000;
 const MASTER_DEFAULT_MAX_ROWS = 200;
@@ -432,40 +452,10 @@ export class AttendanceService {
       });
 
       if (decisionEnum === ApprovalDecision.APPROVED) {
-        let totalHours = 8.5;
-        if (reg.requestedIn && reg.requestedOut) {
-          const diff = (reg.requestedOut.getTime() - reg.requestedIn.getTime()) / 3_600_000;
-          totalHours = Math.max(0, Number(diff.toFixed(2)));
-        }
-        const status = this.resolveStatus(totalHours);
-
-        await tx.attendanceMaster.upsert({
-          where: {
-            userId_attendanceDate: {
-              userId: reg.userId,
-              attendanceDate: reg.attendanceDate,
-            },
-          },
-          update: {
-            firstPunchIn: reg.requestedIn ?? undefined,
-            lastPunchOut: reg.requestedOut ?? undefined,
-            totalWorkHours: totalHours,
-            officeHours: totalHours,
-            status,
-            isLate: false,
-            remarks: `Regularized: ${reg.reason}`,
-          },
-          create: {
-            userId: reg.userId,
-            attendanceDate: reg.attendanceDate,
-            firstPunchIn: reg.requestedIn,
-            lastPunchOut: reg.requestedOut,
-            totalWorkHours: totalHours,
-            officeHours: totalHours,
-            status,
-            isLate: false,
-            remarks: `Regularized: ${reg.reason}`,
-          },
+        await this.applyRegularization(tx, reg.userId, reg.attendanceDate, {
+          requestedIn: reg.requestedIn,
+          requestedOut: reg.requestedOut,
+          reason: reg.reason,
         });
       }
 
@@ -663,8 +653,9 @@ export class AttendanceService {
    * Device syncs write PRESENT while the day is still going (hours keep growing).
    * Once the day is over, set the real status from the hours worked:
    * >= 8.5 h full day, >= 4 h half day, less is absent; a single punch (no out) is a half day.
-   * Only touches device-synced PRESENT rows, so leave, LOP, WFH and HR-regularized
-   * rows are never changed. Returns how many rows changed.
+   * Only touches PRESENT rows written by the device sync or by an HR correction, so leave,
+   * LOP and WFH rows are never changed. A full day's hours (including HR's full-day credit
+   * with no times) stays present. Returns how many rows changed.
    */
   async finalizeDeviceSyncedDay(day: Date): Promise<number> {
     if (day >= todayInAppTimezone()) return 0;
@@ -673,13 +664,15 @@ export class AttendanceService {
         attendanceDate: day,
         status: AttendanceStatus.PRESENT,
         firstPunchIn: { not: null },
-        remarks: { startsWith: DEVICE_SYNC_REMARK_PREFIX },
+        OR: [{ remarks: { startsWith: DEVICE_SYNC_REMARK_PREFIX } }, { remarks: { startsWith: REGULARIZED_REMARK_PREFIX } }],
       },
       select: { id: true, totalWorkHours: true, lastPunchOut: true },
     });
     let changed = 0;
     for (const r of rows) {
-      const status = this.deviceDayStatus(r.totalWorkHours, !!r.lastPunchOut);
+      // A full day's hours (incl. HR's full-day credit) is present even without an out punch.
+      const status =
+        r.totalWorkHours >= FULL_DAY_HOURS ? AttendanceStatus.PRESENT : this.deviceDayStatus(r.totalWorkHours, !!r.lastPunchOut);
       if (status === AttendanceStatus.PRESENT) continue;
       await this.prisma.attendanceMaster.update({ where: { id: r.id }, data: { status } });
       changed++;
@@ -695,6 +688,131 @@ export class AttendanceService {
     return hasOutPunch ? this.resolveStatus(totalHours) : AttendanceStatus.HALF_DAY;
   }
 
+  /**
+   * Status of a corrected day. A full-day credit is PRESENT. Today stays PRESENT while it is in
+   * progress (the 00:05 job finalizes it); a past day follows its hours, and a day with only an
+   * in or only an out time is a half day, like a lone device punch.
+   */
+  private regularizedStatus(day: Date, merged: MergedTimes): AttendanceStatus {
+    if (merged.fullDayCredit) return AttendanceStatus.PRESENT;
+    if (day >= todayInAppTimezone()) return AttendanceStatus.PRESENT;
+    return this.deviceDayStatus(merged.totalWorkHours, !!merged.firstPunchIn && !!merged.lastPunchOut);
+  }
+
+  /**
+   * Writes an approved correction into attendance_master. Times HR approved win; times it
+   * didn't touch come from what is already recorded for the day. Returns the row before and
+   * the values written, for the audit log.
+   */
+  private async applyRegularization(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    day: Date,
+    approved: ApprovedTimes,
+  ) {
+    const where = { userId_attendanceDate: { userId, attendanceDate: day } };
+    const before = await tx.attendanceMaster.findUnique({
+      where,
+      select: { firstPunchIn: true, lastPunchOut: true, totalWorkHours: true, status: true, isLate: true, remarks: true },
+    });
+    const merged = mergeTimes(approved, {
+      firstPunchIn: before?.firstPunchIn ?? null,
+      lastPunchOut: before?.lastPunchOut ?? null,
+      isLate: before?.isLate ?? false,
+    });
+    const values = {
+      firstPunchIn: merged.firstPunchIn,
+      lastPunchOut: merged.lastPunchOut,
+      totalWorkHours: merged.totalWorkHours,
+      officeHours: merged.totalWorkHours,
+      status: this.regularizedStatus(day, merged),
+      isLate: merged.isLate,
+      remarks: regularizedRemark(approved.reason),
+    };
+    await tx.attendanceMaster.upsert({ where, update: values, create: { userId, attendanceDate: day, ...values } });
+    return { before, after: values };
+  }
+
+  /**
+   * HR corrects one person's day directly. Recorded as a regularization that is already
+   * approved by the HR user, so it shows in the Regularizations tab and audit log, and the
+   * biometric sync keeps HR's times.
+   */
+  async hrEditAttendance(currentUser: AuthenticatedUser, dto: HrEditAttendanceDto, meta: RequestMeta) {
+    if (currentUser.role !== AppRole.SUPER_ADMIN && currentUser.role !== AppRole.HR_ADMIN) {
+      throw new ForbiddenException('Only HR Admin or Super Admin can edit attendance');
+    }
+    if (dto.userId === currentUser.id) {
+      throw new ForbiddenException('You cannot edit your own attendance; ask another HR admin');
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id: dto.userId },
+      select: { id: true, name: true, isArchived: true },
+    });
+    if (!target || target.isArchived) throw new NotFoundException('Employee not found');
+
+    const day = this.toUtcDay(new Date(dto.attendanceDate));
+    if (Number.isNaN(day.getTime())) throw new BadRequestException('Invalid date');
+    if (day > todayInAppTimezone()) throw new BadRequestException('Attendance for a future date cannot be edited');
+
+    const inTime = dto.inTime ? new Date(dto.inTime) : null;
+    const outTime = dto.outTime ? new Date(dto.outTime) : null;
+    if (!inTime && !outTime) throw new BadRequestException('Give an in time, an out time, or both');
+    const dayKey = day.toISOString().slice(0, 10);
+    for (const t of [inTime, outTime]) {
+      if (t && officeDateKey(t) !== dayKey) {
+        throw new BadRequestException('Times must fall on the date being edited');
+      }
+    }
+    if (inTime && outTime && outTime <= inTime) throw new BadRequestException('Out time must be after the in time');
+    const reason = dto.reason.trim();
+
+    const { reg, change } = await this.prisma.$transaction(async (tx) => {
+      const reg = await tx.attendanceRegularization.create({
+        data: {
+          userId: dto.userId,
+          attendanceDate: day,
+          requestedIn: inTime,
+          requestedOut: outTime,
+          reason,
+          status: ApprovalDecision.APPROVED,
+          reviewedById: currentUser.id,
+          reviewedAt: new Date(),
+          remarks: 'Edited directly by HR',
+        },
+        include: {
+          user: { select: USER_SUMMARY_SELECT },
+          reviewedBy: { select: { id: true, name: true, email: true } },
+        },
+      });
+      const change = await this.applyRegularization(tx, dto.userId, day, { requestedIn: inTime, requestedOut: outTime, reason });
+      return { reg, change };
+    });
+
+    await this.auditService.log({
+      actorUserId: currentUser.id,
+      targetUserId: dto.userId,
+      actionType: 'ATTENDANCE_EDITED_BY_HR',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      // JSON round-trip turns Dates into ISO strings for the JSON columns.
+      oldValuePayload: change.before ? JSON.parse(JSON.stringify(change.before)) : undefined,
+      newValuePayload: JSON.parse(JSON.stringify({ regularizationId: reg.id, attendanceDate: dayKey, ...change.after })),
+    });
+
+    const fmt = (d: Date) =>
+      new Intl.DateTimeFormat('en-GB', { timeZone: APP_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+    const parts = [inTime ? `in ${fmt(inTime)}` : '', outTime ? `out ${fmt(outTime)}` : ''].filter(Boolean).join(', ');
+    await this.notificationsService.notifyUser(dto.userId, {
+      title: 'Attendance updated by HR',
+      message: `${currentUser.name} updated your attendance for ${dayKey}: ${parts}. Reason: ${reason}`,
+      type: 'ATTENDANCE_EDITED',
+      link: '/attendance?tab=regularizations',
+    });
+
+    return reg;
+  }
+
   async reconcileUserDay(userId: string, day: Date) {
     const existing = await this.prisma.attendanceMaster.findUnique({
       where: { userId_attendanceDate: { userId, attendanceDate: day } },
@@ -705,6 +823,10 @@ export class AttendanceService {
       existing?.status === AttendanceStatus.ON_LEAVE ||
       existing?.status === AttendanceStatus.LOP
     ) {
+      return existing;
+    }
+    // Keep days HR corrected (regularization approved or HR edit).
+    if (existing?.remarks?.startsWith(REGULARIZED_REMARK_PREFIX)) {
       return existing;
     }
 
@@ -945,11 +1067,13 @@ export class AttendanceService {
       select: {
         id: true,
         employeeId: true,
+        name: true,
         team: { select: { name: true } },
         employee: { select: { department: { select: { name: true } } } },
       },
     });
     const byCode = new Map<string, string>();
+    const userById = new Map(users.map((u) => [u.id, u]));
     // Late cutoff per person: Sales and everyone else start at different times (late-policy.ts).
     const cutoffByUser = new Map<string, number>();
     for (const u of users) {
@@ -961,8 +1085,25 @@ export class AttendanceService {
       if (numeric && !byCode.has(numeric)) byCode.set(numeric, u.id);
     }
 
+    // Days HR corrected: their approved times win over the device's (see regularization.ts).
+    const dayDates = [...new Set(days.map((d) => d.date))].map((d) => new Date(`${d}T00:00:00Z`));
+    const approvedRegs = dayDates.length
+      ? await this.prisma.attendanceRegularization.findMany({
+          where: { status: ApprovalDecision.APPROVED, attendanceDate: { in: dayDates } },
+          orderBy: { reviewedAt: 'asc' },
+          select: { userId: true, attendanceDate: true, requestedIn: true, requestedOut: true, reason: true },
+        })
+      : [];
+    const regsByDay = new Map<string, ApprovedTimes[]>();
+    for (const r of approvedRegs) {
+      const key = `${r.userId}|${r.attendanceDate.toISOString().slice(0, 10)}`;
+      regsByDay.set(key, [...(regsByDay.get(key) ?? []), r]);
+    }
+
     const unmatched = new Set<string>();
     const writes: Prisma.PrismaPromise<unknown>[] = [];
+    // Who punched today, so the node's console can name them (past days stay anonymous).
+    const people: BiometricPerson[] = [];
     for (const day of days) {
       const userId = byCode.get(day.enroll.replace(/^0+/, ''));
       if (!userId) {
@@ -970,21 +1111,47 @@ export class AttendanceService {
         continue;
       }
       const rec = buildDayRecord(day, cutoffByUser.get(userId)!);
-      // Today is still in progress, so it stays PRESENT; the 00:05 job finalizes it.
-      // A past day is complete, so its status comes from the hours.
-      const status =
-        rec.attendanceDate < today
-          ? this.deviceDayStatus(rec.totalWorkHours, !!rec.lastPunchOut)
-          : AttendanceStatus.PRESENT;
-      const values = {
-        firstPunchIn: rec.firstPunchIn,
-        lastPunchOut: rec.lastPunchOut,
-        officeHours: rec.totalWorkHours,
-        totalWorkHours: rec.totalWorkHours,
-        status,
-        isLate: rec.isLate,
-        remarks: `${DEVICE_SYNC_REMARK_PREFIX} biometric device`,
-      };
+      const approved = combineApproved(regsByDay.get(`${userId}|${day.date}`) ?? []);
+      let values;
+      if (approved) {
+        const merged = mergeTimes(approved, rec);
+        values = {
+          firstPunchIn: merged.firstPunchIn,
+          lastPunchOut: merged.lastPunchOut,
+          officeHours: merged.totalWorkHours,
+          totalWorkHours: merged.totalWorkHours,
+          status: this.regularizedStatus(rec.attendanceDate, merged),
+          isLate: merged.isLate,
+          remarks: regularizedRemark(approved.reason),
+        };
+      } else {
+        // Today is still in progress, so it stays PRESENT; the 00:05 job finalizes it.
+        // A past day is complete, so its status comes from the hours.
+        const status =
+          rec.attendanceDate < today
+            ? this.deviceDayStatus(rec.totalWorkHours, !!rec.lastPunchOut)
+            : AttendanceStatus.PRESENT;
+        values = {
+          firstPunchIn: rec.firstPunchIn,
+          lastPunchOut: rec.lastPunchOut,
+          officeHours: rec.totalWorkHours,
+          totalWorkHours: rec.totalWorkHours,
+          status,
+          isLate: rec.isLate,
+          remarks: `${DEVICE_SYNC_REMARK_PREFIX} biometric device`,
+        };
+      }
+      if (rec.attendanceDate.getTime() === today.getTime()) {
+        const u = userById.get(userId);
+        people.push({
+          enroll: day.enroll,
+          employeeId: u?.employeeId ?? '',
+          name: u?.name ?? '',
+          department: u?.employee?.department?.name ?? u?.team?.name ?? '',
+          late: values.isLate,
+          ...(approved ? { regularized: true } : {}),
+        });
+      }
       writes.push(
         this.prisma.attendanceMaster.upsert({
           where: { userId_attendanceDate: { userId, attendanceDate: rec.attendanceDate } },
@@ -999,6 +1166,7 @@ export class AttendanceService {
     return {
       upserted: writes.length,
       unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)),
+      people,
     };
   }
 
@@ -1053,4 +1221,9 @@ function minutesNowInAppTimezone(now: Date = new Date()): number {
   }).formatToParts(now);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   return get('hour') * 60 + get('minute');
+}
+
+/** yyyy-MM-dd of a moment on the office clock (APP_TIMEZONE). */
+function officeDateKey(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIMEZONE }).format(d);
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, UserCheck, UserX } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 import type { AttendanceMasterRecord, AttendanceStatus } from '../types';
 
 const TZ = 'Asia/Kolkata';
@@ -51,12 +51,19 @@ export function DailyPresenceBoard({
   onDateChange,
   records,
   loading,
+  canEdit,
+  onEdit,
 }: {
   date: string;
   onDateChange: (date: string) => void;
   records: AttendanceMasterRecord[];
   loading: boolean;
+  /** Whether HR may edit this row (e.g. not their own). Edit buttons show only when onEdit is set. */
+  canEdit?: (r: AttendanceMasterRecord) => boolean;
+  onEdit?: (r: AttendanceMasterRecord) => void;
 }) {
+  const editFor = (r: AttendanceMasterRecord) =>
+    onEdit && (!canEdit || canEdit(r)) ? () => onEdit(r) : undefined;
   const [query, setQuery] = useState('');
   const today = istToday();
 
@@ -140,7 +147,7 @@ export function DailyPresenceBoard({
           empty="Nobody has punched in for this day yet."
         >
           {present.map((r) => (
-            <Row key={r.id} r={r}>
+            <Row key={r.id} r={r} onEdit={editFor(r)}>
               <div className="text-right font-mono text-[11px] text-slate-600 dark:text-slate-300">
                 {time(r.firstPunchIn)} &rarr; {time(r.lastPunchOut)}
                 <div className="font-sans">
@@ -170,7 +177,7 @@ export function DailyPresenceBoard({
             <p className="py-4 text-center text-xs text-slate-500">No absentees for this day.</p>
           )}
           {absent.map((r) => (
-            <Row key={r.id} r={r}>
+            <Row key={r.id} r={r} onEdit={editFor(r)}>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${ABSENT_BADGE[r.status] ?? 'bg-slate-50 text-slate-600 border-slate-200'}`}
               >
@@ -250,7 +257,15 @@ function departmentOf(r: AttendanceMasterRecord): string {
   return r.user?.employee?.department?.name ?? r.user?.team?.name ?? '';
 }
 
-function Row({ r, children }: { r: AttendanceMasterRecord; children: React.ReactNode }) {
+function Row({
+  r,
+  children,
+  onEdit,
+}: {
+  r: AttendanceMasterRecord;
+  children: React.ReactNode;
+  onEdit?: () => void;
+}) {
   return (
     <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
       <div className="min-w-0">
@@ -267,7 +282,20 @@ function Row({ r, children }: { r: AttendanceMasterRecord; children: React.React
           {r.user?.team?.name ? ` · ${r.user.team.name}` : ''}
         </div>
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="shrink-0 flex items-center gap-2">
+        {children}
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            title="Edit in/out time"
+            aria-label={`Edit attendance for ${r.user?.name}`}
+            className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

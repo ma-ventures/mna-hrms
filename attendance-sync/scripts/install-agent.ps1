@@ -37,5 +37,14 @@ Write-Host "[OK] Desktop shortcut: $(New-AgentShortcut $desktop)" -ForegroundCol
 $old = Join-Path $desktop "Sync Attendance Now.lnk"
 if (Test-Path $old) { Remove-Item $old -Force; Write-Host "[OK] Removed old 'Sync Attendance Now' shortcut." -ForegroundColor Green }
 
+# 3. Watchdog: restarts the agent if it freezes (paused console) or isn't running. SYSTEM, no window.
+$wd = Join-Path $PSScriptRoot "agent-watchdog.ps1"
+$wdAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$wd`"" -WorkingDirectory $root
+$wdTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2)
+$wdPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+$wdSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+Register-ScheduledTask -TaskName "Attendance-Agent-Watchdog" -Action $wdAction -Trigger $wdTrigger -Principal $wdPrincipal -Settings $wdSettings -Force | Out-Null
+Write-Host "[OK] Watchdog task Attendance-Agent-Watchdog (every 2 min; log: logs\watchdog.log)." -ForegroundColor Green
+
 Write-Host ""
 Write-Host "The agent window opens at the next login. To start it now, double-click 'Attendance Agent' on the desktop." -ForegroundColor Cyan
