@@ -11,5 +11,13 @@ attendance-sync/logs/
 attendance-sync/.agent-state.json
 attendance-sync/.agent-state.json.tmp
 attendance-sync/.agent-heartbeat
+attendance-sync/.usage-watch
+attendance-sync/.usage-state.json*
 attendance-sync/*.lock
 attendance-sync/device-sync.log
+
+# macOS
+.DS_Store
+
+# stray root lockfile (no root package.json; real one is attendance-sync/)
+/package-lock.json
