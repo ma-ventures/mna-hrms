@@ -696,6 +696,8 @@ model Payslip {
   presentDays        Float     @default(0)
   halfDays           Int       @default(0)
   lopDays            Float     @default(0)
+  /// LOP days HR set by hand. When set, recalculating the draft keeps it instead of re-reading attendance.
+  lopDaysOverride    Float?
   monthlyGross       Decimal   @default(0) @db.Decimal(12, 2)
   basicPay           Decimal   @default(0) @db.Decimal(12, 2)
   hra                Decimal   @default(0) @db.Decimal(12, 2)

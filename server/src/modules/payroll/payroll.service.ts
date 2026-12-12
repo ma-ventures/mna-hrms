@@ -205,7 +205,13 @@ export class PayrollService {
   private async countPayslipsOutOfSync(run: {
     month: number;
     year: number;
-    payslips: Array<{ userId: string; presentDays: number; halfDays: number; lopDays: number }>;
+    payslips: Array<{
+      userId: string;
+      presentDays: number;
+      halfDays: number;
+      lopDays: number;
+      lopDaysOverride: number | null;
+    }>;
   }): Promise<number> {
     if (run.payslips.length === 0) return 0;
     const lastDay = new Date(Date.UTC(run.year, run.month, 0)).getUTCDate();
@@ -246,7 +252,8 @@ export class PayrollService {
       if (
         Number(slip.presentDays) !== now.presentDays ||
         Number(slip.halfDays) !== now.halfDays ||
-        Number(slip.lopDays) !== now.lopDays
+        // A hand-set LOP is meant to differ from attendance; recalculating keeps it anyway.
+        (slip.lopDaysOverride == null && Number(slip.lopDays) !== now.lopDays)
       ) {
         outOfSync++;
       }
@@ -411,9 +418,13 @@ export class PayrollService {
     const preparedPayslips = employees.map((emp) => {
       const rows = attendanceByUser.get(emp.id) ?? [];
       const weekOffDay = weekOffDayFor(emp);
-      const { presentDays, halfDays, lopDays } = countAttendanceDays(rows, weekOffDay, holidaySet);
+      const attendance = countAttendanceDays(rows, weekOffDay, holidaySet);
+      const { presentDays, halfDays } = attendance;
 
       const prev = existingPayslipByUser.get(emp.id);
+      // HR's manual LOP days survive a recalculation; otherwise LOP comes from attendance.
+      const lopDaysOverride = prev?.lopDaysOverride ?? null;
+      const lopDays = lopDaysOverride ?? attendance.lopDays;
       const bonus = prev?.bonus ?? 0;
       const otherDeductions = prev?.otherDeductions ?? 0;
       const rawMonthlyGross = emp.employee?.salary ?? 0;
@@ -455,6 +466,7 @@ export class PayrollService {
         presentDays,
         halfDays,
         lopDays,
+        lopDaysOverride,
         monthlyGross,
         ...computed,
         bonus,
@@ -564,6 +576,11 @@ export class PayrollService {
     }
 
     const lopDays = dto.lopDays ?? existing.lopDays;
+    // The adjust form always sends LOP days; only a changed value counts as HR overriding attendance.
+    const lopDaysOverride =
+      dto.lopDays !== undefined && dto.lopDays !== existing.lopDays
+        ? dto.lopDays
+        : existing.lopDaysOverride;
     const bonus = dto.bonus ?? existing.bonus;
     const otherDeductions = dto.otherDeductions ?? existing.otherDeductions;
 
@@ -580,6 +597,7 @@ export class PayrollService {
         where: { id: payslipId },
         data: {
           lopDays,
+          lopDaysOverride,
           bonus,
           otherDeductions,
           remarks: dto.remarks !== undefined ? dto.remarks : existing.remarks,
