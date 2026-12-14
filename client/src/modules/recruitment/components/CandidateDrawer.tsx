@@ -52,6 +52,8 @@ export function CandidateDrawer({
   const [teamLeaderId, setTeamLeaderId] = useState('');
   const [confidentialNotes, setConfidentialNotes] = useState('');
   const [savingVerify, setSavingVerify] = useState(false);
+  // Set after a save attempt with empty required fields, to outline them in red.
+  const [showMissing, setShowMissing] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !candidate) return;
@@ -60,6 +62,7 @@ export function CandidateDrawer({
     setExpectedSalary(candidate.expectedSalary || '');
     setTeamLeaderId(candidate.teamLeaderId || '');
     setConfidentialNotes(candidate.confidentialNotes || '');
+    setShowMissing(false);
     if (canEvaluate) {
       recruitmentApi.getTeamLeaders().then(setTeamLeaders).catch(() => {});
     }
@@ -67,15 +70,41 @@ export function CandidateDrawer({
 
   if (!isOpen || !candidate) return null;
 
+  // Everything except the confidential notes is required.
+  const missing = {
+    dept: !dept,
+    teamLeader: !teamLeaderId,
+    appliedRole: !appliedRole.trim(),
+    expectedSalary: !expectedSalary.trim(),
+  };
+  const missingLabels = [
+    missing.dept && 'Department',
+    missing.teamLeader && 'Team Lead',
+    missing.appliedRole && 'Applied Role',
+    missing.expectedSalary && 'Validated Expected CTC',
+  ].filter(Boolean) as string[];
+  const fieldCls = (isMissing: boolean) =>
+    `w-full px-2.5 py-1.5 rounded-lg border bg-white dark:bg-slate-900 text-xs ${
+      showMissing && isMissing
+        ? 'border-rose-500 ring-1 ring-rose-500/40'
+        : 'border-slate-300 dark:border-slate-700'
+    }`;
+  const required = <span className="text-rose-600 ml-0.5">*</span>;
+
   const handleVerifySave = async (proceedToHr: boolean) => {
+    if (missingLabels.length > 0) {
+      setShowMissing(true);
+      notifyError(`Please fill in: ${missingLabels.join(', ')}.`);
+      return;
+    }
     try {
       setSavingVerify(true);
       const selectedTl = teamLeaders.find((tl) => tl.id === teamLeaderId);
       const updated = await recruitmentApi.verifyCandidate(candidate.id, {
         department: dept,
-        appliedRole: appliedRole.trim() || candidate.appliedRole,
-        expectedSalary: expectedSalary.trim() || undefined,
-        teamLeaderId: teamLeaderId || undefined,
+        appliedRole: appliedRole.trim(),
+        expectedSalary: expectedSalary.trim(),
+        teamLeaderId,
         teamLeaderName: selectedTl?.name || undefined,
         confidentialNotes: confidentialNotes.trim() || undefined,
         proceedToHr,
@@ -220,12 +249,12 @@ export function CandidateDrawer({
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
-                    Department
+                    Department{required}
                   </label>
                   <select
                     value={dept}
                     onChange={(e) => setDept(e.target.value as RecruitmentDepartment)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    className={fieldCls(missing.dept)}
                   >
                     <option value="SALES">Sales</option>
                     <option value="DIGITAL">Digital</option>
@@ -233,12 +262,12 @@ export function CandidateDrawer({
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
-                    Assign Team Lead
+                    Assign Team Lead{required}
                   </label>
                   <select
                     value={teamLeaderId}
                     onChange={(e) => setTeamLeaderId(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    className={fieldCls(missing.teamLeader)}
                   >
                     <option value="">-- Select Team Lead --</option>
                     {teamLeaders.map((tl) => (
@@ -250,31 +279,32 @@ export function CandidateDrawer({
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
-                    Applied Role
+                    Applied Role{required}
                   </label>
                   <input
                     type="text"
                     value={appliedRole}
                     onChange={(e) => setAppliedRole(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    className={fieldCls(missing.appliedRole)}
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
-                    Validated Expected CTC
+                    Validated Expected CTC{required}
                   </label>
                   <input
                     type="text"
                     value={expectedSalary}
                     onChange={(e) => setExpectedSalary(e.target.value)}
                     placeholder="e.g. ₹4,80,000 / yr"
-                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    className={fieldCls(missing.expectedSalary)}
                   />
                 </div>
               </div>
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
-                  Company Confidential Notes (HR &amp; MR Only)
+                  Company Confidential Notes (HR &amp; MR Only){' '}
+                  <span className="normal-case font-medium text-slate-400">(optional)</span>
                 </label>
                 <textarea
                   rows={2}
