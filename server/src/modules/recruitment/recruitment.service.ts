@@ -318,6 +318,7 @@ export class RecruitmentService {
     actorUserId?: string,
     meta?: RequestMeta,
     source: 'HR_PORTAL' | 'QR_WALKIN' = 'HR_PORTAL',
+    createWalkInSlot = true,
   ) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const trimmedPhone = dto.phone.trim();
@@ -455,21 +456,28 @@ export class RecruitmentService {
       });
     }
 
-    if (source === 'QR_WALKIN') {
-      // A QR walk-in is physically present, so surface them on the interview
-      // calendar as a same-day slot HR can pick up and mark arrived. Create it
-      // first, before notifications, so a notification hiccup can't skip it.
+    // Every walk-in (whether registered by HR at the desk or self-registered via
+    // the QR form) is physically present, so surface them on the interview
+    // calendar as a slot HR can pick up and mark arrived. Use the visit date
+    // they were registered for so they land on the right day. Skipped when the
+    // caller (scheduleInterview) is about to create its own interview slot.
+    if (createWalkInSlot) {
       await this.prisma.interview.create({
         data: {
           candidateId: created.id,
-          scheduledAt: new Date(),
+          scheduledAt: visitDate,
           round: InterviewRoundType.HR_ROUND,
           status: InterviewStatus.SCHEDULED,
           mode: 'WALK_IN',
-          notes: 'Self-registered via walk-in QR form.',
+          notes:
+            source === 'QR_WALKIN'
+              ? 'Self-registered via walk-in QR form.'
+              : 'Registered at reception as an office walk-in.',
         },
       });
+    }
 
+    if (source === 'QR_WALKIN') {
       await this.notificationsService.notifyRoles(
         [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
         {
@@ -1118,6 +1126,8 @@ Mark Anthony Ventures`;
         },
         actorUserId,
         meta,
+        'HR_PORTAL',
+        false, // scheduleInterview creates its own slot below — don't double up.
       );
       candidateId = candidate.id;
     } else {

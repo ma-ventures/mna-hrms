@@ -19,9 +19,12 @@ describe('RecruitmentService — interview tracker', () => {
     };
     candidate: {
       findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+      findMany: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
-    user: { findFirst: ReturnType<typeof vi.fn> };
+    user: { findFirst: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
   };
   let auditService: { log: ReturnType<typeof vi.fn> };
 
@@ -44,9 +47,15 @@ describe('RecruitmentService — interview tracker', () => {
       },
       candidate: {
         findUnique: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
+        findMany: vi.fn().mockResolvedValue([]),
+        create: vi.fn((args) => Promise.resolve({ id: 'cand-new', createdAt: new Date(), ...args.data })),
         update: vi.fn().mockResolvedValue({}),
       },
-      user: { findFirst: vi.fn().mockResolvedValue({ id: 'hr-1' }) },
+      user: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'hr-1' }),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
     };
     auditService = { log: vi.fn().mockResolvedValue({}) };
 
@@ -240,5 +249,40 @@ describe('RecruitmentService — interview tracker', () => {
       (c: any[]) => c[0]?.actionType === 'CANDIDATE_STAGE_ADVANCED',
     );
     expect(advanced).toBe(false);
+  });
+
+  it('creates a same-day WALK_IN calendar slot for a manually-registered walk-in', async () => {
+    await service.createCandidate({
+      fullName: 'Rohan Shi',
+      email: 'rohan@example.com',
+      phone: '+91 9000000001',
+      department: 'SALES' as any,
+      visitDate: '2026-12-14T00:00:00.000Z',
+    } as any);
+
+    expect(prisma.interview.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          candidateId: 'cand-new',
+          mode: 'WALK_IN',
+          status: InterviewStatus.SCHEDULED,
+        }),
+      }),
+    );
+  });
+
+  it('does not double-create interviews when scheduleInterview registers a new candidate', async () => {
+    await service.scheduleInterview(
+      {
+        fullName: 'New Person',
+        phone: '+91 9000000002',
+        department: 'SALES' as any,
+        scheduledAt: '2026-12-20T05:00:00.000Z',
+      },
+      'hr-1',
+    );
+
+    // Only the scheduled slot — the auto walk-in slot is suppressed.
+    expect(prisma.interview.create).toHaveBeenCalledOnce();
   });
 });
