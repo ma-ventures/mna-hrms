@@ -182,6 +182,11 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const handleDrop = useCallback(
     async (day: Date, hour?: number) => {
       if (!dragged || !canManage) return;
+      // Cancelled interviews are closed — they can't be rescheduled by dragging.
+      if (dragged.status === 'CANCELLED') {
+        setDragged(null);
+        return;
+      }
       const orig = new Date(dragged.scheduledAt);
       const next = new Date(day);
       if (hour !== undefined) next.setHours(hour, 0, 0, 0);
@@ -491,9 +496,10 @@ function EventChip({
 }) {
   const m = STATUS_META[ev.status];
   const early = /^arrived early/i.test(ev.notes ?? '');
+  const canDrag = canManage && ev.status !== 'CANCELLED';
   return (
     <div
-      draggable={canManage}
+      draggable={canDrag}
       onDragStart={() => onDragStart(ev)}
       onDragEnd={onDragEnd}
       onClick={(e) => {
@@ -732,7 +738,7 @@ function DayView({
               {hourEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  draggable={canManage}
+                  draggable={canManage && ev.status !== 'CANCELLED'}
                   onDragStart={() => onDragStart(ev)}
                   onDragEnd={onDragEnd}
                   onClick={(e) => {
