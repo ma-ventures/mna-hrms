@@ -410,14 +410,14 @@ function MonthView({
   const MAX = 3;
 
   return (
-    <div className="rounded-2xl overflow-hidden border border-slate-300 dark:border-slate-700 bg-slate-300 dark:bg-slate-700 shadow-sm">
-      <div className="grid grid-cols-7 gap-px bg-slate-300 dark:bg-slate-700">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2">
+      <div className="grid grid-cols-7 gap-1.5 mb-1.5">
         {WEEKDAYS.map((d) => (
-          <div key={d} className="bg-slate-100 dark:bg-slate-800 p-2 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
+          <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
         ))}
       </div>
-      {/* gap-px over a darker slate background draws crisp separators between every cell */}
-      <div className="grid grid-cols-7 gap-px bg-slate-300 dark:bg-slate-700">
+      {/* rounded day tiles separated by a small gap */}
+      <div className="grid grid-cols-7 gap-1.5">
         {days.map((day, i) => {
           const dayEvents = events.filter((e) => sameDay(e.start, day));
           const inMonth = day.getMonth() === currentDate.getMonth();
@@ -429,9 +429,13 @@ function MonthView({
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => onDrop(day)}
               onClick={() => onDayClick(day)}
-              className={`group relative min-h-[104px] p-1.5 transition-colors cursor-pointer bg-white dark:bg-slate-900 ${
-                inMonth ? '' : 'bg-slate-50 dark:bg-slate-950/50'
-              } hover:bg-[#072b53]/[0.045] dark:hover:bg-amber-400/5 hover:ring-1 hover:ring-inset hover:ring-[#072b53]/30 dark:hover:ring-amber-400/30`}
+              className={`group relative min-h-[104px] p-1.5 rounded-xl border shadow-xs transition-colors cursor-pointer ${
+                inMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-950/50'
+              } ${
+                isToday
+                  ? 'bg-amber-50 dark:bg-amber-400/10 border-[#072b53] dark:border-amber-400 ring-1 ring-inset ring-[#072b53] dark:ring-amber-400'
+                  : 'border-slate-300 dark:border-slate-600 hover:bg-[#072b53]/[0.045] dark:hover:bg-amber-400/5 hover:border-[#072b53]/50 dark:hover:border-amber-400/50'
+              }`}
             >
               <button
                 type="button"
