@@ -1,6 +1,7 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   Users,
@@ -40,7 +41,6 @@ import { CandidateDrawer } from './components/CandidateDrawer';
 import { AddCandidateModal } from './components/AddCandidateModal';
 import { EvaluateRoundModal } from './components/EvaluateRoundModal';
 import { InterviewTracker } from './components/InterviewTracker';
-import { useSearchParams } from 'react-router-dom';
 
 const PIPELINE_COLUMNS: CandidateStatus[] = [
   'REGISTERED',
@@ -59,8 +59,11 @@ export function RecruitmentPipeline() {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const walkInUrl = `${window.location.origin}/walk-in`;
   const todayStr = istToday();
-
+  // Links such as the dashboard to-do open the page pre-filtered:
+  // ?status=REGISTERED&date=ALL
   const [searchParams, setSearchParams] = useSearchParams();
+  const linkedStatus = searchParams.get('status');
+  const linkedDate = searchParams.get('date');
   const mainTab: 'PIPELINE' | 'INTERVIEWS' =
     searchParams.get('tab') === 'interviews' ? 'INTERVIEWS' : 'PIPELINE';
   const setMainTab = (tab: 'PIPELINE' | 'INTERVIEWS') => {
@@ -74,9 +77,13 @@ export function RecruitmentPipeline() {
   const [stats, setStats] = useState<RecruitmentStats | null>(null);
 
   // Filters
-  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [selectedDate, setSelectedDate] = useState<string>(
+    linkedDate === 'ALL' || (linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate)) ? linkedDate : todayStr,
+  );
   const [selectedDept, setSelectedDept] = useState<'ALL' | RecruitmentDepartment>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  const [selectedStatus, setSelectedStatus] = useState<string>(
+    linkedStatus && (PIPELINE_COLUMNS as string[]).includes(linkedStatus) ? linkedStatus : 'ALL',
+  );
   const [searchInput, setSearchInput] = useState('');
   const searchQuery = useDebouncedValue(searchInput);
   const [viewMode, setViewMode] = useState<'KANBAN' | 'LIST'>('KANBAN');

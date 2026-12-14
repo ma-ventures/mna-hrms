@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, CalendarDays, CheckCircle2, ClipboardList, Clock, ShieldCheck, UserX } from 'lucide-react';
+import { ArrowRight, Briefcase, CalendarDays, CheckCircle2, ClipboardList, Clock, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { LeaveRequest } from '../../leave/types';
 import type { AttendanceRegularization } from '../../attendance/types';
 import { attendanceApi } from '../../attendance/attendance.api';
 import { offboardingApi } from '../../offboarding/offboarding.api';
+import { recruitmentApi } from '../../recruitment/recruitment.api';
+import { useAuth } from '../../auth';
 
 interface TodoItem {
   key: string;
@@ -36,6 +38,27 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
   const navigate = useNavigate();
   const [regularizations, setRegularizations] = useState<AttendanceRegularization[]>([]);
   const [pendingResignations, setPendingResignations] = useState(0);
+  const [walkInsToVerify, setWalkInsToVerify] = useState(0);
+  const [interviewsToDo, setInterviewsToDo] = useState(0);
+  const { user, hasPermission } = useAuth();
+  // Bumped when a new notification arrives (e.g. HR moved a candidate to the
+  // Team Lead's MR round) or the tab regains focus, so the list reloads itself.
+  const [refreshKey, setRefreshKey] = useState(0);
+  useEffect(() => {
+    const refresh = () => setRefreshKey((k) => k + 1);
+    window.addEventListener('hrms:new-notification', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('hrms:new-notification', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+  const role = user?.role;
+  // Team Leads always have Recruitment; HR only with a recruitment permission.
+  const canRecruit =
+    scope === 'TEAM_LEADER' ||
+    hasPermission('recruitment:manage_all') ||
+    hasPermission('recruitment:question_bank_manage');
 
   useEffect(() => {
     attendanceApi.getRegularizations().then((r) => setRegularizations(r || [])).catch(() => {});
@@ -45,7 +68,37 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
         .then((rows) => setPendingResignations((rows || []).length))
         .catch(() => {});
     }
-  }, [scope]);
+  }, [scope, refreshKey]);
+
+  // Recruitment, across every visit date:
+  //  - HR: walk-ins waiting to be verified, and candidates waiting for the HR
+  //    round (a coordinator counts those assigned to them or to nobody).
+  //  - Team Lead: candidates in the MR round assigned to them (the server
+  //    returns only their own).
+  useEffect(() => {
+    if (!canRecruit) return;
+    const count = (status: string) =>
+      recruitmentApi
+        .getCandidatesPage({ status, page: 1, limit: 1 })
+        .then((r) => r.total ?? 0);
+    if (scope === 'TEAM_LEADER') {
+      count('MR_ROUND').then(setInterviewsToDo).catch(() => {});
+      return;
+    }
+    count('REGISTERED').then(setWalkInsToVerify).catch(() => {});
+    if (role === 'HR_COORDINATOR') {
+      recruitmentApi
+        .getCandidates({ status: 'HR_ROUND' })
+        .then((rows) =>
+          setInterviewsToDo(
+            (rows || []).filter((c) => !c.hrCoordinatorId || c.hrCoordinatorId === userId).length,
+          ),
+        )
+        .catch(() => {});
+    } else {
+      count('HR_ROUND').then(setInterviewsToDo).catch(() => {});
+    }
+  }, [scope, role, userId, canRecruit, refreshKey]);
 
   // Nobody approves their own requests, so those are left out.
   const leavesForMe = leaves.filter(
@@ -79,7 +132,35 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
       icon: Clock,
     },
   ];
+  if (scope === 'TEAM_LEADER') {
+    items.push({
+      key: 'mr-round',
+      count: interviewsToDo,
+      label: `${plural(interviewsToDo, 'candidate is', 'candidates are')} waiting for your MR round`,
+      action: 'Interview',
+      path: '/recruitment?status=MR_ROUND&date=ALL',
+      icon: Briefcase,
+    });
+  }
   if (scope === 'HR') {
+    items.push(
+      {
+        key: 'walk-in',
+        count: walkInsToVerify,
+        label: `${plural(walkInsToVerify, 'walk-in candidate is', 'walk-in candidates are')} waiting to be verified`,
+        action: 'Verify',
+        path: '/recruitment?status=REGISTERED&date=ALL',
+        icon: UserCheck,
+      },
+      {
+        key: 'hr-round',
+        count: interviewsToDo,
+        label: `${plural(interviewsToDo, 'candidate is', 'candidates are')} waiting for the HR round`,
+        action: 'Interview',
+        path: '/recruitment?status=HR_ROUND&date=ALL',
+        icon: Briefcase,
+      },
+    );
     items.push({
       key: 'resignation',
       count: pendingResignations,

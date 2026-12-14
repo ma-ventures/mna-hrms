@@ -275,7 +275,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       )}
 
       {/* ====================================================
-          SIDEBAR - Fixed height with Independent Scroll
+          SIDEBAR - Fixed height, never scrolls (sizes fit the screen)
           ==================================================== */}
       <aside
         className={`fixed inset-y-0 left-0 lg:static h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden shadow-lg lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
@@ -284,7 +284,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
         <div
           onClick={collapsed ? () => setCollapsed(false) : undefined}
-          className={`h-16 px-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
+          className={`app-topbar-h px-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
             }`}
           title={collapsed ? 'Click to expand sidebar' : undefined}
         >
@@ -307,8 +307,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        {/* Dynamic Categorized Navigation (Independent Scroll) */}
-        <nav data-tour="menu" className="flex-1 px-3 py-4 space-y-5 overflow-y-auto overflow-x-hidden">
+        {/* Categorized Navigation: no scrolling, every item always visible */}
+        <nav data-tour="menu" className="sidebar-nav flex-1 px-3 overflow-x-hidden">
           {NAVIGATION_SECTIONS.map((section) => {
             const visibleItems = section.items.filter((item) => {
               if (user.isOffboardedGraceAccess) {
@@ -343,9 +343,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
             if (visibleItems.length === 0) return null;
 
             return (
-              <div key={section.title} className="space-y-1">
+              <div key={section.title} className="sidebar-section">
+                <div className="sidebar-section-gap" aria-hidden="true" />
                 {!collapsed && (
-                  <div className="px-3.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500 mb-1.5">
+                  <div className="sidebar-section-title px-3.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
                     {section.title}
                   </div>
                 )}
@@ -363,7 +364,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                         setMobileOpen(false);
                       }}
                       title={collapsed ? item.name : undefined}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-[13.5px] font-semibold transition-all duration-150 cursor-pointer ${active
+                      className={`sidebar-item w-full flex items-center justify-between px-3.5 rounded-lg text-[13.5px] font-semibold transition-all duration-150 cursor-pointer ${active
                           ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400 font-bold'
                           : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
                         }`}
@@ -395,7 +396,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </nav>
 
         {/* Sidebar Footer with User Profile & Logout (Pinned to Bottom) */}
-        <div className="shrink-0 p-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] space-y-2">
+        <div className="sidebar-footer shrink-0 flex flex-col border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a]">
           <InstallAppButton variant="sidebar" collapsed={collapsed} onOpen={() => setMobileOpen(false)} />
           {canSwitchToEmployeeMode && (
             <button
@@ -441,7 +442,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           )}
 
           <div
-            className={`p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center ${collapsed ? 'justify-center' : 'gap-3'
+            className={`sidebar-profile rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center ${collapsed ? 'justify-center' : 'gap-3'
               }`}
           >
             <div
@@ -482,7 +483,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               title="Logout"
               aria-label="Logout"
               data-tour="logout"
-              className="w-full flex items-center justify-center py-2.5 mt-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-all cursor-pointer"
+              className="w-full flex items-center justify-center py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-all cursor-pointer"
             >
               <LogOut className="w-[17px] h-[17px] text-rose-500 shrink-0" />
             </button>
@@ -496,7 +497,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <div className="flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
 
         {/* Top Navbar Header (Non-scrolling) */}
-        <header className="h-16 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200">
+        <header className="app-topbar-h bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
