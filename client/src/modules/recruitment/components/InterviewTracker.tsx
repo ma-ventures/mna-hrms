@@ -22,7 +22,9 @@ import { notifyError, notifySuccess } from '../../../services/toast';
 import { recruitmentApi } from '../recruitment.api';
 import type {
   Candidate,
+  CandidateStatus,
   Interview,
+  InterviewRoundType,
   InterviewStatus,
   RecruitmentDepartment,
   ScheduleInterviewPayload,
@@ -137,6 +139,23 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     void load();
   }, [load]);
 
+  // Auto-refresh when a candidate/interview is created elsewhere (e.g. a walk-in
+  // registration that adds a same-day slot), on tab focus, and on return to view.
+  useEffect(() => {
+    const refresh = () => void load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    window.addEventListener('hrms:new-notification', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('hrms:new-notification', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [load]);
+
   const events = useMemo(
     () =>
       interviews
@@ -182,6 +201,11 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const handleDrop = useCallback(
     async (day: Date, hour?: number) => {
       if (!dragged || !canManage) return;
+      // Cancelled interviews are closed — they can't be rescheduled by dragging.
+      if (dragged.status === 'CANCELLED') {
+        setDragged(null);
+        return;
+      }
       const orig = new Date(dragged.scheduledAt);
       const next = new Date(day);
       if (hour !== undefined) next.setHours(hour, 0, 0, 0);
@@ -491,9 +515,10 @@ function EventChip({
 }) {
   const m = STATUS_META[ev.status];
   const early = /^arrived early/i.test(ev.notes ?? '');
+  const canDrag = canManage && ev.status !== 'CANCELLED';
   return (
     <div
-      draggable={canManage}
+      draggable={canDrag}
       onDragStart={() => onDragStart(ev)}
       onDragEnd={onDragEnd}
       onClick={(e) => {
@@ -584,6 +609,11 @@ function MonthView({
               >
                 {day.getDate()}
               </button>
+              {isToday && (
+                <span className="absolute top-1 right-1 hidden sm:inline-flex items-center rounded-full bg-[#072b53] dark:bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-white dark:text-slate-900 shadow-sm">
+                  Today
+                </span>
+              )}
               {/* Full text chips on sm+ screens */}
               <div className="hidden sm:block space-y-1">
                 {dayEvents.slice(0, MAX).map((ev) => (
@@ -613,7 +643,7 @@ function MonthView({
                   )}
                 </div>
               )}
-              {dayEvents.length > 0 && (
+              {dayEvents.length > 0 && !isToday && (
                 <span className="absolute top-1.5 right-1.5 text-[9px] font-bold text-slate-400 group-hover:text-[#072b53] dark:group-hover:text-amber-300">{dayEvents.length}</span>
               )}
             </div>
@@ -732,7 +762,7 @@ function DayView({
               {hourEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  draggable={canManage}
+                  draggable={canManage && ev.status !== 'CANCELLED'}
                   onDragStart={() => onDragStart(ev)}
                   onDragEnd={onDragEnd}
                   onClick={(e) => {
@@ -881,6 +911,85 @@ function DayAgendaModal({
 // Detail modal (view + actions)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Candidate journey: which round this interview was for vs. where they are now
+// ---------------------------------------------------------------------------
+const JOURNEY_STEPS: { key: 'REGISTERED' | 'HR_ROUND' | 'MR_ROUND' | 'SELECTED'; label: string }[] = [
+  { key: 'REGISTERED', label: 'Walk-In' },
+  { key: 'HR_ROUND', label: 'HR Round' },
+  { key: 'MR_ROUND', label: 'MR Round' },
+  { key: 'SELECTED', label: 'Selected' },
+];
+
+function CandidateJourney({ status, calledFor }: { status: CandidateStatus; calledFor: InterviewRoundType }) {
+  // Rejections sit on the step where they happened.
+  const rejectedAt = status === 'REJECTED_HR' ? 1 : status === 'REJECTED_MR' ? 2 : -1;
+  const currentIdx =
+    rejectedAt >= 0 ? rejectedAt : JOURNEY_STEPS.findIndex((s) => s.key === status);
+  const calledIdx = calledFor === 'MR_ROUND' ? 2 : 1;
+  const nowLabel =
+    rejectedAt >= 0
+      ? `Rejected at ${JOURNEY_STEPS[rejectedAt].label}`
+      : JOURNEY_STEPS[currentIdx]?.label ?? status;
+
+  return (
+    <div className="border-t border-slate-100 dark:border-slate-800 pt-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Journey</span>
+        <span
+          className={`text-[11px] font-bold ${
+            rejectedAt >= 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[#072b53] dark:text-amber-300'
+          }`}
+        >
+          Now: {nowLabel}
+        </span>
+      </div>
+      <ol className="flex items-start">
+        {JOURNEY_STEPS.map((step, i) => {
+          const done = i < currentIdx;
+          const isCurrent = i === currentIdx;
+          const isRejected = isCurrent && rejectedAt >= 0;
+          const isCalled = i === calledIdx;
+          return (
+            <li key={step.key} className="flex-1 flex flex-col items-center relative">
+              {i > 0 && (
+                <span
+                  className={`absolute top-2.5 right-1/2 w-full h-0.5 ${
+                    i <= currentIdx ? 'bg-[#072b53] dark:bg-amber-400' : 'bg-slate-200 dark:bg-slate-700'
+                  }`}
+                />
+              )}
+              <span
+                className={`relative z-10 h-5 w-5 grid place-items-center rounded-full text-[10px] font-bold border-2 ${
+                  isRejected
+                    ? 'bg-rose-500 border-rose-500 text-white'
+                    : isCurrent
+                      ? 'bg-[#072b53] border-[#072b53] text-white dark:bg-amber-400 dark:border-amber-400 dark:text-slate-900 ring-4 ring-[#072b53]/15 dark:ring-amber-400/20'
+                      : done
+                        ? 'bg-[#072b53] border-[#072b53] text-white dark:bg-amber-400 dark:border-amber-400 dark:text-slate-900'
+                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 text-slate-400'
+                }`}
+              >
+                {isRejected ? '✕' : done ? '✓' : i + 1}
+              </span>
+              <span
+                className={`mt-1 text-[10px] text-center leading-tight ${
+                  isCurrent ? 'font-bold text-slate-800 dark:text-white' : 'text-slate-500'
+                }`}
+              >
+                {step.label}
+              </span>
+              {isCalled && (
+                <span className="mt-0.5 text-[9px] font-semibold text-amber-700 dark:text-amber-300">called for</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function DetailModal({
   interview,
   canManage,
@@ -967,11 +1076,14 @@ function DetailModal({
         <div className="p-5 space-y-3">
           <dl className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
             <div className="flex justify-between"><dt className="text-slate-400">When</dt><dd>{start.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })} · {timeLabel(start)}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-400">Round</dt><dd>{interview.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-400">Called for</dt><dd>{interview.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-400">Arranged via</dt><dd>{MODE_OPTIONS.find((o) => o.value === interview.mode)?.label ?? interview.mode}</dd></div>
             {interview.interviewer && <div className="flex justify-between"><dt className="text-slate-400">Interviewer</dt><dd>{interview.interviewer}</dd></div>}
             {interview.candidate?.phone && <div className="flex justify-between"><dt className="text-slate-400">Phone</dt><dd>{interview.candidate.phone}</dd></div>}
           </dl>
+          {interview.candidate?.status && (
+            <CandidateJourney status={interview.candidate.status} calledFor={interview.round} />
+          )}
           {interview.notes && <p className="text-xs text-slate-500 italic border-t border-slate-100 dark:border-slate-800 pt-2">“{interview.notes}”</p>}
         </div>
         {canManage && scheduled && linking && (
@@ -1008,7 +1120,7 @@ function DetailModal({
                     await act(async () => {
                       await recruitmentApi.updateInterview(interview.id, { candidateId: linkId });
                       await recruitmentApi.markInterviewArrived(interview.id);
-                    }, 'Linked walk-in and marked arrived — HR round started.');
+                    }, 'Linked walk-in and marked arrived — verify & allot a TL to start HR round.');
                   })();
                 }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
@@ -1022,7 +1134,7 @@ function DetailModal({
           <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
             {scheduled && (
               <>
-                <button type="button" onClick={() => { void (async () => { if (await confirmArrival()) await act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — HR round started.'); })(); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+                <button type="button" onClick={() => { void (async () => { if (await confirmArrival()) await act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — verify & allot a TL to start HR round.'); })(); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Arrived
                 </button>
                 <button type="button" onClick={() => setLinking(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#072b53]/30 dark:border-amber-400/40 text-[#072b53] dark:text-amber-300 text-xs font-semibold hover:bg-[#072b53]/5 dark:hover:bg-amber-400/10">
