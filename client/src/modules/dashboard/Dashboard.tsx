@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Users,
@@ -31,6 +31,29 @@ import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
+import { recruitmentApi } from '../recruitment/recruitment.api';
+import type { Candidate } from '../recruitment/types';
+import type { LeaveBalance } from '../leave/types';
+import {
+  ATTENDANCE,
+  AssetsDonutCard,
+  AttendanceTodayCard,
+  AttendanceTrendCard,
+  BarCard,
+  MyMonthCard,
+  MyWeekHoursCard,
+  TeamLeaveAheadCard,
+  TeamWeekCard,
+  addDays,
+  classifyDay,
+  headcountByDepartment,
+  kycRows,
+  lateByDepartment,
+  leaveBalanceRows,
+  leaveByType,
+  recruitmentFunnel,
+  type AttendanceKind,
+} from './components/DashboardCharts';
 
 export function Dashboard() {
   const { user, employeeMode, hasPermission } = useAuth();
@@ -43,6 +66,11 @@ export function Dashboard() {
   const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
   const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
   const [todoCount, setTodoCount] = useState(0);
+  // Chart data: today's attendance, a range for trends, candidates, my leave balances.
+  const [todayRows, setTodayRows] = useState<AttendanceMasterRecord[] | null>(null);
+  const [rangeRows, setRangeRows] = useState<AttendanceMasterRecord[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [balances, setBalances] = useState<LeaveBalance[]>([]);
 
   useEffect(() => {
     if (!user) return;
@@ -64,10 +92,19 @@ export function Dashboard() {
       // The API scopes by the real role, so an HR user in Employee View gets
       // everyone's rows; keep only the signed-in user's own.
       attendanceApi
-        .getMaster({ startDate: monthStartStr, endDate: monthEndStr, mine: true })
+        .getMaster({
+          // This month for the calendar, and at least the last 7 days for "my hours".
+          startDate: [monthStartStr, addDays(istToday(), -6)].sort()[0],
+          endDate: monthEndStr,
+          mine: true,
+        })
         .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
         .catch(() => {});
       assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
+      leaveApi
+        .getMyBalances(now.getFullYear())
+        .then((b) => setBalances(b || []))
+        .catch(() => {});
       lettersApi
         .getLetters()
         .then((lt) => {
@@ -86,6 +123,30 @@ export function Dashboard() {
     }
 
     employeesApi.getAll().then((e) => setEmployees(e || [])).catch(() => {});
+    const today = istToday();
+    attendanceApi
+      .getMaster({ startDate: today, endDate: today })
+      .then((rows) => setTodayRows(rows || []))
+      .catch(() => setTodayRows([]));
+    // Trends: 30 days for Super Admin / HR Admin (covering this whole month too),
+    // 7 days for a Team Lead.
+    const trendDays = user.role === 'TEAM_LEADER' ? 7 : user.role === 'SUPER_ADMIN' || user.role === 'HR_ADMIN' ? 30 : 0;
+    if (trendDays) {
+      const monthStart = `${today.slice(0, 7)}-01`;
+      attendanceApi
+        .getMaster({ startDate: [monthStart, addDays(today, -(trendDays - 1))].sort()[0], endDate: today })
+        .then((rows) => setRangeRows(rows || []))
+        .catch(() => {});
+    }
+    if (
+      (user.role === 'HR_ADMIN' || user.role === 'HR_COORDINATOR') &&
+      (hasPermission('recruitment:manage_all') || hasPermission('recruitment:question_bank_manage'))
+    ) {
+      recruitmentApi
+        .getCandidates()
+        .then((c) => setCandidates(c || []))
+        .catch(() => {});
+    }
     if (user.role === 'TEAM_LEADER') {
       assetsApi.getTeamAssets().then((a) => setAssets(a || [])).catch(() => {});
     } else {
@@ -96,7 +157,7 @@ export function Dashboard() {
         .then((lt) => setLetters(lt || []))
         .catch(() => {});
     }
-  }, [user, employeeMode]);
+  }, [user, employeeMode, hasPermission]);
 
   const activeScope = useMemo(() => {
     if (!user) return 'EMPLOYEE' as const;
@@ -440,17 +501,11 @@ export function Dashboard() {
   };
 
   const todayStr = istToday();
-  const outToday = leaves.filter(
-    (l) =>
-      l.status === 'APPROVED' &&
-      String(l.startDate).slice(0, 10) <= todayStr &&
-      String(l.endDate).slice(0, 10) >= todayStr,
-  );
   const pendingLetters = letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED');
   const fmtDate = (d: string) => d.split('-').reverse().join('-');
 
   const cardCls =
-    'rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0';
+    'rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0';
   const cardTitleCls = 'text-sm font-bold text-slate-900 dark:text-white';
   const linkCls =
     'text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0';
@@ -471,7 +526,7 @@ export function Dashboard() {
           {upcomingHolidays.map((h) => (
             <div
               key={h.id}
-              className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-2"
+              className="p-3 rounded-lg bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-2"
             >
               <span className="text-xs font-semibold text-purple-950 dark:text-purple-200 truncate">{h.title}</span>
               <span className="text-[11px] font-mono font-bold text-purple-700 dark:text-purple-400 shrink-0">
@@ -483,62 +538,6 @@ export function Dashboard() {
       )}
     </div>
   );
-
-  const monthlyAttendanceCard = (() => {
-    if (activeScope !== 'EMPLOYEE') return null;
-    const presentCount = myAttendance.filter((r) => r.status === 'PRESENT').length;
-    const now = new Date();
-    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const approvedThisMonth = leaves.filter(
-      (l) =>
-        l.userId === user.id &&
-        l.status === 'APPROVED' &&
-        (String(l.startDate).startsWith(monthPrefix) || String(l.endDate).startsWith(monthPrefix)),
-    );
-    const wfhCount = Math.max(
-      myAttendance.filter((r) => r.status === 'WFH').length,
-      approvedThisMonth.filter((l) => l.leaveType === 'WFH').reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
-    );
-    const halfDayCount = Math.max(
-      myAttendance.filter((r) => r.status === 'HALF_DAY').length,
-      approvedThisMonth
-        .filter((l) => l.leaveType === 'HALF_DAY')
-        .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
-    );
-    const approvedLopDaysThisMonth = approvedThisMonth
-      .filter((l) => l.leaveType !== 'WFH' && l.leaveType !== 'HALF_DAY')
-      .reduce((sum, l) => sum + Number(l.totalDays || 1), 0);
-    // Approved leave only; days with no punch are not counted as leave.
-    const leaveCount = Math.max(
-      myAttendance.filter((r) => r.status === 'LOP' || r.status === 'ON_LEAVE').length,
-      approvedLopDaysThisMonth,
-    );
-    const monthLabel = now.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-    const stats = [
-      { label: 'Present', value: presentCount, cls: 'bg-emerald-50/80 border-emerald-200/70 text-emerald-700', num: 'text-emerald-900' },
-      { label: 'WFH', value: wfhCount, cls: 'bg-sky-50/80 border-sky-200/70 text-sky-700', num: 'text-sky-900' },
-      { label: 'Half Day', value: halfDayCount, cls: 'bg-amber-50/80 border-amber-200/70 text-amber-700', num: 'text-amber-900' },
-      { label: 'Leave / LOP', value: leaveCount, cls: 'bg-rose-50/80 border-rose-200/70 text-rose-700', num: 'text-rose-900' },
-    ];
-    return (
-      <div className={cardCls}>
-        <div className="flex items-center justify-between">
-          <h2 className={cardTitleCls}>Monthly Attendance</h2>
-          <span className="text-[11px] font-semibold text-slate-500">{monthLabel}</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-          {stats.map((s) => (
-            <div key={s.label} className={`p-3 rounded-xl border ${s.cls}`}>
-              <div className="text-[11px] font-semibold">{s.label}</div>
-              <div className={`text-lg font-bold ${s.num}`}>
-                {s.value} <span className="text-[11px] font-semibold">Days</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  })();
 
   const mainCard = (() => {
     if (activeScope === 'EMPLOYEE') {
@@ -574,22 +573,32 @@ export function Dashboard() {
     }
 
     if (activeScope === 'TEAM_LEADER') {
-      const available = activeEmployees.filter(
-        (emp) => !outToday.some((l) => l.userId === emp.userId),
-      );
+      // Status from today's punches and approved leave; people needing a look first.
+      const byUser = new Map((todayRows ?? []).map((r) => [r.userId, r]));
+      const order: AttendanceKind[] = ['LATE', 'NOTIN', 'LEAVE', 'WFH', 'ONTIME'];
+      const roster = activeEmployees
+        .map((emp) => {
+          const rec = byUser.get(emp.userId);
+          return { emp, rec, kind: classifyDay(emp.userId, rec, leaves, todayStr) };
+        })
+        .sort(
+          (a, b) =>
+            order.indexOf(a.kind) - order.indexOf(b.kind) ||
+            (a.emp.user?.name || '').localeCompare(b.emp.user?.name || ''),
+        );
       return (
-        <div className={`${cardCls} flex-1`}>
+        <div className={`${cardCls} flex-1 min-h-[240px] xl:min-h-0`}>
           <div className="flex items-center justify-between gap-2">
             <h2 className={cardTitleCls}>Team Roster ({activeEmployees.length})</h2>
             <button type="button" onClick={() => navigate('/attendance')} className={linkCls}>
               Team Attendance <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          {available.length === 0 ? (
+          {roster.length === 0 ? (
             <p className={emptyCls}>No team members to show.</p>
           ) : (
             <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
-              {available.slice(0, 30).map((emp) => (
+              {roster.slice(0, 40).map(({ emp, rec, kind }) => (
                 <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
                     <div className="font-semibold text-slate-900 dark:text-white truncate">{emp.user?.name}</div>
@@ -597,9 +606,22 @@ export function Dashboard() {
                       {emp.user?.employeeId} · {emp.jobTitle || 'Team Member'}
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                    Present Today
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {rec?.firstPunchIn && (
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {new Date(rec.firstPunchIn).toLocaleTimeString('en-IN', {
+                          timeZone: 'Asia/Kolkata',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: true,
+                        })}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                      <span className="w-2 h-2 rounded-full" style={{ background: ATTENDANCE[kind].color }} />
+                      {ATTENDANCE[kind].label}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -738,43 +760,6 @@ export function Dashboard() {
     );
   })();
 
-  const whosOutCard =
-    activeScope === 'TEAM_LEADER' ? (
-      <div className={`${cardCls} flex-1`}>
-        <div className="flex items-center justify-between">
-          <h2 className={cardTitleCls}>Who&apos;s Out Today</h2>
-          <span className="text-[11px] font-mono text-slate-500">{fmtDate(todayStr)}</span>
-        </div>
-        {outToday.length === 0 ? (
-          <p className={emptyCls}>All team members are available today.</p>
-        ) : (
-          <div className="fit-list gap-2">
-            {outToday.map((l) => {
-              const badge =
-                l.leaveType === 'HALF_DAY'
-                  ? { text: 'Half Day', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
-                  : l.leaveType === 'WFH'
-                    ? { text: 'WFH', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
-                    : { text: 'Full Day', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
-              return (
-                <div
-                  key={l.id}
-                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="font-semibold text-slate-900 dark:text-white truncate">
-                    {l.user?.name || 'Team Member'}
-                  </span>
-                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${badge.cls}`}>
-                    {badge.text}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    ) : null;
-
   const punchesCard = (
     <TodayPunchesCard
       personal={activeScope === 'EMPLOYEE'}
@@ -782,6 +767,96 @@ export function Dashboard() {
       showSyncStatus={activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR'}
     />
   );
+
+  const monthPrefix = todayStr.slice(0, 7);
+  const peopleIds = activeEmployees.map((e) => e.userId);
+  const openLink = (label: string, path: string) => (
+    <button type="button" onClick={() => navigate(path)} className={linkCls}>
+      {label} <ArrowRight className="w-3.5 h-3.5" />
+    </button>
+  );
+  const todayDonut = (
+    <AttendanceTodayCard
+      title={activeScope === 'TEAM_LEADER' ? 'My team today' : "Today's attendance"}
+      userIds={peopleIds}
+      todayRows={todayRows}
+      leaves={leaves}
+      today={todayStr}
+      action={openLink('Open', '/attendance')}
+    />
+  );
+  const trend = (
+    <AttendanceTrendCard rows={rangeRows} headcount={peopleIds.length} today={todayStr} days={30} action={openLink('Open', '/attendance')} />
+  );
+  const funnel = (
+    <BarCard
+      title="Recruitment this month"
+      subtitle="How far this month's walk-ins got"
+      rows={recruitmentFunnel(candidates, monthPrefix)}
+      action={openLink('Open', '/recruitment')}
+    />
+  );
+
+  const widgetRows: ReactNode[][] = (() => {
+    switch (activeScope) {
+      case 'SUPER_ADMIN':
+        return [
+          [
+            trend,
+            todayDonut,
+            <BarCard key="dept" title="Headcount by department" subtitle={`${activeEmployees.length} active people`} rows={headcountByDepartment(activeEmployees)} action={openLink('Open', '/employees')} />,
+          ],
+          [
+            mainCard,
+            punchesCard,
+            <BarCard key="late" title="Late arrivals by department" subtitle="This month" rows={lateByDepartment(rangeRows, monthPrefix)} empty="No late arrivals this month." />,
+          ],
+        ];
+      case 'HR_ADMIN':
+        return [
+          [trend, todayDonut, funnel],
+          [
+            mainCard,
+            punchesCard,
+            <BarCard key="leave" title="Leave this month" subtitle="Approved days by type" rows={leaveByType(leaves, monthPrefix)} empty="No approved leave this month." action={openLink('Open', '/leave')} />,
+          ],
+        ];
+      case 'HR_COORDINATOR':
+        return [
+          [
+            funnel,
+            todayDonut,
+            <BarCard key="kyc" title="KYC status" subtitle={`${activeEmployees.filter((e) => e.kycVerified).length} of ${activeEmployees.length} verified`} rows={kycRows(activeEmployees)} action={openLink('Open', '/employees')} />,
+          ],
+          [mainCard, punchesCard, <AssetsDonutCard key="assets" assets={assets} action={openLink('Open', '/assets')} />],
+        ];
+      case 'TEAM_LEADER':
+        return [
+          [
+            <TeamWeekCard key="week" rows={rangeRows} userIds={peopleIds} leaves={leaves} today={todayStr} action={openLink('Open', '/attendance')} />,
+            todayDonut,
+            <TeamLeaveAheadCard key="ahead" leaves={leaves} today={todayStr} action={openLink('Open', '/leave')} />,
+          ],
+          [
+            <>
+              <TodoCard scope="TEAM_LEADER" userId={user.id} leaves={leaves} />
+              {mainCard}
+            </>,
+            punchesCard,
+            holidaysCard,
+          ],
+        ];
+      default:
+        return [
+          [
+            <MyMonthCard key="month" rows={myAttendance} leaves={leaves} holidays={holidays} today={todayStr} userId={user.id} action={openLink('Open', '/attendance')} />,
+            <MyWeekHoursCard key="hours" rows={myAttendance} today={todayStr} userId={user.id} />,
+            <BarCard key="bal" title="Leave balance" subtitle={`${new Date().getFullYear()} · days used of allowed`} rows={leaveBalanceRows(balances)} track empty="No leave balances set up for this year." action={openLink('Apply', '/leave?tab=calendar')} />,
+          ],
+          [mainCard, punchesCard, holidaysCard],
+        ];
+    }
+  })();
 
   return (
     // On desktop the dashboard is exactly one screen tall: nothing scrolls,
@@ -808,6 +883,12 @@ export function Dashboard() {
                   : activeScope === 'TEAM_LEADER'
                     ? 'Live team roster, leave approvals, and assigned assets.'
                     : 'Your personal work schedule, leave balance, holidays, and official documents.'}
+            {upcomingHolidays[0] && (activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR') && (
+              <span className="ml-2 inline-flex items-center gap-1 text-purple-700 dark:text-purple-300 font-semibold">
+                <CalendarDays className="w-3 h-3" />
+                Next holiday: {upcomingHolidays[0].title} · {fmtDate(upcomingHolidays[0].startDate)}
+              </span>
+            )}
           </p>
         </div>
 
@@ -819,7 +900,7 @@ export function Dashboard() {
                 key={act.label}
                 type="button"
                 onClick={() => navigate(act.path)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
               >
                 <Icon className="w-3.5 h-3.5 text-amber-400" />
                 {act.label}
@@ -839,9 +920,9 @@ export function Dashboard() {
               key={card.title}
               type="button"
               onClick={path ? () => navigate(path) : undefined}
-              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center gap-4 min-w-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
+              className="group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center gap-4 min-w-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
             >
-              <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${card.accent}`}>
+              <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${card.accent}`}>
                 <Icon className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
@@ -859,18 +940,15 @@ export function Dashboard() {
         })}
       </div>
 
-      {/* Widgets: fill the rest of the screen */}
-      <div className="dashboard-fit-row grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <div className="xl:col-span-6 flex flex-col gap-5 min-h-0">
-          {activeScope === 'TEAM_LEADER' && <TodoCard scope="TEAM_LEADER" userId={user.id} leaves={leaves} />}
-          {monthlyAttendanceCard}
-          {mainCard}
-        </div>
-        <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">{punchesCard}</div>
-        <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">
-          {holidaysCard}
-          {whosOutCard}
-        </div>
+      {/* Widgets: two rows of charts and lists that fill the rest of the screen */}
+      <div className="dashboard-fit-row flex flex-col gap-4">
+        {widgetRows.map((row, i) => (
+          <div key={i} className="dashboard-fit-grid grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</div>
+            <div className="xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</div>
+            <div className="xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</div>
+          </div>
+        ))}
       </div>
     </div>
   );

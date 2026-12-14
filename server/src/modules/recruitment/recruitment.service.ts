@@ -547,7 +547,7 @@ export class RecruitmentService {
     const missing = [
       !(dto.department ?? existing.department) && 'department',
       !finalTeamLeaderId && 'team lead',
-      !finalAppliedRole && 'applied role',
+      !finalAppliedRole && 'designation',
       !finalExpectedSalary && 'validated expected CTC',
     ].filter(Boolean);
     if (missing.length > 0) {

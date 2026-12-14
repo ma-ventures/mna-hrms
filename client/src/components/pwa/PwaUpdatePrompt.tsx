@@ -27,7 +27,7 @@ export function PwaUpdatePrompt() {
     <div
       role="status"
       aria-live="polite"
-      className="pwa-update fixed bottom-4 right-4 left-4 sm:left-auto sm:w-80 z-[200] flex items-start gap-3 p-4 rounded-xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xl"
+      className="pwa-update fixed bottom-4 right-4 left-4 sm:left-auto sm:w-80 z-[200] flex items-start gap-3 p-4 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xl"
     >
       <div className="w-9 h-9 rounded-lg bg-[#072b53]/10 dark:bg-sky-400/10 text-[#072b53] dark:text-sky-300 flex items-center justify-center shrink-0">
         <RefreshCw className="w-4 h-4" />

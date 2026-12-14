@@ -24,8 +24,8 @@ export function AccessDenied({
   backLabel = 'Back to induction',
 }: AccessDeniedProps) {
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-10">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+    <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-10">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         <LockKeyhole className="h-5 w-5" />
       </div>
       <h1 className="mt-5 text-xl font-bold text-slate-900 dark:text-white">{title}</h1>
@@ -54,8 +54,8 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-8 text-center dark:border-slate-700 dark:bg-slate-900/40">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+    <div className="rounded-lg border border-dashed border-slate-300 bg-white/70 p-8 text-center dark:border-slate-700 dark:bg-slate-900/40">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         <Icon className="h-5 w-5" />
       </div>
       <h3 className="mt-4 text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
@@ -79,7 +79,7 @@ export function ErrorState({
   onRetry,
 }: ErrorStateProps) {
   return (
-    <div className="rounded-xl border border-rose-200 bg-rose-50 p-5 dark:border-rose-900/60 dark:bg-rose-950/30">
+    <div className="rounded-lg border border-rose-200 bg-rose-50 p-5 dark:border-rose-900/60 dark:bg-rose-950/30">
       <div className="flex items-start gap-3">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
           <AlertCircle className="h-4 w-4" />
@@ -105,7 +105,7 @@ export function ErrorState({
 export function LoadingState({ message = 'Loading your learning journey…' }: { message?: string }) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#1e3a8a] dark:bg-blue-950/50 dark:text-blue-300">
+      <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 text-[#1e3a8a] dark:bg-blue-950/50 dark:text-blue-300">
         <LoaderCircle className="h-6 w-6 animate-spin" />
       </div>
       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">

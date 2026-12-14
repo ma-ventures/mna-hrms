@@ -72,11 +72,11 @@ export function LetterViewModal({
   return (
     <>
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs">
-        <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
           {/* Header bar (Hidden during print) */}
           <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0f172a] print:hidden">
             <div className="flex items-center gap-3">
-              <span className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600">
+              <span className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
                 <CheckCircle2 className="w-5 h-5" />
               </span>
               <div>
@@ -104,14 +104,14 @@ export function LetterViewModal({
               {!isEmailSent && letter.status === 'ISSUED' ? (
                 <button
                   onClick={() => setEmailModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                   title="Send official letter email with attached PDF via SMTP"
                 >
                   <Mail className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
                   <span>Email Candidate</span>
                 </button>
               ) : isEmailSent ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold">
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
                   <span>
                     {isAccepted
@@ -125,7 +125,7 @@ export function LetterViewModal({
 
               <button
                 onClick={handleDownloadPdf}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-xs cursor-pointer"
                 title="Directly download PDF letter"
               >
                 <Download className="w-4 h-4 text-amber-400" />

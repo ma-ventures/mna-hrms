@@ -333,7 +333,7 @@ export function WelcomeVideoPage() {
 
       <div
         ref={stageRef}
-        className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"
+        className="mt-5 overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"
       >
         <div className="relative aspect-video w-full bg-black">
           <video
@@ -508,10 +508,10 @@ export function WelcomeVideoPage() {
       </div>
 
       {isComplete ? (
-        <section className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/30 sm:p-6">
+        <section className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/30 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
                 <CheckCircle2 className="h-5 w-5" />
               </span>
               <div>
@@ -538,7 +538,7 @@ export function WelcomeVideoPage() {
           </div>
         </section>
       ) : (
-        <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
+        <section className="mt-5 rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
           <div className="flex items-start gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400">
               <ShieldCheck className="h-5 w-5" />
@@ -575,7 +575,7 @@ export function WelcomeVideoPage() {
             ].map((item) => (
               <div
                 key={item.step}
-                className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40"
+                className="rounded-lg border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40"
               >
                 <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-amber-600 dark:text-amber-400">
                   {item.step}

@@ -123,7 +123,7 @@ export function SelectDropdown({
           <div
             ref={menuRef}
             style={{ top: coords.top, left: coords.left, width: coords.width }}
-            className="fixed z-[9999] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+            className="fixed z-[9999] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
           >
             {searchable && (
               <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">

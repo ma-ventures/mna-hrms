@@ -76,7 +76,7 @@ function renderBlock(block: HandbookBlock, index: number) {
       const style = CALLOUTS[block.tone];
       const Icon = style.Icon;
       return (
-        <div key={index} className={`rounded-xl border p-4 ${style.wrapper}`}>
+        <div key={index} className={`rounded-lg border p-4 ${style.wrapper}`}>
           <div className="flex items-start gap-3">
             <span
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${style.icon}`}
@@ -97,7 +97,7 @@ function renderBlock(block: HandbookBlock, index: number) {
       return (
         <div
           key={index}
-          className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700"
+          className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700"
         >
           <table className="w-full min-w-[520px] border-collapse text-left text-[11.5px]">
             {block.headers.length > 0 && (
@@ -154,7 +154,7 @@ export function ChapterContent({
   endRef,
 }: ChapterContentProps) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-8">
+    <article className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-8">
       <div className="space-y-9">
         {sections.map((section, sectionIndex) => (
           <section
@@ -175,7 +175,7 @@ export function ChapterContent({
         ))}
 
         {takeaways.length > 0 && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/60 dark:bg-amber-950/20 sm:p-5">
+          <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/60 dark:bg-amber-950/20 sm:p-5">
             <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-400">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Key takeaways

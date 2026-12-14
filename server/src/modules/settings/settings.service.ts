@@ -283,7 +283,11 @@ export class SettingsService {
       actionType: 'DESIGNATION_CREATED',
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
-      newValuePayload: { id: created.id, title: created.title },
+      newValuePayload: {
+        id: created.id,
+        title: created.title,
+        department: created.department?.name ?? 'General',
+      },
     });
 
     return created;

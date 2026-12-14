@@ -20,6 +20,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { recruitmentApi } from '../recruitment.api';
+import DesignationSelect from '../../../components/ui/DesignationSelect';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import type { Candidate, RecruitmentDepartment, TeamLeaderSummary } from '../types';
 import { STATUS_CONFIG } from '../types';
@@ -81,7 +82,7 @@ export function CandidateDrawer({
   const missingLabels = [
     missing.dept && 'Department',
     missing.teamLeader && 'Team Lead',
-    missing.appliedRole && 'Applied Role',
+    missing.appliedRole && 'Designation',
     missing.expectedSalary && 'Validated Expected CTC',
   ].filter(Boolean) as string[];
   const fieldCls = (isMissing: boolean) =>
@@ -251,7 +252,7 @@ export function CandidateDrawer({
 
           {/* HR Verification, Team Lead & Confidential Notes (Walk-In Stage) */}
           {canEvaluate && candidate.status === 'REGISTERED' && (
-            <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
+            <div className="p-4 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#072b53] dark:text-amber-300">
                   <Lock className="w-4 h-4 text-amber-600" />
@@ -294,12 +295,12 @@ export function CandidateDrawer({
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
-                    Applied Role{required}
+                    Designation{required}
                   </label>
-                  <input
-                    type="text"
+                  <DesignationSelect
                     value={appliedRole}
-                    onChange={(e) => setAppliedRole(e.target.value)}
+                    onChange={setAppliedRole}
+                    departmentName={dept}
                     className={fieldCls(missing.appliedRole)}
                   />
                 </div>

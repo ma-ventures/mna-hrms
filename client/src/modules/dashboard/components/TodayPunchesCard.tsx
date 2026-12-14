@@ -104,7 +104,7 @@ export function TodayPunchesCard({
   const total = useTotalToday(mine);
 
   return (
-    <div className="flex-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0">
+    <div className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
           <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
@@ -124,21 +124,21 @@ export function TodayPunchesCard({
       ) : personal ? (
         mine ? (
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
+            <div className="p-3 rounded-lg bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
               <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold inline-flex items-center gap-1">
                 <LogIn className="w-3 h-3" /> Punch In
               </div>
               <div className="text-lg font-bold text-emerald-900 dark:text-emerald-100">{timeLabel(mine.firstPunchIn)}</div>
               {mine.isLate && <div className="text-[10px] font-bold text-rose-600 mt-0.5">Late</div>}
             </div>
-            <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
+            <div className="p-3 rounded-lg bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
               <div className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">
                 <LogOut className="w-3 h-3" /> Last Punch Out
               </div>
               <div className="text-lg font-bold text-sky-900 dark:text-sky-100">{timeLabel(mine.lastPunchOut)}</div>
             </div>
             {total && (
-              <div className="col-span-2 p-3 rounded-xl bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
+              <div className="col-span-2 p-3 rounded-lg bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold inline-flex items-center gap-1">
                     <Timer className="w-3 h-3" /> Total time today

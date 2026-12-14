@@ -63,10 +63,10 @@ function InstallSheet({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label="Install the HRMS app"
         onClick={(e) => e.stopPropagation()}
-        className="pwa-install w-full max-w-sm rounded-2xl bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 mb-[env(safe-area-inset-bottom)]"
+        className="pwa-install w-full max-w-sm rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 mb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex items-start gap-3">
-          <img src="/pwa/icon-192.png" alt="" className="w-12 h-12 rounded-xl shrink-0 shadow-sm" />
+          <img src="/pwa/icon-192.png" alt="" className="w-12 h-12 rounded-lg shrink-0 shadow-sm" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-bold text-slate-900 dark:text-white">Install MA HRMS</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
@@ -88,12 +88,12 @@ function InstallSheet({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={install}
             disabled={busy}
-            className="mt-4 w-full py-2.5 rounded-xl bg-[#072b53] hover:bg-[#0a3a6e] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
+            className="mt-4 w-full py-2.5 rounded-lg bg-[#072b53] hover:bg-[#0a3a6e] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
           >
             <Download className="w-4 h-4" /> Install
           </button>
         ) : (
-          <div className="mt-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700 p-3 space-y-2.5">
+          <div className="mt-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700 p-3 space-y-2.5">
             {isIos() ? (
               isIosSafari() ? (
                 <>
