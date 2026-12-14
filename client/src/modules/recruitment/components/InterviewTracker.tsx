@@ -81,7 +81,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
 
   // Promise-based confirm dialog (replaces the native window.confirm).
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
-  const confirmResolve = useRef<(ok: boolean) => void>();
+  const confirmResolve = useRef<((ok: boolean) => void) | undefined>(undefined);
   const confirm = useCallback((opts: ConfirmOptions) => {
     setConfirmState(opts);
     return new Promise<boolean>((resolve) => {
