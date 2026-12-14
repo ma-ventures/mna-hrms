@@ -10,6 +10,62 @@ export type CandidateStatus =
 
 export type InterviewRoundType = 'HR_ROUND' | 'MR_ROUND';
 
+export type InterviewStatus =
+  | 'SCHEDULED'
+  | 'ARRIVED'
+  | 'NO_SHOW'
+  | 'DONE'
+  | 'CANCELLED';
+
+export interface InterviewCandidateSummary {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  department: RecruitmentDepartment;
+  appliedRole: string;
+  status: CandidateStatus;
+  teamLeaderName?: string | null;
+}
+
+export interface Interview {
+  id: string;
+  candidateId: string;
+  scheduledAt: string; // ISO
+  round: InterviewRoundType;
+  status: InterviewStatus;
+  mode: string; // WALK_IN | ONLINE_PORTAL | PHONE | OTHER
+  interviewer?: string | null;
+  notes?: string | null;
+  arrivedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  candidate?: InterviewCandidateSummary;
+}
+
+export interface ScheduleInterviewPayload {
+  candidateId?: string;
+  fullName?: string;
+  phone?: string;
+  email?: string;
+  department?: RecruitmentDepartment;
+  appliedRole?: string;
+  scheduledAt: string; // ISO
+  round?: InterviewRoundType;
+  mode?: string;
+  interviewer?: string;
+  notes?: string;
+}
+
+export interface UpdateInterviewPayload {
+  scheduledAt?: string;
+  status?: InterviewStatus;
+  round?: InterviewRoundType;
+  mode?: string;
+  interviewer?: string;
+  notes?: string;
+}
+
 export type RoundEvaluationResult = 'PASSED' | 'REJECTED';
 
 export interface RoundEvaluation {

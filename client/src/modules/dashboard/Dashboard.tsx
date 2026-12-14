@@ -30,6 +30,7 @@ import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
+import { TodayInterviewsCard } from './components/TodayInterviewsCard';
 import { TodoCard } from './components/TodoCard';
 
 export function Dashboard() {
@@ -724,6 +725,11 @@ export function Dashboard() {
             userId={user.id}
             showSyncStatus={activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR'}
           />
+
+          {(activeScope === 'SUPER_ADMIN' ||
+            activeScope === 'HR_ADMIN' ||
+            activeScope === 'HR_COORDINATOR' ||
+            activeScope === 'TEAM_LEADER') && <TodayInterviewsCard />}
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
