@@ -453,6 +453,8 @@ enum InterviewStatus {
 
 model Candidate {
   id                         String                     @id @default(uuid())
+  /// Human-readable tracking code, e.g. MAV/CAND/2026/0042.
+  candidateCode              String?                    @unique
   fullName                   String
   email                      String
   phone                      String

@@ -392,8 +392,11 @@ export class RecruitmentService {
       }
     }
 
+    const candidateCode = await this.nextCandidateCode(visitDate.getFullYear());
+
     const created = await this.prisma.candidate.create({
       data: {
+        candidateCode,
         fullName: dto.fullName.trim(),
         email: normalizedEmail,
         phone: trimmedPhone,
@@ -493,6 +496,19 @@ export class RecruitmentService {
           );
         }
       }
+
+      // A QR walk-in is physically present, so surface them on the interview
+      // calendar as a same-day slot HR can pick up and mark arrived.
+      await this.prisma.interview.create({
+        data: {
+          candidateId: created.id,
+          scheduledAt: new Date(),
+          round: InterviewRoundType.HR_ROUND,
+          status: InterviewStatus.SCHEDULED,
+          mode: 'WALK_IN',
+          notes: 'Self-registered via walk-in QR form.',
+        },
+      });
     }
 
     return created;
@@ -1037,6 +1053,7 @@ Mark Anthony Ventures`;
     candidate: {
       select: {
         id: true,
+        candidateCode: true,
         fullName: true,
         email: true,
         phone: true,
@@ -1169,9 +1186,20 @@ Mark Anthony Ventures`;
     const nowArriving =
       dto.status === InterviewStatus.ARRIVED && existing.status !== InterviewStatus.ARRIVED;
 
+    // Re-linking to another candidate (mapping a walk-in registration to a
+    // phone-booked slot). Confirm the target exists first.
+    if (dto.candidateId && dto.candidateId !== existing.candidateId) {
+      const target = await this.prisma.candidate.findUnique({
+        where: { id: dto.candidateId },
+        select: { id: true },
+      });
+      if (!target) throw new NotFoundException('Candidate to link not found.');
+    }
+
     const updated = await this.prisma.interview.update({
       where: { id },
       data: {
+        ...(dto.candidateId ? { candidateId: dto.candidateId } : {}),
         ...(dto.scheduledAt ? { scheduledAt: new Date(dto.scheduledAt) } : {}),
         ...(dto.status ? { status: dto.status } : {}),
         ...(dto.round ? { round: dto.round } : {}),
@@ -1232,6 +1260,18 @@ Mark Anthony Ventures`;
     }
 
     return updated;
+  }
+
+  /** Next sequential tracking code for a year, e.g. MAV/CAND/2026/0042. */
+  private async nextCandidateCode(year: number): Promise<string> {
+    const prefix = `MAV/CAND/${year}/`;
+    const latest = await this.prisma.candidate.findFirst({
+      where: { candidateCode: { startsWith: prefix } },
+      orderBy: { candidateCode: 'desc' },
+      select: { candidateCode: true },
+    });
+    const lastSeq = latest?.candidateCode ? parseInt(latest.candidateCode.slice(prefix.length), 10) || 0 : 0;
+    return `${prefix}${String(lastSeq + 1).padStart(4, '0')}`;
   }
 
   private async resolveFallbackActorId(): Promise<string | undefined> {

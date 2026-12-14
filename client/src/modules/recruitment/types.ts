@@ -19,6 +19,7 @@ export type InterviewStatus =
 
 export interface InterviewCandidateSummary {
   id: string;
+  candidateCode?: string | null;
   fullName: string;
   email: string;
   phone: string;
@@ -58,6 +59,7 @@ export interface ScheduleInterviewPayload {
 }
 
 export interface UpdateInterviewPayload {
+  candidateId?: string;
   scheduledAt?: string;
   status?: InterviewStatus;
   round?: InterviewRoundType;
@@ -82,6 +84,7 @@ export interface RoundEvaluation {
 
 export interface Candidate {
   id: string;
+  candidateCode?: string | null;
   fullName: string;
   email: string;
   phone: string;
