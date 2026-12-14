@@ -97,20 +97,16 @@ html, body {
   color: #f1f5f9;
 }
 
-/* Custom slim modern scrollbars */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+/* No scrollbars are drawn anywhere in the app. Content still moves with the
+   mouse wheel, trackpad, touch and keyboard, so nothing becomes unreachable. */
+* {
+  scrollbar-width: none; /* Firefox, and Chrome/Edge 121+ */
+  -ms-overflow-style: none; /* old Edge */
 }
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.6);
+*::-webkit-scrollbar {
+  display: none; /* Chrome, Edge, Safari */
+  width: 0;
+  height: 0;
 }
 
 /* ==========================================================
@@ -169,6 +165,46 @@ html, body {
   }
   .sidebar-nav::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* ==========================================================
+   Dashboard: one screen tall on desktop, nothing scrolls.
+   ========================================================== */
+
+/* A list that shows only the rows that fit: rows that would overflow wrap
+   into a hidden second column instead of being cut in half or scrolled. */
+.fit-list {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: hidden;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.fit-list > * {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1280px) {
+  /* Main area height: screen minus the top bar and the page padding (2rem x 2). */
+  .dashboard-fit {
+    height: calc(100dvh - clamp(52px, 8vh, 64px) - 4rem);
+    overflow: hidden;
+  }
+  .dashboard-fit-row {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+/* Below desktop width the page stacks and scrolls normally; lists are
+   not clipped there. */
+@media (max-width: 1279px) {
+  .fit-list {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
   }
 }
 

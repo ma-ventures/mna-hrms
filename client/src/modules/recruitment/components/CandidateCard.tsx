@@ -29,13 +29,13 @@ export function CandidateCard({
     >
       {/* Top Header: Candidate Name, Dept & Visit Date */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-500 transition-colors">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+            <h4 className="min-w-0 break-words text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-500 transition-colors">
               {candidate.fullName}
             </h4>
             <span
-              className={`text-[9px] font-black px-1.5 py-0.2 rounded-md uppercase border ${candidate.department === 'DIGITAL'
+              className={`shrink-0 text-[9px] font-black px-1.5 py-0.2 rounded-md uppercase border ${candidate.department === 'DIGITAL'
                   ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
                   : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                 }`}
@@ -44,7 +44,7 @@ export function CandidateCard({
             </span>
           </div>
 
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5" title={candidate.appliedRole}>
             {candidate.appliedRole}
           </p>
         </div>
@@ -57,12 +57,12 @@ export function CandidateCard({
       </div>
 
       {/* Visit Date & Experience */}
-      <div className="mt-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
-        <span className="flex items-center gap-1">
+      <div className="mt-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1 shrink-0">
           <Calendar className="w-3 h-3 text-slate-400" />
           Walk-In: <strong className="text-slate-700 dark:text-slate-300">{candidate.visitDate?.split('T')[0] || candidate.visitDate}</strong>
         </span>
-        <span>
+        <span className="min-w-0 truncate" title={candidate.currentCompany || 'Direct'}>
           {candidate.experienceYears} yrs exp &bull; {candidate.currentCompany || 'Direct'}
         </span>
       </div>
