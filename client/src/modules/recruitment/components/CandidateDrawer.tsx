@@ -17,6 +17,7 @@ import {
   Lock,
   ArrowRight,
   Save,
+  Copy,
 } from 'lucide-react';
 import { recruitmentApi } from '../recruitment.api';
 import { notifyError, notifySuccess } from '../../../services/toast';
@@ -146,6 +147,20 @@ export function CandidateDrawer({
               </strong>{' '}
               &bull; {candidate.appliedRole}
             </p>
+            {candidate.candidateCode && (
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(candidate.candidateCode!);
+                  notifySuccess('Candidate code copied');
+                }}
+                title="Copy candidate code"
+                className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-[#072b53]/10 dark:bg-amber-400/10 px-2 py-1 font-mono text-xs font-bold text-[#072b53] dark:text-amber-300 hover:bg-[#072b53]/15 dark:hover:bg-amber-400/20 transition-colors"
+              >
+                {candidate.candidateCode}
+                <Copy className="w-3 h-3" />
+              </button>
+            )}
           </div>
 
           <button

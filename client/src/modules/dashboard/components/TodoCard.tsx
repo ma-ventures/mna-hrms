@@ -40,6 +40,7 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
   const [pendingResignations, setPendingResignations] = useState(0);
   const [walkInsToVerify, setWalkInsToVerify] = useState(0);
   const [interviewsToDo, setInterviewsToDo] = useState(0);
+  const [interviewsToday, setInterviewsToday] = useState(0);
   const { user, hasPermission } = useAuth();
   // Bumped when a new notification arrives (e.g. HR moved a candidate to the
   // Team Lead's MR round) or the tab regains focus, so the list reloads itself.
@@ -77,6 +78,10 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
   //    returns only their own).
   useEffect(() => {
     if (!canRecruit) return;
+    recruitmentApi
+      .getTodayInterviews()
+      .then((r) => setInterviewsToday(r.count ?? 0))
+      .catch(() => {});
     const count = (status: string) =>
       recruitmentApi
         .getCandidatesPage({ status, page: 1, limit: 1 })
@@ -179,6 +184,17 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
         icon: ShieldCheck,
       });
     }
+  }
+
+  if (canRecruit) {
+    items.push({
+      key: 'interviews-today',
+      count: interviewsToday,
+      label: `${plural(interviewsToday, 'interview is', 'interviews are')} scheduled for today`,
+      action: 'Open',
+      path: '/recruitment?tab=interviews',
+      icon: CalendarDays,
+    });
   }
 
   const open = items.filter((i) => i.count > 0);

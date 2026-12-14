@@ -22,6 +22,9 @@ import { EvaluateRoundDto } from './dto/evaluate-round.dto.js';
 import { UpdateCandidateStatusDto } from './dto/update-candidate-status.dto.js';
 import { CandidateFilterDto } from './dto/candidate-filter.dto.js';
 import { VerifyCandidateDto } from './dto/verify-candidate.dto.js';
+import { ScheduleInterviewDto } from './dto/schedule-interview.dto.js';
+import { UpdateInterviewDto } from './dto/update-interview.dto.js';
+import type { InterviewStatus } from '@prisma/client';
 
 @ApiTags('Recruitment ATS & Walk-In Tracker')
 @ApiBearerAuth('JWT-auth')
@@ -174,6 +177,68 @@ export class RecruitmentController {
     @Req() req: Request,
   ) {
     return this.recruitmentService.updateStatus(id, dto, actor?.id, this.extractMeta(req));
+  }
+
+  // --- Interview tracker ---
+
+  @Post('interviews')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Schedule an interview (links an existing candidate or creates one inline)' })
+  @ApiResponse({ status: 201, description: 'Interview scheduled.' })
+  async scheduleInterview(
+    @Body() dto: ScheduleInterviewDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.recruitmentService.scheduleInterview(dto, actor.id, this.extractMeta(req));
+  }
+
+  @Get('interviews')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
+  @ApiOperation({ summary: 'List interviews between two dates for the calendar view' })
+  @ApiQuery({ name: 'from', required: false, example: '2026-12-01' })
+  @ApiQuery({ name: 'to', required: false, example: '2026-12-31' })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiResponse({ status: 200, description: 'Interviews retrieved.' })
+  async getInterviews(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('status') status?: InterviewStatus,
+  ) {
+    return this.recruitmentService.getInterviews({ from, to, status });
+  }
+
+  @Get('interviews/today')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
+  @ApiOperation({ summary: "Today's interviews with a count, for the dashboard card" })
+  @ApiResponse({ status: 200, description: "Today's interviews retrieved." })
+  async getTodayInterviews() {
+    return this.recruitmentService.getTodayInterviews();
+  }
+
+  @Patch('interviews/:id')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Reschedule an interview or change its status (arrived / no-show / done / cancelled)' })
+  @ApiResponse({ status: 200, description: 'Interview updated.' })
+  async updateInterview(
+    @Param('id') id: string,
+    @Body() dto: UpdateInterviewDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.recruitmentService.updateInterview(id, dto, actor.id, this.extractMeta(req));
+  }
+
+  @Patch('interviews/:id/arrive')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @ApiOperation({ summary: 'Mark the candidate as arrived and start their HR round' })
+  @ApiResponse({ status: 200, description: 'Marked arrived; candidate moved to HR_ROUND if still registered.' })
+  async markArrived(
+    @Param('id') id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.recruitmentService.markArrivedAndStartHr(id, actor.id, this.extractMeta(req));
   }
 
   private extractMeta(req: Request): RequestMeta {

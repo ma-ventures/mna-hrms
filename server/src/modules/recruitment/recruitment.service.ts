@@ -16,6 +16,7 @@ import { MailService } from '../../shared/mail/mail.service.js';
 import {
   CandidateRecruitmentStatus,
   InterviewRoundType,
+  InterviewStatus,
   RoundEvaluationResult,
   RecruitmentDepartment,
   Role,
@@ -25,6 +26,8 @@ import { EvaluateRoundDto } from './dto/evaluate-round.dto.js';
 import { UpdateCandidateStatusDto } from './dto/update-candidate-status.dto.js';
 import { CandidateFilterDto } from './dto/candidate-filter.dto.js';
 import { VerifyCandidateDto } from './dto/verify-candidate.dto.js';
+import { ScheduleInterviewDto } from './dto/schedule-interview.dto.js';
+import { UpdateInterviewDto } from './dto/update-interview.dto.js';
 
 export interface RequestMeta {
   ipAddress?: string;
@@ -227,6 +230,7 @@ export class RecruitmentService {
     if (filter?.search) {
       const searchOr = [
         { fullName: { contains: filter.search } },
+        { candidateCode: { contains: filter.search } },
         { email: { contains: filter.search } },
         { appliedRole: { contains: filter.search } },
         { phone: { contains: filter.search } },
@@ -389,8 +393,11 @@ export class RecruitmentService {
       }
     }
 
+    const candidateCode = await this.nextCandidateCode(visitDate.getFullYear());
+
     const created = await this.prisma.candidate.create({
       data: {
+        candidateCode,
         fullName: dto.fullName.trim(),
         email: normalizedEmail,
         phone: trimmedPhone,
@@ -490,6 +497,19 @@ export class RecruitmentService {
           );
         }
       }
+
+      // A QR walk-in is physically present, so surface them on the interview
+      // calendar as a same-day slot HR can pick up and mark arrived.
+      await this.prisma.interview.create({
+        data: {
+          candidateId: created.id,
+          scheduledAt: new Date(),
+          round: InterviewRoundType.HR_ROUND,
+          status: InterviewStatus.SCHEDULED,
+          mode: 'WALK_IN',
+          notes: 'Self-registered via walk-in QR form.',
+        },
+      });
     }
 
     return created;
@@ -1038,6 +1058,235 @@ Mark Anthony Ventures`;
         `Failed to send rejection email to ${candidate.email}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Interview tracker: schedule, list (calendar feed), today, reschedule/status.
+  // ---------------------------------------------------------------------------
+
+  private readonly interviewInclude = {
+    candidate: {
+      select: {
+        id: true,
+        candidateCode: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        department: true,
+        appliedRole: true,
+        status: true,
+        teamLeaderName: true,
+      },
+    },
+  } as const;
+
+  /** Schedule an interview, creating the candidate inline when none is linked. */
+  async scheduleInterview(
+    dto: ScheduleInterviewDto,
+    actorUserId?: string,
+    meta?: RequestMeta,
+  ) {
+    let candidateId = dto.candidateId;
+
+    if (!candidateId) {
+      if (!dto.fullName || !dto.phone || !dto.department) {
+        throw new BadRequestException(
+          'Provide candidateId, or fullName, phone and department to create a candidate.',
+        );
+      }
+      // Reuse createCandidate so dedupe + team-leader resolution stay consistent.
+      const candidate = await this.createCandidate(
+        {
+          fullName: dto.fullName,
+          email: dto.email?.trim() || `${dto.phone.replace(/\D/g, '')}@placeholder.invalid`,
+          phone: dto.phone,
+          department: dto.department,
+          appliedRole: dto.appliedRole,
+        },
+        actorUserId,
+        meta,
+      );
+      candidateId = candidate.id;
+    } else {
+      const exists = await this.prisma.candidate.findUnique({
+        where: { id: candidateId },
+        select: { id: true },
+      });
+      if (!exists) throw new NotFoundException('Candidate not found.');
+    }
+
+    const created = await this.prisma.interview.create({
+      data: {
+        candidateId,
+        scheduledAt: new Date(dto.scheduledAt),
+        round: dto.round ?? InterviewRoundType.HR_ROUND,
+        mode: dto.mode ?? 'WALK_IN',
+        interviewer: dto.interviewer?.trim() || null,
+        notes: dto.notes?.trim() || null,
+        createdById: actorUserId ?? null,
+      },
+      include: this.interviewInclude,
+    });
+
+    const actor = actorUserId || (await this.resolveFallbackActorId());
+    if (actor) {
+      await this.auditService.log({
+        actorUserId: actor,
+        actionType: 'CANDIDATE_INTERVIEW_SCHEDULED',
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        newValuePayload: {
+          interviewId: created.id,
+          candidateId,
+          scheduledAt: created.scheduledAt.toISOString(),
+          round: created.round,
+          mode: created.mode,
+        },
+      });
+    }
+
+    return created;
+  }
+
+  /** Calendar feed: interviews between `from` and `to` (inclusive of day bounds). */
+  async getInterviews(params: { from?: string; to?: string; status?: InterviewStatus }) {
+    const where: {
+      scheduledAt?: { gte?: Date; lte?: Date };
+      status?: InterviewStatus;
+    } = {};
+    if (params.from || params.to) {
+      where.scheduledAt = {};
+      if (params.from) where.scheduledAt.gte = new Date(params.from);
+      if (params.to) where.scheduledAt.lte = new Date(params.to);
+    }
+    if (params.status) where.status = params.status;
+
+    return this.prisma.interview.findMany({
+      where,
+      include: this.interviewInclude,
+      orderBy: { scheduledAt: 'asc' },
+    });
+  }
+
+  /** Interviews scheduled for the current day in the app timezone (for the dashboard card). */
+  async getTodayInterviews() {
+    const now = new Date();
+    // APP_TIMEZONE offset handling is kept simple: use IST day bounds (UTC+5:30).
+    const istOffsetMs = 5.5 * 60 * 60 * 1000;
+    const istNow = new Date(now.getTime() + istOffsetMs);
+    const y = istNow.getUTCFullYear();
+    const m = istNow.getUTCMonth();
+    const d = istNow.getUTCDate();
+    const start = new Date(Date.UTC(y, m, d, 0, 0, 0) - istOffsetMs);
+    const end = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - istOffsetMs);
+
+    const items = await this.prisma.interview.findMany({
+      where: { scheduledAt: { gte: start, lte: end } },
+      include: this.interviewInclude,
+      orderBy: { scheduledAt: 'asc' },
+    });
+    return { count: items.length, items };
+  }
+
+  /** Reschedule or change an interview's status. ARRIVED stamps arrivedAt. */
+  async updateInterview(
+    id: string,
+    dto: UpdateInterviewDto,
+    actorUserId?: string,
+    meta?: RequestMeta,
+  ) {
+    const existing = await this.prisma.interview.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Interview not found.');
+
+    const nowArriving =
+      dto.status === InterviewStatus.ARRIVED && existing.status !== InterviewStatus.ARRIVED;
+
+    // Re-linking to another candidate (mapping a walk-in registration to a
+    // phone-booked slot). Confirm the target exists first.
+    if (dto.candidateId && dto.candidateId !== existing.candidateId) {
+      const target = await this.prisma.candidate.findUnique({
+        where: { id: dto.candidateId },
+        select: { id: true },
+      });
+      if (!target) throw new NotFoundException('Candidate to link not found.');
+    }
+
+    const updated = await this.prisma.interview.update({
+      where: { id },
+      data: {
+        ...(dto.candidateId ? { candidateId: dto.candidateId } : {}),
+        ...(dto.scheduledAt ? { scheduledAt: new Date(dto.scheduledAt) } : {}),
+        ...(dto.status ? { status: dto.status } : {}),
+        ...(dto.round ? { round: dto.round } : {}),
+        ...(dto.mode ? { mode: dto.mode } : {}),
+        ...(dto.interviewer !== undefined ? { interviewer: dto.interviewer?.trim() || null } : {}),
+        ...(dto.notes !== undefined ? { notes: dto.notes?.trim() || null } : {}),
+        ...(nowArriving ? { arrivedAt: new Date() } : {}),
+      },
+      include: this.interviewInclude,
+    });
+
+    const actor = actorUserId || (await this.resolveFallbackActorId());
+    if (actor) {
+      await this.auditService.log({
+        actorUserId: actor,
+        actionType: 'CANDIDATE_INTERVIEW_UPDATED',
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        oldValuePayload: {
+          interviewId: id,
+          status: existing.status,
+          scheduledAt: existing.scheduledAt.toISOString(),
+        },
+        newValuePayload: {
+          interviewId: id,
+          status: updated.status,
+          scheduledAt: updated.scheduledAt.toISOString(),
+        },
+      });
+    }
+
+    return updated;
+  }
+
+  /**
+   * Mark a candidate as arrived and start their HR round: stamps the interview
+   * ARRIVED and moves a still-REGISTERED candidate into HR_ROUND.
+   */
+  async markArrivedAndStartHr(id: string, actorUserId?: string, meta?: RequestMeta) {
+    const interview = await this.prisma.interview.findUnique({
+      where: { id },
+      include: { candidate: { select: { id: true, status: true } } },
+    });
+    if (!interview) throw new NotFoundException('Interview not found.');
+
+    const updated = await this.updateInterview(
+      id,
+      { status: InterviewStatus.ARRIVED },
+      actorUserId,
+      meta,
+    );
+
+    if (interview.candidate.status === CandidateRecruitmentStatus.REGISTERED) {
+      await this.prisma.candidate.update({
+        where: { id: interview.candidate.id },
+        data: { status: CandidateRecruitmentStatus.HR_ROUND },
+      });
+    }
+
+    return updated;
+  }
+
+  /** Next sequential tracking code for a year, e.g. MAV/CAND/2026/0042. */
+  private async nextCandidateCode(year: number): Promise<string> {
+    const prefix = `MAV/CAND/${year}/`;
+    const latest = await this.prisma.candidate.findFirst({
+      where: { candidateCode: { startsWith: prefix } },
+      orderBy: { candidateCode: 'desc' },
+      select: { candidateCode: true },
+    });
+    const lastSeq = latest?.candidateCode ? parseInt(latest.candidateCode.slice(prefix.length), 10) || 0 : 0;
+    return `${prefix}${String(lastSeq + 1).padStart(4, '0')}`;
   }
 
   private async resolveFallbackActorId(): Promise<string | undefined> {

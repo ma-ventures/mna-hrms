@@ -40,6 +40,7 @@ import { CandidateCard } from './components/CandidateCard';
 import { CandidateDrawer } from './components/CandidateDrawer';
 import { AddCandidateModal } from './components/AddCandidateModal';
 import { EvaluateRoundModal } from './components/EvaluateRoundModal';
+import { InterviewTracker } from './components/InterviewTracker';
 
 const PIPELINE_COLUMNS: CandidateStatus[] = [
   'REGISTERED',
@@ -60,9 +61,17 @@ export function RecruitmentPipeline() {
   const todayStr = istToday();
   // Links such as the dashboard to-do open the page pre-filtered:
   // ?status=REGISTERED&date=ALL
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const linkedStatus = searchParams.get('status');
   const linkedDate = searchParams.get('date');
+  const mainTab: 'PIPELINE' | 'INTERVIEWS' =
+    searchParams.get('tab') === 'interviews' ? 'INTERVIEWS' : 'PIPELINE';
+  const setMainTab = (tab: 'PIPELINE' | 'INTERVIEWS') => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'INTERVIEWS') next.set('tab', 'interviews');
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
+  };
 
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [stats, setStats] = useState<RecruitmentStats | null>(null);
@@ -155,6 +164,7 @@ export function RecruitmentPipeline() {
 
       const matchesSearch =
         c.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (c.candidateCode?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
         c.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.appliedRole.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.phone.includes(searchQuery) ||
@@ -290,6 +300,37 @@ export function RecruitmentPipeline() {
           )}
         </div>
       </div>
+
+      {/* Top-level tabs: candidate pipeline vs interview tracker */}
+      <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
+        <button
+          type="button"
+          onClick={() => setMainTab('PIPELINE')}
+          className={`px-4 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors ${
+            mainTab === 'PIPELINE'
+              ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm'
+              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" /> Pipeline
+        </button>
+        <button
+          type="button"
+          onClick={() => setMainTab('INTERVIEWS')}
+          className={`px-4 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors ${
+            mainTab === 'INTERVIEWS'
+              ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm'
+              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+          }`}
+        >
+          <Calendar className="w-3.5 h-3.5" /> Interview Tracker
+        </button>
+      </div>
+
+      {mainTab === 'INTERVIEWS' ? (
+        <InterviewTracker canManage={!isTeamLeader} />
+      ) : (
+      <>
 
       {loadError && (
         <div className="p-4 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs flex items-center justify-between">
@@ -725,6 +766,9 @@ export function RecruitmentPipeline() {
             onPageChange={setCandidatePage}
           />
         </div>
+      )}
+
+      </>
       )}
 
       {/* ====================================================
