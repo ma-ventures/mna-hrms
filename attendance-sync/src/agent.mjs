@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import crypto from 'node:crypto';
+import { createUsageMonitor } from './usage-monitor.mjs';
 import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, LOOKBACK_DAYS, readDeviceLogCount, readPunchesFromDevice } from './sync-core.mjs';
 
 const VERSION = '2.0.0';
@@ -88,11 +89,27 @@ const pad = (n) => String(n).padStart(2, '0');
 function stamp(d = new Date()) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
+// Screen copy of recent log lines, so the usage-box view can scroll back (the
+// console's own scrollback doesn't keep lines that scroll inside the box's region).
+const SCREEN_KEEP_LINES = 3000;
+const logBuffer = [];
+let viewOffset = 0; // rows scrolled back from the newest line; 0 = live
+let unseen = 0; // lines logged while scrolled back
 function log(level, msg) {
   const line = `[${stamp()}] [${level}] ${msg}`;
-  clearStatus(); // log lines scroll above the live status line
-  console.log(`${COLORS[level] || ''}${line}\x1b[0m`);
-  renderStatus();
+  const shown = `${COLORS[level] || ''}${line}\x1b[0m`;
+  logBuffer.push(shown);
+  if (logBuffer.length > SCREEN_KEEP_LINES) logBuffer.splice(0, logBuffer.length - SCREEN_KEEP_LINES);
+  if (panelOn && viewOffset > 0) {
+    // Keep the view where the user scrolled it; the box shows how many lines are new.
+    unseen++;
+    viewOffset += wrapRows(shown, logWidth()).length;
+    drawPanel();
+  } else {
+    clearStatus(); // log lines scroll above the live status line
+    console.log(shown);
+    renderStatus();
+  }
   const d = new Date();
   const file = path.join(LOG_DIR, `agent-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.log`);
   try {
@@ -139,8 +156,7 @@ function progressBar(fraction) {
   return '\u2588'.repeat(filled) + '\u2591'.repeat(BAR_WIDTH - filled); // full / light blocks
 }
 
-function renderStatus() {
-  if (!STATUS_ENABLED) return;
+function statusParts() {
   let main;
   if (running) {
     spinIndex = (spinIndex + 1) % SPINNER.length;
@@ -163,12 +179,216 @@ function renderStatus() {
       ? `\x1b[31mlast ${at} FAILED\x1b[0m`
       : `last ${at} OK, ${lastSummary.skippedNoChanges ? 'no new punches' : `${lastSummary.upserted ?? 0} saved`}`;
   }
+  const parts = [main, link, last];
+  if (panelOn && viewOffset > 0) {
+    parts.unshift(`\x1b[30;43m SCROLLED BACK \x1b[0m ${unseen ? `${unseen} new line(s) below - ` : ''}[End] back to live`);
+  }
+  return parts;
+}
+function renderStatus() {
+  if (!STATUS_ENABLED) return;
+  if (panelOn) return drawPanel();
   // Drop trailing parts that don't fit, so the line never wraps.
   const width = (process.stdout.columns || 100) - 1;
-  const parts = [main, link, last];
+  const parts = statusParts();
   while (parts.length > 1 && stripAnsi(parts.join('  |  ')).length > width) parts.pop();
   process.stdout.write('\r\x1b[2K' + parts.join('  |  '));
   statusShown = true;
+}
+
+// ---------------------------------------------------------------- usage box
+// A box pinned to the bottom of the window: the status line above plus CPU/RAM
+// of every attendance process (now, peak and when), 60-minute graphs and the
+// whole PC. Log lines scroll above it (terminal scroll region). Falls back to
+// the single status line when the window is too short. AGENT_USAGE_PANEL=off disables it.
+const PANEL_ENABLED = STATUS_ENABLED && process.env.AGENT_USAGE_PANEL !== 'off';
+const usage = PANEL_ENABLED
+  ? createUsageMonitor({
+      apiPort: Number(new URL(SERVER_URL || LOCAL_URL || 'http://127.0.0.1:3000').port) || 3000,
+      onWarn: (m) => log('WARN', m),
+    })
+  : null;
+const PANEL_H = usage ? usage.rows + 3 : 0; // + top border, status line, bottom border
+let panelOn = false;
+let regionBottom = 0;
+
+/** Cuts a string with colour codes to `n` visible characters and pads it to exactly `n`. */
+function fitAnsi(text, n) {
+  let out = '';
+  let seen = 0;
+  for (let i = 0; i < text.length && seen < n; ) {
+    if (text[i] === '\x1b') {
+      const m = /^\x1b\[[0-9;]*[A-Za-z]/.exec(text.slice(i));
+      if (m) {
+        out += m[0];
+        i += m[0].length;
+        continue;
+      }
+    }
+    out += text[i++];
+    seen++;
+  }
+  return out + '\x1b[0m' + ' '.repeat(Math.max(0, n - seen));
+}
+
+function setupPanel() {
+  const rows = process.stdout.rows || 0;
+  const wasOn = panelOn;
+  panelOn = PANEL_ENABLED && rows >= PANEL_H + 8;
+  if (!panelOn) {
+    if (wasOn) process.stdout.write(`\x1b[r\x1b[${rows};1H`);
+    return;
+  }
+  regionBottom = rows - PANEL_H;
+  let seq = '';
+  for (let r = regionBottom + 1; r <= rows; r++) seq += `\x1b[${r};1H\x1b[2K`;
+  seq += `\x1b[1;${regionBottom}r`; // logs scroll in rows 1..regionBottom
+  process.stdout.write(seq);
+  statusShown = false;
+  renderLogView();
+}
+
+const logWidth = () => Math.max(20, (process.stdout.columns || 100) - 1);
+
+/** Splits a coloured line into screen rows of at most `width` characters, keeping the colour on every row. */
+function wrapRows(text, width) {
+  const rows = [];
+  for (const part of text.split(/\r?\n/)) {
+    let row = '';
+    let seen = 0;
+    let colour = '';
+    for (let i = 0; i < part.length; ) {
+      if (part[i] === '\x1b') {
+        const m = /^\x1b\[[0-9;]*[A-Za-z]/.exec(part.slice(i));
+        if (m) {
+          row += m[0];
+          if (m[0].endsWith('m')) colour = m[0];
+          i += m[0].length;
+          continue;
+        }
+      }
+      if (seen === width) {
+        rows.push(row + '\x1b[0m');
+        row = colour;
+        seen = 0;
+      }
+      row += part[i++];
+      seen++;
+    }
+    rows.push(row + '\x1b[0m');
+  }
+  return rows;
+}
+
+/** Redraws the log area from logBuffer at the current scroll position. */
+function renderLogView() {
+  if (!panelOn) return;
+  const all = [];
+  for (const l of logBuffer) for (const r of wrapRows(l, logWidth())) all.push(r);
+  const live = viewOffset === 0;
+  const height = live ? regionBottom - 1 : regionBottom; // live: keep the bottom row free for the next line
+  viewOffset = Math.min(viewOffset, Math.max(0, all.length - height));
+  if (viewOffset === 0) unseen = 0;
+  const end = all.length - viewOffset;
+  const visible = all.slice(Math.max(0, end - height), end);
+  let seq = '';
+  for (let i = 0; i < regionBottom; i++) seq += `\x1b[${i + 1};1H\x1b[2K${visible[i] ?? ''}`;
+  seq += `\x1b[${viewOffset === 0 ? visible.length + 1 : regionBottom};1H`;
+  process.stdout.write(seq);
+  drawPanel();
+}
+
+function scrollBy(rows) {
+  viewOffset = Math.max(0, viewOffset + rows);
+  renderLogView();
+}
+
+/** Arrow keys, PgUp/PgDn, Home/End and the mouse wheel scroll the log area. Returns true if handled. */
+function handleScrollInput(raw) {
+  let wheel = false;
+  for (const m of raw.matchAll(/\x1b\[<(\d+);\d+;\d+[Mm]/g)) {
+    wheel = true;
+    if (m[1] === '64') scrollBy(3);
+    else if (m[1] === '65') scrollBy(-3);
+  }
+  if (wheel) return true;
+  const page = Math.max(1, regionBottom - 2);
+  const keys = {
+    '\x1b[A': 1, // up
+    '\x1b[B': -1, // down
+    '\x1b[5~': page, // PgUp
+    '\x1b[6~': -page, // PgDn
+  };
+  if (raw in keys) {
+    scrollBy(keys[raw]);
+    return true;
+  }
+  if (['\x1b[H', '\x1b[1~', '\x1bOH'].includes(raw)) {
+    scrollBy(Infinity); // Home: oldest line
+    return true;
+  }
+  if (['\x1b[F', '\x1b[4~', '\x1bOF', '\x1b'].includes(raw)) {
+    viewOffset = 0; // End / Esc: back to live
+    renderLogView();
+    return true;
+  }
+  return false;
+}
+
+function drawPanel() {
+  const w = Math.max(40, (process.stdout.columns || 100) - 1);
+  const inner = w - 4;
+  const title = ' Attendance usage ';
+  const hint = ' scroll: \u2191\u2193 PgUp PgDn wheel  live: End ';
+  const D = '\x1b[90m';
+  const R = '\x1b[0m';
+  const body = [statusParts().join('  |  '), ...usage.lines(inner)];
+  const gap = w - 4 - title.length - hint.length;
+  const rows = [
+    gap > 2
+      ? `${D}\u250c\u2500${R}\x1b[1m${title}${R}${D}${'\u2500'.repeat(gap)}${hint}\u2500\u2510${R}`
+      : `${D}\u250c\u2500${R}\x1b[1m${title}${R}${D}${'\u2500'.repeat(Math.max(0, w - 3 - title.length))}\u2510${R}`,
+    ...body.map((l) => `${D}\u2502${R} ${fitAnsi(l, inner)} ${D}\u2502${R}`),
+    `${D}\u2514${'\u2500'.repeat(w - 2)}\u2518${R}`,
+  ];
+  let seq = '\x1b7'; // save the log cursor
+  rows.forEach((l, i) => {
+    seq += `\x1b[${regionBottom + 1 + i};1H\x1b[2K${l}`;
+  });
+  process.stdout.write(seq + '\x1b8'); // back to where the logs continue
+}
+
+/** Puts the last lines of today's log file into the scroll history, so a restart doesn't wipe what you can scroll back to. */
+function preloadHistory() {
+  const d = new Date();
+  const file = path.join(LOG_DIR, `agent-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.log`);
+  let lines = [];
+  try {
+    lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-1000);
+  } catch {
+    return;
+  }
+  for (const l of lines) {
+    const level = /^\[[^\]]+\] \[(\w+)\]/.exec(l)?.[1];
+    logBuffer.push(`${COLORS[level] || ''}${l}\x1b[0m`);
+  }
+  if (lines.length) logBuffer.push('\x1b[90m---------------- earlier today (from the log file) ^ | this run v ----------------\x1b[0m');
+}
+
+function initPanel() {
+  if (!PANEL_ENABLED) return;
+  preloadHistory();
+  process.stdout.write('\x1b[?1000h\x1b[?1006h'); // report the mouse wheel to us instead of scrolling the window
+  setupPanel();
+  usage.start();
+  process.stdout.on('resize', () => {
+    setupPanel();
+    renderStatus();
+  });
+  process.on('exit', () => {
+    process.stdout.write('\x1b[?1000l\x1b[?1006l');
+    if (panelOn) process.stdout.write(`\x1b[r\x1b[${process.stdout.rows || 1};1H\n`);
+  });
 }
 function clearStatus() {
   if (!statusShown) return;
@@ -242,6 +462,9 @@ async function doSync(trigger, force, requestedBy) {
 
   try {
     const state = await loadState();
+    // Marker so a crash or restart mid-sync is noticed and caught up at the next start.
+    state.syncInProgress = { trigger, startedAt: started.toISOString() };
+    await saveState(state);
     const since = force ? fullResyncSince() : localDateDaysAgo(LOOKBACK_DAYS);
     const today = localDateDaysAgo(0);
     syncPhase = 'checking device';
@@ -305,6 +528,7 @@ async function doSync(trigger, force, requestedBy) {
     summary.finishedAt = new Date().toISOString();
     summary.durationMs = Date.now() - started.getTime();
     state.lastSummary = summary;
+    delete state.syncInProgress;
     await saveState(state);
   } catch (err) {
     summary.error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
@@ -313,6 +537,14 @@ async function doSync(trigger, force, requestedBy) {
       retryOnReconnect = true;
       log('INFO', 'Will retry the upload as soon as HRMS is reachable again.');
     }
+    // Remember the failure too, so a restart knows to catch up.
+    try {
+      const st = await loadState();
+      summary.latestPunchAt ??= st.lastSummary?.latestPunchAt ?? null;
+      st.lastSummary = { ...summary, finishedAt: new Date().toISOString() };
+      delete st.syncInProgress;
+      await saveState(st);
+    } catch {}
   }
 
   const finished = new Date();
@@ -679,7 +911,9 @@ function setupKeys() {
   process.stdin.setRawMode(true);
   process.stdin.resume();
   process.stdin.on('data', (buf) => {
-    const k = buf.toString().toLowerCase();
+    const raw = buf.toString();
+    if (panelOn && handleScrollInput(raw)) return;
+    const k = raw.toLowerCase();
     if (k === 's') runSync('manual', { requestedBy: 'console' }).then((s) => sendFrame('sync-report', { summary: s }));
     else if (k === 'f') runSync('manual', { force: true, requestedBy: 'console' }).then((s) => sendFrame('sync-report', { summary: s }));
     else if (k === 'q' || k === '\u0003') {
@@ -691,6 +925,7 @@ function setupKeys() {
 
 // ---------------------------------------------------------------- main
 acquireInstanceLock();
+initPanel();
 pruneOldLogs();
 log('INFO', `Attendance agent v${VERSION} on ${os.hostname()} | every ${EVERY_MIN} min on the clock | checks ${LOOKBACK_DAYS ? 'yesterday + today' : 'today'} | full resync from ${fullResyncSince()}`);
 log('INFO', 'Keys: [S] sync now   [F] full resync   [Q] quit');
@@ -698,7 +933,34 @@ if (BAD_HOURS.length) log('ERROR', `Ignoring invalid ${BAD_HOURS.join(', ')} - u
 log('INFO', HAS_WINDOW
   ? `Sync hours ${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)}; paused outside them (dashboard and [S]/[F] still work).`
   : 'Sync hours: around the clock (set SYNC_ACTIVE_FROM / SYNC_ACTIVE_UNTIL to pause at night).');
-lastSummary = (await loadState()).lastSummary;
+// ---------------------------------------------------------------- resume after a crash or restart
+{
+  let prev = '';
+  try {
+    prev = fs.readFileSync(HEARTBEAT_FILE, 'utf8').trim();
+  } catch {}
+  const [prevPid, prevAt] = prev.split(' ');
+  if (prevPid && prevAt && Number(prevPid) !== process.pid) {
+    log('INFO', `Previous run (PID ${prevPid}) was last alive at ${stamp(new Date(prevAt))}.`);
+  }
+  const saved = await loadState();
+  lastSummary = saved.lastSummary;
+  const at = (iso) => (iso ? hhmm(Date.parse(iso)) : '?');
+  let why = null;
+  if (saved.syncInProgress) {
+    why = `the ${saved.syncInProgress.trigger} sync started at ${at(saved.syncInProgress.startedAt)} was cut off (crash or restart)`;
+  } else if (saved.lastSummary && !saved.lastSummary.ok) {
+    why = `the last sync (${at(saved.lastSummary.finishedAt)}) failed`;
+  } else if (!saved.lastSummary?.finishedAt || Date.now() - Date.parse(saved.lastSummary.finishedAt) > EVERY_MIN * 60_000) {
+    why = saved.lastSummary?.finishedAt ? `the last sync was at ${at(saved.lastSummary.finishedAt)}, a scheduled one was missed` : 'no sync has run yet';
+  }
+  if (why) {
+    retryOnReconnect = true; // runs once HRMS is connected (inside sync hours; otherwise the morning sync covers it)
+    log('INFO', `Resuming: ${why}. Catching up as soon as HRMS is connected.`);
+  } else {
+    log('INFO', `Last sync ${at(saved.lastSummary.finishedAt)} OK - carrying on with the schedule.`);
+  }
+}
 if (validateWsConfig()) connect();
 scheduleNext();
 setupKeys();

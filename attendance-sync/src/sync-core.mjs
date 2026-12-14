@@ -9,6 +9,19 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
+/** Lets usage-monitor.mjs see the device reader's PID while it runs. */
+export const deviceReaderHooks = { onSpawn: null, onExit: null };
+function runReader(args, opts) {
+  const p = execFileAsync(PS32, args, opts);
+  try {
+    deviceReaderHooks.onSpawn?.(p.child?.pid);
+  } catch {}
+  return p.finally(() => {
+    try {
+      deviceReaderHooks.onExit?.();
+    } catch {}
+  });
+}
 /** src/ (code) and the attendance-sync root (.env, state, locks, logs). */
 export const DIR = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(DIR, '..');
@@ -128,8 +141,7 @@ export async function readDeviceLogCount(log = () => {}) {
     return await withDeviceLock(async () => {
       for (let attempt = 1; ; attempt++) {
         try {
-          const { stdout } = await execFileAsync(
-            PS32,
+          const { stdout } = await runReader(
             ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'read-device.ps1'), '-CountOnly'],
             { timeout: 30_000, windowsHide: true },
           );
@@ -148,8 +160,7 @@ export async function readDeviceLogCount(log = () => {}) {
 }
 
 async function readOnce(since, log) {
-  const { stdout, stderr } = await execFileAsync(
-    PS32,
+  const { stdout, stderr } = await runReader(
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'read-device.ps1'), '-Since', since],
     { maxBuffer: 64 * 1024 * 1024, timeout: 180_000, windowsHide: true },
   );
