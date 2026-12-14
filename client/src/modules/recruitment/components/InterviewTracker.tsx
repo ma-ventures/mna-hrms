@@ -1120,7 +1120,7 @@ function DetailModal({
                     await act(async () => {
                       await recruitmentApi.updateInterview(interview.id, { candidateId: linkId });
                       await recruitmentApi.markInterviewArrived(interview.id);
-                    }, 'Linked walk-in and marked arrived — HR round started.');
+                    }, 'Linked walk-in and marked arrived — verify & allot a TL to start HR round.');
                   })();
                 }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
@@ -1134,7 +1134,7 @@ function DetailModal({
           <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
             {scheduled && (
               <>
-                <button type="button" onClick={() => { void (async () => { if (await confirmArrival()) await act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — HR round started.'); })(); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+                <button type="button" onClick={() => { void (async () => { if (await confirmArrival()) await act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — verify & allot a TL to start HR round.'); })(); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Arrived
                 </button>
                 <button type="button" onClick={() => setLinking(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#072b53]/30 dark:border-amber-400/40 text-[#072b53] dark:text-amber-300 text-xs font-semibold hover:bg-[#072b53]/5 dark:hover:bg-amber-400/10">

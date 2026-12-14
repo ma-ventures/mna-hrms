@@ -251,6 +251,26 @@ describe('RecruitmentService — interview tracker', () => {
     expect(advanced).toBe(false);
   });
 
+  it('moves the candidate visit date (and nothing else) when an interview is rescheduled', async () => {
+    prisma.interview.findUnique.mockResolvedValue({
+      id: 'iv-r',
+      candidateId: 'cand-r',
+      round: 'HR_ROUND',
+      status: InterviewStatus.SCHEDULED,
+      scheduledAt: new Date('2026-12-14T05:00:00.000Z'),
+    });
+    prisma.interview.update.mockImplementation((args: any) =>
+      Promise.resolve({ id: 'iv-r', candidateId: 'cand-r', status: InterviewStatus.SCHEDULED, ...args.data }),
+    );
+
+    await service.updateInterview('iv-r', { scheduledAt: '2026-12-15T05:00:00.000Z' }, 'hr-1');
+
+    expect(prisma.candidate.update).toHaveBeenCalledWith({
+      where: { id: 'cand-r' },
+      data: { visitDate: new Date('2026-12-15T05:00:00.000Z') },
+    });
+  });
+
   it('creates a same-day WALK_IN calendar slot for a manually-registered walk-in', async () => {
     await service.createCandidate({
       fullName: 'Rohan Shi',

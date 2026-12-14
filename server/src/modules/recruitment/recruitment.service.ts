@@ -1263,6 +1263,16 @@ Mark Anthony Ventures`;
       dto.scheduledAt && new Date(dto.scheduledAt).getTime() !== existing.scheduledAt.getTime();
     const reLinked = dto.candidateId && dto.candidateId !== existing.candidateId;
 
+    // The Candidates board is filtered by visit date, so a reschedule has to
+    // move the candidate's visit date too — otherwise their card stays on the
+    // old day. Only the date moves; stage and round are untouched.
+    if (rescheduled) {
+      await this.prisma.candidate.update({
+        where: { id: updated.candidateId },
+        data: { visitDate: updated.scheduledAt },
+      });
+    }
+
     let actionType = 'CANDIDATE_INTERVIEW_UPDATED';
     if (statusChanged) {
       actionType = `CANDIDATE_INTERVIEW_${updated.status}`; // e.g. CANDIDATE_INTERVIEW_NO_SHOW
