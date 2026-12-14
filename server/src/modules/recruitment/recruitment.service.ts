@@ -250,6 +250,10 @@ export class RecruitmentService {
             evaluations: {
               orderBy: { evaluatedAt: 'desc' },
             },
+            interviews: {
+              orderBy: { scheduledAt: 'desc' },
+              select: { id: true, round: true, status: true, notes: true, arrivedAt: true, scheduledAt: true },
+            },
           },
           orderBy: { createdAt: 'desc' },
           skip: (page - 1) * limit,
@@ -275,6 +279,10 @@ export class RecruitmentService {
       include: {
         evaluations: {
           orderBy: { evaluatedAt: 'desc' },
+        },
+        interviews: {
+          orderBy: { scheduledAt: 'desc' },
+          select: { id: true, round: true, status: true, notes: true, arrivedAt: true, scheduledAt: true },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -448,6 +456,20 @@ export class RecruitmentService {
     }
 
     if (source === 'QR_WALKIN') {
+      // A QR walk-in is physically present, so surface them on the interview
+      // calendar as a same-day slot HR can pick up and mark arrived. Create it
+      // first, before notifications, so a notification hiccup can't skip it.
+      await this.prisma.interview.create({
+        data: {
+          candidateId: created.id,
+          scheduledAt: new Date(),
+          round: InterviewRoundType.HR_ROUND,
+          status: InterviewStatus.SCHEDULED,
+          mode: 'WALK_IN',
+          notes: 'Self-registered via walk-in QR form.',
+        },
+      });
+
       await this.notificationsService.notifyRoles(
         [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
         {
@@ -497,19 +519,6 @@ export class RecruitmentService {
           );
         }
       }
-
-      // A QR walk-in is physically present, so surface them on the interview
-      // calendar as a same-day slot HR can pick up and mark arrived.
-      await this.prisma.interview.create({
-        data: {
-          candidateId: created.id,
-          scheduledAt: new Date(),
-          round: InterviewRoundType.HR_ROUND,
-          status: InterviewStatus.SCHEDULED,
-          mode: 'WALK_IN',
-          notes: 'Self-registered via walk-in QR form.',
-        },
-      });
     }
 
     return created;
@@ -1095,6 +1104,9 @@ Mark Anthony Ventures`;
         );
       }
       // Reuse createCandidate so dedupe + team-leader resolution stay consistent.
+      // Stamp the candidate's visit date as the interview day so they appear on
+      // that date in the Candidates pipeline (which is filtered by visit date),
+      // sitting in Walk-In Registered until they arrive and get a TL allotted.
       const candidate = await this.createCandidate(
         {
           fullName: dto.fullName,
@@ -1102,6 +1114,7 @@ Mark Anthony Ventures`;
           phone: dto.phone,
           department: dto.department,
           appliedRole: dto.appliedRole,
+          visitDate: dto.scheduledAt,
         },
         actorUserId,
         meta,
@@ -1143,6 +1156,13 @@ Mark Anthony Ventures`;
           mode: created.mode,
         },
       });
+    }
+
+    // Optionally move the candidate's pipeline stage forward to match this
+    // round (HR decided this in the UI), so e.g. an MR-round interview surfaces
+    // them in the MR Round column of the Candidates tab.
+    if (dto.advanceStage) {
+      await this.advanceCandidateStageForRound(candidateId, created.round, actor, meta);
     }
 
     return created;
@@ -1226,22 +1246,48 @@ Mark Anthony Ventures`;
       include: this.interviewInclude,
     });
 
+    // Give the super-admin audit screen a precise action name for each kind of
+    // change, instead of one catch-all "updated".
+    const statusChanged = dto.status && dto.status !== existing.status;
+    const rescheduled =
+      dto.scheduledAt && new Date(dto.scheduledAt).getTime() !== existing.scheduledAt.getTime();
+    const reLinked = dto.candidateId && dto.candidateId !== existing.candidateId;
+
+    let actionType = 'CANDIDATE_INTERVIEW_UPDATED';
+    if (statusChanged) {
+      actionType = `CANDIDATE_INTERVIEW_${updated.status}`; // e.g. CANDIDATE_INTERVIEW_NO_SHOW
+    } else if (reLinked) {
+      actionType = 'CANDIDATE_INTERVIEW_RELINKED';
+    } else if (rescheduled) {
+      actionType = 'CANDIDATE_INTERVIEW_RESCHEDULED';
+    }
+
     const actor = actorUserId || (await this.resolveFallbackActorId());
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
-        actionType: 'CANDIDATE_INTERVIEW_UPDATED',
+        actionType,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
         oldValuePayload: {
           interviewId: id,
+          candidateId: existing.candidateId,
           status: existing.status,
           scheduledAt: existing.scheduledAt.toISOString(),
+          round: existing.round,
+          mode: existing.mode,
+          interviewer: existing.interviewer,
         },
         newValuePayload: {
           interviewId: id,
+          candidateId: updated.candidateId,
+          candidateCode: updated.candidate?.candidateCode ?? null,
+          candidateName: updated.candidate?.fullName ?? null,
           status: updated.status,
           scheduledAt: updated.scheduledAt.toISOString(),
+          round: updated.round,
+          mode: updated.mode,
+          interviewer: updated.interviewer,
         },
       });
     }
@@ -1250,8 +1296,15 @@ Mark Anthony Ventures`;
   }
 
   /**
-   * Mark a candidate as arrived and start their HR round: stamps the interview
-   * ARRIVED and moves a still-REGISTERED candidate into HR_ROUND.
+   * Mark a candidate as arrived for an interview: stamps the interview ARRIVED
+   * and records that they turned up today. It deliberately does NOT change the
+   * candidate's pipeline stage — everyone stays in Walk-In Registered until HR
+   * verifies them and allots a Team Lead. Nobody jumps straight into HR or MR
+   * round on arrival.
+   *
+   * Arrival always reflects today: a future-dated interview is pulled onto the
+   * current date (and the candidate's visit date updated to match) so they
+   * surface on today's calendar and pipeline rather than their old future slot.
    */
   async markArrivedAndStartHr(id: string, actorUserId?: string, meta?: RequestMeta) {
     const interview = await this.prisma.interview.findUnique({
@@ -1260,21 +1313,96 @@ Mark Anthony Ventures`;
     });
     if (!interview) throw new NotFoundException('Interview not found.');
 
+    const now = new Date();
     const updated = await this.updateInterview(
       id,
-      { status: InterviewStatus.ARRIVED },
+      { status: InterviewStatus.ARRIVED, scheduledAt: now.toISOString() },
       actorUserId,
       meta,
     );
 
-    if (interview.candidate.status === CandidateRecruitmentStatus.REGISTERED) {
-      await this.prisma.candidate.update({
-        where: { id: interview.candidate.id },
-        data: { status: CandidateRecruitmentStatus.HR_ROUND },
-      });
+    // They physically arrived today, so file them under today's visit date
+    // (the Candidates pipeline is filtered by visit date).
+    await this.prisma.candidate.update({
+      where: { id: interview.candidate.id },
+      data: { visitDate: now },
+    });
+
+    // If they turned up before the day they were booked for, tag it so the UI
+    // can show an "Arrived early" badge (the original slot is otherwise lost
+    // once we move the interview onto today).
+    const istMs = 5.5 * 60 * 60 * 1000;
+    const istDay = (d: Date) => Math.floor((d.getTime() + istMs) / 86_400_000);
+    if (istDay(interview.scheduledAt) > istDay(now)) {
+      const orig = new Date(interview.scheduledAt.getTime() + istMs);
+      const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][orig.getUTCMonth()];
+      const tag = `Arrived early (booked for ${orig.getUTCDate()} ${mon})`;
+      const existing = (updated.notes ?? '').trim();
+      if (!/^arrived early/i.test(existing)) {
+        const notes = existing ? `${tag} · ${existing}` : tag;
+        await this.prisma.interview.update({ where: { id }, data: { notes } });
+        updated.notes = notes;
+      }
     }
 
+
     return updated;
+  }
+
+  /**
+   * Forward-only ranking of active pipeline stages. Terminal outcomes
+   * (SELECTED, REJECTED_HR, REJECTED_MR) are absent on purpose: a candidate in
+   * one of those is never auto-moved by scheduling an interview.
+   */
+  private static readonly ACTIVE_STAGE_RANK: Partial<Record<CandidateRecruitmentStatus, number>> = {
+    [CandidateRecruitmentStatus.REGISTERED]: 0,
+    [CandidateRecruitmentStatus.HR_ROUND]: 1,
+    [CandidateRecruitmentStatus.MR_ROUND]: 2,
+  };
+
+  /**
+   * Move a candidate into the stage matching a freshly scheduled interview
+   * round, but only as a forward step from an active earlier stage. Does
+   * nothing if the candidate is already at/ahead of the round, or has reached a
+   * terminal outcome. Writes an audit entry when it changes anything.
+   */
+  private async advanceCandidateStageForRound(
+    candidateId: string,
+    round: InterviewRoundType,
+    actorUserId?: string,
+    meta?: RequestMeta,
+    reason: 'INTERVIEW_SCHEDULED' | 'CANDIDATE_ARRIVED' = 'INTERVIEW_SCHEDULED',
+  ): Promise<void> {
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { id: candidateId },
+      select: { id: true, status: true },
+    });
+    if (!candidate) return;
+
+    const target =
+      round === InterviewRoundType.MR_ROUND
+        ? CandidateRecruitmentStatus.MR_ROUND
+        : CandidateRecruitmentStatus.HR_ROUND;
+
+    const currentRank = RecruitmentService.ACTIVE_STAGE_RANK[candidate.status];
+    const targetRank = RecruitmentService.ACTIVE_STAGE_RANK[target];
+    // Skip terminal stages (currentRank undefined) and non-forward moves.
+    if (currentRank === undefined || targetRank === undefined || currentRank >= targetRank) {
+      return;
+    }
+
+    await this.prisma.candidate.update({ where: { id: candidateId }, data: { status: target } });
+
+    if (actorUserId) {
+      await this.auditService.log({
+        actorUserId,
+        actionType: 'CANDIDATE_STAGE_ADVANCED',
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        oldValuePayload: { candidateId, status: candidate.status },
+        newValuePayload: { candidateId, status: target, reason },
+      });
+    }
   }
 
   /** Next sequential tracking code for a year, e.g. MAV/CAND/2026/0042. */

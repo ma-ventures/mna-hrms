@@ -21,3 +21,8 @@ attendance-sync/device-sync.log
 
 # stray root lockfile (no root package.json; real one is attendance-sync/)
 /package-lock.json
+
+# Agent skills (local tooling)
+.agents/
+.claude/
+skills-lock.json

@@ -21,11 +21,14 @@ export function CandidateCard({
   onEvaluateRound,
 }: CandidateCardProps) {
   const statusInfo = STATUS_CONFIG[candidate.status];
+  const arrivedEarly = candidate.interviews?.some(
+    (iv) => iv.status === 'ARRIVED' && /^arrived early/i.test(iv.notes ?? ''),
+  );
 
   return (
     <div
       onClick={() => onOpenDetails(candidate)}
-      className="group relative bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-4 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
+      className="group relative bg-white dark:bg-[#0f172a] rounded-lg border border-slate-300 dark:border-slate-600 p-4 shadow-xs hover:shadow-md hover:border-[#072b53]/50 dark:hover:border-amber-400/50 transition-all cursor-pointer"
     >
       {/* Top Header: Candidate Name, Dept & Visit Date */}
       <div className="flex items-start justify-between gap-2">
@@ -47,13 +50,25 @@ export function CandidateCard({
           <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5" title={candidate.appliedRole}>
             {candidate.appliedRole}
           </p>
+          {candidate.candidateCode && (
+            <p className="mt-1 font-mono text-[9px] font-bold tracking-wide text-slate-400 dark:text-slate-500">
+              {candidate.candidateCode}
+            </p>
+          )}
         </div>
 
-        <span
-          className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border} shrink-0`}
-        >
-          {statusInfo.title}
-        </span>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span
+            className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border}`}
+          >
+            {statusInfo.title}
+          </span>
+          {arrivedEarly && (
+            <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+              ⏱ Early
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Visit Date & Experience */}

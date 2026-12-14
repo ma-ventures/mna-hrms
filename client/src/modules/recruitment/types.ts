@@ -56,6 +56,8 @@ export interface ScheduleInterviewPayload {
   mode?: string;
   interviewer?: string;
   notes?: string;
+  /** Move the candidate's pipeline stage forward to match this round. */
+  advanceStage?: boolean;
 }
 
 export interface UpdateInterviewPayload {
@@ -114,6 +116,7 @@ export interface Candidate {
   teamLeaderId?: string;
   teamLeaderName?: string;
   evaluations?: RoundEvaluation[];
+  interviews?: Pick<Interview, 'id' | 'round' | 'status' | 'notes' | 'arrivedAt' | 'scheduledAt'>[];
   createdAt: string;
 }
 
