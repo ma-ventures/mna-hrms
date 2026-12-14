@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import { Pagination } from '../../components/ui/Pagination';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
+import DesignationSelect from '../../components/ui/DesignationSelect';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -954,12 +955,12 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Job Title
+                    Designation
                   </label>
-                  <input
-                    placeholder="Field Sales Executive"
+                  <DesignationSelect
                     value={form.jobTitle}
-                    onChange={(e) => setForm({ ...form, jobTitle: e.target.value })}
+                    onChange={(title) => setForm({ ...form, jobTitle: title })}
+                    departmentId={form.departmentId || null}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>

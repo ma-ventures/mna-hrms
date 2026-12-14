@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import DesignationSelect from '../../components/ui/DesignationSelect';
 import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
@@ -798,10 +799,11 @@ export function EmployeeDetailsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Job Title</label>
-                  <input
+                  <label className="block font-semibold text-slate-600 mb-1">Designation</label>
+                  <DesignationSelect
                     value={editForm.jobTitle}
-                    onChange={(e) => setEditForm({ ...editForm, jobTitle: e.target.value })}
+                    onChange={(title) => setEditForm({ ...editForm, jobTitle: title })}
+                    departmentId={editForm.departmentId || null}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
