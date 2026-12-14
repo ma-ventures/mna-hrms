@@ -262,6 +262,9 @@ export function RecruitmentPipeline() {
       await recruitmentApi.createCandidate(payload);
       notifySuccess('Candidate registered successfully.');
       await loadData();
+      // A walk-in registration also creates a same-day calendar slot — nudge the
+      // Interview Tracker to reload so it shows up without a manual refresh.
+      window.dispatchEvent(new Event('hrms:new-notification'));
     } catch (err: any) {
       notifyError(err, 'Could not create candidate.');
     }

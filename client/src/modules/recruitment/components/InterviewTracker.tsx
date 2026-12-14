@@ -137,6 +137,23 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     void load();
   }, [load]);
 
+  // Auto-refresh when a candidate/interview is created elsewhere (e.g. a walk-in
+  // registration that adds a same-day slot), on tab focus, and on return to view.
+  useEffect(() => {
+    const refresh = () => void load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    window.addEventListener('hrms:new-notification', refresh);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('hrms:new-notification', refresh);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [load]);
+
   const events = useMemo(
     () =>
       interviews
