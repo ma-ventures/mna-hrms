@@ -116,6 +116,7 @@ export interface Candidate {
   teamLeaderId?: string;
   teamLeaderName?: string;
   evaluations?: RoundEvaluation[];
+  interviews?: Pick<Interview, 'id' | 'round' | 'status' | 'notes' | 'arrivedAt' | 'scheduledAt'>[];
   createdAt: string;
 }
 

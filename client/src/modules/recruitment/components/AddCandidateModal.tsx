@@ -81,7 +81,7 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
       await onSubmit({
         fullName,
         email,
-        phone,
+        phone: phone ? `+91 ${phone}` : phone,
         department,
         appliedRole,
         visitDate,
@@ -207,14 +207,19 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                 Phone Number *
               </label>
-              <input
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98765 43210"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-              />
+              <div className="flex items-center w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus-within:ring-2 focus-within:ring-[#072b53] overflow-hidden">
+                <span className="pl-3.5 pr-2 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700 select-none">+91</span>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="98765 43210"
+                  className="flex-1 min-w-0 px-3 py-2.5 bg-transparent border-0 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-0"
+                />
+              </div>
             </div>
           </div>
 

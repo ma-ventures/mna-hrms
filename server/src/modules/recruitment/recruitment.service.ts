@@ -250,6 +250,10 @@ export class RecruitmentService {
             evaluations: {
               orderBy: { evaluatedAt: 'desc' },
             },
+            interviews: {
+              orderBy: { scheduledAt: 'desc' },
+              select: { id: true, round: true, status: true, notes: true, arrivedAt: true, scheduledAt: true },
+            },
           },
           orderBy: { createdAt: 'desc' },
           skip: (page - 1) * limit,
@@ -275,6 +279,10 @@ export class RecruitmentService {
       include: {
         evaluations: {
           orderBy: { evaluatedAt: 'desc' },
+        },
+        interviews: {
+          orderBy: { scheduledAt: 'desc' },
+          select: { id: true, round: true, status: true, notes: true, arrivedAt: true, scheduledAt: true },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -448,6 +456,20 @@ export class RecruitmentService {
     }
 
     if (source === 'QR_WALKIN') {
+      // A QR walk-in is physically present, so surface them on the interview
+      // calendar as a same-day slot HR can pick up and mark arrived. Create it
+      // first, before notifications, so a notification hiccup can't skip it.
+      await this.prisma.interview.create({
+        data: {
+          candidateId: created.id,
+          scheduledAt: new Date(),
+          round: InterviewRoundType.HR_ROUND,
+          status: InterviewStatus.SCHEDULED,
+          mode: 'WALK_IN',
+          notes: 'Self-registered via walk-in QR form.',
+        },
+      });
+
       await this.notificationsService.notifyRoles(
         [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
         {
@@ -497,19 +519,6 @@ export class RecruitmentService {
           );
         }
       }
-
-      // A QR walk-in is physically present, so surface them on the interview
-      // calendar as a same-day slot HR can pick up and mark arrived.
-      await this.prisma.interview.create({
-        data: {
-          candidateId: created.id,
-          scheduledAt: new Date(),
-          round: InterviewRoundType.HR_ROUND,
-          status: InterviewStatus.SCHEDULED,
-          mode: 'WALK_IN',
-          notes: 'Self-registered via walk-in QR form.',
-        },
-      });
     }
 
     return created;
@@ -1095,6 +1104,9 @@ Mark Anthony Ventures`;
         );
       }
       // Reuse createCandidate so dedupe + team-leader resolution stay consistent.
+      // Stamp the candidate's visit date as the interview day so they appear on
+      // that date in the Candidates pipeline (which is filtered by visit date),
+      // sitting in Walk-In Registered until they arrive and get a TL allotted.
       const candidate = await this.createCandidate(
         {
           fullName: dto.fullName,
@@ -1102,6 +1114,7 @@ Mark Anthony Ventures`;
           phone: dto.phone,
           department: dto.department,
           appliedRole: dto.appliedRole,
+          visitDate: dto.scheduledAt,
         },
         actorUserId,
         meta,
@@ -1284,11 +1297,14 @@ Mark Anthony Ventures`;
 
   /**
    * Mark a candidate as arrived for an interview: stamps the interview ARRIVED
-   * and moves the candidate into the stage matching the interview's round
-   * (forward-only). So arriving for an HR-round interview puts a still-earlier
-   * candidate in HR Round, and arriving for an MR-round interview puts them in
-   * MR Round; a candidate already at/ahead of the round, or in a terminal
-   * stage, is left where they are.
+   * and records that they turned up today. It deliberately does NOT change the
+   * candidate's pipeline stage — everyone stays in Walk-In Registered until HR
+   * verifies them and allots a Team Lead. Nobody jumps straight into HR or MR
+   * round on arrival.
+   *
+   * Arrival always reflects today: a future-dated interview is pulled onto the
+   * current date (and the candidate's visit date updated to match) so they
+   * surface on today's calendar and pipeline rather than their old future slot.
    */
   async markArrivedAndStartHr(id: string, actorUserId?: string, meta?: RequestMeta) {
     const interview = await this.prisma.interview.findUnique({
@@ -1297,21 +1313,38 @@ Mark Anthony Ventures`;
     });
     if (!interview) throw new NotFoundException('Interview not found.');
 
+    const now = new Date();
     const updated = await this.updateInterview(
       id,
-      { status: InterviewStatus.ARRIVED },
+      { status: InterviewStatus.ARRIVED, scheduledAt: now.toISOString() },
       actorUserId,
       meta,
     );
 
-    const actor = actorUserId || (await this.resolveFallbackActorId());
-    await this.advanceCandidateStageForRound(
-      interview.candidate.id,
-      interview.round,
-      actor,
-      meta,
-      'CANDIDATE_ARRIVED',
-    );
+    // They physically arrived today, so file them under today's visit date
+    // (the Candidates pipeline is filtered by visit date).
+    await this.prisma.candidate.update({
+      where: { id: interview.candidate.id },
+      data: { visitDate: now },
+    });
+
+    // If they turned up before the day they were booked for, tag it so the UI
+    // can show an "Arrived early" badge (the original slot is otherwise lost
+    // once we move the interview onto today).
+    const istMs = 5.5 * 60 * 60 * 1000;
+    const istDay = (d: Date) => Math.floor((d.getTime() + istMs) / 86_400_000);
+    if (istDay(interview.scheduledAt) > istDay(now)) {
+      const orig = new Date(interview.scheduledAt.getTime() + istMs);
+      const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][orig.getUTCMonth()];
+      const tag = `Arrived early (booked for ${orig.getUTCDate()} ${mon})`;
+      const existing = (updated.notes ?? '').trim();
+      if (!/^arrived early/i.test(existing)) {
+        const notes = existing ? `${tag} · ${existing}` : tag;
+        await this.prisma.interview.update({ where: { id }, data: { notes } });
+        updated.notes = notes;
+      }
+    }
+
 
     return updated;
   }

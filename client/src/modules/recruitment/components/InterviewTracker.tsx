@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   Calendar as CalendarIcon,
@@ -13,6 +13,7 @@ import {
   X,
   CheckCircle2,
   UserX,
+  Users,
   Copy,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
@@ -77,6 +78,21 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const [detail, setDetail] = useState<Interview | null>(null);
   const [dayAgenda, setDayAgenda] = useState<Date | null>(null);
   const [dragged, setDragged] = useState<Interview | null>(null);
+
+  // Promise-based confirm dialog (replaces the native window.confirm).
+  const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
+  const confirmResolve = useRef<(ok: boolean) => void>();
+  const confirm = useCallback((opts: ConfirmOptions) => {
+    setConfirmState(opts);
+    return new Promise<boolean>((resolve) => {
+      confirmResolve.current = resolve;
+    });
+  }, []);
+  const settleConfirm = (ok: boolean) => {
+    confirmResolve.current?.(ok);
+    confirmResolve.current = undefined;
+    setConfirmState(null);
+  };
 
   // Filters
   const [search, setSearch] = useState('');
@@ -164,20 +180,32 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
 
   // Drag to reschedule. Month drop keeps the original time-of-day; week/day drop sets the hour.
   const handleDrop = useCallback(
-    (day: Date, hour?: number) => {
+    async (day: Date, hour?: number) => {
       if (!dragged || !canManage) return;
       const orig = new Date(dragged.scheduledAt);
       const next = new Date(day);
       if (hour !== undefined) next.setHours(hour, 0, 0, 0);
       else next.setHours(orig.getHours(), orig.getMinutes(), 0, 0);
+      const moved = dragged;
       setDragged(null);
       if (next.getTime() === orig.getTime()) return;
+      // Confirm before moving — rescheduling only changes the date/time, never
+      // the candidate's round or pipeline stage.
+      const who = moved.candidate?.fullName ?? 'this interview';
+      const when = next.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const ok = await confirm({
+        title: 'Reschedule interview?',
+        message: `Move ${who} to ${when}. Their round and pipeline stage stay the same.`,
+        confirmLabel: 'Reschedule',
+        tone: 'primary',
+      });
+      if (!ok) return;
       void act(
-        () => recruitmentApi.updateInterview(dragged.id, { scheduledAt: next.toISOString() }),
+        () => recruitmentApi.updateInterview(moved.id, { scheduledAt: next.toISOString() }),
         'Interview rescheduled.',
       );
     },
-    [dragged, canManage], // eslint-disable-line react-hooks/exhaustive-deps
+    [dragged, canManage, confirm], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const title =
@@ -353,7 +381,89 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         />
       )}
 
-      {detail && <DetailModal interview={detail} canManage={canManage} onClose={() => setDetail(null)} act={act} />}
+      {detail && <DetailModal interview={detail} canManage={canManage} onClose={() => setDetail(null)} act={act} confirm={confirm} />}
+
+      {confirmState && (
+        <ConfirmDialog
+          {...confirmState}
+          onCancel={() => settleConfirm(false)}
+          onConfirm={() => settleConfirm(true)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Confirm dialog (styled replacement for window.confirm)
+// ---------------------------------------------------------------------------
+
+type ConfirmOptions = {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: 'primary' | 'danger';
+};
+
+function ConfirmDialog({
+  title,
+  message,
+  confirmLabel = 'Confirm',
+  cancelLabel = 'Cancel',
+  tone = 'primary',
+  onCancel,
+  onConfirm,
+}: ConfirmOptions & { onCancel: () => void; onConfirm: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+      if (e.key === 'Enter') onConfirm();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel, onConfirm]);
+
+  const confirmClasses =
+    tone === 'danger'
+      ? 'bg-rose-600 hover:bg-rose-700'
+      : 'bg-[#072b53] hover:bg-[#0a3869] dark:bg-amber-400 dark:text-slate-900 dark:hover:bg-amber-300';
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onCancel}>
+      <div
+        className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0f172a] ring-1 ring-black/5 dark:ring-white/10 shadow-2xl overflow-hidden animate-modal-in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-5">
+          <div className="flex items-start gap-3">
+            <div className={`mt-0.5 h-10 w-10 shrink-0 grid place-items-center rounded-full ${tone === 'danger' ? 'bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400' : 'bg-[#072b53]/10 text-[#072b53] dark:bg-amber-400/10 dark:text-amber-300'}`}>
+              <CalendarClock className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">{title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{message}</p>
+            </div>
+          </div>
+        </div>
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            autoFocus
+            onClick={onConfirm}
+            className={`px-4 py-2 rounded-lg text-xs font-bold text-white shadow-sm ${confirmClasses}`}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -380,6 +490,7 @@ function EventChip({
   compact?: boolean;
 }) {
   const m = STATUS_META[ev.status];
+  const early = /^arrived early/i.test(ev.notes ?? '');
   return (
     <div
       draggable={canManage}
@@ -389,9 +500,10 @@ function EventChip({
         e.stopPropagation();
         onClick(ev);
       }}
-      title={`${ev.candidate?.fullName ?? 'Candidate'} · ${timeLabel(ev.start)}`}
+      title={`${ev.candidate?.fullName ?? 'Candidate'} · ${timeLabel(ev.start)}${early ? ' · Arrived early' : ''}`}
       className={`cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-semibold text-white truncate ${m.bar} ${canManage ? 'active:opacity-70' : ''} hover:brightness-110 transition`}
     >
+      {early && <span title="Arrived early">⏱ </span>}
       {!compact && <span className="opacity-90">{timeLabel(ev.start)} · </span>}
       {ev.candidate?.fullName ?? 'Candidate'}
     </div>
@@ -774,15 +886,35 @@ function DetailModal({
   canManage,
   onClose,
   act,
+  confirm,
 }: {
   interview: Interview;
   canManage: boolean;
   onClose: () => void;
+  confirm: (opts: ConfirmOptions) => Promise<boolean>;
   act: (fn: () => Promise<unknown>, okMsg: string) => Promise<void>;
 }) {
   const m = STATUS_META[interview.status];
   const start = new Date(interview.scheduledAt);
   const scheduled = interview.status === 'SCHEDULED';
+
+  // Is this interview booked for a day later than today?
+  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const todayDay = (() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); })();
+  const isFuture = startDay.getTime() > todayDay.getTime();
+  const arrivedEarly = /^arrived early/i.test(interview.notes ?? '');
+
+  // Marking arrived always records today; for a future booking confirm the move.
+  const confirmArrival = () => {
+    if (!isFuture) return Promise.resolve(true);
+    const when = start.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    return confirm({
+      title: 'Mark as arrived today?',
+      message: `This interview is booked for ${when}. Marking arrived means they came today, so it will be moved to today's date.`,
+      confirmLabel: 'Yes, arrived today',
+      tone: 'primary',
+    });
+  };
 
   const [linking, setLinking] = useState(false);
   const [linkCandidates, setLinkCandidates] = useState<Candidate[]>([]);
@@ -823,7 +955,14 @@ function DetailModal({
               </button>
             )}
           </div>
-          <span className={`ml-auto px-2 py-1 rounded-md text-[11px] font-semibold ${m.chip}`}>{m.label}</span>
+          <div className="ml-auto flex flex-col items-end gap-1 shrink-0">
+            <span className={`px-2 py-1 rounded-md text-[11px] font-semibold ${m.chip}`}>{m.label}</span>
+            {arrivedEarly && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                <Clock className="w-3 h-3" /> Early
+              </span>
+            )}
+          </div>
         </div>
         <div className="p-5 space-y-3">
           <dl className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
@@ -863,12 +1002,15 @@ function DetailModal({
               <button
                 type="button"
                 disabled={!linkId}
-                onClick={() =>
-                  void act(async () => {
-                    await recruitmentApi.updateInterview(interview.id, { candidateId: linkId });
-                    await recruitmentApi.markInterviewArrived(interview.id);
-                  }, 'Linked walk-in and marked arrived — HR round started.')
-                }
+                onClick={() => {
+                  void (async () => {
+                    if (!(await confirmArrival())) return;
+                    await act(async () => {
+                      await recruitmentApi.updateInterview(interview.id, { candidateId: linkId });
+                      await recruitmentApi.markInterviewArrived(interview.id);
+                    }, 'Linked walk-in and marked arrived — HR round started.');
+                  })();
+                }}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" /> Link & mark arrived
@@ -880,7 +1022,7 @@ function DetailModal({
           <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
             {scheduled && (
               <>
-                <button type="button" onClick={() => void act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — HR round started.')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+                <button type="button" onClick={() => { void (async () => { if (await confirmArrival()) await act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — HR round started.'); })(); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Arrived
                 </button>
                 <button type="button" onClick={() => setLinking(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#072b53]/30 dark:border-amber-400/40 text-[#072b53] dark:text-amber-300 text-xs font-semibold hover:bg-[#072b53]/5 dark:hover:bg-amber-400/10">
@@ -958,7 +1100,6 @@ function ScheduleModal({
 
   const [date, setDate] = useState(defaultDay);
   const [time, setTime] = useState(defaultHour !== undefined ? `${String(defaultHour).padStart(2, '0')}:00` : '10:00');
-  const [round, setRound] = useState<'HR_ROUND' | 'MR_ROUND'>('HR_ROUND');
   const [arrangedMode, setArrangedMode] = useState('PHONE');
   const [interviewer, setInterviewer] = useState('');
   const [notes, setNotes] = useState('');
@@ -980,7 +1121,6 @@ function ScheduleModal({
     }
     const payload: ScheduleInterviewPayload = {
       scheduledAt: scheduledAt.toISOString(),
-      round,
       mode: arrangedMode,
       interviewer: interviewer.trim() || undefined,
       notes: notes.trim() || undefined,
@@ -991,32 +1131,17 @@ function ScheduleModal({
         return;
       }
       payload.candidateId = candidateId;
-
-      // If this round is ahead of where the candidate currently sits in the
-      // pipeline, offer to move them forward so they show up in that column.
-      const selected =
-        candidates.find((c) => c.id === candidateId) ||
-        nameMatches.find((c) => c.id === candidateId);
-      const ACTIVE_RANK: Record<string, number> = { REGISTERED: 0, HR_ROUND: 1, MR_ROUND: 2 };
-      const roundLabel = round === 'MR_ROUND' ? 'MR Round' : 'HR Round';
-      if (selected) {
-        const currentRank = ACTIVE_RANK[selected.status];
-        const targetRank = ACTIVE_RANK[round];
-        if (currentRank !== undefined && targetRank !== undefined && currentRank < targetRank) {
-          payload.advanceStage = window.confirm(
-            `${selected.fullName} is currently in the ${
-              selected.status === 'REGISTERED' ? 'Registered' : 'HR Round'
-            } stage.\n\nMove them to the ${roundLabel} stage in the Candidates tab?`,
-          );
-        }
-      }
     } else {
       if (!fullName.trim() || !phone.trim()) {
         notifyError('Name and phone are required.');
         return;
       }
+      if (phone.trim().length !== 10) {
+        notifyError('Phone number must be 10 digits.');
+        return;
+      }
       payload.fullName = fullName.trim();
-      payload.phone = phone.trim();
+      payload.phone = `+91 ${phone.trim()}`;
       payload.email = email.trim() || undefined;
       payload.department = department;
       payload.appliedRole = appliedRole.trim() || undefined;
@@ -1085,7 +1210,21 @@ function ScheduleModal({
                   </div>
                 )}
               </div>
-              <div><label className={label}>Phone *</label><input className={field} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 …" /></div>
+              <div>
+                <label className={label}>Phone *</label>
+                <div className="flex items-center w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus-within:ring-2 focus-within:ring-[#072b53]/30 overflow-hidden">
+                  <span className="pl-3 pr-2 py-2 text-sm font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700 select-none">+91</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="98765 43210"
+                    className="flex-1 min-w-0 px-3 py-2 bg-transparent border-0 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-0"
+                  />
+                </div>
+              </div>
               <div><label className={label}>Email</label><input className={field} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="optional" /></div>
               <div><label className={label}>Department</label><SelectDropdown value={department} onChange={(v) => setDepartment(v as RecruitmentDepartment)} options={[{ value: 'SALES', label: 'Sales' }, { value: 'DIGITAL', label: 'Digital' }]} /></div>
               <div><label className={label}>Applied role</label><input className={field} value={appliedRole} onChange={(e) => setAppliedRole(e.target.value)} placeholder="optional" /></div>
@@ -1097,8 +1236,11 @@ function ScheduleModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className={label}>Date *</label><input type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} /></div>
             <div><label className={label}>Time *</label><input type="time" className={field} value={time} onChange={(e) => setTime(e.target.value)} /></div>
-            <div><label className={label}>Round</label><SelectDropdown value={round} onChange={(v) => setRound(v as 'HR_ROUND' | 'MR_ROUND')} options={[{ value: 'HR_ROUND', label: 'HR round' }, { value: 'MR_ROUND', label: 'MR round' }]} /></div>
             <div><label className={label}>Arranged via</label><SelectDropdown value={arrangedMode} onChange={setArrangedMode} options={MODE_OPTIONS} /></div>
+            <div className="sm:col-span-2 flex items-center gap-1.5 rounded-lg bg-[#072b53]/5 dark:bg-amber-400/5 border border-[#072b53]/15 dark:border-amber-400/20 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+              <Users className="w-3.5 h-3.5 text-[#072b53] dark:text-amber-400 shrink-0" />
+              Candidate is added to <span className="font-bold">Walk-In Registered</span> on this date. Their round is set when they arrive and a TL is allotted.
+            </div>
             <div className="sm:col-span-2"><label className={label}>Interviewer</label><input className={field} value={interviewer} onChange={(e) => setInterviewer(e.target.value)} placeholder="optional" /></div>
             <div className="sm:col-span-2"><label className={label}>Notes</label><textarea className={`${field} min-h-[64px]`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Called in, coming tomorrow morning." /></div>
           </div>
