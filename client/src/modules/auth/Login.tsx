@@ -284,7 +284,7 @@ export function Login() {
           </svg>
         </div>
 
-        <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-3xl sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">
+        <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-lg sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">
           <div className="text-center mb-6 sm:mb-8">
             <h2
               className="text-3xl sm:text-4xl font-serif font-black text-[#072b53] tracking-tight"
@@ -446,7 +446,7 @@ export function Login() {
               <div
                 key={forgotError}
                 role="alert"
-                className="forgot-error mb-4 flex items-start gap-3 p-3.5 rounded-xl bg-rose-50/80 border border-rose-200"
+                className="forgot-error mb-4 flex items-start gap-3 p-3.5 rounded-lg bg-rose-50/80 border border-rose-200"
               >
                 <div className="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                   <AlertCircle className="w-4 h-4 stroke-[2.2]" />

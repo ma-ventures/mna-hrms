@@ -210,12 +210,12 @@
   background-color: color-mix(in srgb, var(--induction-primary) 8%, var(--induction-surface)) !important;
 }
 
-.induction-shell [class*="rounded-3xl"],
+.induction-shell [class*="rounded-lg"],
 .induction-shell [class*="rounded-[28px]"] {
   border-radius: 0.75rem !important;
 }
 
-.induction-shell [class*="rounded-xl"] {
+.induction-shell [class*="rounded-lg"] {
   border-radius: 0.5rem !important;
 }
 

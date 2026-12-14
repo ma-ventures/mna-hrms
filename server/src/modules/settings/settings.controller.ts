@@ -122,13 +122,16 @@ export class SettingsController {
   }
 
   // Designations
+  // HR Coordinators pick and add designations from the recruitment and employee forms.
   @Get('designations')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'List all job designations' })
   listDesignations() {
     return this.settingsService.listDesignations();
   }
 
   @Post('designations')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @ApiOperation({ summary: 'Create a job designation' })
   createDesignation(
     @Body() dto: UpsertDesignationDto,

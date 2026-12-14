@@ -79,7 +79,7 @@ export function InductionLayout() {
   if (loading) {
     return (
       <div className="flex h-dvh items-center justify-center bg-slate-50 px-6 dark:bg-slate-950">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200">
             <span>Restoring your induction progress…</span>
             <span className="inline-block h-2 w-2 animate-ping rounded-full bg-amber-500" />
@@ -154,7 +154,7 @@ export function InductionLayout() {
             {error && (
               <div
                 role="alert"
-                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
               >
                 <span>Your induction progress could not sync: {error}</span>
                 <button

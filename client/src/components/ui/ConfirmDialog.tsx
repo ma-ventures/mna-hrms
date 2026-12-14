@@ -50,7 +50,7 @@ export function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-5 space-y-4">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-5 space-y-4">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white">{title}</h3>
         <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{message}</p>
 
@@ -64,7 +64,7 @@ export function ConfirmDialog({
               value={inputVal}
               onChange={(e) => setInputVal(e.target.value)}
               placeholder={inputPlaceholder}
-              className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#072b53]/20"
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs focus:outline-none focus:ring-2 focus:ring-[#072b53]/20"
             />
           </div>
         )}
@@ -74,7 +74,7 @@ export function ConfirmDialog({
             type="button"
             disabled={submitting}
             onClick={onCancel}
-            className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
             {cancelLabel}
           </button>
@@ -89,7 +89,7 @@ export function ConfirmDialog({
                 setSubmitting(false);
               }
             }}
-            className={`px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer disabled:opacity-60 ${btnTone}`}
+            className={`px-4 py-2 rounded-lg text-white text-xs font-bold cursor-pointer disabled:opacity-60 ${btnTone}`}
           >
             {confirmLabel}
           </button>

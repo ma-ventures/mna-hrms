@@ -97,7 +97,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         disabled={!online || busy}
         onClick={() => void runSync(false)}
         title={online ? 'Pull new punches from the biometric device now' : 'The Windows node is offline'}
-        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {busy ? <RefreshCw size={14} className="animate-spin" /> : <Fingerprint size={14} />}
         {busy ? 'Syncing…' : 'Sync from Biometric'}
@@ -107,7 +107,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         disabled={!online || busy}
         onClick={() => void runSync(true)}
         title="Re-upload everything since the 1st of last month (use after adding a missing employee)"
-        className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Full resync
       </button>

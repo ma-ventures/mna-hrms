@@ -205,11 +205,11 @@ Mark Anthony Ventures`
 
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0f172a]">
           <div className="flex items-center gap-3">
-            <span className="p-2 rounded-xl bg-[#072b53]/10 dark:bg-amber-500/10 text-[#072b53] dark:text-amber-400">
+            <span className="p-2 rounded-lg bg-[#072b53]/10 dark:bg-amber-500/10 text-[#072b53] dark:text-amber-400">
               <Mail className="w-5 h-5" />
             </span>
             <div>
@@ -349,7 +349,7 @@ Mark Anthony Ventures`
               </div>
 
               {/* Collapsible Offer Letter Summary */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-2">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-2">
                 <div
                   onClick={() => setPreviewExpanded(!previewExpanded)}
                   className="flex items-center justify-between cursor-pointer select-none"
@@ -444,7 +444,7 @@ Mark Anthony Ventures`
               type="submit"
               form="send-letter-email-form"
               disabled={sending}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-50 transition-all shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-50 transition-all shadow-sm cursor-pointer"
             >
               <Send className="w-4 h-4 text-amber-400" />
               <span>{sending ? 'Attaching PDF & Sending...' : 'Send Official Email with PDF'}</span>

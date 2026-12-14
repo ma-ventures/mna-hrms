@@ -257,7 +257,7 @@ export const TrainingDocumentView: React.FC<TrainingDocumentViewProps> = ({
         </div>
       </div>
 
-      <div className="rounded-3xl border border-[#E5DDD5] bg-white p-6 shadow-xs sm:p-8">
+      <div className="rounded-lg border border-[#E5DDD5] bg-white p-6 shadow-xs sm:p-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
@@ -391,7 +391,7 @@ export const TrainingDocumentView: React.FC<TrainingDocumentViewProps> = ({
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-          <article className="rounded-3xl border border-[#E5DDD5] bg-white shadow-xs">
+          <article className="rounded-lg border border-[#E5DDD5] bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-[#F0EAE1] px-6 py-4">
               <div className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-[#8C6D37]" />

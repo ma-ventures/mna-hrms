@@ -55,7 +55,7 @@ function ProtectedRoute({
 
     if (!roleAllowed && !permAllowed) {
       const deniedView = (
-        <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-rose-200 dark:border-rose-900/50 p-8 shadow-xs max-w-lg mx-auto text-center space-y-3 mt-10">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-rose-200 dark:border-rose-900/50 p-8 shadow-xs max-w-lg mx-auto text-center space-y-3 mt-10">
           <div className="text-xs font-black uppercase tracking-widest text-rose-600">
             403 &bull; Access Denied
           </div>

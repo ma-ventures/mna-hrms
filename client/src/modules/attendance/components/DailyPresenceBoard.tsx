@@ -232,7 +232,7 @@ function Panel({
       ? 'bg-emerald-50/80 text-emerald-800 border-emerald-200/70 dark:bg-emerald-950/30 dark:text-emerald-200 dark:border-emerald-900/50'
       : 'bg-rose-50/80 text-rose-800 border-rose-200/70 dark:bg-rose-950/30 dark:text-rose-200 dark:border-rose-900/50';
   return (
-    <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col">
+    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col">
       <div className={`px-4 py-2.5 border-b flex items-center justify-between text-xs font-bold ${head}`}>
         <span className="inline-flex items-center gap-1.5">
           {icon} {title} ({count})

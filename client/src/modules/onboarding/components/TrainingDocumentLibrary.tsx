@@ -128,7 +128,7 @@ export const TrainingDocumentLibrary: React.FC<TrainingDocumentLibraryProps> = (
 
   return (
     <div className="space-y-6">
-      <div className="overflow-hidden rounded-3xl border border-[#E5DDD5] bg-white shadow-xs">
+      <div className="overflow-hidden rounded-lg border border-[#E5DDD5] bg-white shadow-xs">
         <div className="bg-gradient-to-br from-[#2D1A10] via-[#24150D] to-[#1E110A] px-6 py-7 text-[#FAF7F2] sm:px-8">
           <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">

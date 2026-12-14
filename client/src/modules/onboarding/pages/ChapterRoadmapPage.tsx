@@ -34,19 +34,19 @@ export function ChapterRoadmapPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
             <BookOpen className="h-3.5 w-3.5 text-[#B8893A]" />
             {learningChapters.length} chapters
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
             <Layers className="h-3.5 w-3.5 text-[#B8893A]" />
             {MODULE_GROUPS.length} modules
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
             <Clock3 className="h-3.5 w-3.5 text-[#B8893A]" />
             {Math.round(totalMinutes / 60)} hr guided
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E9DED2] bg-white px-3 py-2 text-[10px] font-bold text-[#6E5B4C]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#4F7F61]" />
             {INDUCTION_CONFIG.passingPercentage}% pass mark
           </span>

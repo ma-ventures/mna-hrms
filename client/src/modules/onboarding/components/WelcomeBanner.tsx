@@ -16,7 +16,7 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   const firstName = employee?.fullName ? employee.fullName.split(' ')[0] : 'Colleague';
 
   return (
-    <div className="induction-hero-surface relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:p-9">
+    <div className="induction-hero-surface relative overflow-hidden rounded-lg p-6 sm:p-8 lg:p-9">
       <div
         className="induction-hero-pattern absolute inset-0 pointer-events-none"
         style={{

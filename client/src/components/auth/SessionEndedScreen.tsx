@@ -72,7 +72,7 @@ export function SessionEndedScreen() {
       aria-describedby="session-ended-body"
       className="session-ended fixed inset-0 z-[300] flex items-center justify-center p-5 bg-slate-950/70 backdrop-blur-md"
     >
-      <div className="session-ended-card relative w-full max-w-sm overflow-hidden rounded-3xl bg-white dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-800 shadow-[0_30px_80px_-20px_rgba(2,12,27,0.6)] text-center">
+      <div className="session-ended-card relative w-full max-w-sm overflow-hidden rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200/80 dark:border-slate-800 shadow-[0_30px_80px_-20px_rgba(2,12,27,0.6)] text-center">
         <div className="h-1.5 bg-gradient-to-r from-[#072b53] via-amber-400 to-[#072b53]" />
         <div className="px-7 pt-9 pb-7">
           <div className="relative mx-auto w-20 h-20">
@@ -95,7 +95,7 @@ export function SessionEndedScreen() {
             ref={buttonRef}
             type="button"
             onClick={signIn}
-            className="mt-7 w-full py-3 rounded-xl bg-[#072b53] hover:bg-[#0a3a6e] text-white text-sm font-bold tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-[#072b53]/20 cursor-pointer transition-colors"
+            className="mt-7 w-full py-3 rounded-lg bg-[#072b53] hover:bg-[#0a3a6e] text-white text-sm font-bold tracking-wide flex items-center justify-center gap-2 shadow-lg shadow-[#072b53]/20 cursor-pointer transition-colors"
           >
             <LogIn className="w-4 h-4" /> Sign in again
           </button>

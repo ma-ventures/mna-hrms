@@ -83,10 +83,10 @@ export function AssessmentRunner({
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {/* Assessment heading */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
+      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1e3a8a] dark:bg-blue-950/50 dark:text-blue-300">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#1e3a8a] dark:bg-blue-950/50 dark:text-blue-300">
               <ClipboardCheck className="h-5 w-5" />
             </div>
             <div>
@@ -137,7 +137,7 @@ export function AssessmentRunner({
       {error && <ErrorState title="Assessment not submitted" message={error} onRetry={handleSubmit} />}
 
       {/* Question */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0f172a]">
+      <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0f172a]">
         <div className="border-b border-slate-100 px-5 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -186,7 +186,7 @@ export function AssessmentRunner({
                   role="radio"
                   aria-checked={selected}
                   onClick={() => selectAnswer(currentQuestion.id, option.key)}
-                  className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left transition ${
+                  className={`flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition ${
                     selected
                       ? 'border-[#1e3a8a] bg-blue-50/70 shadow-sm ring-1 ring-[#1e3a8a]/15 dark:border-blue-500 dark:bg-blue-950/30'
                       : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600 dark:hover:bg-slate-800'
@@ -269,7 +269,7 @@ export function AssessmentRunner({
       </section>
 
       {/* Question navigator */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f172a]">
+      <section className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0f172a]">
         <div className="flex items-center justify-between">
           <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-slate-400">
             Question navigator

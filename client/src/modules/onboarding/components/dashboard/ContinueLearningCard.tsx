@@ -29,11 +29,11 @@ export function ContinueLearningCard({ summary }: ContinueLearningCardProps) {
 
   if (!chapter) {
     return (
-      <section className="relative overflow-hidden rounded-3xl border border-[#CFE3D6] bg-[#F3F8F4] p-6 sm:p-8">
+      <section className="relative overflow-hidden rounded-lg border border-[#CFE3D6] bg-[#F3F8F4] p-6 sm:p-8">
         <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full border border-[#A9C9B4]/40" />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#4F7F61] text-white">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-[#4F7F61] text-white">
               <CheckCircle2 className="h-6 w-6" />
             </div>
             <div>
@@ -51,7 +51,7 @@ export function ContinueLearningCard({ summary }: ContinueLearningCardProps) {
           </div>
           <Link
             to="/induction/progress"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#264A34] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#356B4A]"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#264A34] px-5 py-3 text-xs font-bold text-white transition hover:bg-[#356B4A]"
           >
             View my progress
             <ArrowRight className="h-4 w-4" />
@@ -65,13 +65,13 @@ export function ContinueLearningCard({ summary }: ContinueLearningCardProps) {
   const isFinal = chapter.kind === 'final_assessment';
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-[#E7D7BE] bg-white p-5 shadow-[0_12px_40px_rgba(59,35,20,0.07)] sm:p-7">
+    <section className="relative overflow-hidden rounded-lg border border-[#E7D7BE] bg-white p-5 shadow-[0_12px_40px_rgba(59,35,20,0.07)] sm:p-7">
       <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[#F7EEDF]" />
       <div className="pointer-events-none absolute -right-4 top-6 h-24 w-24 rounded-full border border-[#E6C687]/40" />
 
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-start gap-4">
-          <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-[#3B2314] text-[#F3DFC0] shadow-[0_8px_18px_rgba(59,35,20,0.18)]">
+          <div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-lg bg-[#3B2314] text-[#F3DFC0] shadow-[0_8px_18px_rgba(59,35,20,0.18)]">
             <span className="text-[8px] font-bold uppercase tracking-[0.14em] text-[#CBB69C]">
               {isFinal ? 'Final' : 'Chapter'}
             </span>
@@ -135,7 +135,7 @@ export function ContinueLearningCard({ summary }: ContinueLearningCardProps) {
           </Link>
           <Link
             to="/induction/chapters"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[10.5px] font-bold text-[#7A6A5C] transition hover:bg-[#F8F1E7] hover:text-[#3B2314]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[10.5px] font-bold text-[#7A6A5C] transition hover:bg-[#F8F1E7] hover:text-[#3B2314]"
           >
             See all chapters
             <ArrowRight className="h-3 w-3" />

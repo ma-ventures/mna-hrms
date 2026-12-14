@@ -418,7 +418,7 @@ export function AssetsManagement() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+              <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
                 <Laptop className="w-5 h-5" />
               </span>
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -436,14 +436,14 @@ export function AssetsManagement() {
             type="button"
             disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
 
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-xs text-slate-500">
               Loading your assigned assets...
@@ -466,7 +466,7 @@ export function AssetsManagement() {
                     key={group.key}
                     type="button"
                     onClick={() => setTlEmployeeModal(group)}
-                    className="text-left rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800/80 hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md p-4 transition-all group flex flex-col justify-between gap-4"
+                    className="text-left rounded-lg border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 hover:bg-white dark:hover:bg-slate-800/80 hover:border-amber-300 dark:hover:border-amber-700 hover:shadow-md p-4 transition-all group flex flex-col justify-between gap-4"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -563,7 +563,7 @@ export function AssetsManagement() {
           onClick={() => setTlEmployeeModal(null)}
         >
           <div
-            className="w-full max-w-4xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden"
+            className="w-full max-w-4xl rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
@@ -670,7 +670,7 @@ export function AssetsManagement() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <Laptop className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -687,7 +687,7 @@ export function AssetsManagement() {
             type="button"
             disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -695,7 +695,7 @@ export function AssetsManagement() {
           <button
             type="button"
             onClick={() => setAddInventoryOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4 text-amber-400" />
             Add Asset to Inventory
@@ -738,7 +738,7 @@ export function AssetsManagement() {
       </div>
 
       {/* Filters & Table */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -911,7 +911,7 @@ export function AssetsManagement() {
       {/* Add Asset to Inventory Modal (Unassigned) */}
       {addInventoryOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1070,7 +1070,7 @@ export function AssetsManagement() {
       {/* Assign Inventory Asset Modal */}
       {assignTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 shadow-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white dark:bg-[#0f172a] z-10">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1092,7 +1092,7 @@ export function AssetsManagement() {
 
             <form onSubmit={(e) => void handleAssignSubmit(e)} className="p-6 space-y-5 text-xs">
               {employees.length > 0 && (
-                <div ref={empDropdownRef} className="relative p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div ref={empDropdownRef} className="relative p-3.5 rounded-lg bg-slate-50 border border-slate-200">
                   <label className="block font-semibold text-slate-700 mb-1.5">
                     Select Employee from Directory
                   </label>
@@ -1125,7 +1125,7 @@ export function AssetsManagement() {
                   </button>
 
                   {empDropdownOpen && (
-                    <div className="absolute left-3.5 right-3.5 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    <div className="absolute left-3.5 right-3.5 top-full z-30 mt-1.5 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
                       <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2">
                         <Search className="h-3.5 w-3.5 text-slate-400" />
                         <input
@@ -1352,7 +1352,7 @@ export function AssetsManagement() {
       {/* Update Return / Status Modal */}
       {returnTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Update Asset Status &bull; {returnTarget.assetTag}
@@ -1416,7 +1416,7 @@ export function AssetsManagement() {
       {/* Printable Report Preview Modal */}
       {previewAsset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
             <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-sm font-bold">

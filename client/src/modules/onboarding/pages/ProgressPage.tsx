@@ -41,7 +41,7 @@ export function ProgressPage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-7">
+        <section className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-7">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
             <ProgressRing
               percentage={summary.overallPercentage}
@@ -89,7 +89,7 @@ export function ProgressPage() {
           </div>
 
           <div className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-2xl border border-[#EDE4D8] bg-[#FFFCF7] p-3">
+            <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
                 Completed
               </p>
@@ -97,7 +97,7 @@ export function ProgressPage() {
                 {summary.completedChapters}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#EDE4D8] bg-[#FFFCF7] p-3">
+            <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
                 Remaining
               </p>
@@ -105,7 +105,7 @@ export function ProgressPage() {
                 {summary.remainingChapters}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#EDE4D8] bg-[#FFFCF7] p-3">
+            <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
                 Locked
               </p>
@@ -113,7 +113,7 @@ export function ProgressPage() {
                 {summary.lockedChapters}
               </p>
             </div>
-            <div className="rounded-2xl border border-[#EDE4D8] bg-[#FFFCF7] p-3">
+            <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
                 Average score
               </p>
@@ -125,7 +125,7 @@ export function ProgressPage() {
         </section>
 
         <aside className="space-y-4">
-          <section className="rounded-3xl border border-[#E9DED2] bg-white p-5">
+          <section className="rounded-lg border border-[#E9DED2] bg-white p-5">
             <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
               <Trophy className="h-3 w-3" />
               Final assessment
@@ -157,7 +157,7 @@ export function ProgressPage() {
             </Link>
           </section>
 
-          <section className="rounded-3xl border border-[#E9DED2] bg-[#FFFCF7] p-5">
+          <section className="rounded-lg border border-[#E9DED2] bg-[#FFFCF7] p-5">
             <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
               <Sparkles className="h-3 w-3" />
               Attempts saved
@@ -179,7 +179,7 @@ export function ProgressPage() {
         </aside>
       </div>
 
-      <section className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
+      <section className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
         <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
           <Target className="h-3 w-3" />
           Chapter-by-chapter progress
@@ -287,7 +287,7 @@ export function ProgressPage() {
         </div>
       </section>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#E9DED2] bg-[#FFFCF7] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-[#E9DED2] bg-[#FFFCF7] p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-2.5">
           <RotateCcw className="mt-0.5 h-4 w-4 shrink-0 text-[#9A7A45]" />
           <p className="text-[10.5px] leading-5 text-[#8A7A6C]">

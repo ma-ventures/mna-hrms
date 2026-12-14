@@ -620,7 +620,7 @@ export function LeaveManagement() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <CalendarDays className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -639,7 +639,7 @@ export function LeaveManagement() {
             type="button"
             disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -651,7 +651,7 @@ export function LeaveManagement() {
                 setFormError(null);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 text-amber-400" />
               Apply Leave
@@ -785,7 +785,7 @@ export function LeaveManagement() {
                   {[1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="animate-card-enter rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 space-y-2.5"
+                      className="animate-card-enter rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
                         <div className="h-4 w-40 rounded skeleton-shimmer" />
@@ -1024,7 +1024,7 @@ export function LeaveManagement() {
 
             {/* Selection Action Bar for Employee Leave Application */}
             {canApplyLeave && (
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 {calSelectStart ? (
                   <>
                     <div className="text-xs text-slate-700 dark:text-slate-200">
@@ -1073,7 +1073,7 @@ export function LeaveManagement() {
             )}
 
             {/* 7-Column Month Grid */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
               {canActAsHr && (
                 <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
@@ -1371,13 +1371,13 @@ export function LeaveManagement() {
       {/* Apply Leave Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
               <h2 className="text-sm font-bold text-slate-900">Apply for Leave</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1412,7 +1412,7 @@ export function LeaveManagement() {
                           if (startDate) setEndDate(startDate);
                         }
                       }}
-                      className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                      className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
                         leaveType === opt.key
                           ? 'bg-[#072b53] border-[#072b53] text-white shadow-xs'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -1520,7 +1520,7 @@ export function LeaveManagement() {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                   <div className="flex items-center justify-between mb-2">
                     <button
                       type="button"
@@ -1654,7 +1654,7 @@ export function LeaveManagement() {
               </div>
 
               {holidaysInSelectedRange.length > 0 && requestedDays > 0 && (
-                <div className="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 px-3.5 py-2 rounded-xl">
+                <div className="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 px-3.5 py-2 rounded-lg">
                   Skipped holiday(s):{' '}
                   <strong>
                     {holidaysInSelectedRange
@@ -1666,13 +1666,13 @@ export function LeaveManagement() {
               )}
 
               {isNonWorkingSelection && (
-                <div className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-2.5 rounded-xl">
+                <div className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-2.5 rounded-lg">
                   Selected date(s) fall on a Company Holiday or Weekly Off — no leave application is required.
                 </div>
               )}
 
               {requestedDays > 0 && (
-                <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3.5 py-2 rounded-xl">
+                <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3.5 py-2 rounded-lg">
                   {leaveType === 'HALF_DAY'
                     ? `Total Duration: ${requestedDays} ${requestedDays === 1 ? 'day' : 'days'} (${requestedDays * 0.5} day salary deduction)`
                     : leaveType === 'WFH'
@@ -1697,7 +1697,7 @@ export function LeaveManagement() {
                   }
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
                   After you submit, your Team Lead approves first and then HR. You get a notification at each step.
@@ -1708,14 +1708,14 @@ export function LeaveManagement() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || isNonWorkingSelection}
-                  className="px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {submitting ? 'Submitting...' : 'Submit Request'}
                 </button>
@@ -1727,7 +1727,7 @@ export function LeaveManagement() {
       {/* Day Leave Details Modal (TL / HR / Super Admin) */}
       {dayModalData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -1833,7 +1833,7 @@ export function LeaveManagement() {
           onClick={() => setHolidayModalDate(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1958,7 +1958,7 @@ export function LeaveManagement() {
           onClick={() => setDayInfoModal(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-3"
+            className="w-full max-w-sm rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
