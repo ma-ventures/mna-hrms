@@ -104,7 +104,7 @@ export function TodayPunchesCard({
   const total = useTotalToday(mine);
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+    <div className="flex-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
           <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
@@ -160,7 +160,7 @@ export function TodayPunchesCard({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto -mx-1 px-1">
+        <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
           {sorted.slice(0, 25).map((r) => (
             <div key={r.id} className="py-2 flex items-center justify-between gap-3 text-xs">
               <div className="min-w-0">
@@ -186,7 +186,7 @@ export function TodayPunchesCard({
         </div>
       )}
 
-      <p className="text-[10px] text-slate-400">
+      <p className="text-[10px] text-slate-400 shrink-0 mt-auto">
         {showSyncStatus && sync?.lastSync?.finishedAt
           ? `Biometric last synced ${timeLabel(sync.lastSync.finishedAt)}${sync.online ? '' : ' · node offline'}. `
           : ''}

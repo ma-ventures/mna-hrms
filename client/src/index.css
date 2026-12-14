@@ -97,20 +97,115 @@ html, body {
   color: #f1f5f9;
 }
 
-/* Custom slim modern scrollbars */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+/* No scrollbars are drawn anywhere in the app. Content still moves with the
+   mouse wheel, trackpad, touch and keyboard, so nothing becomes unreachable. */
+* {
+  scrollbar-width: none; /* Firefox, and Chrome/Edge 121+ */
+  -ms-overflow-style: none; /* old Edge */
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+*::-webkit-scrollbar {
+  display: none; /* Chrome, Edge, Safari */
+  width: 0;
+  height: 0;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 9999px;
+
+/* ==========================================================
+   Sidebar fits the screen height: it never scrolls.
+   Sizes scale with the viewport height so every item stays visible.
+   ========================================================== */
+
+/* Shared height for the sidebar brand row and the top navbar. */
+.app-topbar-h {
+  height: clamp(52px, 8vh, 64px);
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.6);
+/* Section wrappers are flattened so titles and items share one column:
+   items then grow to fill the free height (whatever the role's item count)
+   and shrink on short screens, so the menu always fits. */
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1px, 0.4vh, 4px);
+  padding-block: clamp(6px, 1.4vh, 16px);
+  overflow-y: hidden;
+  min-height: 0;
+}
+.sidebar-section {
+  display: contents;
+}
+.sidebar-section-gap {
+  flex: 0 0 clamp(2px, 1.1vh, 14px);
+}
+.sidebar-section:first-child .sidebar-section-gap {
+  display: none;
+}
+.sidebar-section-title {
+  flex: 0 0 auto;
+  margin-bottom: clamp(1px, 0.4vh, 4px);
+  line-height: 1.2;
+}
+.sidebar-item {
+  flex: 1 1 0;
+  min-height: 26px;
+  max-height: 46px;
+}
+.sidebar-footer {
+  padding: clamp(6px, 1.2vh, 12px);
+  gap: clamp(4px, 0.9vh, 8px);
+}
+.sidebar-profile {
+  padding: clamp(5px, 1vh, 10px);
+}
+
+/* Only on very short windows (e.g. a phone held sideways) can the menu move,
+   still with no scrollbar drawn, so the last items are never cut off. */
+@media (max-height: 580px) {
+  .sidebar-nav {
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sidebar-nav::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ==========================================================
+   Dashboard: one screen tall on desktop, nothing scrolls.
+   ========================================================== */
+
+/* A list that shows only the rows that fit: rows that would overflow wrap
+   into a hidden second column instead of being cut in half or scrolled. */
+.fit-list {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow: hidden;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.fit-list > * {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1280px) {
+  /* Main area height: screen minus the top bar and the page padding (2rem x 2). */
+  .dashboard-fit {
+    height: calc(100dvh - clamp(52px, 8vh, 64px) - 4rem);
+    overflow: hidden;
+  }
+  .dashboard-fit-row {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+/* Below desktop width the page stacks and scrolls normally; lists are
+   not clipped there. */
+@media (max-width: 1279px) {
+  .fit-list {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
 }
 
 /* LMS Shared Utility Classes */

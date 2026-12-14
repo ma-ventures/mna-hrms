@@ -175,7 +175,7 @@ export function Dashboard() {
       }
       grouped.push({ id: h.id, title: h.title, startDate: d, endDate: d });
     }
-    return grouped.slice(0, 4);
+    return grouped.slice(0, 10);
   }, [holidays]);
   const internsList = useMemo(
     () =>
@@ -415,12 +415,382 @@ export function Dashboard() {
     ];
   })();
 
+  // Where each number card leads when clicked.
+  const kpiPaths: Record<string, string> = {
+    'Active Headcount': '/employees',
+    'Monthly Payroll Liability': '/payroll',
+    'Open Actions': '/leave?status=PENDING',
+    'Upcoming Holidays': '/leave?tab=calendar',
+    'Pending Leave Approvals': '/leave?status=PENDING',
+    'Pending KYC Docs': '/employees',
+    'Pending Letters Dispatch': '/letters',
+    'Active Interns': '/employees',
+    'New Joiners (14d)': '/employees',
+    'Pending KYC': '/employees',
+    'Available Assets': '/assets',
+    'Letter Dispatch Queue': '/letters',
+    'Team Strength': '/attendance',
+    'On Leave Today': '/leave',
+    'Pending Team Leaves': '/leave?status=PENDING',
+    'Team Assigned Assets': '/assets',
+    'Work Schedule': '/attendance',
+    'Approved Leaves': '/leave',
+    'Assigned Assets': '/assets',
+    'Next Holiday': '/leave?tab=calendar',
+  };
+
+  const todayStr = istToday();
+  const outToday = leaves.filter(
+    (l) =>
+      l.status === 'APPROVED' &&
+      String(l.startDate).slice(0, 10) <= todayStr &&
+      String(l.endDate).slice(0, 10) >= todayStr,
+  );
+  const pendingLetters = letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED');
+  const fmtDate = (d: string) => d.split('-').reverse().join('-');
+
+  const cardCls =
+    'rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0';
+  const cardTitleCls = 'text-sm font-bold text-slate-900 dark:text-white';
+  const linkCls =
+    'text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline cursor-pointer shrink-0';
+  const emptyCls = 'text-xs text-slate-500 py-6 text-center w-full';
+
+  const holidaysCard = (
+    <div className={`${cardCls} flex-1`}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className={cardTitleCls}>Company Holidays</h2>
+        <button type="button" onClick={() => navigate('/leave?tab=calendar')} className={linkCls}>
+          Calendar <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {upcomingHolidays.length === 0 ? (
+        <p className={emptyCls}>No upcoming holidays announced.</p>
+      ) : (
+        <div className="fit-list gap-2">
+          {upcomingHolidays.map((h) => (
+            <div
+              key={h.id}
+              className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-2"
+            >
+              <span className="text-xs font-semibold text-purple-950 dark:text-purple-200 truncate">{h.title}</span>
+              <span className="text-[11px] font-mono font-bold text-purple-700 dark:text-purple-400 shrink-0">
+                {h.endDate !== h.startDate ? `${fmtDate(h.startDate)} – ${fmtDate(h.endDate)}` : fmtDate(h.startDate)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  const monthlyAttendanceCard = (() => {
+    if (activeScope !== 'EMPLOYEE') return null;
+    const presentCount = myAttendance.filter((r) => r.status === 'PRESENT').length;
+    const now = new Date();
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const approvedThisMonth = leaves.filter(
+      (l) =>
+        l.userId === user.id &&
+        l.status === 'APPROVED' &&
+        (String(l.startDate).startsWith(monthPrefix) || String(l.endDate).startsWith(monthPrefix)),
+    );
+    const wfhCount = Math.max(
+      myAttendance.filter((r) => r.status === 'WFH').length,
+      approvedThisMonth.filter((l) => l.leaveType === 'WFH').reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
+    );
+    const halfDayCount = Math.max(
+      myAttendance.filter((r) => r.status === 'HALF_DAY').length,
+      approvedThisMonth
+        .filter((l) => l.leaveType === 'HALF_DAY')
+        .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
+    );
+    const approvedLopDaysThisMonth = approvedThisMonth
+      .filter((l) => l.leaveType !== 'WFH' && l.leaveType !== 'HALF_DAY')
+      .reduce((sum, l) => sum + Number(l.totalDays || 1), 0);
+    // Approved leave only; days with no punch are not counted as leave.
+    const leaveCount = Math.max(
+      myAttendance.filter((r) => r.status === 'LOP' || r.status === 'ON_LEAVE').length,
+      approvedLopDaysThisMonth,
+    );
+    const monthLabel = now.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+    const stats = [
+      { label: 'Present', value: presentCount, cls: 'bg-emerald-50/80 border-emerald-200/70 text-emerald-700', num: 'text-emerald-900' },
+      { label: 'WFH', value: wfhCount, cls: 'bg-sky-50/80 border-sky-200/70 text-sky-700', num: 'text-sky-900' },
+      { label: 'Half Day', value: halfDayCount, cls: 'bg-amber-50/80 border-amber-200/70 text-amber-700', num: 'text-amber-900' },
+      { label: 'Leave / LOP', value: leaveCount, cls: 'bg-rose-50/80 border-rose-200/70 text-rose-700', num: 'text-rose-900' },
+    ];
+    return (
+      <div className={cardCls}>
+        <div className="flex items-center justify-between">
+          <h2 className={cardTitleCls}>Monthly Attendance</h2>
+          <span className="text-[11px] font-semibold text-slate-500">{monthLabel}</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          {stats.map((s) => (
+            <div key={s.label} className={`p-3 rounded-xl border ${s.cls}`}>
+              <div className="text-[11px] font-semibold">{s.label}</div>
+              <div className={`text-lg font-bold ${s.num}`}>
+                {s.value} <span className="text-[11px] font-semibold">Days</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  })();
+
+  const mainCard = (() => {
+    if (activeScope === 'EMPLOYEE') {
+      return (
+        <div className={`${cardCls} flex-1`}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={cardTitleCls}>Recent Official Letters &amp; Documents</h2>
+            <button type="button" onClick={() => navigate('/official-letters')} className={linkCls}>
+              View All <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {letters.length === 0 ? (
+            <p className={emptyCls}>No official letters issued yet.</p>
+          ) : (
+            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+              {letters.slice(0, 15).map((l) => (
+                <div key={l.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">
+                      {l.letterType.replace(/_/g, ' ')}
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-mono truncate">{l.refNumber}</div>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                    {l.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (activeScope === 'TEAM_LEADER') {
+      const available = activeEmployees.filter(
+        (emp) => !outToday.some((l) => l.userId === emp.userId),
+      );
+      return (
+        <div className={`${cardCls} flex-1`}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={cardTitleCls}>Team Roster ({activeEmployees.length})</h2>
+            <button type="button" onClick={() => navigate('/attendance')} className={linkCls}>
+              Team Attendance <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {available.length === 0 ? (
+            <p className={emptyCls}>No team members to show.</p>
+          ) : (
+            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+              {available.slice(0, 30).map((emp) => (
+                <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">{emp.user?.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {emp.user?.employeeId} · {emp.jobTitle || 'Team Member'}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                    Present Today
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // HR roles and Super Admin: approval queue with tabs.
+    const tabs = hasTodoTab
+      ? (['TODO', 'LEAVES', 'INTERNS', 'LETTERS'] as const)
+      : (['LEAVES', 'INTERNS', 'LETTERS'] as const);
+    return (
+      <div className={`${cardCls} flex-1`}>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h2 className={cardTitleCls}>Approval Queue</h2>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {tabs.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setApprovalTab(tab)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                  queueTab === tab
+                    ? 'bg-[#072b53] text-white'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                }`}
+              >
+                {tab === 'TODO'
+                  ? `Your to-do (${todoCount})`
+                  : tab === 'LEAVES'
+                    ? `Leaves (${pendingLeaves.length})`
+                    : tab === 'INTERNS'
+                      ? `Interns (${internsList.length})`
+                      : `Letters (${pendingLettersCount})`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Mounted even when another tab is open, so the tab label keeps its count. */}
+        {hasTodoTab && (
+          <div className={queueTab === 'TODO' ? 'min-h-0 overflow-hidden' : 'hidden'}>
+            <TodoCard
+              embedded
+              scope="HR"
+              userId={user.id}
+              leaves={leaves}
+              onCount={setTodoCount}
+              kycToReview={
+                hasPermission('employees:manage_all') || hasPermission('documents:vault_all')
+                  ? kycAwaitingReviewCount
+                  : undefined
+              }
+            />
+          </div>
+        )}
+
+        {queueTab === 'LEAVES' &&
+          (pendingLeaves.length === 0 ? (
+            <p className={emptyCls}>No pending leave requests.</p>
+          ) : (
+            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+              {pendingLeaves.slice(0, 20).map((lv) => (
+                <div key={lv.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">
+                      {lv.user?.name || 'Employee'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {String(lv.startDate).slice(0, 10)} to {String(lv.endDate).slice(0, 10)} · {lv.leaveType}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/leave?tab=calendar')}
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Review
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+
+        {queueTab === 'INTERNS' &&
+          (internsList.length === 0 ? (
+            <p className={emptyCls}>No active interns.</p>
+          ) : (
+            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+              {internsList.slice(0, 20).map((intern) => (
+                <div key={intern.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">{intern.user?.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {intern.user?.employeeId} · {intern.department?.name || '—'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/employees/${intern.id}`)}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Manage PPO
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+
+        {queueTab === 'LETTERS' &&
+          (pendingLetters.length === 0 ? (
+            <p className={emptyCls}>All issued letters have been dispatched.</p>
+          ) : (
+            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+              {pendingLetters.slice(0, 20).map((l) => (
+                <div key={l.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900 dark:text-white truncate">{l.recipientName}</div>
+                    <div className="text-[11px] text-slate-500 font-mono truncate">
+                      {l.refNumber} · {l.letterType.replace(/_/g, ' ')}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/letters')}
+                    className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 text-[11px] font-semibold shrink-0 cursor-pointer"
+                  >
+                    Dispatch
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+      </div>
+    );
+  })();
+
+  const whosOutCard =
+    activeScope === 'TEAM_LEADER' ? (
+      <div className={`${cardCls} flex-1`}>
+        <div className="flex items-center justify-between">
+          <h2 className={cardTitleCls}>Who&apos;s Out Today</h2>
+          <span className="text-[11px] font-mono text-slate-500">{fmtDate(todayStr)}</span>
+        </div>
+        {outToday.length === 0 ? (
+          <p className={emptyCls}>All team members are available today.</p>
+        ) : (
+          <div className="fit-list gap-2">
+            {outToday.map((l) => {
+              const badge =
+                l.leaveType === 'HALF_DAY'
+                  ? { text: 'Half Day', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+                  : l.leaveType === 'WFH'
+                    ? { text: 'WFH', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
+                    : { text: 'Full Day', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
+              return (
+                <div
+                  key={l.id}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="font-semibold text-slate-900 dark:text-white truncate">
+                    {l.user?.name || 'Team Member'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${badge.cls}`}>
+                    {badge.text}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  const punchesCard = (
+    <TodayPunchesCard
+      personal={activeScope === 'EMPLOYEE'}
+      userId={user.id}
+      showSyncStatus={activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR'}
+    />
+  );
+
   return (
-    <div className="p-6 lg:p-8 space-y-6">
+    // On desktop the dashboard is exactly one screen tall: nothing scrolls,
+    // lists show as many whole rows as fit and "View all" opens the rest.
+    <div className="dashboard-fit flex flex-col gap-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
               Welcome back, {user.name}
             </h1>
@@ -459,425 +829,47 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Work waiting for the Team Lead, each with a button that opens it.
-          HR sees the same list as the first tab of the Operations & Approval Queue. */}
-      {activeScope === 'TEAM_LEADER' && <TodoCard scope="TEAM_LEADER" userId={user.id} leaves={leaves} />}
-
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI Grid: each card opens its page */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
         {kpiCards.map((card) => {
           const Icon = card.icon;
+          const path = kpiPaths[card.title];
           return (
-            <div
+            <button
               key={card.title}
-              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-3"
+              type="button"
+              onClick={path ? () => navigate(path) : undefined}
+              className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center gap-4 min-w-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="text-xs font-semibold text-slate-500">{card.title}</div>
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${card.accent}`}>
-                  <Icon className="w-4 h-4" />
-                </div>
+              <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${card.accent}`}>
+                <Icon className="w-5 h-5" />
               </div>
-              <div>
-                <div className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-semibold text-slate-500 truncate">{card.title}</div>
+                <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
                   {card.value}
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">{card.sub}</div>
+                <div className="text-[11px] text-slate-500 truncate" title={card.sub}>
+                  {card.sub}
+                </div>
               </div>
-            </div>
+              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
+            </button>
           );
         })}
       </div>
 
-      {/* Role-Specific Widgets */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Left Widget (2 cols) */}
-        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
-          {activeScope === 'EMPLOYEE' ? (
-            <>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Recent Official Letters &amp; Documents
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => navigate('/official-letters')}
-                  className="text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline"
-                >
-                  View All <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              {letters.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">
-                  No official letters issued yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {letters.slice(0, 5).map((l) => (
-                    <div key={l.id} className="py-3 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-white">
-                          {l.letterType.replace(/_/g, ' ')}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono">{l.refNumber}</div>
-                      </div>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {l.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : activeScope === 'TEAM_LEADER' ? (
-            <>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Team Roster ({activeEmployees.length})
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => navigate('/attendance')}
-                  className="text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline"
-                >
-                  Team Attendance <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {activeEmployees
-                  .filter((emp) => {
-                    const todayStr = istToday();
-                    return !leaves.some(
-                      (l) =>
-                        l.userId === emp.userId &&
-                        l.status === 'APPROVED' &&
-                        String(l.startDate).slice(0, 10) <= todayStr &&
-                        String(l.endDate).slice(0, 10) >= todayStr,
-                    );
-                  })
-                  .slice(0, 8)
-                  .map((emp) => (
-                    <div key={emp.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <div className="font-semibold text-slate-900 dark:text-white">
-                          {emp.user?.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {emp.user?.employeeId} · {emp.jobTitle || 'Team Member'}
-                        </div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        Present Today
-                      </span>
-                    </div>
-                  ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Operations &amp; Approval Queue
-                </h2>
-                <div className="flex items-center gap-1.5">
-                  {(hasTodoTab ? (['TODO', 'LEAVES', 'INTERNS', 'LETTERS'] as const) : (['LEAVES', 'INTERNS', 'LETTERS'] as const)).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setApprovalTab(tab)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                        queueTab === tab
-                          ? 'bg-[#072b53] text-white'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                      }`}
-                    >
-                      {tab === 'TODO'
-                        ? `Your to-do (${todoCount})`
-                        : tab === 'LEAVES'
-                          ? `Leaves (${pendingLeaves.length})`
-                          : tab === 'INTERNS'
-                            ? `Interns (${internsList.length})`
-                            : `Letters (${pendingLettersCount})`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Mounted even when another tab is open, so the tab label keeps its count. */}
-              {hasTodoTab && (
-                <div className={queueTab === 'TODO' ? '' : 'hidden'}>
-                  <TodoCard
-                    embedded
-                    scope="HR"
-                    userId={user.id}
-                    leaves={leaves}
-                    onCount={setTodoCount}
-                    kycToReview={
-                      hasPermission('employees:manage_all') || hasPermission('documents:vault_all')
-                        ? kycAwaitingReviewCount
-                        : undefined
-                    }
-                  />
-                </div>
-              )}
-
-              {queueTab === 'LEAVES' && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {pendingLeaves.length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6 text-center">
-                      No pending leave requests.
-                    </p>
-                  ) : (
-                    pendingLeaves.slice(0, 5).map((lv) => (
-                      <div key={lv.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-white">
-                            {lv.user?.name || 'Employee'}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {String(lv.startDate).slice(0, 10)} to {String(lv.endDate).slice(0, 10)} · {lv.leaveType}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => navigate('/leave?tab=calendar')}
-                          className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold"
-                        >
-                          Review
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {queueTab === 'INTERNS' && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {internsList.length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6 text-center">
-                      No active interns.
-                    </p>
-                  ) : (
-                    internsList.slice(0, 5).map((intern) => (
-                      <div key={intern.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                        <div>
-                          <div className="font-semibold text-slate-900 dark:text-white">
-                            {intern.user?.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {intern.user?.employeeId} · {intern.department?.name || '—'}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/employees/${intern.id}`)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold"
-                        >
-                          Manage PPO
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {queueTab === 'LETTERS' && (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED').length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6 text-center">
-                      All issued letters have been dispatched.
-                    </p>
-                  ) : (
-                    letters
-                      .filter((l) => !l.emailSentAt && l.status !== 'REVOKED')
-                      .slice(0, 5)
-                      .map((l) => (
-                        <div key={l.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                          <div>
-                            <div className="font-semibold text-slate-900 dark:text-white">
-                              {l.recipientName}
-                            </div>
-                            <div className="text-[11px] text-slate-500 font-mono">
-                              {l.refNumber} · {l.letterType.replace(/_/g, ' ')}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => navigate('/letters')}
-                            className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-800 border border-purple-200 text-[11px] font-semibold"
-                          >
-                            Dispatch
-                          </button>
-                        </div>
-                      ))
-                  )}
-                </div>
-              )}
-            </>
-          )}
+      {/* Widgets: fill the rest of the screen */}
+      <div className="dashboard-fit-row grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="xl:col-span-6 flex flex-col gap-5 min-h-0">
+          {activeScope === 'TEAM_LEADER' && <TodoCard scope="TEAM_LEADER" userId={user.id} leaves={leaves} />}
+          {monthlyAttendanceCard}
+          {mainCard}
         </div>
-
-        {/* Right Column: Company Holidays + Who's Out Today (Team Lead) */}
-        <div className="space-y-6">
-          <TodayPunchesCard
-            personal={activeScope === 'EMPLOYEE'}
-            userId={user.id}
-            showSyncStatus={activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR'}
-          />
-
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Company Holidays
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate('/leave?tab=calendar')}
-              className="text-xs font-semibold text-purple-700 dark:text-purple-400 hover:underline"
-            >
-              Calendar
-            </button>
-          </div>
-          {upcomingHolidays.length === 0 ? (
-            <p className="text-xs text-slate-500 py-6 text-center">
-              No upcoming holidays announced.
-            </p>
-          ) : (
-            <div className="space-y-2.5">
-              {upcomingHolidays.map((h) => (
-                <div
-                  key={h.id}
-                  className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200/70 dark:border-purple-900/50 flex items-center justify-between gap-2"
-                >
-                  <span className="text-xs font-semibold text-purple-950 dark:text-purple-200 truncate">
-                    {h.title}
-                  </span>
-                  <span className="text-[11px] font-mono font-bold text-purple-700 dark:text-purple-400 shrink-0">
-                    {h.endDate !== h.startDate
-                      ? `${h.startDate.split('-').reverse().join('-')} to ${h.endDate.split('-').reverse().join('-')}`
-                      : h.startDate.split('-').reverse().join('-')}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          </div>
-
-          {activeScope === 'EMPLOYEE' && (() => {
-            const presentCount = myAttendance.filter((r) => r.status === 'PRESENT').length;
-            const now = new Date();
-            const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            const approvedThisMonth = leaves.filter(
-              (l) =>
-                l.userId === user.id &&
-                l.status === 'APPROVED' &&
-                (String(l.startDate).startsWith(monthPrefix) ||
-                  String(l.endDate).startsWith(monthPrefix)),
-            );
-            const wfhCount = Math.max(
-              myAttendance.filter((r) => r.status === 'WFH').length,
-              approvedThisMonth
-                .filter((l) => l.leaveType === 'WFH')
-                .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
-            );
-            const halfDayCount = Math.max(
-              myAttendance.filter((r) => r.status === 'HALF_DAY').length,
-              approvedThisMonth
-                .filter((l) => l.leaveType === 'HALF_DAY')
-                .reduce((sum, l) => sum + Number(l.totalDays || 1), 0),
-            );
-            const approvedLopDaysThisMonth = approvedThisMonth
-              .filter((l) => l.leaveType !== 'WFH' && l.leaveType !== 'HALF_DAY')
-              .reduce((sum, l) => sum + Number(l.totalDays || 1), 0);
-            // Approved leave only; days with no punch are not counted as leave.
-            const leaveCount = Math.max(
-              myAttendance.filter((r) => r.status === 'LOP' || r.status === 'ON_LEAVE').length,
-              approvedLopDaysThisMonth,
-            );
-            const monthLabel = new Date().toLocaleDateString('en-IN', {
-              month: 'short',
-              year: 'numeric',
-            });
-            return (
-              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Monthly Attendance
-                  </h2>
-                  <span className="text-[11px] font-semibold text-slate-500">{monthLabel}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/70">
-                    <div className="text-[11px] text-emerald-700 font-semibold">Present</div>
-                    <div className="text-lg font-bold text-emerald-900">{presentCount} Days</div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200/70">
-                    <div className="text-[11px] text-sky-700 font-semibold">WFH</div>
-                    <div className="text-lg font-bold text-sky-900">{wfhCount} Days</div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200/70">
-                    <div className="text-[11px] text-amber-700 font-semibold">Half Day</div>
-                    <div className="text-lg font-bold text-amber-900">{halfDayCount} Days</div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-rose-50/80 border border-rose-200/70">
-                    <div className="text-[11px] text-rose-700 font-semibold">Leave / LOP</div>
-                    <div className="text-lg font-bold text-rose-900">{leaveCount} Days</div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {activeScope === 'TEAM_LEADER' && (() => {
-            const todayStr = istToday();
-            const outToday = leaves.filter(
-              (l) =>
-                l.status === 'APPROVED' &&
-                String(l.startDate).slice(0, 10) <= todayStr &&
-                String(l.endDate).slice(0, 10) >= todayStr,
-            );
-            return (
-              <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Who&apos;s Out Today
-                  </h2>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    {todayStr.split('-').reverse().join('-')}
-                  </span>
-                </div>
-                {outToday.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4 text-center">
-                    All team members are available today.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {outToday.map((l) => {
-                      const badge =
-                        l.leaveType === 'HALF_DAY'
-                          ? { text: 'Half Day', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
-                          : l.leaveType === 'WFH'
-                            ? { text: 'WFH', cls: 'bg-sky-50 text-sky-700 border-sky-200' }
-                            : { text: 'Full Day', cls: 'bg-rose-50 text-rose-700 border-rose-200' };
-                      return (
-                        <div
-                          key={l.id}
-                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <span className="font-semibold text-slate-900 dark:text-white truncate">
-                            {l.user?.name || 'Team Member'}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border shrink-0 ${badge.cls}`}>
-                            {badge.text}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+        <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">{punchesCard}</div>
+        <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">
+          {holidaysCard}
+          {whosOutCard}
         </div>
       </div>
     </div>

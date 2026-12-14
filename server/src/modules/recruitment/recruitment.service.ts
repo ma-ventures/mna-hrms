@@ -520,6 +520,20 @@ export class RecruitmentService {
       if (tl) finalTeamLeaderName = tl.name;
     }
 
+    // Everything except the confidential notes is required to verify a walk-in.
+    const finalAppliedRole = dto.appliedRole?.trim() || existing.appliedRole?.trim();
+    const finalExpectedSalary =
+      dto.expectedSalary !== undefined ? dto.expectedSalary.trim() : existing.expectedSalary?.trim();
+    const missing = [
+      !(dto.department ?? existing.department) && 'department',
+      !finalTeamLeaderId && 'team lead',
+      !finalAppliedRole && 'applied role',
+      !finalExpectedSalary && 'validated expected CTC',
+    ].filter(Boolean);
+    if (missing.length > 0) {
+      throw new BadRequestException(`Please fill in: ${missing.join(', ')}.`);
+    }
+
     const shouldForwardToHr =
       Boolean(dto.proceedToHr) && existing.status === CandidateRecruitmentStatus.REGISTERED;
 
