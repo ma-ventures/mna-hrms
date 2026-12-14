@@ -154,6 +154,9 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       notifySuccess(okMsg);
       setDetail(null);
       await load();
+      // Interview actions change candidate stages (arrived -> HR/MR round), so
+      // tell the Candidates pipeline and dashboard to refresh immediately.
+      window.dispatchEvent(new Event('hrms:new-notification'));
     } catch (err: any) {
       notifyError(err?.message || 'Action failed.');
     }
@@ -190,11 +193,11 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     <button
       type="button"
       onClick={() => setView(v)}
-      className={`h-8 px-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+      className={`h-8 px-2.5 shrink-0 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
         view === v ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
       }`}
     >
-      <Icon className="w-3.5 h-3.5" /> <span className="hidden sm:inline">{label}</span>
+      <Icon className="w-3.5 h-3.5" /> <span>{label}</span>
     </button>
   );
 
@@ -208,37 +211,49 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+      <div className="flex flex-col gap-3 items-start lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
+          <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm shrink-0">
             <CalendarClock className="w-5 h-5" />
           </span>
-          <h2 className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">{title}</h2>
-          <div className="flex items-center gap-1.5">
+          <h2 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white truncate min-w-0">{title}</h2>
+          <div className="flex items-center gap-1.5 shrink-0">
             <button type="button" onClick={() => navigate('prev')} className="h-8 w-8 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <button type="button" onClick={() => setCurrentDate(new Date())} className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
-              Today
+            <button type="button" onClick={() => setCurrentDate(new Date())} className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">
+              {view === 'month' ? 'This Month' : view === 'week' ? 'This Week' : 'Today'}
             </button>
             <button type="button" onClick={() => navigate('next')} className="h-8 w-8 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
               <ChevronRight className="w-4 h-4" />
             </button>
+            <input
+              type="date"
+              aria-label="Jump to date"
+              title="Jump to a date"
+              value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                const [y, m, d] = e.target.value.split('-').map(Number);
+                setCurrentDate(new Date(y, m - 1, d));
+              }}
+              className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            />
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1">
+        <div className="flex items-center gap-2 w-full lg:w-auto">
+          <div className="flex min-w-0 flex-1 sm:flex-none items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1 overflow-x-auto">
             {viewBtn('month', CalendarIcon, 'Month')}
             {viewBtn('week', Grid3x3, 'Week')}
             {viewBtn('day', Clock, 'Day')}
             {viewBtn('list', ListIcon, 'List')}
           </div>
-          <button type="button" onClick={() => void load()} className="h-9 w-9 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" title="Refresh">
+          <button type="button" onClick={() => void load()} className="h-9 w-9 shrink-0 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" title="Refresh">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           {canManage && (
-            <button type="button" onClick={() => openSchedule()} className="h-9 px-4 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-2">
+            <button type="button" onClick={() => openSchedule()} className="h-9 px-3 sm:px-4 shrink-0 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-2 ml-auto lg:ml-0" title="Schedule interview">
               <Plus className="w-4 h-4 text-amber-400" /> <span className="hidden sm:inline">Schedule</span>
             </button>
           )}
@@ -261,7 +276,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex flex-wrap items-center gap-1.5">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
@@ -269,7 +284,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
                 key={s}
                 type="button"
                 onClick={() => setStatusFilter((prev) => (on ? prev.filter((x) => x !== s) : [...prev, s]))}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                   on ? `${STATUS_META[s].chip} border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
@@ -277,17 +292,18 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
               </button>
             );
           })}
-          <div className="w-32">
-            <SelectDropdown
-              value={deptFilter}
-              onChange={(v) => setDeptFilter(v as 'ALL' | RecruitmentDepartment)}
-              options={[{ value: 'ALL', label: 'All depts' }, { value: 'SALES', label: 'Sales' }, { value: 'DIGITAL', label: 'Digital' }]}
-            />
-          </div>
+        </div>
+        <div className="w-full sm:w-36 shrink-0">
+          <SelectDropdown
+            value={deptFilter}
+            onChange={(v) => setDeptFilter(v as 'ALL' | RecruitmentDepartment)}
+            options={[{ value: 'ALL', label: 'All depts' }, { value: 'SALES', label: 'Sales' }, { value: 'DIGITAL', label: 'Digital' }]}
+          />
         </div>
       </div>
 
-      {/* Views */}
+      {/* Views — re-keyed on view/date so the data gently fades in */}
+      <div key={`${view}-${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`} className="animate-fade-in">
       {view === 'month' && (
         <MonthView
           currentDate={currentDate}
@@ -307,6 +323,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         <DayView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} onEmptyClick={openSchedule} />
       )}
       {view === 'list' && <ListView events={events} onEventClick={setDetail} />}
+      </div>
 
       {scheduleOpen && scheduleDefault && (
         <ScheduleModal
@@ -316,6 +333,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
           onScheduled={() => {
             setScheduleOpen(false);
             void load();
+            window.dispatchEvent(new Event('hrms:new-notification'));
           }}
         />
       )}
@@ -429,7 +447,7 @@ function MonthView({
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => onDrop(day)}
               onClick={() => onDayClick(day)}
-              className={`group relative min-h-[104px] p-1.5 rounded-xl border shadow-xs transition-colors cursor-pointer ${
+              className={`group relative min-h-[64px] sm:min-h-[104px] p-1 sm:p-1.5 rounded-lg sm:rounded-xl border shadow-xs transition-colors cursor-pointer ${
                 inMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-950/50'
               } ${
                 isToday
@@ -454,7 +472,8 @@ function MonthView({
               >
                 {day.getDate()}
               </button>
-              <div className="space-y-1">
+              {/* Full text chips on sm+ screens */}
+              <div className="hidden sm:block space-y-1">
                 {dayEvents.slice(0, MAX).map((ev) => (
                   <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact />
                 ))}
@@ -471,6 +490,17 @@ function MonthView({
                   </button>
                 )}
               </div>
+              {/* Compact status dots on mobile — tap the day to see the agenda */}
+              {dayEvents.length > 0 && (
+                <div className="sm:hidden flex flex-wrap gap-0.5 mt-0.5">
+                  {dayEvents.slice(0, 4).map((ev) => (
+                    <span key={ev.id} className={`w-1.5 h-1.5 rounded-full ${STATUS_META[ev.status].dot}`} />
+                  ))}
+                  {dayEvents.length > 4 && (
+                    <span className="text-[8px] font-bold leading-none text-slate-400">+{dayEvents.length - 4}</span>
+                  )}
+                </div>
+              )}
               {dayEvents.length > 0 && (
                 <span className="absolute top-1.5 right-1.5 text-[9px] font-bold text-slate-400 group-hover:text-[#072b53] dark:group-hover:text-amber-300">{dayEvents.length}</span>
               )}
@@ -512,6 +542,7 @@ function WeekView({
   const today = new Date();
   return (
     <div className="rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px]">
+      <div className="min-w-[640px] sm:min-w-0">
       <div className="grid grid-cols-8 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
         <div className="p-2 text-center text-[11px] font-bold text-slate-400">Time</div>
         {weekDays.map((d) => (
@@ -543,6 +574,7 @@ function WeekView({
             })}
           </div>
         ))}
+      </div>
       </div>
     </div>
   );
@@ -959,6 +991,25 @@ function ScheduleModal({
         return;
       }
       payload.candidateId = candidateId;
+
+      // If this round is ahead of where the candidate currently sits in the
+      // pipeline, offer to move them forward so they show up in that column.
+      const selected =
+        candidates.find((c) => c.id === candidateId) ||
+        nameMatches.find((c) => c.id === candidateId);
+      const ACTIVE_RANK: Record<string, number> = { REGISTERED: 0, HR_ROUND: 1, MR_ROUND: 2 };
+      const roundLabel = round === 'MR_ROUND' ? 'MR Round' : 'HR Round';
+      if (selected) {
+        const currentRank = ACTIVE_RANK[selected.status];
+        const targetRank = ACTIVE_RANK[round];
+        if (currentRank !== undefined && targetRank !== undefined && currentRank < targetRank) {
+          payload.advanceStage = window.confirm(
+            `${selected.fullName} is currently in the ${
+              selected.status === 'REGISTERED' ? 'Registered' : 'HR Round'
+            } stage.\n\nMove them to the ${roundLabel} stage in the Candidates tab?`,
+          );
+        }
+      }
     } else {
       if (!fullName.trim() || !phone.trim()) {
         notifyError('Name and phone are required.');

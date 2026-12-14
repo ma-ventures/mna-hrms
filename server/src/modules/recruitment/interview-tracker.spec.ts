@@ -74,6 +74,48 @@ describe('RecruitmentService — interview tracker', () => {
     );
   });
 
+  it('advances an active candidate forward to the round when advanceStage is set', async () => {
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.HR_ROUND });
+
+    await service.scheduleInterview(
+      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'MR_ROUND', advanceStage: true },
+      'hr-1',
+    );
+
+    expect(prisma.candidate.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'cand-1' },
+        data: { status: CandidateRecruitmentStatus.MR_ROUND },
+      }),
+    );
+    expect(auditService.log).toHaveBeenCalledWith(
+      expect.objectContaining({ actionType: 'CANDIDATE_STAGE_ADVANCED' }),
+    );
+  });
+
+  it('never moves a candidate backward or out of a terminal stage when advancing', async () => {
+    // Already SELECTED (terminal): an HR-round interview must not demote them.
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.SELECTED });
+
+    await service.scheduleInterview(
+      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'HR_ROUND', advanceStage: true },
+      'hr-1',
+    );
+
+    expect(prisma.candidate.update).not.toHaveBeenCalled();
+  });
+
+  it('does not touch the stage when advanceStage is not set', async () => {
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED });
+
+    await service.scheduleInterview(
+      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'MR_ROUND' },
+      'hr-1',
+    );
+
+    expect(prisma.candidate.update).not.toHaveBeenCalled();
+  });
+
   it('rejects scheduling with neither a candidate id nor enough details to create one', async () => {
     await expect(
       service.scheduleInterview({ scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
@@ -90,13 +132,15 @@ describe('RecruitmentService — interview tracker', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('marks arrived, stamps arrivedAt and moves a REGISTERED candidate into HR_ROUND', async () => {
+  it('marks arrived, stamps arrivedAt and moves a REGISTERED candidate into the HR round', async () => {
     prisma.interview.findUnique.mockResolvedValue({
       id: 'iv-1',
+      round: 'HR_ROUND',
       status: InterviewStatus.SCHEDULED,
       scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
       candidate: { id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED },
     });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED });
 
     await service.markArrivedAndStartHr('iv-1', 'hr-1');
 
@@ -113,13 +157,35 @@ describe('RecruitmentService — interview tracker', () => {
     );
   });
 
-  it('does not override a candidate already past REGISTERED when marking arrived', async () => {
+  it('moves a REGISTERED candidate straight to MR_ROUND when arriving for an MR-round interview', async () => {
+    prisma.interview.findUnique.mockResolvedValue({
+      id: 'iv-1b',
+      round: 'MR_ROUND',
+      status: InterviewStatus.SCHEDULED,
+      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      candidate: { id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED },
+    });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED });
+
+    await service.markArrivedAndStartHr('iv-1b', 'hr-1');
+
+    expect(prisma.candidate.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'cand-1' },
+        data: { status: CandidateRecruitmentStatus.MR_ROUND },
+      }),
+    );
+  });
+
+  it('does not override a candidate already past the arrived round', async () => {
     prisma.interview.findUnique.mockResolvedValue({
       id: 'iv-2',
+      round: 'HR_ROUND',
       status: InterviewStatus.SCHEDULED,
       scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
       candidate: { id: 'cand-2', status: CandidateRecruitmentStatus.MR_ROUND },
     });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-2', status: CandidateRecruitmentStatus.MR_ROUND });
 
     await service.markArrivedAndStartHr('iv-2', 'hr-1');
     expect(prisma.candidate.update).not.toHaveBeenCalled();
@@ -136,5 +202,59 @@ describe('RecruitmentService — interview tracker', () => {
     const updateArg = prisma.interview.update.mock.calls[0][0];
     expect(updateArg.data.status).toBe(InterviewStatus.NO_SHOW);
     expect(updateArg.data.arrivedAt).toBeUndefined();
+  });
+
+  it('logs a distinct audit action per kind of change (status / reschedule / relink)', async () => {
+    const base = {
+      id: 'iv-4',
+      candidateId: 'cand-1',
+      status: InterviewStatus.SCHEDULED,
+      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      round: 'HR_ROUND',
+      mode: 'WALK_IN',
+      interviewer: null,
+    };
+
+    // A status change -> CANDIDATE_INTERVIEW_<STATUS>
+    prisma.interview.findUnique.mockResolvedValue(base);
+    await service.updateInterview('iv-4', { status: InterviewStatus.NO_SHOW }, 'hr-1');
+    expect(auditService.log).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actionType: 'CANDIDATE_INTERVIEW_NO_SHOW' }),
+    );
+
+    // A pure reschedule -> CANDIDATE_INTERVIEW_RESCHEDULED
+    prisma.interview.findUnique.mockResolvedValue(base);
+    await service.updateInterview('iv-4', { scheduledAt: '2026-12-21T05:00:00.000Z' }, 'hr-1');
+    expect(auditService.log).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actionType: 'CANDIDATE_INTERVIEW_RESCHEDULED' }),
+    );
+
+    // Re-linking to another candidate -> CANDIDATE_INTERVIEW_RELINKED
+    prisma.interview.findUnique.mockResolvedValue(base);
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-9' });
+    await service.updateInterview('iv-4', { candidateId: 'cand-9' }, 'hr-1');
+    expect(auditService.log).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actionType: 'CANDIDATE_INTERVIEW_RELINKED' }),
+    );
+  });
+
+  it('logs CANDIDATE_STAGE_ADVANCED with an arrival reason when arrival moves a candidate forward', async () => {
+    prisma.interview.findUnique.mockResolvedValue({
+      id: 'iv-5',
+      round: 'HR_ROUND',
+      status: InterviewStatus.SCHEDULED,
+      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      candidate: { id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED },
+    });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED });
+
+    await service.markArrivedAndStartHr('iv-5', 'hr-1');
+
+    expect(auditService.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionType: 'CANDIDATE_STAGE_ADVANCED',
+        newValuePayload: expect.objectContaining({ reason: 'CANDIDATE_ARRIVED' }),
+      }),
+    );
   });
 });

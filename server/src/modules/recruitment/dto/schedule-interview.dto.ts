@@ -4,6 +4,7 @@ import {
   IsNotEmpty,
   IsEnum,
   IsOptional,
+  IsBoolean,
   IsDateString,
   IsUUID,
   ValidateIf,
@@ -76,4 +77,14 @@ export class ScheduleInterviewDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "When true, move the candidate's pipeline stage forward to match this interview's round " +
+      '(e.g. an MR-round interview moves them into the MR Round column). Only advances an ' +
+      'active earlier stage; never overrides a SELECTED or REJECTED candidate.',
+  })
+  @IsBoolean()
+  @IsOptional()
+  advanceStage?: boolean;
 }

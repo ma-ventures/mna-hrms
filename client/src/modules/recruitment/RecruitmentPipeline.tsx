@@ -51,6 +51,15 @@ const PIPELINE_COLUMNS: CandidateStatus[] = [
   'REJECTED_MR',
 ];
 
+const STAGE_DOT: Record<CandidateStatus, string> = {
+  REGISTERED: 'bg-[#072b53] dark:bg-amber-400',
+  HR_ROUND: 'bg-sky-500',
+  MR_ROUND: 'bg-indigo-500',
+  SELECTED: 'bg-emerald-500',
+  REJECTED_HR: 'bg-rose-500',
+  REJECTED_MR: 'bg-rose-500',
+};
+
 export function RecruitmentPipeline() {
   const { user } = useAuth();
   const isTeamLeader = user?.role === 'TEAM_LEADER';
@@ -64,11 +73,22 @@ export function RecruitmentPipeline() {
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedStatus = searchParams.get('status');
   const linkedDate = searchParams.get('date');
+  // Interview Tracker is the default landing tab so HR can scan the day's
+  // interviews first, then switch to Candidates. Deep links that target a
+  // candidate stage (?status=... / ?date=...) still open the Candidates tab,
+  // and ?tab=candidates forces it explicitly.
+  const tabParam = searchParams.get('tab');
   const mainTab: 'PIPELINE' | 'INTERVIEWS' =
-    searchParams.get('tab') === 'interviews' ? 'INTERVIEWS' : 'PIPELINE';
+    tabParam === 'candidates' || tabParam === 'pipeline'
+      ? 'PIPELINE'
+      : tabParam === 'interviews'
+        ? 'INTERVIEWS'
+        : linkedStatus || linkedDate
+          ? 'PIPELINE'
+          : 'INTERVIEWS';
   const setMainTab = (tab: 'PIPELINE' | 'INTERVIEWS') => {
     const next = new URLSearchParams(searchParams);
-    if (tab === 'INTERVIEWS') next.set('tab', 'interviews');
+    if (tab === 'PIPELINE') next.set('tab', 'candidates');
     else next.delete('tab');
     setSearchParams(next, { replace: true });
   };
@@ -87,6 +107,8 @@ export function RecruitmentPipeline() {
   const [searchInput, setSearchInput] = useState('');
   const searchQuery = useDebouncedValue(searchInput);
   const [viewMode, setViewMode] = useState<'KANBAN' | 'LIST'>('KANBAN');
+  // Mobile-only: show one stage's candidates at a time (no long scroll).
+  const [mobileStage, setMobileStage] = useState<CandidateStatus>('REGISTERED');
 
   // Modals
   const [drawerCandidate, setDrawerCandidate] = useState<Candidate | null>(null);
@@ -113,11 +135,18 @@ export function RecruitmentPipeline() {
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('hrms:new-notification', handleFocus);
     };
-  }, [selectedDate, isTeamLeader, user?.id, candidatePage, selectedDept, selectedStatus, searchQuery]);
+  }, [selectedDate, isTeamLeader, user?.id, candidatePage, selectedDept, selectedStatus, searchQuery, viewMode]);
 
   useEffect(() => {
     setCandidatePage(1);
   }, [selectedDate, selectedDept, selectedStatus, searchQuery]);
+
+  // Returning from the Interview Tracker sub-tab: an arrival/schedule there may
+  // have moved a candidate's stage, so reload the pipeline so it shows at once.
+  useEffect(() => {
+    if (mainTab === 'PIPELINE') void loadData(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainTab]);
 
   const loadData = async (silent = false) => {
     try {
@@ -128,6 +157,10 @@ export function RecruitmentPipeline() {
         ? { teamLeaderId: user.id, teamLeaderName: user.name }
         : undefined;
 
+      // The Kanban board groups candidates into status columns, so it needs the
+      // whole set at once — paginating to 10 would leave columns half-empty.
+      // The List view keeps real pagination.
+      const isKanban = viewMode === 'KANBAN';
       const [candsRes, statsData] = await Promise.all([
         recruitmentApi.getCandidatesPage({
           visitDate: dateParam,
@@ -135,8 +168,8 @@ export function RecruitmentPipeline() {
           department: selectedDept === 'ALL' ? undefined : selectedDept,
           status: selectedStatus === 'ALL' ? undefined : selectedStatus,
           search: searchQuery.trim() || undefined,
-          page: candidatePage,
-          limit: CANDIDATE_PAGE_SIZE,
+          page: isKanban ? 1 : candidatePage,
+          limit: isKanban ? 100 : CANDIDATE_PAGE_SIZE,
         }),
         recruitmentApi.getStats({ visitDate: dateParam, ...tlParams }),
       ]);
@@ -268,12 +301,12 @@ export function RecruitmentPipeline() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2.5 w-full sm:w-auto">
           <button
             type="button"
             disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
             title="Refresh Recruitment Data"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -284,14 +317,14 @@ export function RecruitmentPipeline() {
               <button
                 type="button"
                 onClick={() => setQrModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-xs font-bold text-[#072b53] dark:text-amber-300 hover:bg-amber-100 transition-colors cursor-pointer"
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-xs font-bold text-[#072b53] dark:text-amber-300 hover:bg-amber-100 transition-colors cursor-pointer"
               >
                 <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 Walk-In QR Code
               </button>
               <button
                 onClick={() => setAddModalOpen(true)}
-                className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
+                className="w-full sm:w-auto justify-center h-10 px-4 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
               >
                 <Plus className="w-4 h-4 text-amber-400" />
                 Register Office Walk-In
@@ -302,28 +335,28 @@ export function RecruitmentPipeline() {
       </div>
 
       {/* Top-level tabs: candidate pipeline vs interview tracker */}
-      <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold">
-        <button
-          type="button"
-          onClick={() => setMainTab('PIPELINE')}
-          className={`px-4 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors ${
-            mainTab === 'PIPELINE'
-              ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm'
-              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5" /> Pipeline
-        </button>
+      <div className="mx-auto flex w-fit max-w-full overflow-x-auto whitespace-nowrap rounded-full border-2 border-[#072b53]/30 dark:border-amber-400/40 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shadow-md ring-1 ring-black/5">
         <button
           type="button"
           onClick={() => setMainTab('INTERVIEWS')}
-          className={`px-4 py-1.5 rounded-lg flex items-center gap-1.5 transition-colors ${
+          className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-all duration-300 ease-out active:scale-95 ${
             mainTab === 'INTERVIEWS'
-              ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm'
+              ? 'bg-[#072b53] text-white dark:bg-amber-400 dark:text-slate-900 shadow-md scale-[1.04]'
               : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
           }`}
         >
           <Calendar className="w-3.5 h-3.5" /> Interview Tracker
+        </button>
+        <button
+          type="button"
+          onClick={() => setMainTab('PIPELINE')}
+          className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-all duration-300 ease-out active:scale-95 ${
+            mainTab === 'PIPELINE'
+              ? 'bg-[#072b53] text-white dark:bg-amber-400 dark:text-slate-900 shadow-md scale-[1.04]'
+              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" /> Candidates
         </button>
       </div>
 
@@ -359,32 +392,32 @@ export function RecruitmentPipeline() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 w-full sm:w-auto">
             <button
               onClick={() => setSelectedDate(todayStr)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedDate === todayStr
+              className={`h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${selectedDate === todayStr
                 ? 'bg-[#072b53] text-white'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                 }`}
             >
-              Today ({todayStr})
+              Today
             </button>
 
             <button
               onClick={() => setSelectedDate('ALL')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedDate === 'ALL'
+              className={`h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${selectedDate === 'ALL'
                 ? 'bg-[#072b53] text-white'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                 }`}
             >
-              All-Time Records
+              All Time
             </button>
 
             <input
               type="date"
               value={selectedDate === 'ALL' ? '' : selectedDate}
               onChange={(e) => setSelectedDate(e.target.value || 'ALL')}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-white"
+              className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-white w-full sm:w-auto"
             />
           </div>
         </div>
@@ -514,7 +547,7 @@ export function RecruitmentPipeline() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-4 shadow-2xs">
         <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Search Box */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 w-full sm:max-w-md">
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
@@ -526,12 +559,12 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Department Filter (Only Digital or Sales) */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
             <SelectDropdown
               value={selectedDept}
               onChange={(val) => setSelectedDept(val as any)}
-              className="w-56"
+              className="flex-1 sm:w-56"
               options={[
                 { value: 'ALL', label: 'All Departments (Digital + Sales)' },
                 { value: 'DIGITAL', label: 'Digital Department' },
@@ -541,14 +574,14 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Status Filter */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
             <Filter className="w-4 h-4 text-slate-400 shrink-0" />
             <SelectDropdown
               value={selectedStatus}
               onChange={(val) => setSelectedStatus(val)}
-              className="w-48"
+              className="flex-1 sm:w-48"
               options={[
-                { value: 'ALL', label: 'All Pipeline Stages' },
+                { value: 'ALL', label: 'All Stages' },
                 { value: 'REGISTERED', label: 'Walk-In Registered' },
                 { value: 'HR_ROUND', label: '1. In HR Round' },
                 { value: 'MR_ROUND', label: '2. In MR Round' },
@@ -589,7 +622,9 @@ export function RecruitmentPipeline() {
           PIPELINE VIEW: KANBAN OR TABLE
           ==================================================== */}
       {viewMode === 'KANBAN' ? (
-        <div className="flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none">
+        <>
+        {/* Desktop / tablet: horizontal board */}
+        <div className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none">
           {PIPELINE_COLUMNS.map((colStatus) => {
             const colCands = filteredCandidates.filter((c) => c.status === colStatus);
             const statusConfig = STATUS_CONFIG[colStatus];
@@ -597,23 +632,12 @@ export function RecruitmentPipeline() {
             return (
               <div
                 key={colStatus}
-                className="w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border border-slate-200/80 dark:border-slate-800/80 p-3 flex flex-col max-h-[75vh]"
+                className="w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border border-slate-300 dark:border-slate-600 shadow-xs p-3 flex flex-col max-h-[75vh]"
               >
                 {/* Column Header */}
                 <div className="flex items-center justify-between px-2 py-2 mb-2">
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full ${colStatus === 'SELECTED'
-                        ? 'bg-emerald-500'
-                        : colStatus === 'REJECTED_HR' || colStatus === 'REJECTED_MR'
-                          ? 'bg-rose-500'
-                          : colStatus === 'MR_ROUND'
-                            ? 'bg-indigo-500'
-                            : colStatus === 'HR_ROUND'
-                              ? 'bg-sky-500'
-                              : 'bg-[#072b53] dark:bg-amber-400'
-                        }`}
-                    />
+                    <span className={`w-2.5 h-2.5 rounded-full ${STAGE_DOT[colStatus]}`} />
                     <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
                       {statusConfig.title}
                     </h3>
@@ -648,9 +672,59 @@ export function RecruitmentPipeline() {
             );
           })}
         </div>
+
+        {/* Mobile: pick one stage, see only its candidates — stays compact */}
+        <div className="animate-fade-in md:hidden">
+          <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
+            {PIPELINE_COLUMNS.map((colStatus) => {
+              const count = filteredCandidates.filter((c) => c.status === colStatus).length;
+              const active = mobileStage === colStatus;
+              return (
+                <button
+                  key={colStatus}
+                  type="button"
+                  onClick={() => setMobileStage(colStatus)}
+                  className={`shrink-0 snap-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                    active
+                      ? 'bg-[#072b53] text-white border-[#072b53] dark:bg-amber-400 dark:text-slate-900 dark:border-amber-400'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${active ? 'bg-white/80 dark:bg-slate-900/70' : STAGE_DOT[colStatus]}`} />
+                  {STATUS_CONFIG[colStatus].title}
+                  <span className={`text-[10px] font-black px-1.5 rounded-full ${active ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800'}`}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 space-y-3">
+            {(() => {
+              const stageCands = filteredCandidates.filter((c) => c.status === mobileStage);
+              if (stageCands.length === 0) {
+                return (
+                  <div className="p-8 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                    <p className="text-xs text-slate-400">No candidates in {STATUS_CONFIG[mobileStage].title}</p>
+                  </div>
+                );
+              }
+              return stageCands.map((candidate) => (
+                <CandidateCard
+                  key={candidate.id}
+                  candidate={candidate}
+                  canEvaluate={!isTeamLeader}
+                  canEvaluateMr={canEvaluateMr}
+                  showTeamLeader={!isTeamLeader}
+                  onOpenDetails={setDrawerCandidate}
+                  onEvaluateRound={setEvaluateCandidate}
+                />
+              ));
+            })()}
+          </div>
+        </div>
+        </>
       ) : (
         /* Tabular List View */
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
+        <div className="animate-fade-in bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">

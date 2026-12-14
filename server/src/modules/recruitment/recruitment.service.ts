@@ -1145,6 +1145,13 @@ Mark Anthony Ventures`;
       });
     }
 
+    // Optionally move the candidate's pipeline stage forward to match this
+    // round (HR decided this in the UI), so e.g. an MR-round interview surfaces
+    // them in the MR Round column of the Candidates tab.
+    if (dto.advanceStage) {
+      await this.advanceCandidateStageForRound(candidateId, created.round, actor, meta);
+    }
+
     return created;
   }
 
@@ -1226,22 +1233,48 @@ Mark Anthony Ventures`;
       include: this.interviewInclude,
     });
 
+    // Give the super-admin audit screen a precise action name for each kind of
+    // change, instead of one catch-all "updated".
+    const statusChanged = dto.status && dto.status !== existing.status;
+    const rescheduled =
+      dto.scheduledAt && new Date(dto.scheduledAt).getTime() !== existing.scheduledAt.getTime();
+    const reLinked = dto.candidateId && dto.candidateId !== existing.candidateId;
+
+    let actionType = 'CANDIDATE_INTERVIEW_UPDATED';
+    if (statusChanged) {
+      actionType = `CANDIDATE_INTERVIEW_${updated.status}`; // e.g. CANDIDATE_INTERVIEW_NO_SHOW
+    } else if (reLinked) {
+      actionType = 'CANDIDATE_INTERVIEW_RELINKED';
+    } else if (rescheduled) {
+      actionType = 'CANDIDATE_INTERVIEW_RESCHEDULED';
+    }
+
     const actor = actorUserId || (await this.resolveFallbackActorId());
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
-        actionType: 'CANDIDATE_INTERVIEW_UPDATED',
+        actionType,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
         oldValuePayload: {
           interviewId: id,
+          candidateId: existing.candidateId,
           status: existing.status,
           scheduledAt: existing.scheduledAt.toISOString(),
+          round: existing.round,
+          mode: existing.mode,
+          interviewer: existing.interviewer,
         },
         newValuePayload: {
           interviewId: id,
+          candidateId: updated.candidateId,
+          candidateCode: updated.candidate?.candidateCode ?? null,
+          candidateName: updated.candidate?.fullName ?? null,
           status: updated.status,
           scheduledAt: updated.scheduledAt.toISOString(),
+          round: updated.round,
+          mode: updated.mode,
+          interviewer: updated.interviewer,
         },
       });
     }
@@ -1250,8 +1283,12 @@ Mark Anthony Ventures`;
   }
 
   /**
-   * Mark a candidate as arrived and start their HR round: stamps the interview
-   * ARRIVED and moves a still-REGISTERED candidate into HR_ROUND.
+   * Mark a candidate as arrived for an interview: stamps the interview ARRIVED
+   * and moves the candidate into the stage matching the interview's round
+   * (forward-only). So arriving for an HR-round interview puts a still-earlier
+   * candidate in HR Round, and arriving for an MR-round interview puts them in
+   * MR Round; a candidate already at/ahead of the round, or in a terminal
+   * stage, is left where they are.
    */
   async markArrivedAndStartHr(id: string, actorUserId?: string, meta?: RequestMeta) {
     const interview = await this.prisma.interview.findUnique({
@@ -1267,14 +1304,72 @@ Mark Anthony Ventures`;
       meta,
     );
 
-    if (interview.candidate.status === CandidateRecruitmentStatus.REGISTERED) {
-      await this.prisma.candidate.update({
-        where: { id: interview.candidate.id },
-        data: { status: CandidateRecruitmentStatus.HR_ROUND },
-      });
-    }
+    const actor = actorUserId || (await this.resolveFallbackActorId());
+    await this.advanceCandidateStageForRound(
+      interview.candidate.id,
+      interview.round,
+      actor,
+      meta,
+      'CANDIDATE_ARRIVED',
+    );
 
     return updated;
+  }
+
+  /**
+   * Forward-only ranking of active pipeline stages. Terminal outcomes
+   * (SELECTED, REJECTED_HR, REJECTED_MR) are absent on purpose: a candidate in
+   * one of those is never auto-moved by scheduling an interview.
+   */
+  private static readonly ACTIVE_STAGE_RANK: Partial<Record<CandidateRecruitmentStatus, number>> = {
+    [CandidateRecruitmentStatus.REGISTERED]: 0,
+    [CandidateRecruitmentStatus.HR_ROUND]: 1,
+    [CandidateRecruitmentStatus.MR_ROUND]: 2,
+  };
+
+  /**
+   * Move a candidate into the stage matching a freshly scheduled interview
+   * round, but only as a forward step from an active earlier stage. Does
+   * nothing if the candidate is already at/ahead of the round, or has reached a
+   * terminal outcome. Writes an audit entry when it changes anything.
+   */
+  private async advanceCandidateStageForRound(
+    candidateId: string,
+    round: InterviewRoundType,
+    actorUserId?: string,
+    meta?: RequestMeta,
+    reason: 'INTERVIEW_SCHEDULED' | 'CANDIDATE_ARRIVED' = 'INTERVIEW_SCHEDULED',
+  ): Promise<void> {
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { id: candidateId },
+      select: { id: true, status: true },
+    });
+    if (!candidate) return;
+
+    const target =
+      round === InterviewRoundType.MR_ROUND
+        ? CandidateRecruitmentStatus.MR_ROUND
+        : CandidateRecruitmentStatus.HR_ROUND;
+
+    const currentRank = RecruitmentService.ACTIVE_STAGE_RANK[candidate.status];
+    const targetRank = RecruitmentService.ACTIVE_STAGE_RANK[target];
+    // Skip terminal stages (currentRank undefined) and non-forward moves.
+    if (currentRank === undefined || targetRank === undefined || currentRank >= targetRank) {
+      return;
+    }
+
+    await this.prisma.candidate.update({ where: { id: candidateId }, data: { status: target } });
+
+    if (actorUserId) {
+      await this.auditService.log({
+        actorUserId,
+        actionType: 'CANDIDATE_STAGE_ADVANCED',
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        oldValuePayload: { candidateId, status: candidate.status },
+        newValuePayload: { candidateId, status: target, reason },
+      });
+    }
   }
 
   /** Next sequential tracking code for a year, e.g. MAV/CAND/2026/0042. */

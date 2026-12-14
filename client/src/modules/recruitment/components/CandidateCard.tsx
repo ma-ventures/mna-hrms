@@ -25,7 +25,7 @@ export function CandidateCard({
   return (
     <div
       onClick={() => onOpenDetails(candidate)}
-      className="group relative bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-4 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
+      className="group relative bg-white dark:bg-[#0f172a] rounded-lg border border-slate-300 dark:border-slate-600 p-4 shadow-xs hover:shadow-md hover:border-[#072b53]/50 dark:hover:border-amber-400/50 transition-all cursor-pointer"
     >
       {/* Top Header: Candidate Name, Dept & Visit Date */}
       <div className="flex items-start justify-between gap-2">

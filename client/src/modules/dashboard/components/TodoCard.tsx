@@ -233,10 +233,14 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
         </p>
       ) : (
         <div className="divide-y divide-slate-100 dark:divide-slate-800">
-          {open.map((item) => {
+          {open.map((item, idx) => {
             const Icon = item.icon;
             return (
-              <div key={item.key} className="py-2.5 flex items-center justify-between gap-3">
+              <div
+                key={item.key}
+                className="animate-fade-in py-2.5 flex items-center justify-between gap-3"
+                style={{ animationDelay: `${idx * 60}ms` }}
+              >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4" />

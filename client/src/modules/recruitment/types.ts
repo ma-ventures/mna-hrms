@@ -56,6 +56,8 @@ export interface ScheduleInterviewPayload {
   mode?: string;
   interviewer?: string;
   notes?: string;
+  /** Move the candidate's pipeline stage forward to match this round. */
+  advanceStage?: boolean;
 }
 
 export interface UpdateInterviewPayload {
