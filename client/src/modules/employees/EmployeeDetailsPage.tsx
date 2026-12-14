@@ -295,7 +295,7 @@ export function EmployeeDetailsPage() {
           <ArrowLeft className="w-4 h-4" />
           Back to Employee Directory
         </button>
-        <div className="p-6 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+        <div className="p-6 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
           {error ?? 'Employee record could not be found.'}
         </div>
       </div>
@@ -409,17 +409,17 @@ export function EmployeeDetailsPage() {
       )}
 
       {/* Profile Hero Header */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-center gap-4">
             {employee.photoUrl ? (
               <img
                 src={employee.photoUrl}
                 alt={employee.user.name}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-sm shrink-0"
+                className="w-16 h-16 rounded-lg object-cover border-2 border-amber-400 shadow-sm shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-[#072b53] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
+              <div className="w-16 h-16 rounded-lg bg-[#072b53] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
                 {initials}
               </div>
             )}
@@ -529,7 +529,7 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && !editing && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Employment & Organization */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Building2 className="w-4 h-4 text-[#072b53]" />
               Employment &amp; Organization
@@ -590,7 +590,7 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Personal & Emergency Contact */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <UserCheck className="w-4 h-4 text-[#072b53]" />
               Personal &amp; Emergency Contact
@@ -640,7 +640,7 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Banking & Statutory KYC */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Landmark className="w-4 h-4 text-[#072b53]" />
               Banking &amp; Statutory KYC
@@ -687,7 +687,7 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && editing && (
         <form
           onSubmit={(e) => void handleSaveEdit(e)}
-          className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5"
+          className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5"
         >
           <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -946,7 +946,7 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 2: Assigned Assets */}
       {activeTab === 'assets' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-4">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Laptop className="w-4 h-4 text-[#072b53]" />
@@ -1053,8 +1053,8 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 3: Manual KYC Status */}
       {activeTab === 'vault' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-lg bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-start gap-3">
               <div
                 className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
@@ -1164,7 +1164,7 @@ export function EmployeeDetailsPage() {
           onClick={() => setConvertModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">

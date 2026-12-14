@@ -303,7 +303,7 @@ export function PayrollManagement() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <IndianRupee className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -320,7 +320,7 @@ export function PayrollManagement() {
             type="button"
             disabled={loading}
             onClick={() => void loadRuns(activeRun?.id)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -380,14 +380,14 @@ export function PayrollManagement() {
             ].map((label) => (
               <div
                 key={label}
-                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+                className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
               >
                 <div className="text-xs font-medium text-slate-500">{label}</div>
                 <div className="mt-2 h-7 w-28 rounded skeleton-shimmer" />
               </div>
             ))}
           </div>
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <tbody>
@@ -398,7 +398,7 @@ export function PayrollManagement() {
           </div>
         </div>
       ) : !activeRun ? (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
           <IndianRupee className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
             No Payroll Run for {MONTHS[month - 1]} {year}
@@ -410,7 +410,7 @@ export function PayrollManagement() {
       ) : (
         <>
           {/* State Machine & Workflow Actions */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
                 {MONTHS[activeRun.month - 1]} {activeRun.year} Cycle
@@ -563,7 +563,7 @@ export function PayrollManagement() {
           )}
 
           {/* Payslips Table */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-3">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -698,7 +698,7 @@ export function PayrollManagement() {
       {/* Edit Adjustment Modal (DRAFT only) */}
       {editingSlip && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Adjust Payslip &bull; {editingSlip.user.name}
@@ -778,7 +778,7 @@ export function PayrollManagement() {
       {/* Payslip Preview Modal */}
       {previewSlip && activeRun && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
             <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-sm font-bold">Mark Anthony Ventures &mdash; Salary Slip</h2>

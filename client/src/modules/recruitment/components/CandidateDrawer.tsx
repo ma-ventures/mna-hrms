@@ -236,7 +236,7 @@ export function CandidateDrawer({
 
           {/* HR Verification, Team Lead & Confidential Notes (Walk-In Stage) */}
           {canEvaluate && candidate.status === 'REGISTERED' && (
-            <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
+            <div className="p-4 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#072b53] dark:text-amber-300">
                   <Lock className="w-4 h-4 text-amber-600" />

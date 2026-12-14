@@ -301,7 +301,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
       {(
         <div
-          className="tour-card absolute bg-white dark:bg-[#0f172a] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
+          className="tour-card absolute bg-white dark:bg-[#0f172a] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
           style={{ ...cardStyle, width: CARD_WIDTH }}
         >
           {/* Progress, or a moving bar while the next page loads */}

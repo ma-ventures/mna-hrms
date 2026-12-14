@@ -185,7 +185,7 @@ export function EvaluateRoundModal({
               <button
                 type="button"
                 onClick={() => handleRoundChange('MR_ROUND')}
-                className={`py-3 px-4 rounded-xl border text-xs font-bold transition-all text-left flex flex-col ${
+                className={`py-3 px-4 rounded-lg border text-xs font-bold transition-all text-left flex flex-col ${
                   round === 'MR_ROUND'
                     ? 'bg-[#072b53] text-white border-[#072b53] shadow-xs'
                     : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400'

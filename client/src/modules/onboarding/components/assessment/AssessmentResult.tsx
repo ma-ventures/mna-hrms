@@ -41,7 +41,7 @@ export function AssessmentResult({
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <section
-        className={`overflow-hidden rounded-2xl border p-6 shadow-sm sm:p-8 ${
+        className={`overflow-hidden rounded-lg border p-6 shadow-sm sm:p-8 ${
           attempt.passed
             ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25'
             : 'border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25'
@@ -60,7 +60,7 @@ export function AssessmentResult({
 
             <div className="mt-3 flex items-start gap-3">
               <div
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white ${
+                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white ${
                   attempt.passed ? 'bg-emerald-600' : 'bg-amber-500'
                 }`}
               >
@@ -173,7 +173,7 @@ export function AssessmentResult({
       </section>
 
       {!attempt.passed && missedQuestions.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
           <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-amber-600 dark:text-amber-400">
             Areas to revisit
           </p>
@@ -200,7 +200,7 @@ export function AssessmentResult({
       )}
 
       {attempt.passed && nextChapter && !isFinal && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0f172a]">
+        <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0f172a]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-slate-400">

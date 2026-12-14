@@ -96,9 +96,9 @@ export function SupportPage() {
           return (
             <section
               key={card.title}
-              className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)]"
+              className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)]"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FBF5EA] text-[#9A7A45]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#FBF5EA] text-[#9A7A45]">
                 <Icon className="h-4 w-4" />
               </div>
               <h2 className="mt-3 text-[12.5px] font-extrabold text-[#3B2314]">{card.title}</h2>
@@ -116,7 +116,7 @@ export function SupportPage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
+        <section className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
           <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
             <HelpCircle className="h-3 w-3" />
             Frequently asked questions
@@ -148,7 +148,7 @@ export function SupportPage() {
         </section>
 
         <aside className="space-y-4">
-          <section className="rounded-3xl border border-[#E9DED2] bg-[#FFFCF7] p-5">
+          <section className="rounded-lg border border-[#E9DED2] bg-[#FFFCF7] p-5">
             <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
               <BookOpen className="h-3 w-3" />
               Quick links
@@ -156,28 +156,28 @@ export function SupportPage() {
             <div className="mt-3 space-y-2">
               <Link
                 to="/induction/chapters"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
               >
                 Learning chapters
                 <ArrowRight className="h-3 w-3 text-[#B8893A]" />
               </Link>
               <Link
                 to="/induction/assessments"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
               >
                 My assessments
                 <ArrowRight className="h-3 w-3 text-[#B8893A]" />
               </Link>
               <Link
                 to="/induction/progress"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
               >
                 My progress
                 <ArrowRight className="h-3 w-3 text-[#B8893A]" />
               </Link>
               <Link
                 to="/induction/reference"
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[#EFE5D9] bg-white px-3 py-2.5 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314]"
               >
                 Reference notes
                 <ArrowRight className="h-3 w-3 text-[#B8893A]" />
@@ -185,7 +185,7 @@ export function SupportPage() {
             </div>
           </section>
 
-          <section className="rounded-3xl border border-[#E9DED2] bg-white p-5">
+          <section className="rounded-lg border border-[#E9DED2] bg-white p-5">
             <div className="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
               <ShieldCheck className="h-3 w-3" />
               Assessment support

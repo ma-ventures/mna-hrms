@@ -71,7 +71,7 @@ export function VerifyIdCardPage() {
 
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl overflow-hidden">
+      <div className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl overflow-hidden">
         <div className="bg-[#072b53] px-6 py-5 text-white flex items-center justify-between">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
@@ -102,7 +102,7 @@ export function VerifyIdCardPage() {
           <div className="p-6 space-y-5">
             {/* Live Active / Inactive Status Banner */}
             <div
-              className={`rounded-xl px-4 py-3 border flex items-center gap-3 ${
+              className={`rounded-lg px-4 py-3 border flex items-center gap-3 ${
                 data.isActive
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
                   : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-300'
@@ -131,10 +131,10 @@ export function VerifyIdCardPage() {
                 <img
                   src={data.profileImage}
                   alt={data.name}
-                  className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                  className="w-16 h-16 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
                 />
               ) : (
-                <div className="w-16 h-16 rounded-2xl bg-[#072b53] text-amber-300 font-bold text-lg flex items-center justify-center shrink-0">
+                <div className="w-16 h-16 rounded-lg bg-[#072b53] text-amber-300 font-bold text-lg flex items-center justify-center shrink-0">
                   {initials}
                 </div>
               )}
@@ -153,7 +153,7 @@ export function VerifyIdCardPage() {
             </div>
 
             {/* Details */}
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-200/70 dark:divide-slate-800 text-xs">
+            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 divide-y divide-slate-200/70 dark:divide-slate-800 text-xs">
               {data.department && (
                 <div className="px-4 py-2.5 flex items-center justify-between gap-2">
                   <span className="text-slate-500 flex items-center gap-1.5">

@@ -190,11 +190,17 @@ html, body {
 
 @media (min-width: 1280px) {
   /* Main area height: screen minus the top bar and the page padding (2rem x 2). */
+  /* Never shorter than 660px, so the two chart rows stay readable on a short
+     laptop screen (the page then moves a little, with no scrollbar). */
   .dashboard-fit {
-    height: calc(100dvh - clamp(52px, 8vh, 64px) - 4rem);
+    height: max(660px, calc(100dvh - clamp(52px, 8vh, 64px) - 4rem));
     overflow: hidden;
   }
   .dashboard-fit-row {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .dashboard-fit-grid {
     flex: 1 1 0;
     min-height: 0;
   }
@@ -207,6 +213,84 @@ html, body {
     flex-wrap: nowrap;
   }
 }
+
+/* ==========================================================
+   Dashboard charts (components/charts/Charts.tsx)
+   Attendance order On time / WFH / Late / On leave and the asset set were
+   validated for colour-blind separation on the light (#fff) and dark
+   (#0f172a) card surfaces. Light yellow, magenta, aqua and orange sit below
+   3:1 contrast, so every chart shows labelled values beside its marks.
+   ========================================================== */
+:root {
+  --viz-surface: #ffffff;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-track: #f1f5f9;
+  --viz-text: #191919;
+  --viz-text-2: #666666;
+  --viz-blue: #257de0;
+  --viz-green: #008a17;
+  --viz-yellow: #f2a600;
+  --viz-magenta: #ee7fac;
+  --viz-aqua: #00b894;
+  --viz-orange: #f47230;
+  --viz-neutral: #cbd5e1;
+}
+.dark {
+  --viz-surface: #0f172a;
+  --viz-grid: #1e293b;
+  --viz-axis: #334155;
+  --viz-track: #1e293b;
+  --viz-text: #efefef;
+  --viz-text-2: #9c9c9c;
+  --viz-blue: #338ced;
+  --viz-green: #0aac23;
+  --viz-yellow: #d28e05;
+  --viz-magenta: #e24d8b;
+  --viz-aqua: #00a888;
+  --viz-orange: #e76624;
+  --viz-neutral: #475569;
+}
+.viz-axis {
+  font-size: 10px;
+  fill: var(--viz-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.viz-end-label,
+.viz-cap-label {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--viz-text);
+  font-variant-numeric: tabular-nums;
+}
+.viz-center-value {
+  font-weight: 800;
+  fill: var(--viz-text);
+}
+.viz-center-label {
+  font-size: 10px;
+  fill: var(--viz-text-2);
+}
+.viz-tooltip {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #f8fafc;
+  background: #0f172a;
+  box-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.45);
+}
+.dark .viz-tooltip {
+  background: #f8fafc;
+  color: #0f172a;
+}
+.viz-tooltip-center { transform: translate(-50%, calc(-100% - 10px)); }
+.viz-tooltip-left { transform: translate(-12px, calc(-100% - 10px)); }
+.viz-tooltip-right { transform: translate(calc(-100% + 12px), calc(-100% - 10px)); }
 
 /* LMS Shared Utility Classes */
 .lms-card {
