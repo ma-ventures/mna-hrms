@@ -30,7 +30,6 @@ import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
-import { TodayInterviewsCard } from './components/TodayInterviewsCard';
 import { TodoCard } from './components/TodoCard';
 
 export function Dashboard() {
@@ -867,13 +866,7 @@ export function Dashboard() {
           {monthlyAttendanceCard}
           {mainCard}
         </div>
-        <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">
-          {punchesCard}
-          {(activeScope === 'SUPER_ADMIN' ||
-            activeScope === 'HR_ADMIN' ||
-            activeScope === 'HR_COORDINATOR' ||
-            activeScope === 'TEAM_LEADER') && <TodayInterviewsCard />}
-        </div>
+        <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">{punchesCard}</div>
         <div className="xl:col-span-3 flex flex-col gap-5 min-h-0">
           {holidaysCard}
           {whosOutCard}

@@ -13,6 +13,7 @@ import {
   X,
   CheckCircle2,
   UserX,
+  Copy,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -128,7 +129,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
           if (deptFilter !== 'ALL' && i.candidate?.department !== deptFilter) return false;
           if (search) {
             const q = search.toLowerCase();
-            const hay = `${i.candidate?.fullName ?? ''} ${i.candidate?.appliedRole ?? ''} ${i.candidate?.phone ?? ''} ${i.notes ?? ''}`.toLowerCase();
+            const hay = `${i.candidate?.fullName ?? ''} ${i.candidate?.candidateCode ?? ''} ${i.candidate?.appliedRole ?? ''} ${i.candidate?.phone ?? ''} ${i.notes ?? ''}`.toLowerCase();
             if (!hay.includes(q)) return false;
           }
           return true;
@@ -296,7 +297,6 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
           onDragStart={setDragged}
           onDragEnd={() => setDragged(null)}
           onDrop={handleDrop}
-          onEmptyClick={openSchedule}
           onDayClick={(day) => setDayAgenda(day)}
         />
       )}
@@ -392,7 +392,6 @@ function MonthView({
   onDragStart,
   onDragEnd,
   onDrop,
-  onEmptyClick,
   onDayClick,
 }: {
   currentDate: Date;
@@ -402,7 +401,6 @@ function MonthView({
   onDragStart: (i: Interview) => void;
   onDragEnd: () => void;
   onDrop: (day: Date) => void;
-  onEmptyClick: (day: Date) => void;
   onDayClick: (day: Date) => void;
 }) {
   const first = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
@@ -430,10 +428,10 @@ function MonthView({
               key={i}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => onDrop(day)}
-              onClick={() => canManage && onEmptyClick(day)}
-              className={`group relative min-h-[104px] p-1.5 transition-colors ${
-                inMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-950/50'
-              } ${canManage ? 'cursor-pointer' : ''} hover:bg-[#072b53]/[0.045] dark:hover:bg-amber-400/5 hover:ring-1 hover:ring-inset hover:ring-[#072b53]/30 dark:hover:ring-amber-400/30`}
+              onClick={() => onDayClick(day)}
+              className={`group relative min-h-[104px] p-1.5 transition-colors cursor-pointer bg-white dark:bg-slate-900 ${
+                inMonth ? '' : 'bg-slate-50 dark:bg-slate-950/50'
+              } hover:bg-[#072b53]/[0.045] dark:hover:bg-amber-400/5 hover:ring-1 hover:ring-inset hover:ring-[#072b53]/30 dark:hover:ring-amber-400/30`}
             >
               <button
                 type="button"
@@ -709,7 +707,7 @@ function DayAgendaModal({
                       {ev.candidate?.appliedRole || ev.candidate?.department} · {ev.round === 'MR_ROUND' ? 'MR round' : 'HR round'} · {MODE_OPTIONS.find((o) => o.value === ev.mode)?.label ?? ev.mode}
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-2">
-                      {ev.candidate?.candidateCode && <span className="font-mono">{ev.candidate.candidateCode}</span>}
+                      {ev.candidate?.candidateCode && <span className="font-mono font-bold text-[#072b53] dark:text-amber-300">{ev.candidate.candidateCode}</span>}
                       {ev.candidate?.phone && <span>{ev.candidate.phone}</span>}
                     </div>
                     {ev.notes && <p className="text-[11px] text-slate-500 italic mt-1 line-clamp-2">“{ev.notes}”</p>}
@@ -775,7 +773,18 @@ function DetailModal({
             <div className="font-bold text-slate-900 dark:text-white truncate">{interview.candidate?.fullName ?? 'Candidate'}</div>
             <div className="text-xs text-slate-500 truncate">{interview.candidate?.appliedRole || interview.candidate?.department}</div>
             {interview.candidate?.candidateCode && (
-              <div className="text-[10px] font-mono text-slate-400 mt-0.5">{interview.candidate.candidateCode}</div>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard.writeText(interview.candidate!.candidateCode!);
+                  notifySuccess('Candidate code copied');
+                }}
+                title="Copy candidate code"
+                className="mt-1 inline-flex items-center gap-1 rounded bg-[#072b53]/10 dark:bg-amber-400/10 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#072b53] dark:text-amber-300 hover:bg-[#072b53]/15 dark:hover:bg-amber-400/20 transition-colors"
+              >
+                {interview.candidate.candidateCode}
+                <Copy className="w-3 h-3" />
+              </button>
             )}
           </div>
           <span className={`ml-auto px-2 py-1 rounded-md text-[11px] font-semibold ${m.chip}`}>{m.label}</span>

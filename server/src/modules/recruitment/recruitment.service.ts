@@ -230,6 +230,7 @@ export class RecruitmentService {
     if (filter?.search) {
       const searchOr = [
         { fullName: { contains: filter.search } },
+        { candidateCode: { contains: filter.search } },
         { email: { contains: filter.search } },
         { appliedRole: { contains: filter.search } },
         { phone: { contains: filter.search } },

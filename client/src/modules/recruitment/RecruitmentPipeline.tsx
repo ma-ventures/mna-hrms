@@ -164,6 +164,7 @@ export function RecruitmentPipeline() {
 
       const matchesSearch =
         c.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (c.candidateCode?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
         c.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.appliedRole.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.phone.includes(searchQuery) ||
