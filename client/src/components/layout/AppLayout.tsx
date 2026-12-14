@@ -39,7 +39,20 @@ interface NavItem {
   /** Shown only to these roles, whatever permissions the user holds. */
   roles?: UserRole[];
   hideWhenPermission?: string;
+  /** Small label on the right; 'CURRENT_MONTH' shows this month, e.g. "Dec 26". */
   badge?: string;
+}
+
+/** This month in India time as "Dec 26" (month + two-digit year). */
+function currentMonthBadge(): string {
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'short',
+    year: '2-digit',
+  }).formatToParts(new Date());
+  const month = parts.find((p) => p.type === 'month')?.value ?? '';
+  const year = parts.find((p) => p.type === 'year')?.value ?? '';
+  return `${month} ${year}`;
 }
 
 interface NavSection {
@@ -103,7 +116,7 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         path: '/payroll',
         icon: Receipt,
         permissions: ['payroll:run', 'payroll:salary_manage'],
-        badge: 'Nov 26',
+        badge: 'CURRENT_MONTH',
       },
       {
         name: 'Official Letters',
@@ -353,7 +366,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
                   const active = location.pathname === item.path;
-                  const badge = item.badge;
+                  const badge =
+                    item.badge === 'CURRENT_MONTH' ? currentMonthBadge() : item.badge;
 
                   return (
                     <button
