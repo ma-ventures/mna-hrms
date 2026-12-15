@@ -98,13 +98,14 @@ export function RecruitmentPipeline() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [stats, setStats] = useState<RecruitmentStats | null>(null);
 
-  // Filters. The page always opens on everything (all dates, all stages) so a
-  // candidate never seems to vanish: a link naming a stage (?status=HR_ROUND)
+  // Filters. The page opens on today's walk-ins; All Time or another date only
+  // when the user picks it (or a link asks for it, e.g. ?date=ALL from the
+  // to-do). All stages always show: a link naming a stage (?status=HR_ROUND)
   // only scrolls to and highlights that column, it does not hide the others.
   const linkedStage =
     linkedStatus && (PIPELINE_COLUMNS as string[]).includes(linkedStatus) ? (linkedStatus as CandidateStatus) : null;
   const [selectedDate, setSelectedDate] = useState<string>(
-    linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) ? linkedDate : 'ALL',
+    linkedDate === 'ALL' || (linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate)) ? linkedDate : todayStr,
   );
   const [selectedDept, setSelectedDept] = useState<'ALL' | RecruitmentDepartment>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
