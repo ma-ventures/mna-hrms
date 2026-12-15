@@ -18,7 +18,6 @@ describe('RecruitmentService — interview tracker', () => {
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
-      findFirst: ReturnType<typeof vi.fn>;
     };
     candidate: {
       findUnique: ReturnType<typeof vi.fn>;
@@ -39,7 +38,6 @@ describe('RecruitmentService — interview tracker', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
-        findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn((args) =>
           Promise.resolve({ id: 'iv-1', scheduledAt: new Date(args.data.scheduledAt), ...args.data }),
         ),
