@@ -168,6 +168,7 @@ export function RecruitmentPipeline() {
           department: selectedDept === 'ALL' ? undefined : selectedDept,
           status: selectedStatus === 'ALL' ? undefined : selectedStatus,
           search: searchQuery.trim() || undefined,
+          hideCancelled: true,
           page: isKanban ? 1 : candidatePage,
           limit: isKanban ? 100 : CANDIDATE_PAGE_SIZE,
         }),

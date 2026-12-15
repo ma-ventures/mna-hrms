@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
 import { RecruitmentDepartment, CandidateRecruitmentStatus } from '@prisma/client';
 
 export class CandidateFilterDto {
@@ -33,6 +33,14 @@ export class CandidateFilterDto {
   @IsString()
   @IsOptional()
   teamLeaderName?: string;
+
+  @ApiPropertyOptional({
+    description: 'Leave out walk-ins whose interview was cancelled (still at Walk-In Registered)',
+  })
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  @IsOptional()
+  hideCancelled?: boolean;
 
   @ApiPropertyOptional({ description: 'Page number (1-indexed)' })
   @Type(() => Number)

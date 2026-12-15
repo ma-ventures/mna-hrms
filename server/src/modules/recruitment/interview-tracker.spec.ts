@@ -6,7 +6,7 @@ import type { AuditService } from '../audit/audit.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
 import type { WhatsAppService } from '../notifications/whatsapp.service.js';
-import { RecruitmentService } from './recruitment.service.js';
+import { RecruitmentService, clampToOfficeHours } from './recruitment.service.js';
 
 describe('RecruitmentService — interview tracker', () => {
   let service: RecruitmentService;
@@ -16,6 +16,8 @@ describe('RecruitmentService — interview tracker', () => {
       findMany: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      deleteMany: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
     };
     candidate: {
       findUnique: ReturnType<typeof vi.fn>;
@@ -33,6 +35,8 @@ describe('RecruitmentService — interview tracker', () => {
       interview: {
         findUnique: vi.fn(),
         findMany: vi.fn().mockResolvedValue([]),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn((args) =>
           Promise.resolve({ id: 'iv-1', scheduledAt: new Date(args.data.scheduledAt), ...args.data }),
         ),
@@ -69,7 +73,7 @@ describe('RecruitmentService — interview tracker', () => {
   });
 
   it('schedules an interview for an existing candidate', async () => {
-    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1' });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [] });
 
     const result = await service.scheduleInterview(
       { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' },
@@ -84,7 +88,7 @@ describe('RecruitmentService — interview tracker', () => {
   });
 
   it('advances an active candidate forward to the round when advanceStage is set', async () => {
-    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.HR_ROUND });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [], status: CandidateRecruitmentStatus.HR_ROUND });
 
     await service.scheduleInterview(
       { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'MR_ROUND', advanceStage: true },
@@ -104,25 +108,27 @@ describe('RecruitmentService — interview tracker', () => {
 
   it('never moves a candidate backward or out of a terminal stage when advancing', async () => {
     // Already SELECTED (terminal): an HR-round interview must not demote them.
-    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.SELECTED });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [], status: CandidateRecruitmentStatus.SELECTED });
 
     await service.scheduleInterview(
       { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'HR_ROUND', advanceStage: true },
       'hr-1',
     );
 
-    expect(prisma.candidate.update).not.toHaveBeenCalled();
+    const stageChanged = prisma.candidate.update.mock.calls.some((c: any[]) => c[0]?.data?.status !== undefined);
+    expect(stageChanged).toBe(false);
   });
 
   it('does not touch the stage when advanceStage is not set', async () => {
-    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [], status: CandidateRecruitmentStatus.REGISTERED });
 
     await service.scheduleInterview(
       { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'MR_ROUND' },
       'hr-1',
     );
 
-    expect(prisma.candidate.update).not.toHaveBeenCalled();
+    const stageChanged = prisma.candidate.update.mock.calls.some((c: any[]) => c[0]?.data?.status !== undefined);
+    expect(stageChanged).toBe(false);
   });
 
   it('rejects scheduling with neither a candidate id nor enough details to create one', async () => {
@@ -227,7 +233,7 @@ describe('RecruitmentService — interview tracker', () => {
 
     // Re-linking to another candidate -> CANDIDATE_INTERVIEW_RELINKED
     prisma.interview.findUnique.mockResolvedValue(base);
-    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-9' });
+    prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-9', fullName: 'Test', interviews: [] });
     await service.updateInterview('iv-4', { candidateId: 'cand-9' }, 'hr-1');
     expect(auditService.log).toHaveBeenLastCalledWith(
       expect.objectContaining({ actionType: 'CANDIDATE_INTERVIEW_RELINKED' }),
@@ -271,6 +277,39 @@ describe('RecruitmentService — interview tracker', () => {
     });
   });
 
+  it.each([InterviewStatus.ARRIVED, InterviewStatus.DONE, InterviewStatus.CANCELLED])(
+    'refuses to reschedule an interview that is %s',
+    async (status) => {
+      prisma.interview.findUnique.mockResolvedValue({
+        id: 'iv-l',
+        candidateId: 'cand-l',
+        status,
+        scheduledAt: new Date('2026-12-14T05:00:00.000Z'),
+      });
+
+      await expect(
+        service.updateInterview('iv-l', { scheduledAt: '2026-12-16T05:00:00.000Z' }, 'hr-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.interview.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rebooks a no-show: moving it sets the interview back to SCHEDULED', async () => {
+    prisma.interview.findUnique.mockResolvedValue({
+      id: 'iv-n',
+      candidateId: 'cand-n',
+      status: InterviewStatus.NO_SHOW,
+      scheduledAt: new Date('2026-12-14T05:00:00.000Z'),
+    });
+    prisma.interview.update.mockImplementation((args: any) =>
+      Promise.resolve({ id: 'iv-n', candidateId: 'cand-n', status: InterviewStatus.NO_SHOW, ...args.data }),
+    );
+
+    await service.updateInterview('iv-n', { scheduledAt: '2026-12-16T05:00:00.000Z' }, 'hr-1');
+
+    expect(prisma.interview.update.mock.calls[0][0].data.status).toBe(InterviewStatus.SCHEDULED);
+  });
+
   it('creates a same-day WALK_IN calendar slot for a manually-registered walk-in', async () => {
     await service.createCandidate({
       fullName: 'Rohan Shi',
@@ -304,5 +343,136 @@ describe('RecruitmentService — interview tracker', () => {
 
     // Only the scheduled slot — the auto walk-in slot is suppressed.
     expect(prisma.interview.create).toHaveBeenCalledOnce();
+  });
+
+  describe('one slot per candidate', () => {
+    it('moves the existing open slot instead of creating a second one', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({
+        id: 'cand-1',
+        fullName: 'Test',
+        interviews: [{ id: 'iv-old', status: InterviewStatus.CANCELLED, scheduledAt: new Date('2026-12-14T05:00:00.000Z') }],
+      });
+      prisma.interview.update.mockImplementation((args: any) =>
+        Promise.resolve({ id: args.where.id, candidateId: 'cand-1', ...args.data }),
+      );
+
+      await service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1');
+
+      expect(prisma.interview.create).not.toHaveBeenCalled();
+      const upd = prisma.interview.update.mock.calls[0][0];
+      expect(upd.where).toEqual({ id: 'iv-old' });
+      expect(upd.data.status).toBe(InterviewStatus.SCHEDULED);
+    });
+
+    it('refuses to book a candidate who already came in for their interview', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({
+        id: 'cand-1',
+        fullName: 'Test',
+        interviews: [{ id: 'iv-done', status: InterviewStatus.DONE, scheduledAt: new Date('2026-12-14T05:00:00.000Z') }],
+      });
+
+      await expect(
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it("removes the walk-in's own slot when a booked slot is linked to them", async () => {
+      prisma.interview.findUnique.mockResolvedValue({
+        id: 'iv-booked',
+        candidateId: 'cand-phone',
+        status: InterviewStatus.SCHEDULED,
+        scheduledAt: new Date('2026-12-15T05:00:00.000Z'),
+      });
+      prisma.candidate.findUnique.mockResolvedValue({
+        id: 'cand-walkin',
+        fullName: 'Walk In',
+        interviews: [{ id: 'iv-walkin', status: InterviewStatus.SCHEDULED }],
+      });
+
+      await service.updateInterview('iv-booked', { candidateId: 'cand-walkin' }, 'hr-1');
+
+      expect(prisma.interview.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['iv-walkin'] } } });
+    });
+  });
+
+  describe('office hours (9 am - 7 pm IST)', () => {
+    it('rejects scheduling at 8 pm', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [] });
+      await expect(
+        // 14:30 UTC = 8:00 pm IST
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T14:30:00.000Z' }, 'hr-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects rescheduling to 8 am', async () => {
+      prisma.interview.findUnique.mockResolvedValue({
+        id: 'iv-1',
+        candidateId: 'cand-1',
+        status: InterviewStatus.SCHEDULED,
+        scheduledAt: new Date('2026-12-15T05:00:00.000Z'),
+      });
+      await expect(
+        // 02:30 UTC = 8:00 am IST
+        service.updateInterview('iv-1', { scheduledAt: '2026-12-16T02:30:00.000Z' }, 'hr-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('pulls times outside office hours back to 9 am / 6:30 pm the same day', () => {
+      // 01:00 UTC = 6:30 am IST → 9:00 am IST (03:30 UTC)
+      expect(clampToOfficeHours(new Date('2026-12-15T01:00:00.000Z')).toISOString()).toBe('2026-12-15T03:30:00.000Z');
+      // 15:00 UTC = 8:30 pm IST → 6:30 pm IST (13:00 UTC)
+      expect(clampToOfficeHours(new Date('2026-12-15T15:00:00.000Z')).toISOString()).toBe('2026-12-15T13:00:00.000Z');
+      // 10:30 am IST stays
+      expect(clampToOfficeHours(new Date('2026-12-15T05:00:00.000Z')).toISOString()).toBe('2026-12-15T05:00:00.000Z');
+    });
+  });
+
+  describe('no overlapping interviews', () => {
+    const taken = { scheduledAt: new Date('2026-12-16T04:30:00.000Z'), candidate: { fullName: 'Asha' } };
+
+    it('refuses to schedule into a slot someone else already has', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [] });
+      prisma.interview.findFirst.mockResolvedValue(taken);
+      await expect(
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-16T04:30:00.000Z' }, 'hr-1'),
+      ).rejects.toThrow(/Asha already has the 10:00 am slot/);
+      expect(prisma.interview.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses to reschedule onto a taken slot and checks a 30-minute window', async () => {
+      prisma.interview.findUnique.mockResolvedValue({
+        id: 'iv-1',
+        candidateId: 'cand-1',
+        status: InterviewStatus.SCHEDULED,
+        scheduledAt: new Date('2026-12-15T04:30:00.000Z'),
+      });
+      prisma.interview.findFirst.mockResolvedValue(taken);
+
+      await expect(
+        service.updateInterview('iv-1', { scheduledAt: '2026-12-16T04:45:00.000Z' }, 'hr-1'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      const where = prisma.interview.findFirst.mock.calls[0][0].where;
+      expect(where.candidateId).toEqual({ not: 'cand-1' });
+      expect(where.status.in).not.toContain(InterviewStatus.CANCELLED);
+      expect(where.scheduledAt.gt.toISOString()).toBe('2026-12-16T04:15:00.000Z');
+      expect(where.scheduledAt.lt.toISOString()).toBe('2026-12-16T05:15:00.000Z');
+      expect(prisma.interview.update).not.toHaveBeenCalled();
+    });
+  });
+
+  it('leaves walk-ins with a cancelled interview off the board when asked', async () => {
+    await service.getCandidates({ hideCancelled: true } as any);
+    const where = prisma.candidate.findMany.mock.calls[0][0].where;
+    expect(where.AND).toContainEqual({
+      NOT: {
+        status: CandidateRecruitmentStatus.REGISTERED,
+        interviews: { some: {}, every: { status: InterviewStatus.CANCELLED } },
+      },
+    });
+
+    prisma.candidate.findMany.mockClear();
+    await service.getCandidates({} as any);
+    expect(prisma.candidate.findMany.mock.calls[0][0].where.AND).toBeUndefined();
   });
 });

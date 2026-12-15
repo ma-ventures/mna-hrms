@@ -5,8 +5,10 @@ import {
   Grid3x3,
   Clock,
   List as ListIcon,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Plus,
   RefreshCw,
   Search,
@@ -20,6 +22,7 @@ import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import { recruitmentApi } from '../recruitment.api';
+import { SlotPicker, isUsableTime } from './SlotPicker';
 import type {
   Candidate,
   CandidateStatus,
@@ -34,13 +37,13 @@ type CalView = 'month' | 'week' | 'day' | 'list';
 
 const STATUS_META: Record<
   InterviewStatus,
-  { label: string; chip: string; bar: string; dot: string }
+  { label: string; chip: string; bar: string; dot: string; fg: string }
 > = {
-  SCHEDULED: { label: 'Scheduled', chip: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', bar: 'bg-sky-500', dot: 'bg-sky-500' },
-  ARRIVED: { label: 'Arrived', chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
-  NO_SHOW: { label: 'No show', chip: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300', bar: 'bg-rose-500', dot: 'bg-rose-500' },
-  DONE: { label: 'Done', chip: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300', bar: 'bg-slate-400', dot: 'bg-slate-400' },
-  CANCELLED: { label: 'Cancelled', chip: 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500', bar: 'bg-slate-300', dot: 'bg-slate-300' },
+  SCHEDULED: { label: 'Scheduled', chip: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', bar: 'bg-sky-500', dot: 'bg-sky-500', fg: 'text-white' },
+  ARRIVED: { label: 'Arrived', chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300', bar: 'bg-emerald-500', dot: 'bg-emerald-500', fg: 'text-white' },
+  NO_SHOW: { label: 'No show', chip: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300', bar: 'bg-rose-500', dot: 'bg-rose-500', fg: 'text-white' },
+  DONE: { label: 'Done', chip: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300', bar: 'bg-slate-400', dot: 'bg-slate-400', fg: 'text-white' },
+  CANCELLED: { label: 'Cancelled', chip: 'bg-rose-50 text-rose-500 dark:bg-rose-950/30 dark:text-rose-300', bar: 'bg-rose-100 dark:bg-rose-950/50', dot: 'bg-rose-200', fg: 'text-rose-600 dark:text-rose-300 line-through decoration-rose-400' },
 };
 const ALL_STATUSES: InterviewStatus[] = ['SCHEDULED', 'ARRIVED', 'NO_SHOW', 'DONE', 'CANCELLED'];
 
@@ -52,6 +55,22 @@ const MODE_OPTIONS = [
 ];
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * Only interviews that haven't happened yet can be moved. Once someone has
+ * arrived, the interview is done, or it was cancelled, the slot is history.
+ * A no-show can be moved to rebook them (the server sets it back to Scheduled).
+ */
+function canReschedule(i: { status: InterviewStatus }) {
+  return i.status === 'SCHEDULED' || i.status === 'NO_SHOW';
+}
+
+// Office hours: interviews start between 9:00 am and 7:00 pm.
+const OFFICE_HOURS_ERROR = 'Pick a time between 9:00 am and 7:00 pm.';
+function inOfficeHours(h: number, m: number) {
+  const mins = h * 60 + m;
+  return mins >= 9 * 60 && mins < 19 * 60;
+}
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -84,13 +103,16 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   // Promise-based confirm dialog (replaces the native window.confirm).
   const [confirmState, setConfirmState] = useState<ConfirmOptions | null>(null);
   const confirmResolve = useRef<((ok: boolean) => void) | undefined>(undefined);
+  // Time picked in the confirm dialog ('' = keep the current time).
+  const confirmTime = useRef('');
   const confirm = useCallback((opts: ConfirmOptions) => {
     setConfirmState(opts);
     return new Promise<boolean>((resolve) => {
       confirmResolve.current = resolve;
     });
   }, []);
-  const settleConfirm = (ok: boolean) => {
+  const settleConfirm = (ok: boolean, time = '') => {
+    confirmTime.current = time;
     confirmResolve.current?.(ok);
     confirmResolve.current = undefined;
     setConfirmState(null);
@@ -201,29 +223,48 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const handleDrop = useCallback(
     async (day: Date, hour?: number) => {
       if (!dragged || !canManage) return;
-      // Cancelled interviews are closed — they can't be rescheduled by dragging.
-      if (dragged.status === 'CANCELLED') {
+      // Interviews that already happened or were cancelled stay where they are.
+      if (!canReschedule(dragged)) {
         setDragged(null);
         return;
       }
       const orig = new Date(dragged.scheduledAt);
-      const next = new Date(day);
-      if (hour !== undefined) next.setHours(hour, 0, 0, 0);
-      else next.setHours(orig.getHours(), orig.getMinutes(), 0, 0);
       const moved = dragged;
       setDragged(null);
-      if (next.getTime() === orig.getTime()) return;
-      // Confirm before moving — rescheduling only changes the date/time, never
-      // the candidate's round or pipeline stage.
+      // Confirm before moving, with an optional new time. Left empty, only the
+      // day changes and the original time stays. Dropping on an hour row (week /
+      // day view) pre-fills that hour. Round and pipeline stage never change.
       const who = moved.candidate?.fullName ?? 'this interview';
-      const when = next.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const dayLabel = day.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
       const ok = await confirm({
         title: 'Reschedule interview?',
-        message: `Move ${who} to ${when}. Their round and pipeline stage stay the same.`,
+        message: `Move ${who} to ${dayLabel}. Their round and pipeline stage stay the same.`,
         confirmLabel: 'Reschedule',
         tone: 'primary',
+        timeField: {
+          day,
+          // Week/day drop → the hour row it landed on; month drop → keep the
+          // current time. Either is cleared by the picker if that slot is taken.
+          initial:
+            hour !== undefined
+              ? `${String(hour).padStart(2, '0')}:00`
+              : inOfficeHours(orig.getHours(), orig.getMinutes())
+                ? `${String(orig.getHours()).padStart(2, '0')}:${String(orig.getMinutes()).padStart(2, '0')}`
+                : '',
+          currentLabel: timeLabel(orig),
+          excludeCandidateId: moved.candidateId,
+        },
       });
       if (!ok) return;
+      const next = new Date(day);
+      const picked = confirmTime.current;
+      if (!isUsableTime(picked)) {
+        notifyError(OFFICE_HOURS_ERROR);
+        return;
+      }
+      const [h, m] = picked.split(':').map(Number);
+      next.setHours(h, m, 0, 0);
+      if (next.getTime() === orig.getTime()) return;
       void act(
         () => recruitmentApi.updateInterview(moved.id, { scheduledAt: next.toISOString() }),
         'Interview rescheduled.',
@@ -411,7 +452,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         <ConfirmDialog
           {...confirmState}
           onCancel={() => settleConfirm(false)}
-          onConfirm={() => settleConfirm(true)}
+          onConfirm={(time) => settleConfirm(true, time)}
         />
       )}
     </div>
@@ -428,6 +469,8 @@ type ConfirmOptions = {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'primary' | 'danger';
+  /** Slot picker for a reschedule: the day, a pre-selected time and the current time. */
+  timeField?: { day: Date; initial: string; currentLabel: string; excludeCandidateId?: string };
 };
 
 function ConfirmDialog({
@@ -436,17 +479,19 @@ function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'primary',
+  timeField,
   onCancel,
   onConfirm,
-}: ConfirmOptions & { onCancel: () => void; onConfirm: () => void }) {
+}: ConfirmOptions & { onCancel: () => void; onConfirm: (time: string) => void }) {
+  const [time, setTime] = useState(timeField?.initial ?? '');
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCancel();
-      if (e.key === 'Enter') onConfirm();
+      if (e.key === 'Enter' && !(timeField && !isUsableTime(time))) onConfirm(time);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel, onConfirm]);
+  }, [onCancel, onConfirm, time, timeField]);
 
   const confirmClasses =
     tone === 'danger'
@@ -456,7 +501,7 @@ function ConfirmDialog({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onCancel}>
       <div
-        className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0f172a] ring-1 ring-black/5 dark:ring-white/10 shadow-2xl overflow-hidden animate-modal-in"
+        className={`w-full ${timeField ? 'max-w-md' : 'max-w-sm'} rounded-2xl bg-white dark:bg-[#0f172a] ring-1 ring-black/5 dark:ring-white/10 shadow-2xl overflow-hidden animate-modal-in`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5">
@@ -469,6 +514,20 @@ function ConfirmDialog({
               <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{message}</p>
             </div>
           </div>
+          {timeField && (
+            <div className="mt-4">
+              <div className="flex items-baseline justify-between mb-1.5">
+                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Time</span>
+                <span className="text-[11px] text-slate-400">Currently {timeField.currentLabel}</span>
+              </div>
+              <SlotPicker
+                day={timeField.day}
+                value={time}
+                onChange={setTime}
+                excludeCandidateId={timeField.excludeCandidateId}
+              />
+            </div>
+          )}
         </div>
         <div className="px-5 py-3.5 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
           <button
@@ -481,8 +540,9 @@ function ConfirmDialog({
           <button
             type="button"
             autoFocus
-            onClick={onConfirm}
-            className={`px-4 py-2 rounded-lg text-xs font-bold text-white shadow-sm ${confirmClasses}`}
+            disabled={!!timeField && !isUsableTime(time)}
+            onClick={() => onConfirm(time)}
+            className={`px-4 py-2 rounded-lg text-xs font-bold text-white shadow-sm disabled:opacity-40 disabled:cursor-not-allowed ${confirmClasses}`}
           >
             {confirmLabel}
           </button>
@@ -515,7 +575,7 @@ function EventChip({
 }) {
   const m = STATUS_META[ev.status];
   const early = /^arrived early/i.test(ev.notes ?? '');
-  const canDrag = canManage && ev.status !== 'CANCELLED';
+  const canDrag = canManage && canReschedule(ev);
   return (
     <div
       draggable={canDrag}
@@ -525,8 +585,8 @@ function EventChip({
         e.stopPropagation();
         onClick(ev);
       }}
-      title={`${ev.candidate?.fullName ?? 'Candidate'} · ${timeLabel(ev.start)}${early ? ' · Arrived early' : ''}`}
-      className={`cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-semibold text-white truncate ${m.bar} ${canManage ? 'active:opacity-70' : ''} hover:brightness-110 transition`}
+      title={`${ev.candidate?.fullName ?? 'Candidate'} · ${timeLabel(ev.start)}${early ? ' · Arrived early' : ''}${canManage && !canDrag ? ' · Can\'t be moved' : ''}`}
+      className={`${canDrag ? 'cursor-grab active:cursor-grabbing active:opacity-70' : 'cursor-pointer'} rounded px-1.5 py-0.5 text-[11px] font-semibold truncate ${m.bar} ${m.fg} hover:brightness-110 transition`}
     >
       {early && <span title="Arrived early">⏱ </span>}
       {!compact && <span className="opacity-90">{timeLabel(ev.start)} · </span>}
@@ -563,9 +623,22 @@ function MonthView({
   const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   const today = new Date();
   const MAX = 3;
+  // Day whose box is opened to show every interview (so the 4th, 5th… can be dragged).
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2">
+      <p className="px-1 pb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+        <span className="hidden sm:inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>Click a day to open its full schedule · &ldquo;+ more&rdquo; expands the box to show everyone.</span>
+          <span className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />Past</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#072b53]" />Today</span>
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-400" />Upcoming</span>
+          </span>
+        </span>
+        <span className="sm:hidden">Tap a day to see its interviews.</span>
+      </p>
       <div className="grid grid-cols-7 gap-1.5 mb-1.5">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
@@ -577,21 +650,36 @@ function MonthView({
           const dayEvents = events.filter((e) => sameDay(e.start, day));
           const inMonth = day.getMonth() === currentDate.getMonth();
           const isToday = sameDay(day, today);
+          const isPast = !isToday && day < startOfDay(today);
+          const dayKey = day.toDateString();
+          const isExpanded = expandedDay === dayKey;
           const extra = dayEvents.length - MAX;
+          const visible = isExpanded ? dayEvents : dayEvents.slice(0, MAX);
           return (
             <div
               key={i}
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => onDrop(day)}
               onClick={() => onDayClick(day)}
-              className={`group relative min-h-[64px] sm:min-h-[104px] p-1 sm:p-1.5 rounded-lg sm:rounded-xl border shadow-xs transition-colors cursor-pointer ${
-                inMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-950/50'
-              } ${
+              title={dayEvents.length ? `${dayEvents.length} interview${dayEvents.length > 1 ? 's' : ''} · click to open this day` : 'Click to open this day'}
+              className={`group relative min-h-[64px] sm:min-h-[104px] p-1 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] ${
                 isToday
-                  ? 'bg-amber-50 dark:bg-amber-400/10 border-[#072b53] dark:border-amber-400 ring-1 ring-inset ring-[#072b53] dark:ring-amber-400'
-                  : 'border-slate-300 dark:border-slate-600 hover:bg-[#072b53]/[0.045] dark:hover:bg-amber-400/5 hover:border-[#072b53]/50 dark:hover:border-amber-400/50'
+                  ? 'bg-amber-50 dark:bg-amber-400/10 border-[#072b53] dark:border-amber-400 ring-1 ring-inset ring-[#072b53] dark:ring-amber-400 shadow-xs'
+                  : inMonth
+                    ? 'bg-white dark:bg-slate-900 shadow-xs border-slate-300 dark:border-slate-600 hover:bg-[#f4f7fb] dark:hover:bg-slate-800 hover:border-[#072b53]/60 dark:hover:border-amber-400/60'
+                    : // Days from the previous / next month: a grey tile so they clearly sit
+                      // behind this month's days, while the tile itself stays visible.
+                      'bg-slate-100 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800 hover:border-[#072b53]/40 dark:hover:border-amber-400/40'
               }`}
             >
+              {/* Month break: a short line before the 1st of each month. */}
+              {day.getDate() === 1 && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -left-[5px] top-2 bottom-2 w-0.5 rounded-full bg-[#072b53]/45 dark:bg-amber-400/50"
+                />
+              )}
+              <div className="mb-1 flex items-center gap-1">
               <button
                 type="button"
                 onClick={(e) => {
@@ -599,7 +687,7 @@ function MonthView({
                   onDayClick(day);
                 }}
                 title="Open this day"
-                className={`mb-1 h-6 w-6 grid place-items-center rounded-full text-xs transition-transform group-hover:scale-110 ${
+                className={`h-6 w-6 shrink-0 grid place-items-center rounded-full text-xs transition-transform group-hover:scale-110 ${
                   isToday
                     ? 'bg-[#072b53] text-white font-bold shadow-sm'
                     : inMonth
@@ -609,14 +697,34 @@ function MonthView({
               >
                 {day.getDate()}
               </button>
+              {/* Small dot (this month only): grey = already passed, blue = upcoming. */}
+              {!isToday && inMonth && (
+                <span
+                  aria-hidden
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${isPast ? 'bg-slate-300 dark:bg-slate-600' : 'bg-sky-400 dark:bg-sky-500'}`}
+                />
+              )}
+              {/* Days from the previous / next month say which month they're in. */}
+              {day.getDate() === 1 ? (
+                <span className="rounded px-1 py-px text-[9px] font-bold text-[#072b53] bg-[#072b53]/10 dark:text-amber-300 dark:bg-amber-400/10">
+                  {day.toLocaleDateString('en-IN', { month: 'short' })}
+                </span>
+              ) : (
+                !inMonth && (
+                  <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500">
+                    {day.toLocaleDateString('en-IN', { month: 'short' })}
+                  </span>
+                )
+              )}
+              </div>
               {isToday && (
                 <span className="absolute top-1 right-1 hidden sm:inline-flex items-center rounded-full bg-[#072b53] dark:bg-amber-400 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-white dark:text-slate-900 shadow-sm">
                   Today
                 </span>
               )}
               {/* Full text chips on sm+ screens */}
-              <div className="hidden sm:block space-y-1">
-                {dayEvents.slice(0, MAX).map((ev) => (
+              <div className={`hidden sm:block space-y-1 ${inMonth ? '' : 'opacity-50 group-hover:opacity-100 transition-opacity'}`}>
+                {visible.map((ev) => (
                   <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact />
                 ))}
                 {extra > 0 && (
@@ -624,17 +732,30 @@ function MonthView({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDayClick(day);
+                      setExpandedDay(isExpanded ? null : dayKey);
                     }}
-                    className="w-full inline-flex items-center justify-center gap-1 rounded-md bg-[#072b53] dark:bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-white dark:text-slate-900 shadow-sm hover:bg-[#0a3869] dark:hover:bg-amber-300 transition-colors"
+                    title={isExpanded ? 'Collapse this day' : `Click to expand and see all ${dayEvents.length} interviews`}
+                    className={`w-full inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold shadow-sm transition-colors ${
+                      isExpanded
+                        ? 'bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600'
+                        : 'bg-[#072b53] dark:bg-amber-400 text-white dark:text-slate-900 hover:bg-[#0a3869] dark:hover:bg-amber-300'
+                    }`}
                   >
-                    +{extra} more
+                    {isExpanded ? (
+                      <>
+                        Show less <ChevronUp className="w-3 h-3" />
+                      </>
+                    ) : (
+                      <>
+                        +{extra} more <ChevronDown className="w-3 h-3" />
+                      </>
+                    )}
                   </button>
                 )}
               </div>
               {/* Compact status dots on mobile — tap the day to see the agenda */}
               {dayEvents.length > 0 && (
-                <div className="sm:hidden flex flex-wrap gap-0.5 mt-0.5">
+                <div className={`sm:hidden flex flex-wrap gap-0.5 mt-0.5 ${inMonth ? '' : 'opacity-50'}`}>
                   {dayEvents.slice(0, 4).map((ev) => (
                     <span key={ev.id} className={`w-1.5 h-1.5 rounded-full ${STATUS_META[ev.status].dot}`} />
                   ))}
@@ -658,7 +779,7 @@ function MonthView({
 // Week view
 // ---------------------------------------------------------------------------
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i).slice(7, 21); // 07:00–20:00
+const HOURS = Array.from({ length: 10 }, (_, i) => i + 9); // 9 am – 6 pm rows (office hours)
 
 function WeekView({
   currentDate,
@@ -762,14 +883,14 @@ function DayView({
               {hourEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  draggable={canManage && ev.status !== 'CANCELLED'}
+                  draggable={canManage && canReschedule(ev)}
                   onDragStart={() => onDragStart(ev)}
                   onDragEnd={onDragEnd}
                   onClick={(e) => {
                     e.stopPropagation();
                     onEventClick(ev);
                   }}
-                  className={`cursor-pointer rounded-lg p-2.5 text-white ${STATUS_META[ev.status].bar} hover:brightness-110 transition`}
+                  className={`cursor-pointer rounded-lg p-2.5 ${STATUS_META[ev.status].bar} ${STATUS_META[ev.status].fg} hover:brightness-110 transition`}
                 >
                   <div className="font-semibold text-sm">{ev.candidate?.fullName ?? 'Candidate'}</div>
                   <div className="text-xs opacity-90">{ev.candidate?.appliedRole || ev.candidate?.department} · {ev.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</div>
@@ -1025,6 +1146,47 @@ function DetailModal({
     });
   };
 
+  // Reschedule from the detail view — works on phones (no drag there) and
+  // across months, where dragging can't reach.
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const [rescheduling, setRescheduling] = useState(false);
+  const [newDate, setNewDate] = useState(
+    () => `${start.getFullYear()}-${pad2(start.getMonth() + 1)}-${pad2(start.getDate())}`,
+  );
+  const [newTime, setNewTime] = useState(() =>
+    inOfficeHours(start.getHours(), start.getMinutes()) ? `${pad2(start.getHours())}:${pad2(start.getMinutes())}` : '',
+  );
+  const newDay = useMemo(() => {
+    const [y, mo, d] = newDate.split('-').map(Number);
+    return y && mo && d ? new Date(y, mo - 1, d) : null;
+  }, [newDate]);
+  const saveReschedule = async () => {
+    if (!newDay || !isUsableTime(newTime)) {
+      notifyError(OFFICE_HOURS_ERROR);
+      return;
+    }
+    const [h, mi] = newTime.split(':').map(Number);
+    const next = new Date(newDay);
+    next.setHours(h, mi, 0, 0);
+    if (next.getTime() === start.getTime()) {
+      setRescheduling(false);
+      return;
+    }
+    const who = interview.candidate?.fullName ?? 'this interview';
+    const when = next.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const ok = await confirm({
+      title: 'Reschedule interview?',
+      message: `Move ${who} to ${when}. Their round and pipeline stage stay the same.`,
+      confirmLabel: 'Reschedule',
+      tone: 'primary',
+    });
+    if (!ok) return;
+    await act(
+      () => recruitmentApi.updateInterview(interview.id, { scheduledAt: next.toISOString() }),
+      interview.status === 'NO_SHOW' ? 'Interview rebooked.' : 'Interview rescheduled.',
+    );
+  };
+
   const [linking, setLinking] = useState(false);
   const [linkCandidates, setLinkCandidates] = useState<Candidate[]>([]);
   const [linkId, setLinkId] = useState('');
@@ -1043,7 +1205,7 @@ function DetailModal({
         <span className={`absolute inset-x-0 top-0 h-1 ${m.bar}`} />
         <button type="button" onClick={onClose} className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 z-10"><X className="w-4 h-4" /></button>
         <div className="px-5 pt-6 pb-4 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
-          <div className={`h-11 w-11 shrink-0 grid place-items-center rounded-full text-white font-bold ${m.bar}`}>
+          <div className={`h-11 w-11 shrink-0 grid place-items-center rounded-full font-bold ${m.bar} ${m.fg.replace(/line-through\S*|decoration-\S+/g, '')}`}>
             {(interview.candidate?.fullName ?? 'C').trim().charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
@@ -1130,12 +1292,43 @@ function DetailModal({
             </div>
           </div>
         )}
-        {canManage && (interview.status === 'SCHEDULED' || interview.status === 'ARRIVED') && !linking && (
+        {canManage && rescheduling && (
+          <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 space-y-2 bg-slate-50/60 dark:bg-slate-950/40">
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">New date</label>
+            <input
+              type="date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs text-slate-700 dark:text-slate-200"
+            />
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 pt-1">Time</label>
+            <SlotPicker day={newDay} value={newTime} onChange={setNewTime} excludeCandidateId={interview.candidateId} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRescheduling(false)} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
+                Back
+              </button>
+              <button type="button" disabled={!isUsableTime(newTime)} onClick={() => void saveReschedule()} className="disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#072b53] text-white text-xs font-bold hover:bg-[#0a3869]">
+                <CalendarClock className="w-3.5 h-3.5" /> Save new time
+              </button>
+            </div>
+          </div>
+        )}
+        {canManage && interview.status === 'NO_SHOW' && !rescheduling && (
+          <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
+            <button type="button" onClick={() => setRescheduling(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#072b53] text-white text-xs font-bold hover:bg-[#0a3869]">
+              <CalendarClock className="w-3.5 h-3.5" /> Rebook
+            </button>
+          </div>
+        )}
+        {canManage && (interview.status === 'SCHEDULED' || interview.status === 'ARRIVED') && !linking && !rescheduling && (
           <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2">
             {scheduled && (
               <>
                 <button type="button" onClick={() => { void (async () => { if (await confirmArrival()) await act(() => recruitmentApi.markInterviewArrived(interview.id), 'Marked arrived — verify & allot a TL to start HR round.'); })(); }} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                   <CheckCircle2 className="w-3.5 h-3.5" /> Arrived
+                </button>
+                <button type="button" onClick={() => setRescheduling(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#072b53]/30 dark:border-amber-400/40 text-[#072b53] dark:text-amber-300 text-xs font-semibold hover:bg-[#072b53]/5 dark:hover:bg-amber-400/10">
+                  <CalendarClock className="w-3.5 h-3.5" /> Reschedule
                 </button>
                 <button type="button" onClick={() => setLinking(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#072b53]/30 dark:border-amber-400/40 text-[#072b53] dark:text-amber-300 text-xs font-semibold hover:bg-[#072b53]/5 dark:hover:bg-amber-400/10">
                   Link walk-in
@@ -1211,6 +1404,10 @@ function ScheduleModal({
   }, [debouncedName, mode]);
 
   const [date, setDate] = useState(defaultDay);
+  const scheduleDay = useMemo(() => {
+    const [y, mo, d] = date.split('-').map(Number);
+    return y && mo && d ? new Date(y, mo - 1, d) : null;
+  }, [date]);
   const [time, setTime] = useState(defaultHour !== undefined ? `${String(defaultHour).padStart(2, '0')}:00` : '10:00');
   const [arrangedMode, setArrangedMode] = useState('PHONE');
   const [interviewer, setInterviewer] = useState('');
@@ -1222,13 +1419,17 @@ function ScheduleModal({
   }, [mode, candidates.length]);
 
   async function submit() {
-    if (!date || !time) {
-      notifyError('Pick a date and time.');
+    if (!date || !isUsableTime(time)) {
+      notifyError('Pick a date and a free time slot.');
       return;
     }
     const scheduledAt = new Date(`${date}T${time}`);
     if (Number.isNaN(scheduledAt.getTime())) {
       notifyError('Invalid date/time.');
+      return;
+    }
+    if (!inOfficeHours(scheduledAt.getHours(), scheduledAt.getMinutes())) {
+      notifyError(OFFICE_HOURS_ERROR);
       return;
     }
     const payload: ScheduleInterviewPayload = {
@@ -1347,8 +1548,16 @@ function ScheduleModal({
           <div className="h-px bg-slate-100 dark:bg-slate-800" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label className={label}>Date *</label><input type="date" className={field} value={date} onChange={(e) => setDate(e.target.value)} /></div>
-            <div><label className={label}>Time *</label><input type="time" className={field} value={time} onChange={(e) => setTime(e.target.value)} /></div>
             <div><label className={label}>Arranged via</label><SelectDropdown value={arrangedMode} onChange={setArrangedMode} options={MODE_OPTIONS} /></div>
+            <div className="sm:col-span-2">
+              <label className={label}>Time *</label>
+              <SlotPicker
+                day={scheduleDay}
+                value={time}
+                onChange={setTime}
+                excludeCandidateId={mode === 'EXISTING' ? candidateId || undefined : undefined}
+              />
+            </div>
             <div className="sm:col-span-2 flex items-center gap-1.5 rounded-lg bg-[#072b53]/5 dark:bg-amber-400/5 border border-[#072b53]/15 dark:border-amber-400/20 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
               <Users className="w-3.5 h-3.5 text-[#072b53] dark:text-amber-400 shrink-0" />
               Candidate is added to <span className="font-bold">Walk-In Registered</span> on this date. Their round is set when they arrive and a TL is allotted.
