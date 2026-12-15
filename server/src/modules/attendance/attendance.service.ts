@@ -258,6 +258,8 @@ export class AttendanceService {
 
     const where = {
       ...scopeWhere,
+      // `team` drops the caller's own rows; an AND keeps it from widening the scope.
+      ...(query.team && !query.mine ? { AND: [{ userId: { not: currentUser.id } }] } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(dateFilter ? { attendanceDate: dateFilter } : {}),
     };

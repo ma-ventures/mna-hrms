@@ -209,7 +209,7 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
       className={
         embedded
           ? ''
-          : 'rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs'
+          : 'flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs'
       }
     >
       {!embedded && (

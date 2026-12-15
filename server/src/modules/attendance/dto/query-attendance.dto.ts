@@ -41,4 +41,13 @@ export class QueryAttendanceDto {
   @IsBoolean()
   @IsOptional()
   mine?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "Leave out the signed-in user's own records (a Team Lead's team view). Can only narrow the result.",
+  })
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  @IsOptional()
+  team?: boolean;
 }

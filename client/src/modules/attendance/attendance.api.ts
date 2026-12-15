@@ -40,6 +40,8 @@ export const attendanceApi = {
     status?: AttendanceStatus;
     /** Only my own records, even if my role can see everyone's. */
     mine?: boolean;
+    /** Leave out my own records (a Team Lead's team view). */
+    team?: boolean;
   }) =>
     httpClient.get<AttendanceMasterRecord[]>('/attendance/master', { params }),
 
@@ -47,6 +49,7 @@ export const attendanceApi = {
     startDate?: string;
     endDate?: string;
     status?: AttendanceStatus;
+    team?: boolean;
     page: number;
     limit: number;
   }) =>

@@ -113,7 +113,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/dashboard',
     optional: true,
-    find: card(label('My Punches Today', 'Team Roster', 'Operations & Approval Queue')),
+    find: card(label('My Punches Today', 'Operations & Approval Queue')),
     title: 'Today at a glance',
     text: {
       EMPLOYEE: 'Your punch-in and punch-out for today, taken from the biometric device every 15 minutes.',

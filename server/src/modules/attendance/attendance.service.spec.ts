@@ -143,6 +143,14 @@ describe('AttendanceService', () => {
       expect(prisma.attendanceMaster.findMany.mock.calls[0][0].where.userId).toBe('hr-1');
     });
 
+    it('leaves out the caller with team=true, keeping the role scope', async () => {
+      prisma.attendanceMaster.findMany.mockResolvedValue([]);
+      await service.getMasterRecords(salesRep, { startDate: '2026-12-01', endDate: '2026-12-31', team: true });
+      const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
+      expect(where.AND).toEqual([{ userId: { not: salesRep.id } }]);
+      expect(where.userId).toBe(salesRep.id);
+    });
+
     it('returns the whole requested range instead of capping at 200 rows', async () => {
       prisma.attendanceMaster.findMany.mockResolvedValue([]);
       await service.getMasterRecords(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31' });
