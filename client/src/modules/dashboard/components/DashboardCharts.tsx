@@ -12,6 +12,7 @@ import {
   LineChart,
   MonthCalendar,
   fmtInt,
+  useHoverTip,
   type BarRow,
   type CalendarDay,
 } from '../../../components/charts/Charts';
@@ -221,51 +222,138 @@ export function AttendanceTrendCard({
 }
 
 /* ------------------------------------------------------------------ */
-/* Team, last 7 days (stacked columns)                                 */
+/* Team, last 7 days (person × day grid)                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * One row per team member, one cell per day: each cell is that person's day
+ * (full, late, half, WFH, leave, absent, holiday, week off) in the same
+ * colours as "My month", so a Team Lead sees who had what at a glance.
+ */
 export function TeamWeekCard({
+  employees,
   rows,
-  userIds,
   leaves,
+  holidays,
   today,
   action,
 }: {
+  employees: EmployeeRecord[];
   rows: AttendanceMasterRecord[];
-  userIds: string[];
   leaves: LeaveRequest[];
+  holidays: Array<{ date: string; title: string }>;
   today: string;
   action?: ReactNode;
 }) {
-  const kinds: AttendanceKind[] = ['ONTIME', 'WFH', 'LATE'];
+  const hover = useHoverTip();
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const rowMap = new Map(rows.map((r) => [`${r.userId}|${day10(r.attendanceDate)}`, r]));
-  const totals: Record<string, number> = { ONTIME: 0, WFH: 0, LATE: 0 };
-  const columns = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(today, i - 6);
-    const c: Record<string, number> = { ONTIME: 0, WFH: 0, LATE: 0 };
-    userIds.forEach((id) => {
-      const k = classifyDay(id, rowMap.get(`${id}|${date}`), leaves, date);
-      if (k in c) c[k] += 1;
+  const holidayByDate = new Map(holidays.map((h) => [day10(h.date), h.title]));
+  const totals = Object.fromEntries(DAY_KIND_ORDER.map((k) => [k, 0])) as Record<DayKind, number>;
+
+  const people = [...employees]
+    .sort((a, b) => (a.user?.name || '').localeCompare(b.user?.name || ''))
+    .map((emp) => {
+      const weekOffDay = weekOffDayFor(emp.department?.name, emp.user?.team?.name);
+      const days = dates.map((date) => {
+        const leave = leaves.find((l) => l.userId === emp.userId && leaveCovers(l, date));
+        const info = classifyMonthDay({
+          date,
+          today,
+          rec: rowMap.get(`${emp.userId}|${date}`),
+          leave,
+          holiday: holidayByDate.get(date),
+          weekOffDay,
+        });
+        if (info.kind) totals[info.kind] += 1;
+        return { date, ...info };
+      });
+      return { emp, days };
     });
-    kinds.forEach((k) => (totals[k] += c[k]));
-    const label = dayName(date, { weekday: 'short', day: '2-digit', month: 'short' });
-    return {
-      key: date,
-      label: dayName(date, { weekday: 'short' }),
-      segments: kinds.map((k) => ({ key: k, value: c[k], color: ATTENDANCE[k].color })),
-      tooltip: (
-        <>
-          <strong>{label}</strong> · on time {c.ONTIME} · WFH {c.WFH} · late {c.LATE} of {userIds.length}
-        </>
-      ),
-    };
-  });
-  const top = Math.max(1, userIds.length);
-  const half = Math.round(top / 2);
+
+  const shown = DAY_KIND_ORDER.filter((k) => totals[k] > 0);
   return (
-    <ChartCard title="My team, last 7 days" subtitle="Who came in each day" action={action}>
-      <ColumnChart columns={columns} yMax={top} yTicks={half > 0 && half < top ? [0, half, top] : [0, top]} />
-      <Legend items={kinds.map((k) => ({ key: k, label: ATTENDANCE[k].label, color: ATTENDANCE[k].color, value: totals[k] }))} />
+    <ChartCard
+      title="My team, last 7 days"
+      subtitle={`${fmtInt(employees.length)} people · each square is one person's day`}
+      action={action}
+    >
+      {people.length === 0 ? (
+        <p className="text-xs text-slate-500 py-6 text-center">No team members to show.</p>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
+            <table className="w-full border-separate border-spacing-[3px] text-[11px]">
+              <thead className="sticky top-0 bg-white dark:bg-slate-900">
+                <tr>
+                  <th className="text-left font-semibold text-slate-500 pr-2">Name</th>
+                  {dates.map((d) => (
+                    <th
+                      key={d}
+                      className={`font-semibold text-center w-[11%] ${d === today ? 'text-[#072b53] dark:text-amber-400' : 'text-slate-500'}`}
+                    >
+                      <div>{dayName(d, { weekday: 'short' })}</div>
+                      <div className="font-mono text-[10px] font-normal">{d.slice(8)}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {people.map(({ emp, days }) => (
+                  <tr key={emp.id}>
+                    <td className="pr-2 max-w-0 w-[23%]">
+                      <div
+                        className="truncate font-semibold text-slate-800 dark:text-slate-100 cursor-default"
+                        onMouseMove={(e) =>
+                          hover.show(
+                            e,
+                            <>
+                              <strong>{emp.user?.name}</strong>
+                              {emp.user?.employeeId ? ` · ${emp.user.employeeId}` : ''}
+                            </>,
+                          )
+                        }
+                        onMouseLeave={hover.hide}
+                      >
+                        {emp.user?.name}
+                      </div>
+                    </td>
+                    {days.map((d) => {
+                      const meta = d.kind ? DAY_KIND[d.kind] : null;
+                      const date = dayName(d.date, { weekday: 'short', day: '2-digit', month: 'short' });
+                      return (
+                        <td key={d.date} className="p-0">
+                          <div
+                            onMouseMove={(e) =>
+                              hover.show(
+                                e,
+                                <>
+                                  <strong>{emp.user?.name}</strong> · {date} · {d.label}
+                                </>,
+                              )
+                            }
+                            onMouseLeave={hover.hide}
+                            className={`h-6 rounded flex items-center justify-center text-[10px] font-bold cursor-default ${
+                              meta ? '' : 'border border-dashed border-slate-300 dark:border-slate-700 text-slate-400'
+                            }`}
+                            style={meta ? { background: meta.color, color: meta.darkText ? '#1e293b' : '#fff' } : undefined}
+                          >
+                            {d.marker ?? (meta ? '' : '·')}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {hover.tooltip}
+        </div>
+      )}
+      {shown.length > 0 && (
+        <Legend items={shown.map((k) => ({ key: k, label: DAY_KIND[k].label, color: DAY_KIND[k].color, value: totals[k] }))} />
+      )}
     </ChartCard>
   );
 }

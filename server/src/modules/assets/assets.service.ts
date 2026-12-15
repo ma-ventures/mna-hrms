@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { AssetStatus, AssetType, Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { currentTeamMemberWhere } from '../../shared/utils/team-member.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -83,7 +84,7 @@ export class AssetsService {
     if (!actor?.teamId) return [];
 
     const members = await this.prisma.user.findMany({
-      where: { teamId: actor.teamId, id: { not: userId }, isArchived: false },
+      where: { ...currentTeamMemberWhere(actor.teamId), id: { not: userId } },
       select: { id: true, employeeId: true },
     });
     if (members.length === 0) return [];

@@ -31,6 +31,7 @@ import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
+import { useHoverTip } from '../../components/charts/Charts';
 import { recruitmentApi } from '../recruitment/recruitment.api';
 import type { Candidate } from '../recruitment/types';
 import {
@@ -66,6 +67,8 @@ export function Dashboard() {
   const [todayRows, setTodayRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [rangeRows, setRangeRows] = useState<AttendanceMasterRecord[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  // Same dark hover tooltip as the charts, for the number cards' subtitles.
+  const subTip = useHoverTip();
 
   useEffect(() => {
     if (!user) return;
@@ -772,7 +775,7 @@ export function Dashboard() {
       case 'TEAM_LEADER':
         return [
           [
-            <TeamWeekCard key="week" rows={rangeRows} userIds={peopleIds} leaves={leaves} today={todayStr} action={openLink('Open', '/attendance')} />,
+            <TeamWeekCard key="week" employees={activeEmployees} rows={rangeRows} leaves={leaves} holidays={holidays} today={todayStr} action={openLink('Open', '/attendance')} />,
             todayDonut,
             <TeamLeaveAheadCard key="ahead" leaves={leaves} today={todayStr} action={openLink('Open', '/leave')} />,
           ],
@@ -866,7 +869,11 @@ export function Dashboard() {
                 <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
                   {card.value}
                 </div>
-                <div className="text-[11px] text-slate-500 truncate" title={card.sub}>
+                <div
+                  className="text-[11px] text-slate-500 truncate"
+                  onMouseMove={(e) => subTip.show(e, card.sub)}
+                  onMouseLeave={subTip.hide}
+                >
                   {card.sub}
                 </div>
               </div>
@@ -874,6 +881,7 @@ export function Dashboard() {
             </button>
           );
         })}
+        {subTip.tooltip}
       </div>
 
       {/* Widgets: two rows of charts and lists that fill the rest of the screen */}
