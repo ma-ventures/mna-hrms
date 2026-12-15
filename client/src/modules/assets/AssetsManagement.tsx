@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { notifyError, notifyInfo, notifySuccess } from '../../services/toast';
+import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useAuth } from '../auth';
 import { employeesApi } from '../employees/employees.api';
 import type { EmployeeRecord } from '../employees/types';
@@ -262,7 +263,7 @@ export function AssetsManagement() {
       employeeCode: emp.user.employeeId,
       department: emp.department?.name ?? 'General',
       designation: emp.jobTitle ?? emp.user.role,
-      contactNumber: emp.user.phone ?? prev.contactNumber,
+      contactNumber: emp.user.phone ? toPhone10(emp.user.phone) : prev.contactNumber,
       employeeSignature: emp.user.name,
     }));
   };
@@ -322,7 +323,7 @@ export function AssetsManagement() {
       employeeCode: prefill?.employeeCode ?? '',
       department: prefill?.department ?? '',
       designation: prefill?.designation ?? '',
-      contactNumber: prefill?.contactNumber ?? '',
+      contactNumber: toPhone10(prefill?.contactNumber),
       collectedAt: localDateTimeValue(),
       chargerReceived: asset.chargerReceived,
       mouseReceived: asset.mouseReceived,
@@ -339,6 +340,10 @@ export function AssetsManagement() {
   const handleAssignSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!assignTarget) return;
+    if (!isPhone10(assignForm.contactNumber)) {
+      notifyError('Contact number must be a 10-digit number.');
+      return;
+    }
     setBusy(true);
     try {
       await assetsApi.assign(assignTarget.id, {
@@ -1252,9 +1257,10 @@ export function AssetsManagement() {
                   <label className="block font-semibold text-slate-600 mb-1">Contact Number *</label>
                   <input
                     required
+                    {...phoneInputProps}
                     value={assignForm.contactNumber}
                     onChange={(e) =>
-                      setAssignForm({ ...assignForm, contactNumber: e.target.value })
+                      setAssignForm({ ...assignForm, contactNumber: toPhone10(e.target.value) })
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />

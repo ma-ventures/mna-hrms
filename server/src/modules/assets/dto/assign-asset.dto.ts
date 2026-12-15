@@ -7,6 +7,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 
 export class AssignAssetDto {
   @ApiProperty({ example: '2026-11-28' })
@@ -42,10 +43,10 @@ export class AssignAssetDto {
   @MaxLength(100)
   designation: string;
 
-  @ApiProperty({ example: '+91 98765 43210' })
+  @ApiProperty({ example: '9876543210' })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(30)
+  @IsPhone10()
   contactNumber: string;
 
   @ApiProperty({ example: '2026-11-28T10:30:00' })

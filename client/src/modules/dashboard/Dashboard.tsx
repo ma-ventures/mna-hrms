@@ -843,9 +843,9 @@ export function Dashboard() {
       default:
         return [
           [
-            <MyMonthCard key="month" rows={myAttendance} leaves={leaves} holidays={holidays} today={todayStr} userId={user.id} action={openLink('Open', '/attendance')} />,
+            <MyMonthCard key="month" rows={myAttendance} leaves={leaves} holidays={holidays} today={todayStr} userId={user.id} department={user.department} action={openLink('Open', '/attendance')} />,
             <MyWeekHoursCard key="hours" rows={myAttendance} today={todayStr} userId={user.id} />,
-            <BarCard key="bal" title="Leave Taken" subtitle={`${new Date(`${monthPrefix}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} · approved days taken`} rows={leaveBalanceRows(leaves, monthPrefix, holidays)} track empty="No leave taken this month." action={openLink('Apply', '/leave?tab=calendar')} />,
+            <BarCard key="bal" title="Leave Taken" subtitle={`${new Date(`${monthPrefix}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} · days this month`} rows={leaveBalanceRows({ rows: myAttendance, leaves, holidays, today: todayStr, userId: user.id, department: user.department })} track empty="No leave taken this month." action={openLink('Apply', '/leave?tab=calendar')} />,
           ],
           [mainCard, punchesCard, holidaysCard],
         ];

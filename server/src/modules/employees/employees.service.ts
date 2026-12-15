@@ -14,6 +14,7 @@ import {
 import { randomInt } from 'crypto';
 import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE } from '../../core/config/app.config.js';
+import { normalizePhone } from '../../shared/validators/phone.validator.js';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { assertCanAssignRole, isPrivilegedRole } from '../../core/utils/role-assignment.js';
@@ -1222,6 +1223,13 @@ Mark Anthony Ventures`;
         errors.push(`${empId} (${email}): hire date "${row.hireDate}" is not a valid date (use YYYY-MM-DD)`);
         continue;
       }
+      // Phone numbers are 10 digits everywhere (same rule as the create-employee form).
+      const phone = normalizePhone(String(row.phone ?? '').trim()) as string;
+      if (phone && !/^\d{10}$/.test(phone)) {
+        skipped++;
+        errors.push(`${empId} (${email}): phone "${row.phone}" must be a 10-digit number`);
+        continue;
+      }
 
       try {
         await this.prisma.$transaction(async (tx) => {
@@ -1230,7 +1238,7 @@ Mark Anthony Ventures`;
               employeeId: empId,
               email,
               name: fullName,
-              phone: row.phone?.trim() || null,
+              phone: phone || null,
               role,
               roleId: roleIdByName.get(role) ?? null,
               passwordHash,

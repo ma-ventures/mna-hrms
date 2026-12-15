@@ -16,6 +16,15 @@ import {
   type CalendarDay,
 } from '../../../components/charts/Charts';
 import type { AttendanceMasterRecord } from '../../attendance/types';
+import {
+  DAY_KIND,
+  DAY_KIND_ORDER,
+  LEAVE_TYPE_COLOR,
+  classifyMonthDay,
+  hoursOf,
+  weekOffDayFor,
+  type DayKind,
+} from '../../attendance/dayKind';
 import type { LeaveRequest } from '../../leave/types';
 import type { EmployeeRecord } from '../../employees/types';
 import type { AssetAssignment } from '../../assets/types';
@@ -51,14 +60,6 @@ function dayName(date: string, opts: Intl.DateTimeFormatOptions) {
 function timeLabel(iso?: string | null) {
   if (!iso) return '—';
   return new Date(iso).toLocaleTimeString('en-IN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: true });
-}
-
-function hoursOf(r: AttendanceMasterRecord): number {
-  if (r.totalWorkHours > 0) return r.totalWorkHours;
-  if (r.firstPunchIn && r.lastPunchOut) {
-    return Math.max(0, (new Date(r.lastPunchOut).getTime() - new Date(r.firstPunchIn).getTime()) / 3_600_000);
-  }
-  return 0;
 }
 
 export function leaveCovers(l: LeaveRequest, date: string) {
@@ -399,28 +400,78 @@ function leaveDaysInMonth(leave: LeaveRequest, monthPrefix: string, holidayKeys:
   return working(weekOff).filter((k) => k.startsWith(monthPrefix)).length * perDay;
 }
 
-/** Days of approved WFH, half-day and full-day (LOP) leave taken in a month ("YYYY-MM"). */
-export function leaveBalanceRows(
-  leaves: LeaveRequest[],
-  monthPrefix: string,
-  holidays: Array<{ date: string }> = [],
-): BarRow[] {
+/**
+ * Work-from-home, half-day and full-day leave days in the current month, for
+ * one person. Each day is classified exactly as on "My month", so a half day
+ * from punch hours (attendance status HALF_DAY) counts as well as a half-day
+ * leave request, and the card always agrees with the calendar. Upcoming days
+ * of approved leave this month count too. Leave still awaiting approval is
+ * shown beside the bar. Full-day leave is LOP, plus Casual/Sick/Earned from
+ * before every full day was stored as LOP.
+ */
+export function leaveBalanceRows({
+  rows: attendance,
+  leaves,
+  holidays,
+  today,
+  userId,
+  department,
+}: {
+  rows: AttendanceMasterRecord[];
+  leaves: LeaveRequest[];
+  holidays: Array<{ date: string; title: string }>;
+  today: string;
+  userId: string;
+  department?: string;
+}): BarRow[] {
+  const monthPrefix = today.slice(0, 7);
+  const [y, m] = today.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mine = attendance.filter((r) => r.userId === userId);
+  const recByDate = new Map(mine.map((r) => [day10(r.attendanceDate), r]));
+  const holidayByDate = new Map(holidays.map((h) => [day10(h.date), h.title]));
+  const who = mine[0]?.user;
+  const weekOffDay = weekOffDayFor(department, who?.employee?.department?.name, who?.team?.name);
+  const myLeaves = leaves.filter((l) => l.userId === userId);
+
+  const taken: Record<'WFH' | 'HALF' | 'LEAVE', number> = { WFH: 0, HALF: 0, LEAVE: 0 };
+  for (let i = 1; i <= daysInMonth; i++) {
+    const date = `${monthPrefix}-${String(i).padStart(2, '0')}`;
+    const leave = myLeaves.find((l) => leaveCovers(l, date));
+    const holiday = holidayByDate.get(date);
+    let kind: DayKind | null;
+    if (date > today) {
+      // Not happened yet: only approved leave on a working day counts.
+      const off = holiday || new Date(`${date}T00:00:00Z`).getUTCDay() === weekOffDay;
+      kind = !leave || off ? null : leave.leaveType === 'WFH' ? 'WFH' : leave.leaveType === 'HALF_DAY' ? 'HALF' : 'LEAVE';
+    } else {
+      kind = classifyMonthDay({ date, today, rec: recByDate.get(date), leave, holiday, weekOffDay }).kind;
+    }
+    if (kind === 'WFH' || kind === 'HALF' || kind === 'LEAVE') taken[kind] += 1;
+  }
+
   const types = [
-    { type: 'WFH', label: 'Work from home' },
-    { type: 'HALF_DAY', label: 'Half day' },
-    { type: 'LOP', label: 'Full day' },
+    { type: 'WFH', kind: 'WFH' as const, label: 'Work from home', matches: ['WFH'] },
+    { type: 'HALF_DAY', kind: 'HALF' as const, label: 'Half day', matches: ['HALF_DAY'] },
+    { type: 'LOP', kind: 'LEAVE' as const, label: 'Full day', matches: ['LOP', 'CASUAL', 'SICK', 'EARNED'] },
   ];
-  const holidayKeys = new Set(holidays.map((h) => day10(h.date)));
-  const rows = types.map(({ type, label }) => {
-    const value = leaves
-      .filter((l) => l.status === 'APPROVED' && l.leaveType === type)
-      .reduce((sum, l) => sum + leaveDaysInMonth(l, monthPrefix, holidayKeys), 0);
+  const holidayKeys = new Set(holidayByDate.keys());
+  const pendingDays = (matches: string[]) =>
+    myLeaves
+      .filter((l) => l.status === 'PENDING' && matches.includes(l.leaveType))
+      // A pending half day counts as one day here, like the half days above.
+      .reduce((sum, l) => sum + leaveDaysInMonth(l, monthPrefix, holidayKeys) * (l.leaveType === 'HALF_DAY' ? 2 : 1), 0);
+  const plural = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  const rows = types.map(({ type, kind, label, matches }) => {
+    const value = taken[kind];
+    const pending = pendingDays(matches);
     return {
       key: type,
       label,
       value,
-      valueLabel: `${value} ${value === 1 ? 'day' : 'days'}`,
-      tooltip: `${label}: ${value} approved ${value === 1 ? 'day' : 'days'} this month`,
+      color: LEAVE_TYPE_COLOR[type],
+      valueLabel: pending > 0 ? `${plural(value)} · ${pending} pending` : plural(value),
+      tooltip: `${label}: ${plural(value)} this month${pending > 0 ? `, ${plural(pending)} awaiting approval` : ''}`,
     };
   });
   const max = Math.max(1, ...rows.map((r) => r.value));
@@ -456,6 +507,7 @@ export function MyMonthCard({
   holidays,
   today,
   userId,
+  department,
   action,
 }: {
   rows: AttendanceMasterRecord[];
@@ -463,59 +515,39 @@ export function MyMonthCard({
   holidays: Array<{ date: string; title: string }>;
   today: string;
   userId: string;
+  /** The signed-in user's department; Sales has Monday off, everyone else Sunday. */
+  department?: string;
   action?: ReactNode;
 }) {
   const [y, m] = today.split('-').map(Number);
   const monthPrefix = today.slice(0, 7);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const firstWeekday = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  const recByDate = new Map(rows.filter((r) => r.userId === userId).map((r) => [day10(r.attendanceDate), r]));
+  const mine = rows.filter((r) => r.userId === userId);
+  const recByDate = new Map(mine.map((r) => [day10(r.attendanceDate), r]));
   const holidayByDate = new Map(holidays.map((h) => [day10(h.date), h.title]));
-  const counts: Record<string, number> = { ONTIME: 0, WFH: 0, LATE: 0, LEAVE: 0, ABSENT: 0 };
+  const who = mine[0]?.user;
+  const weekOffDay = weekOffDayFor(department, who?.employee?.department?.name, who?.team?.name);
+  const counts = Object.fromEntries(DAY_KIND_ORDER.map((k) => [k, 0])) as Record<DayKind, number>;
 
   const days: CalendarDay[] = Array.from({ length: daysInMonth }, (_, i) => {
     const date = `${monthPrefix}-${String(i + 1).padStart(2, '0')}`;
     const pretty = dayName(date, { weekday: 'long', day: 'numeric', month: 'short' });
     const rec = recByDate.get(date);
-    const holiday = holidayByDate.get(date);
-    const base = { date, day: i + 1 };
-    if (date > today) {
-      return { ...base, color: null, outlined: true, muted: true, marker: holiday ? 'H' : undefined, tooltip: holiday ? `${pretty} · ${holiday}` : `${pretty} · upcoming` };
-    }
-    if (rec?.firstPunchIn || rec?.status === 'WFH') {
-      const k = classifyDay(userId, rec, leaves, date);
-      counts[k] += 1;
-      const hrs = rec ? hoursOf(rec) : 0;
-      return {
-        ...base,
-        color: ATTENDANCE[k].color,
-        darkText: k === 'LATE',
-        tooltip: (
-          <>
-            <strong>{pretty}</strong> · {ATTENDANCE[k].label}
-            {rec?.firstPunchIn ? ` · in ${timeLabel(rec.firstPunchIn)} · out ${timeLabel(rec.lastPunchOut)}` : ''}
-            {hrs > 0 ? ` · ${hrs.toFixed(1)}h` : ''}
-          </>
-        ),
-      };
-    }
-    if (holiday) {
-      return { ...base, color: null, marker: 'H', tooltip: `${pretty} · holiday: ${holiday}` };
-    }
-    const lv = leaves.find((l) => l.userId === userId && leaveCovers(l, date));
-    if (lv) {
-      const k: AttendanceKind = lv.leaveType === 'WFH' ? 'WFH' : 'LEAVE';
-      counts[k] += 1;
-      return { ...base, color: ATTENDANCE[k].color, marker: lv.leaveType === 'HALF_DAY' ? '½' : undefined, tooltip: `${pretty} · ${LEAVE_LABEL[lv.leaveType] ?? lv.leaveType} leave` };
-    }
-    if (new Date(`${date}T00:00:00Z`).getUTCDay() === 0) {
-      return { ...base, color: null, muted: true, tooltip: `${pretty} · Sunday` };
-    }
-    if (rec && (rec.status === 'ABSENT' || rec.status === 'LOP')) {
-      counts.ABSENT += 1;
-      return { ...base, color: 'var(--viz-neutral)', darkText: true, tooltip: `${pretty} · absent` };
-    }
-    return { ...base, color: null, tooltip: `${pretty} · no punch recorded` };
+    const leave = leaves.find((l) => l.userId === userId && leaveCovers(l, date));
+    const info = classifyMonthDay({ date, today, rec, leave, holiday: holidayByDate.get(date), weekOffDay });
+    const hrs = rec ? hoursOf(rec) : 0;
+    const tooltip = (
+      <>
+        <strong>{pretty}</strong> · {info.label}
+        {rec?.firstPunchIn ? ` · in ${timeLabel(rec.firstPunchIn)} · out ${timeLabel(rec.lastPunchOut)}` : ''}
+        {hrs > 0 ? ` · ${hrs.toFixed(1)}h` : ''}
+      </>
+    );
+    const base = { date, day: i + 1, tooltip, marker: info.marker };
+    if (!info.kind) return { ...base, color: null, outlined: true, muted: info.upcoming };
+    counts[info.kind] += 1;
+    return { ...base, color: DAY_KIND[info.kind].color, darkText: DAY_KIND[info.kind].darkText };
   });
 
   const monthLabel = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
@@ -523,10 +555,12 @@ export function MyMonthCard({
     <ChartCard title="My month" subtitle={monthLabel} action={action}>
       <MonthCalendar days={days} firstWeekday={firstWeekday} />
       <Legend
-        items={[
-          ...(['ONTIME', 'WFH', 'LATE', 'LEAVE'] as AttendanceKind[]).map((k) => ({ key: k, label: ATTENDANCE[k].label, color: ATTENDANCE[k].color, value: counts[k] })),
-          { key: 'ABSENT', label: 'Absent', color: 'var(--viz-neutral)', value: counts.ABSENT },
-        ]}
+        items={DAY_KIND_ORDER.map((k) => ({
+          key: k,
+          label: DAY_KIND[k].label,
+          color: DAY_KIND[k].color,
+          value: counts[k],
+        }))}
       />
     </ChartCard>
   );
@@ -593,12 +627,11 @@ export function TeamLeaveAheadCard({ leaves, today, action }: { leaves: LeaveReq
       ) : (
         <div className="fit-list gap-2">
           {upcoming.map((l) => {
-            const kind: AttendanceKind = l.leaveType === 'WFH' ? 'WFH' : 'LEAVE';
             const s = day10(l.startDate);
             const e = day10(l.endDate);
             return (
               <div key={l.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5 text-xs">
-                <span className="w-1 self-stretch rounded-full" style={{ background: ATTENDANCE[kind].color }} />
+                <span className="w-1 self-stretch rounded-full" style={{ background: LEAVE_TYPE_COLOR[l.leaveType] ?? DAY_KIND.LEAVE.color }} />
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-slate-900 dark:text-white truncate">{l.user?.name || 'Team member'}</div>
                   <div className="text-[11px] text-slate-500 truncate">

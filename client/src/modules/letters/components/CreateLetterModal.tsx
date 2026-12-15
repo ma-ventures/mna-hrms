@@ -8,6 +8,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../../services/toast';
+import { isPhone10, toPhone10 } from '../../../utils/phone';
 import { LetterDocument } from './LetterDocument';
 import { lettersApi } from '../letters.api';
 import { recruitmentApi } from '../../recruitment/recruitment.api';
@@ -372,7 +373,8 @@ export function CreateLetterModal({
         letterType,
         recipientName: recipientName.trim(),
         recipientEmail: recipientEmail.trim().toLowerCase(),
-        recipientPhone: recipientPhone.trim() || undefined,
+        // Only a valid 10-digit number is sent; an old malformed one must not block the letter.
+        recipientPhone: isPhone10(toPhone10(recipientPhone)) ? toPhone10(recipientPhone) : undefined,
         designation: designation.trim(),
         department: department.trim(),
         annualGrossCtc: letterType === 'OFFER_LETTER' ? Number(annualGrossCtc) || undefined : undefined,
