@@ -289,76 +289,87 @@ export function RecruitmentPipeline() {
       {/* ====================================================
           TOP EXECUTIVE HEADER & ACTIONS
           ==================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+        {/* Title on the left; section switch and page actions on the right */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="shrink-0 p-2.5 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
               <Users className="w-5 h-5" />
             </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Office Walk-In Recruitment Tracker
-            </h1>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
+                Office Walk-In Recruitment Tracker
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <strong className="font-semibold text-slate-700 dark:text-slate-300">Digital</strong> &amp;{' '}
+                <strong className="font-semibold text-slate-700 dark:text-slate-300">Sales</strong> walk-ins
+                <span className="mx-1.5 text-slate-300 dark:text-slate-600">•</span>
+                2 rounds: <strong className="font-semibold text-slate-700 dark:text-slate-300">HR</strong> →{' '}
+                <strong className="font-semibold text-slate-700 dark:text-slate-300">MR</strong>
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Tracking office walk-in candidates across <strong>Digital</strong> & <strong>Sales</strong> departments &bull; 2 Evaluation Rounds: <strong>HR Round</strong> and <strong>MR Round</strong>.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {/* Primary nav moved into the action bar */}
-          <div className="flex max-w-full overflow-x-auto whitespace-nowrap rounded-full border-2 border-[#072b53]/30 dark:border-amber-400/40 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shadow-sm ring-1 ring-black/5">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Section switch, inline with the page actions */}
+            <nav
+              className="inline-flex h-10 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
+              aria-label="Recruitment sections"
+            >
+              {(
+                [
+                  { key: 'INTERVIEWS', label: 'Interview Tracker', Icon: Calendar },
+                  { key: 'PIPELINE', label: 'Candidates', Icon: Users },
+                ] as const
+              ).map(({ key, label, Icon }) => {
+                const active = mainTab === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setMainTab(key)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`inline-flex h-full items-center gap-1.5 rounded-md px-3 transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#072b53] text-white shadow-sm dark:bg-amber-400 dark:text-slate-900'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" /> {label}
+                  </button>
+                );
+              })}
+            </nav>
+            {!isTeamLeader && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setQrModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  Walk-In QR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-colors shadow-sm cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-amber-400" />
+                  Register Walk-In
+                </button>
+              </>
+            )}
             <button
               type="button"
-              onClick={() => setMainTab('INTERVIEWS')}
-              className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all duration-300 ease-out active:scale-95 ${
-                mainTab === 'INTERVIEWS'
-                  ? 'bg-[#072b53] text-white dark:bg-amber-400 dark:text-slate-900 shadow-md scale-[1.03]'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
+              disabled={loading}
+              onClick={() => void loadData()}
+              className="h-10 w-10 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+              title="Refresh recruitment data"
             >
-              <Calendar className="w-3.5 h-3.5" /> Interview Tracker
-            </button>
-            <button
-              type="button"
-              onClick={() => setMainTab('PIPELINE')}
-              className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all duration-300 ease-out active:scale-95 ${
-                mainTab === 'PIPELINE'
-                  ? 'bg-[#072b53] text-white dark:bg-amber-400 dark:text-slate-900 shadow-md scale-[1.03]'
-                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" /> Candidates
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
-          {!isTeamLeader && (
-            <>
-              <button
-                type="button"
-                onClick={() => setQrModalOpen(true)}
-                className="justify-center inline-flex items-center gap-1.5 h-10 px-3.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-xs font-bold text-[#072b53] dark:text-amber-300 hover:bg-amber-100 transition-colors cursor-pointer"
-              >
-                <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                Walk-In QR Code
-              </button>
-              <button
-                onClick={() => setAddModalOpen(true)}
-                className="justify-center h-10 px-4 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
-              >
-                <Plus className="w-4 h-4 text-amber-400" />
-                Register Office Walk-In
-              </button>
-            </>
-          )}
-          {/* Refresh: icon only, pushed to the far right */}
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void loadData()}
-            className="ml-auto h-10 w-10 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-            title="Refresh Recruitment Data"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          </button>
         </div>
       </div>
 

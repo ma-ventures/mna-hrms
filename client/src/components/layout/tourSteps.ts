@@ -418,7 +418,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/recruitment',
     optional: true,
-    find: parent(btn('Walk-In QR Code')),
+    find: parent(btn('Walk-In QR')),
     title: 'Register a walk-in',
     text: { HR: 'Show the QR code so a candidate fills the form on their own phone, or register the walk-in yourself.' },
   },
