@@ -105,6 +105,34 @@ describe('AuthService', () => {
     );
   });
 
+  describe('first sign-in flag (welcome tour)', () => {
+    const userWith = async (lastLoginAt: Date | null) => ({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'new@markanthony.in',
+      name: 'New Joiner',
+      passwordHash: await bcrypt.hash('Secret@123', 4),
+      role: Role.EMPLOYEE,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+      lastLoginAt,
+    });
+
+    it('marks the login of someone who never signed in before', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(null));
+      prisma.user.update.mockResolvedValue({});
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(result.user.firstLogin).toBe(true);
+    });
+
+    it('leaves it off once they have signed in before', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(new Date('2026-12-01T09:00:00Z')));
+      prisma.user.update.mockResolvedValue({});
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(result.user.firstLogin).toBeUndefined();
+    });
+  });
+
   describe('single-device sign-in', () => {
     const activeUser = async () => ({
       id: 'user-1',

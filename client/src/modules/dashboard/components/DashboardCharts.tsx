@@ -272,25 +272,31 @@ export function TeamWeekCard({
     });
 
   const shown = DAY_KIND_ORDER.filter((k) => totals[k] > 0);
+  // Big teams get slimmer rows so more people fit before the list scrolls.
+  const compact = people.length > 8;
+  const cellH = compact ? 'h-5' : 'h-6';
+  // Sticky cells (not the thead) with a solid background: rows slide under
+  // the header instead of painting over it.
+  const headCell = 'sticky top-0 z-10 bg-white dark:bg-slate-900 pb-1 align-bottom';
   return (
     <ChartCard
       title="My team, last 7 days"
-      subtitle={`${fmtInt(employees.length)} people · each square is one person's day`}
+      subtitle={`${fmtInt(employees.length)} people · each square is one person's day${compact ? ' · scroll for everyone' : ''}`}
       action={action}
     >
       {people.length === 0 ? (
         <p className="text-xs text-slate-500 py-6 text-center">No team members to show.</p>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
-            <table className="w-full border-separate border-spacing-[3px] text-[11px]">
-              <thead className="sticky top-0 bg-white dark:bg-slate-900">
+          <div className="flex-1 min-h-0 max-h-80 xl:max-h-none overflow-y-auto -mx-1 px-1">
+            <table className="w-full border-separate border-spacing-0 text-[11px] table-fixed">
+              <thead>
                 <tr>
-                  <th className="text-left font-semibold text-slate-500 pr-2">Name</th>
+                  <th className={`${headCell} text-left font-semibold text-slate-500 pr-2 w-[30%]`}>Name</th>
                   {dates.map((d) => (
                     <th
                       key={d}
-                      className={`font-semibold text-center w-[11%] ${d === today ? 'text-[#072b53] dark:text-amber-400' : 'text-slate-500'}`}
+                      className={`${headCell} font-semibold text-center leading-tight ${d === today ? 'text-[#072b53] dark:text-amber-400' : 'text-slate-500'}`}
                     >
                       <div>{dayName(d, { weekday: 'short' })}</div>
                       <div className="font-mono text-[10px] font-normal">{d.slice(8)}</div>
@@ -301,7 +307,7 @@ export function TeamWeekCard({
               <tbody>
                 {people.map(({ emp, days }) => (
                   <tr key={emp.id}>
-                    <td className="pr-2 max-w-0 w-[23%]">
+                    <td className="pr-2 py-[1.5px]">
                       <div
                         className="truncate font-semibold text-slate-800 dark:text-slate-100 cursor-default"
                         onMouseMove={(e) =>
@@ -322,7 +328,7 @@ export function TeamWeekCard({
                       const meta = d.kind ? DAY_KIND[d.kind] : null;
                       const date = dayName(d.date, { weekday: 'short', day: '2-digit', month: 'short' });
                       return (
-                        <td key={d.date} className="p-0">
+                        <td key={d.date} className="px-[1.5px] py-[1.5px]">
                           <div
                             onMouseMove={(e) =>
                               hover.show(
@@ -333,7 +339,7 @@ export function TeamWeekCard({
                               )
                             }
                             onMouseLeave={hover.hide}
-                            className={`h-6 rounded flex items-center justify-center text-[10px] font-bold cursor-default ${
+                            className={`${cellH} rounded flex items-center justify-center text-[10px] font-bold cursor-default ${
                               meta ? '' : 'border border-dashed border-slate-300 dark:border-slate-700 text-slate-400'
                             }`}
                             style={meta ? { background: meta.color, color: meta.darkText ? '#1e293b' : '#fff' } : undefined}
