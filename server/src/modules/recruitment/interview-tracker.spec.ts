@@ -13,12 +13,14 @@ describe('RecruitmentService — interview tracker', () => {
   let prisma: {
     interview: {
       findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
     candidate: {
       findUnique: ReturnType<typeof vi.fn>;
+      findUniqueOrThrow: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
@@ -32,6 +34,7 @@ describe('RecruitmentService — interview tracker', () => {
     prisma = {
       interview: {
         findUnique: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn((args) =>
           Promise.resolve({ id: 'iv-1', scheduledAt: new Date(args.data.scheduledAt), ...args.data }),
@@ -47,6 +50,7 @@ describe('RecruitmentService — interview tracker', () => {
       },
       candidate: {
         findUnique: vi.fn(),
+        findUniqueOrThrow: vi.fn((args) => Promise.resolve({ id: args.where.id })),
         findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
         create: vi.fn((args) => Promise.resolve({ id: 'cand-new', createdAt: new Date(), ...args.data })),
@@ -301,6 +305,60 @@ describe('RecruitmentService — interview tracker', () => {
         }),
       }),
     );
+  });
+
+  describe('early walk-in (booked for a later day, here today)', () => {
+    const future = new Date(Date.now() + 3 * 86_400_000);
+    const booked = {
+      id: 'cand-b',
+      email: 'booked@example.com',
+      phone: '+91 9876543210',
+      status: CandidateRecruitmentStatus.REGISTERED,
+    };
+    const dto = {
+      fullName: 'Booked Person',
+      email: 'other-email@example.com',
+      phone: '9876543210',
+      department: 'SALES' as any,
+    } as any;
+
+    beforeEach(() => {
+      prisma.candidate.findMany.mockResolvedValue([booked]);
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-b', visitDate: future });
+      prisma.interview.findFirst.mockResolvedValue({ id: 'iv-b' });
+      prisma.interview.findUnique.mockResolvedValue({
+        id: 'iv-b',
+        round: 'HR_ROUND',
+        status: InterviewStatus.SCHEDULED,
+        scheduledAt: future,
+        candidate: { id: 'cand-b', status: CandidateRecruitmentStatus.REGISTERED },
+      });
+    });
+
+    it('marks them arrived today from the walk-in QR form instead of refusing them as a duplicate', async () => {
+      const result = await service.createCandidate(dto, undefined, undefined, 'QR_WALKIN');
+
+      expect(result).toEqual({ id: 'cand-b' });
+      expect(prisma.candidate.create).not.toHaveBeenCalled();
+      expect(prisma.interview.update.mock.calls[0][0].data.status).toBe(InterviewStatus.ARRIVED);
+      const moved = prisma.candidate.update.mock.calls.some(
+        (c: any[]) => c[0]?.where?.id === 'cand-b' && c[0]?.data?.visitDate instanceof Date,
+      );
+      expect(moved).toBe(true);
+      // The interview note records the original, later booking.
+      const tagged = prisma.interview.update.mock.calls.find((c: any[]) => /^Arrived early/.test(c[0]?.data?.notes ?? ''));
+      expect(tagged).toBeDefined();
+    });
+
+    it('still refuses a duplicate registered by HR at the desk', async () => {
+      await expect(service.createCandidate(dto)).rejects.toThrow('already registered');
+      expect(prisma.interview.update).not.toHaveBeenCalled();
+    });
+
+    it('leaves a candidate already past Walk-In Registered alone', async () => {
+      prisma.candidate.findMany.mockResolvedValue([{ ...booked, status: CandidateRecruitmentStatus.HR_ROUND }]);
+      await expect(service.createCandidate(dto, undefined, undefined, 'QR_WALKIN')).rejects.toThrow('already registered');
+    });
   });
 
   it('does not double-create interviews when scheduleInterview registers a new candidate', async () => {

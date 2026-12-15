@@ -1,6 +1,6 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -283,12 +283,18 @@ export function RecruitmentPipeline() {
     try {
       const res = await recruitmentApi.evaluateRound(candidateId, payload);
       notifySuccess('Round evaluation saved.');
-      // Clear filters that would hide the candidate in their new stage, then
-      // reload and bring their card into view so the change is seen at once.
-      setSelectedStatus('ALL');
-      setSearchInput('');
-      setViewMode('KANBAN');
-      await loadData(true);
+      // Clear filters that would hide the candidate in their new stage and bring
+      // their card into view. Changing a filter reloads the board by itself;
+      // otherwise reload here — never both, so the board is fetched once.
+      const filtersChange = selectedStatus !== 'ALL' || searchInput !== '' || viewMode !== 'KANBAN';
+      if (filtersChange) {
+        setSelectedStatus('ALL');
+        setSearchInput('');
+        setViewMode('KANBAN');
+      } else {
+        await loadData(true);
+      }
+      scrolledFor.current = null;
       setMovedId(candidateId);
       if (res?.candidate?.status) setMobileStage(res.candidate.status);
       if (drawerCandidate && drawerCandidate.id === candidateId && res?.candidate) {
@@ -299,23 +305,34 @@ export function RecruitmentPipeline() {
     }
   };
 
-  // Scroll a linked column or a just-moved card into view, then let the
-  // highlight fade after a few seconds.
+  // Scroll a linked column or a just-moved card into view once it is on the
+  // board (the reload may land a moment later)…
+  const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
-    if (mainTab !== 'PIPELINE' || loading) return;
-    const target = movedId
-      ? document.querySelector(`[data-candidate-id="${movedId}"]`)
-      : focusStage
-        ? document.querySelector(`[data-stage="${focusStage}"]`)
-        : null;
+    const key = movedId ?? focusStage;
+    if (mainTab !== 'PIPELINE' || !key || scrolledFor.current === key) return;
+    // The board and the mobile list both render the card; use the visible one.
+    const target = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        movedId ? `[data-candidate-id="${movedId}"]` : `[data-stage="${focusStage}"]`,
+      ),
+    ).find((el) => el.offsetParent !== null);
     if (!target) return;
+    scrolledFor.current = key;
     target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }, [movedId, focusStage, candidates, mainTab]);
+
+  // …and let the highlight fade after a few seconds, even if the card is not
+  // in the current date view.
+  useEffect(() => {
+    if (!movedId && !focusStage) return;
     const t = window.setTimeout(() => {
       setMovedId(null);
       setFocusStage(null);
-    }, 4000);
+      scrolledFor.current = null;
+    }, 5000);
     return () => window.clearTimeout(t);
-  }, [movedId, focusStage, candidates, mainTab, loading]);
+  }, [movedId, focusStage]);
 
   return (
     <div className="space-y-6">
@@ -770,6 +787,7 @@ export function RecruitmentPipeline() {
               return stageCands.map((candidate) => (
                 <div
                   key={candidate.id}
+                  data-candidate-id={candidate.id}
                   className={`rounded-lg transition-shadow duration-500 ${movedId === candidate.id ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
                 >
                   <CandidateCard

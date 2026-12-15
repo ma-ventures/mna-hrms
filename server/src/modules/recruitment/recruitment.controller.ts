@@ -54,12 +54,15 @@ export class RecruitmentController {
   @ApiOperation({ summary: 'Public QR walk-in candidate self-registration endpoint' })
   @ApiResponse({ status: 201, description: 'Walk-in candidate registered in REGISTERED status.' })
   async registerWalkIn(@Body() dto: CreateCandidateDto, @Req() req: Request) {
-    return this.recruitmentService.createCandidate(
+    await this.recruitmentService.createCandidate(
       dto,
       undefined,
       this.extractMeta(req),
       'QR_WALKIN',
     );
+    // Anyone can post this form, and a booked candidate is matched by mobile
+    // number, so never echo the stored record (email, CTC, HR notes) back.
+    return { received: true };
   }
 
   @Get('stats')

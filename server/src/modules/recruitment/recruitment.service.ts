@@ -334,8 +334,29 @@ export class RecruitmentService {
           ...(last10Digits.length === 10 ? [{ phone: { endsWith: last10Digits } }] : []),
         ],
       },
-      select: { id: true, email: true, phone: true },
+      select: { id: true, email: true, phone: true, status: true },
     });
+
+    // A booked candidate filling the walk-in QR form on arrival (on their day
+    // or early) is not a duplicate: mark them arrived today and return their
+    // existing record, instead of refusing them as "already registered".
+    // Matched by mobile number, and only while still Walk-In Registered.
+    if (source === 'QR_WALKIN') {
+      const booked = existingCandidates.find((c) => {
+        const d = c.phone.replace(/\D/g, '');
+        return (
+          c.status === CandidateRecruitmentStatus.REGISTERED &&
+          last10Digits.length === 10 &&
+          (d.length >= 10 ? d.slice(-10) : d) === last10Digits
+        );
+      });
+      if (booked && (await this.arriveTodayIfBooked(booked.id, { includeToday: true, actorUserId, meta }))) {
+        return this.prisma.candidate.findUniqueOrThrow({
+          where: { id: booked.id },
+          include: { evaluations: true },
+        });
+      }
+    }
 
     for (const c of existingCandidates) {
       if (c.email.toLowerCase() === normalizedEmail) {
@@ -573,6 +594,12 @@ export class RecruitmentService {
 
     const shouldForwardToHr =
       Boolean(dto.proceedToHr) && existing.status === CandidateRecruitmentStatus.REGISTERED;
+
+    // Verifying means they are here: an early walk-in booked for a later day
+    // moves to today so the board's Today view and the to-do show them.
+    if (shouldForwardToHr) {
+      await this.arriveTodayIfBooked(candidateId, { actorUserId: actor.id, meta });
+    }
 
     const updated = await this.prisma.candidate.update({
       where: { id: candidateId },
@@ -1384,6 +1411,44 @@ Mark Anthony Ventures`;
 
 
     return updated;
+  }
+
+  /**
+   * A booked candidate who is here today. If their visit date is a later day
+   * (an early walk-in), or today with `includeToday`, mark their pending
+   * interview arrived — which moves the interview and the visit date to today
+   * and tags "Arrived early" — so they show under Today on the board and in
+   * the to-do. Without a pending interview only the visit date moves.
+   * Returns true when the candidate is booked for today or later (with
+   * `includeToday`), i.e. their arrival is handled here; false for a past
+   * booking, which is left alone.
+   */
+  private async arriveTodayIfBooked(
+    candidateId: string,
+    opts: { includeToday?: boolean; actorUserId?: string; meta?: RequestMeta } = {},
+  ): Promise<boolean> {
+    const candidate = await this.prisma.candidate.findUnique({
+      where: { id: candidateId },
+      select: { id: true, visitDate: true },
+    });
+    if (!candidate?.visitDate) return false;
+    const istMs = 5.5 * 60 * 60 * 1000;
+    const istDay = (d: Date) => Math.floor((d.getTime() + istMs) / 86_400_000);
+    const today = istDay(new Date());
+    const booked = istDay(candidate.visitDate);
+    if (booked < today || (booked === today && !opts.includeToday)) return false;
+
+    const pending = await this.prisma.interview.findFirst({
+      where: { candidateId, status: InterviewStatus.SCHEDULED },
+      orderBy: { scheduledAt: 'asc' },
+      select: { id: true },
+    });
+    if (pending) {
+      await this.markArrivedAndStartHr(pending.id, opts.actorUserId, opts.meta);
+    } else if (booked > today) {
+      await this.prisma.candidate.update({ where: { id: candidateId }, data: { visitDate: new Date() } });
+    }
+    return true;
   }
 
   /**
