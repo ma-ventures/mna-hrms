@@ -212,8 +212,8 @@ export class RecruitmentController {
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({ summary: "Today's interviews with a count, for the dashboard card" })
   @ApiResponse({ status: 200, description: "Today's interviews retrieved." })
-  async getTodayInterviews() {
-    return this.recruitmentService.getTodayInterviews();
+  async getTodayInterviews(@CurrentUser() actor: AuthenticatedUser) {
+    return this.recruitmentService.getTodayInterviews(actor);
   }
 
   @Patch('interviews/:id')

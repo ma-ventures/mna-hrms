@@ -1198,8 +1198,12 @@ Mark Anthony Ventures`;
     });
   }
 
-  /** Interviews scheduled for the current day in the app timezone (for the dashboard card). */
-  async getTodayInterviews() {
+  /**
+   * Interviews scheduled for the current day in the app timezone (for the
+   * dashboard to-do). A Team Lead counts only candidates HR assigned to them,
+   * matched the same way as their candidate list.
+   */
+  async getTodayInterviews(actor?: { id: string; name?: string; role?: string }) {
     const now = new Date();
     // APP_TIMEZONE offset handling is kept simple: use IST day bounds (UTC+5:30).
     const istOffsetMs = 5.5 * 60 * 60 * 1000;
@@ -1210,8 +1214,21 @@ Mark Anthony Ventures`;
     const start = new Date(Date.UTC(y, m, d, 0, 0, 0) - istOffsetMs);
     const end = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - istOffsetMs);
 
+    const where: any = { scheduledAt: { gte: start, lte: end } };
+    if (actor?.role === 'TEAM_LEADER') {
+      const assignedToMe: any[] = [{ teamLeaderId: actor.id }];
+      if (actor.name) {
+        assignedToMe.push(
+          { teamLeaderName: { contains: actor.name } },
+          { tags: { array_contains: `TL:${actor.name}` } },
+          { tags: { array_contains: `TL: ${actor.name}` } },
+        );
+      }
+      where.candidate = { OR: assignedToMe };
+    }
+
     const items = await this.prisma.interview.findMany({
-      where: { scheduledAt: { gte: start, lte: end } },
+      where,
       include: this.interviewInclude,
       orderBy: { scheduledAt: 'asc' },
     });

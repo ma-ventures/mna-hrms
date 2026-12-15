@@ -141,7 +141,11 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
     items.push({
       key: 'mr-round',
       count: interviewsToDo,
-      label: `${plural(interviewsToDo, 'candidate is', 'candidates are')} waiting for your MR round`,
+      // One line for a Team Lead: today's interviews are the same candidates, so
+      // they are noted here instead of as a second to-do.
+      label: `${plural(interviewsToDo, 'candidate is', 'candidates are')} waiting for your MR round${
+        interviewsToday > 0 ? ` (${interviewsToday} today)` : ''
+      }`,
       action: 'Interview',
       path: '/recruitment?status=MR_ROUND&date=ALL',
       icon: Briefcase,
@@ -186,7 +190,8 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
     }
   }
 
-  if (canRecruit) {
+  // HR only: a Team Lead's interviews today are folded into their MR round line.
+  if (canRecruit && scope === 'HR') {
     items.push({
       key: 'interviews-today',
       count: interviewsToday,

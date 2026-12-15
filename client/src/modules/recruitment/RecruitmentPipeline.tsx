@@ -77,9 +77,11 @@ export function RecruitmentPipeline() {
   // interviews first, then switch to Candidates. Deep links that target a
   // candidate stage (?status=... / ?date=...) still open the Candidates tab,
   // and ?tab=candidates forces it explicitly.
+  // Team Leads only work with their own candidates, so they get no Interview
+  // Tracker (it lists every interview) and land straight on Candidates.
   const tabParam = searchParams.get('tab');
   const mainTab: 'PIPELINE' | 'INTERVIEWS' =
-    tabParam === 'candidates' || tabParam === 'pipeline'
+    isTeamLeader || tabParam === 'candidates' || tabParam === 'pipeline'
       ? 'PIPELINE'
       : tabParam === 'interviews'
         ? 'INTERVIEWS'
@@ -96,19 +98,24 @@ export function RecruitmentPipeline() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [stats, setStats] = useState<RecruitmentStats | null>(null);
 
-  // Filters
+  // Filters. The page always opens on everything (all dates, all stages) so a
+  // candidate never seems to vanish: a link naming a stage (?status=HR_ROUND)
+  // only scrolls to and highlights that column, it does not hide the others.
+  const linkedStage =
+    linkedStatus && (PIPELINE_COLUMNS as string[]).includes(linkedStatus) ? (linkedStatus as CandidateStatus) : null;
   const [selectedDate, setSelectedDate] = useState<string>(
-    linkedDate === 'ALL' || (linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate)) ? linkedDate : todayStr,
+    linkedDate && /^\d{4}-\d{2}-\d{2}$/.test(linkedDate) ? linkedDate : 'ALL',
   );
   const [selectedDept, setSelectedDept] = useState<'ALL' | RecruitmentDepartment>('ALL');
-  const [selectedStatus, setSelectedStatus] = useState<string>(
-    linkedStatus && (PIPELINE_COLUMNS as string[]).includes(linkedStatus) ? linkedStatus : 'ALL',
-  );
+  const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
+  // What to bring into view: a column from a link, or a card just evaluated.
+  const [focusStage, setFocusStage] = useState<CandidateStatus | null>(linkedStage);
+  const [movedId, setMovedId] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
   const searchQuery = useDebouncedValue(searchInput);
   const [viewMode, setViewMode] = useState<'KANBAN' | 'LIST'>('KANBAN');
   // Mobile-only: show one stage's candidates at a time (no long scroll).
-  const [mobileStage, setMobileStage] = useState<CandidateStatus>('REGISTERED');
+  const [mobileStage, setMobileStage] = useState<CandidateStatus>(linkedStage ?? 'REGISTERED');
 
   // Modals
   const [drawerCandidate, setDrawerCandidate] = useState<Candidate | null>(null);
@@ -275,7 +282,14 @@ export function RecruitmentPipeline() {
     try {
       const res = await recruitmentApi.evaluateRound(candidateId, payload);
       notifySuccess('Round evaluation saved.');
-      await loadData();
+      // Clear filters that would hide the candidate in their new stage, then
+      // reload and bring their card into view so the change is seen at once.
+      setSelectedStatus('ALL');
+      setSearchInput('');
+      setViewMode('KANBAN');
+      await loadData(true);
+      setMovedId(candidateId);
+      if (res?.candidate?.status) setMobileStage(res.candidate.status);
       if (drawerCandidate && drawerCandidate.id === candidateId && res?.candidate) {
         setDrawerCandidate(res.candidate);
       }
@@ -283,6 +297,24 @@ export function RecruitmentPipeline() {
       notifyError(err, 'Could not save round evaluation.');
     }
   };
+
+  // Scroll a linked column or a just-moved card into view, then let the
+  // highlight fade after a few seconds.
+  useEffect(() => {
+    if (mainTab !== 'PIPELINE' || loading) return;
+    const target = movedId
+      ? document.querySelector(`[data-candidate-id="${movedId}"]`)
+      : focusStage
+        ? document.querySelector(`[data-stage="${focusStage}"]`)
+        : null;
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    const t = window.setTimeout(() => {
+      setMovedId(null);
+      setFocusStage(null);
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [movedId, focusStage, candidates, mainTab, loading]);
 
   return (
     <div className="space-y-6">
@@ -311,7 +343,8 @@ export function RecruitmentPipeline() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Section switch, inline with the page actions */}
+            {/* Section switch, inline with the page actions (HR only: Team Leads see Candidates alone) */}
+            {!isTeamLeader && (
             <nav
               className="inline-flex h-10 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
               aria-label="Recruitment sections"
@@ -340,6 +373,7 @@ export function RecruitmentPipeline() {
                 );
               })}
             </nav>
+            )}
             {!isTeamLeader && (
               <>
                 <button
@@ -645,7 +679,12 @@ export function RecruitmentPipeline() {
             return (
               <div
                 key={colStatus}
-                className="w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border border-slate-300 dark:border-slate-600 shadow-xs p-3 flex flex-col max-h-[75vh]"
+                data-stage={colStatus}
+                className={`w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border shadow-xs p-3 flex flex-col max-h-[75vh] transition-shadow duration-500 ${
+                  focusStage === colStatus
+                    ? 'border-amber-400 ring-2 ring-amber-400/60'
+                    : 'border-slate-300 dark:border-slate-600'
+                }`}
               >
                 {/* Column Header */}
                 <div className="flex items-center justify-between px-2 py-2 mb-2">
@@ -669,15 +708,22 @@ export function RecruitmentPipeline() {
                     </div>
                   ) : (
                     colCands.map((candidate) => (
-                      <CandidateCard
+                      <div
                         key={candidate.id}
-                        candidate={candidate}
-                        canEvaluate={!isTeamLeader}
-                        canEvaluateMr={canEvaluateMr}
-                        showTeamLeader={!isTeamLeader}
-                        onOpenDetails={setDrawerCandidate}
-                        onEvaluateRound={setEvaluateCandidate}
-                      />
+                        data-candidate-id={candidate.id}
+                        className={`rounded-lg transition-shadow duration-500 ${
+                          movedId === candidate.id ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-slate-100 dark:ring-offset-slate-900' : ''
+                        }`}
+                      >
+                        <CandidateCard
+                          candidate={candidate}
+                          canEvaluate={!isTeamLeader}
+                          canEvaluateMr={canEvaluateMr}
+                          showTeamLeader={!isTeamLeader}
+                          onOpenDetails={setDrawerCandidate}
+                          onEvaluateRound={setEvaluateCandidate}
+                        />
+                      </div>
                     ))
                   )}
                 </div>
@@ -721,15 +767,19 @@ export function RecruitmentPipeline() {
                 );
               }
               return stageCands.map((candidate) => (
-                <CandidateCard
+                <div
                   key={candidate.id}
-                  candidate={candidate}
-                  canEvaluate={!isTeamLeader}
-                  canEvaluateMr={canEvaluateMr}
-                  showTeamLeader={!isTeamLeader}
-                  onOpenDetails={setDrawerCandidate}
-                  onEvaluateRound={setEvaluateCandidate}
-                />
+                  className={`rounded-lg transition-shadow duration-500 ${movedId === candidate.id ? 'ring-2 ring-amber-400 ring-offset-2' : ''}`}
+                >
+                  <CandidateCard
+                    candidate={candidate}
+                    canEvaluate={!isTeamLeader}
+                    canEvaluateMr={canEvaluateMr}
+                    showTeamLeader={!isTeamLeader}
+                    onOpenDetails={setDrawerCandidate}
+                    onEvaluateRound={setEvaluateCandidate}
+                  />
+                </div>
               ));
             })()}
           </div>
