@@ -367,14 +367,13 @@ export function recruitmentFunnel(candidates: Candidate[], monthPrefix: string):
 
 export function kycRows(employees: EmployeeRecord[]): BarRow[] {
   const total = employees.length;
+  // KYC is approved manually by HR; there is no document-upload step.
   const verified = employees.filter((e) => e.kycVerified).length;
-  const toReview = employees.filter((e) => !e.kycVerified && (e.documents || []).some((d) => !d.isVerified)).length;
-  const missing = total - verified - toReview;
+  const pending = total - verified;
   const max = Math.max(1, total);
   return [
     { key: 'ok', label: 'Verified', value: verified, color: 'var(--viz-green)', max, tooltip: `${verified} of ${total} verified` },
-    { key: 'review', label: 'Documents to review', value: toReview, color: 'var(--viz-yellow)', max, tooltip: `${toReview} have uploads waiting for review` },
-    { key: 'none', label: 'Nothing uploaded', value: missing, color: 'var(--viz-neutral)', max, tooltip: `${missing} have not uploaded documents` },
+    { key: 'pending', label: 'Pending verification', value: pending, color: 'var(--viz-yellow)', max, tooltip: `${pending} still to be verified by HR` },
   ];
 }
 

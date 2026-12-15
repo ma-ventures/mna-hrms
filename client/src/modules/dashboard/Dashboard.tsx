@@ -303,7 +303,7 @@ export function Dashboard() {
         {
           title: 'Pending KYC Docs',
           value: String(pendingKycCount),
-          sub: `Not KYC-verified · ${kycAwaitingReviewCount} with docs to review`,
+          sub: 'Awaiting manual verification',
           icon: ShieldCheck,
           accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
         },
@@ -341,7 +341,7 @@ export function Dashboard() {
         {
           title: 'Pending KYC',
           value: String(pendingKycCount),
-          sub: `${kycAwaitingReviewCount} with documents awaiting review`,
+          sub: 'Awaiting manual verification',
           icon: ShieldCheck,
           accent: 'text-blue-600 bg-blue-50 dark:bg-blue-950/40',
         },
