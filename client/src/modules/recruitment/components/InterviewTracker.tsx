@@ -94,6 +94,17 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [loading, setLoading] = useState(false);
+  // Only show the loading animation if a fetch takes a moment, so quick
+  // background refreshes don't make the calendar flicker.
+  const [showLoader, setShowLoader] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setShowLoader(false);
+      return;
+    }
+    const t = window.setTimeout(() => setShowLoader(true), 180);
+    return () => window.clearTimeout(t);
+  }, [loading]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleDefault, setScheduleDefault] = useState<{ day: string; hour?: number } | null>(null);
   const [detail, setDetail] = useState<Interview | null>(null);
@@ -396,7 +407,21 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
 
       {/* Views — re-keyed on view/date so the data gently fades in */}
-      <div key={`${view}-${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`} className="animate-fade-in">
+      <div className="relative" aria-busy={showLoader}>
+      {showLoader && (
+        <>
+          <div className="pointer-events-none absolute top-0 inset-x-3 z-20 h-0.5 overflow-hidden rounded-full bg-[#072b53]/10 dark:bg-amber-400/10">
+            <div className="cal-loading-bar h-full w-1/4 rounded-full bg-[#072b53] dark:bg-amber-400" />
+          </div>
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-2xl">
+            <div className="cal-sweep absolute inset-0" />
+          </div>
+        </>
+      )}
+      <div
+        key={`${view}-${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`}
+        className={`animate-fade-in transition-opacity duration-300 ${showLoader ? 'opacity-60' : ''}`}
+      >
       {view === 'month' && (
         <MonthView
           currentDate={currentDate}
@@ -416,6 +441,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         <DayView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} onEmptyClick={openSchedule} />
       )}
       {view === 'list' && <ListView events={events} onEventClick={setDetail} />}
+      </div>
       </div>
 
       {scheduleOpen && scheduleDefault && (
