@@ -34,6 +34,53 @@ export interface RequestMeta {
   userAgent?: string;
 }
 
+// Interviews run during office hours only: 9:00 am to 7:00 pm, India time.
+const IST_OFFSET_MIN = 330;
+const OFFICE_OPEN_MIN = 9 * 60;
+const OFFICE_CLOSE_MIN = 19 * 60;
+/** Last start time used when a slot has to be pulled back inside office hours. */
+const LAST_SLOT_MIN = 18 * 60 + 30;
+
+function istMinutesOfDay(d: Date): number {
+  return (d.getUTCHours() * 60 + d.getUTCMinutes() + IST_OFFSET_MIN) % 1440;
+}
+
+export function isWithinOfficeHours(d: Date): boolean {
+  const m = istMinutesOfDay(d);
+  return m >= OFFICE_OPEN_MIN && m < OFFICE_CLOSE_MIN;
+}
+
+/** Same India-time day, moved to 9:00 am if earlier or 6:30 pm if after closing. */
+export function clampToOfficeHours(d: Date): Date {
+  const m = istMinutesOfDay(d);
+  if (m >= OFFICE_OPEN_MIN && m < OFFICE_CLOSE_MIN) return d;
+  const target = m < OFFICE_OPEN_MIN ? OFFICE_OPEN_MIN : LAST_SLOT_MIN;
+  return new Date(d.getTime() + (target - m) * 60_000 - d.getUTCSeconds() * 1000 - d.getUTCMilliseconds());
+}
+
+function assertOfficeHours(d: Date) {
+  if (!isWithinOfficeHours(d)) {
+    throw new BadRequestException('Pick a time between 9:00 am and 7:00 pm.');
+  }
+}
+
+/**
+ * A walk-in who never got past Walk-In Registered and whose interview was
+ * cancelled isn't coming, so they drop off the board and its counts.
+ */
+const NOT_CANCELLED_WALKIN = {
+  NOT: {
+    status: CandidateRecruitmentStatus.REGISTERED,
+    interviews: { some: {}, every: { status: InterviewStatus.CANCELLED } },
+  },
+};
+
+/** True when both dates fall on the same calendar day in India time. */
+function sameIstDay(a: Date, b: Date): boolean {
+  const day = (d: Date) => new Date(d.getTime() + IST_OFFSET_MIN * 60_000).toISOString().slice(0, 10);
+  return day(a) === day(b);
+}
+
 @Injectable()
 export class RecruitmentService {
   private readonly logger = new Logger(RecruitmentService.name);
@@ -109,7 +156,7 @@ export class RecruitmentService {
     teamLeaderId?: string,
     teamLeaderName?: string,
   ) {
-    const where: any = {};
+    const where: any = { AND: [NOT_CANCELLED_WALKIN] };
     if (visitDate) {
       const start = new Date(visitDate);
       start.setHours(0, 0, 0, 0);
@@ -197,7 +244,7 @@ export class RecruitmentService {
     filter?: CandidateFilterDto,
     actor?: { id: string; name?: string; role?: string },
   ) {
-    const where: any = {};
+    const where: any = filter?.hideCancelled ? { AND: [NOT_CANCELLED_WALKIN] } : {};
     if (filter?.department) {
       where.department = filter.department;
     }
@@ -462,10 +509,14 @@ export class RecruitmentService {
     // they were registered for so they land on the right day. Skipped when the
     // caller (scheduleInterview) is about to create its own interview slot.
     if (createWalkInSlot) {
+      // The desk form sends just a date (midnight). Registered for today → use
+      // the time they registered; for a later day → start of office hours.
+      const now = new Date();
+      const slotAt = clampToOfficeHours(sameIstDay(visitDate, now) ? now : visitDate);
       await this.prisma.interview.create({
         data: {
           candidateId: created.id,
-          scheduledAt: visitDate,
+          scheduledAt: slotAt,
           round: InterviewRoundType.HR_ROUND,
           status: InterviewStatus.SCHEDULED,
           mode: 'WALK_IN',
@@ -1104,6 +1155,13 @@ Mark Anthony Ventures`;
     meta?: RequestMeta,
   ) {
     let candidateId = dto.candidateId;
+    const scheduledAt = new Date(dto.scheduledAt);
+    assertOfficeHours(scheduledAt);
+    await this.assertSlotFree(scheduledAt, dto.candidateId);
+
+    // A candidate has one interview slot: HR and MR happen in the same visit.
+    // Scheduling someone who already has an open slot moves that slot.
+    let reuseSlotId: string | null = null;
 
     if (!candidateId) {
       if (!dto.fullName || !dto.phone || !dto.department) {
@@ -1133,23 +1191,54 @@ Mark Anthony Ventures`;
     } else {
       const exists = await this.prisma.candidate.findUnique({
         where: { id: candidateId },
-        select: { id: true },
+        select: {
+          id: true,
+          fullName: true,
+          interviews: { select: { id: true, status: true, scheduledAt: true }, orderBy: { scheduledAt: 'desc' } },
+        },
       });
       if (!exists) throw new NotFoundException('Candidate not found.');
+
+      const visited = exists.interviews.find(
+        (i) => i.status === InterviewStatus.ARRIVED || i.status === InterviewStatus.DONE,
+      );
+      if (visited) {
+        const on = visited.scheduledAt.toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: 'numeric',
+          month: 'short',
+        });
+        throw new BadRequestException(
+          `${exists.fullName} already came in for their interview on ${on}.`,
+        );
+      }
+      // Reuse their open slot (scheduled, no-show or cancelled); drop any extras.
+      const [keep, ...extras] = exists.interviews;
+      reuseSlotId = keep?.id ?? null;
+      if (extras.length) {
+        await this.prisma.interview.deleteMany({ where: { id: { in: extras.map((i) => i.id) } } });
+      }
+      // Their card follows the slot to the new day.
+      await this.prisma.candidate.update({ where: { id: candidateId }, data: { visitDate: scheduledAt } });
     }
 
-    const created = await this.prisma.interview.create({
-      data: {
-        candidateId,
-        scheduledAt: new Date(dto.scheduledAt),
-        round: dto.round ?? InterviewRoundType.HR_ROUND,
-        mode: dto.mode ?? 'WALK_IN',
-        interviewer: dto.interviewer?.trim() || null,
-        notes: dto.notes?.trim() || null,
-        createdById: actorUserId ?? null,
-      },
-      include: this.interviewInclude,
-    });
+    const slotData = {
+      scheduledAt,
+      round: dto.round ?? InterviewRoundType.HR_ROUND,
+      mode: dto.mode ?? 'WALK_IN',
+      interviewer: dto.interviewer?.trim() || null,
+      notes: dto.notes?.trim() || null,
+    };
+    const created = reuseSlotId
+      ? await this.prisma.interview.update({
+          where: { id: reuseSlotId },
+          data: { ...slotData, status: InterviewStatus.SCHEDULED, arrivedAt: null },
+          include: this.interviewInclude,
+        })
+      : await this.prisma.interview.create({
+          data: { candidateId, ...slotData, createdById: actorUserId ?? null },
+          include: this.interviewInclude,
+        });
 
     const actor = actorUserId || (await this.resolveFallbackActorId());
     if (actor) {
@@ -1161,6 +1250,7 @@ Mark Anthony Ventures`;
         newValuePayload: {
           interviewId: created.id,
           candidateId,
+          reusedExistingSlot: Boolean(reuseSlotId),
           scheduledAt: created.scheduledAt.toISOString(),
           round: created.round,
           mode: created.mode,
@@ -1231,14 +1321,60 @@ Mark Anthony Ventures`;
     const nowArriving =
       dto.status === InterviewStatus.ARRIVED && existing.status !== InterviewStatus.ARRIVED;
 
+    // Only interviews that haven't happened yet can move. Once the candidate
+    // arrived, the interview is done, or it was cancelled, the slot is history.
+    const movingDate =
+      !!dto.scheduledAt && new Date(dto.scheduledAt).getTime() !== existing.scheduledAt.getTime();
+    const lockedStatuses: InterviewStatus[] = [
+      InterviewStatus.ARRIVED,
+      InterviewStatus.DONE,
+      InterviewStatus.CANCELLED,
+    ];
+    if (movingDate && lockedStatuses.includes(existing.status)) {
+      throw new BadRequestException(
+        existing.status === InterviewStatus.CANCELLED
+          ? 'This interview was cancelled. Use Schedule to book the candidate again.'
+          : "This interview has already happened and can't be moved.",
+      );
+    }
+    // Arrival records the real time (pulled inside office hours by the caller);
+    // every other move has to land inside office hours.
+    if (movingDate && dto.status !== InterviewStatus.ARRIVED) {
+      const to = new Date(dto.scheduledAt!);
+      assertOfficeHours(to);
+      await this.assertSlotFree(to, existing.candidateId);
+    }
+    // Moving a no-show rebooks them, so the slot is open again.
+    const rebookingNoShow =
+      movingDate && existing.status === InterviewStatus.NO_SHOW && !dto.status;
+
     // Re-linking to another candidate (mapping a walk-in registration to a
     // phone-booked slot). Confirm the target exists first.
     if (dto.candidateId && dto.candidateId !== existing.candidateId) {
       const target = await this.prisma.candidate.findUnique({
         where: { id: dto.candidateId },
-        select: { id: true },
+        select: {
+          id: true,
+          fullName: true,
+          interviews: { where: { id: { not: id } }, select: { id: true, status: true } },
+        },
       });
       if (!target) throw new NotFoundException('Candidate to link not found.');
+      // One slot per candidate: this slot replaces the walk-in's own slot.
+      if (
+        target.interviews.some(
+          (i) => i.status === InterviewStatus.ARRIVED || i.status === InterviewStatus.DONE,
+        )
+      ) {
+        throw new BadRequestException(
+          `${target.fullName} already has an interview that took place, so this slot can't be linked to them.`,
+        );
+      }
+      if (target.interviews.length) {
+        await this.prisma.interview.deleteMany({
+          where: { id: { in: target.interviews.map((i) => i.id) } },
+        });
+      }
     }
 
     const updated = await this.prisma.interview.update({
@@ -1247,6 +1383,7 @@ Mark Anthony Ventures`;
         ...(dto.candidateId ? { candidateId: dto.candidateId } : {}),
         ...(dto.scheduledAt ? { scheduledAt: new Date(dto.scheduledAt) } : {}),
         ...(dto.status ? { status: dto.status } : {}),
+        ...(rebookingNoShow ? { status: InterviewStatus.SCHEDULED } : {}),
         ...(dto.round ? { round: dto.round } : {}),
         ...(dto.mode ? { mode: dto.mode } : {}),
         ...(dto.interviewer !== undefined ? { interviewer: dto.interviewer?.trim() || null } : {}),
@@ -1326,6 +1463,33 @@ Mark Anthony Ventures`;
    * current date (and the candidate's visit date updated to match) so they
    * surface on today's calendar and pipeline rather than their old future slot.
    */
+  /**
+   * Interviews take 30-minute slots and can't overlap. Throws if another live
+   * interview (scheduled / arrived / done) starts within 30 minutes of `at`.
+   * The candidate's own interviews are ignored, since they're the ones moving.
+   */
+  private async assertSlotFree(at: Date, candidateId?: string) {
+    const SLOT_MS = 30 * 60_000;
+    const clash = await this.prisma.interview.findFirst({
+      where: {
+        ...(candidateId ? { candidateId: { not: candidateId } } : {}),
+        status: { in: [InterviewStatus.SCHEDULED, InterviewStatus.ARRIVED, InterviewStatus.DONE] },
+        scheduledAt: { gt: new Date(at.getTime() - SLOT_MS), lt: new Date(at.getTime() + SLOT_MS) },
+      },
+      select: { scheduledAt: true, candidate: { select: { fullName: true } } },
+    });
+    if (clash) {
+      const when = clash.scheduledAt.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      throw new BadRequestException(
+        `${clash.candidate?.fullName ?? 'Another candidate'} already has the ${when} slot. Pick another time.`,
+      );
+    }
+  }
+
   async markArrivedAndStartHr(id: string, actorUserId?: string, meta?: RequestMeta) {
     const interview = await this.prisma.interview.findUnique({
       where: { id },
@@ -1336,7 +1500,7 @@ Mark Anthony Ventures`;
     const now = new Date();
     const updated = await this.updateInterview(
       id,
-      { status: InterviewStatus.ARRIVED, scheduledAt: now.toISOString() },
+      { status: InterviewStatus.ARRIVED, scheduledAt: clampToOfficeHours(now).toISOString() },
       actorUserId,
       meta,
     );

@@ -37,6 +37,7 @@ export const recruitmentApi = {
     search?: string;
     teamLeaderId?: string;
     teamLeaderName?: string;
+    hideCancelled?: boolean;
     page: number;
     limit: number;
   }): Promise<{
