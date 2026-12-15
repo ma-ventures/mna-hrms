@@ -19,6 +19,8 @@ export interface User {
   photoUrl?: string | null;
   biometricId?: string;
   isOffboardedGraceAccess?: boolean;
+  /** Set only by the login of the user's very first sign-in. */
+  firstLogin?: boolean;
 }
 
 export interface RoleConfig {

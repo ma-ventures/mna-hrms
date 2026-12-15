@@ -109,14 +109,17 @@ interface WelcomeTourProps {
   roleTitle: string;
   /** Increase this number to start the tour from the top-bar button. */
   startSignal: number;
+  /** The login said this is the user's very first sign-in. */
+  firstLogin?: boolean;
 }
 
 /**
- * Portal walkthrough. On first sign-in it shows the main parts of the portal
- * (menu, bell, Tour button, sign out). The Tour button explains only the page
- * that is open, in a few steps.
+ * Portal walkthrough. It opens by itself only on the user's very first
+ * sign-in, once, showing the main parts of the portal (menu, bell, Tour
+ * button, sign out). After that only the Tour button opens it, and it then
+ * explains the page that is open, in a few steps.
  */
-export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }: WelcomeTourProps) {
+export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, firstLogin }: WelcomeTourProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [steps, setSteps] = useState<TourStep[] | null>(null);
@@ -156,13 +159,18 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   }, [role]);
 
   useEffect(() => {
-    if (!allowed || window.innerWidth < MIN_SCREEN_WIDTH) return;
+    if (!firstLogin || !allowed || window.innerWidth < MIN_SCREEN_WIDTH) return;
     if (localStorage.getItem(storageKey(userId))) return;
     // Wait for the page to settle before pointing at things.
-    const timer = window.setTimeout(() => start(false), 900);
+    const timer = window.setTimeout(() => {
+      // Mark it seen as soon as it opens: a reload or closed tab mid-tour
+      // must not bring it back.
+      localStorage.setItem(storageKey(userId), '1');
+      start(false);
+    }, 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, allowed]);
+  }, [userId, allowed, firstLogin]);
 
   useEffect(() => {
     if (startSignal > 0 && allowed) start(true);

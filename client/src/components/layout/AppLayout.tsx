@@ -767,6 +767,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           role={employeeMode ? 'EMPLOYEE' : user.role}
           roleTitle={employeeMode ? ROLES.EMPLOYEE.title : ROLES[user.role].title}
           startSignal={tourSignal}
+          firstLogin={user.firstLogin}
         />
       )}
 

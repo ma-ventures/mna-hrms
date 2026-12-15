@@ -198,6 +198,8 @@ export class AuthService {
         role: user.role as unknown as AppRole,
         permissions,
         isOffboardedGraceAccess: Boolean(completedOffboarding),
+        // Never signed in before this: the client opens the welcome tour once.
+        firstLogin: user.lastLoginAt === null,
         photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
@@ -716,6 +718,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     role: AppRole;
     permissions?: string[];
     isOffboardedGraceAccess?: boolean;
+    firstLogin?: boolean;
     photoUrl?: string | null;
   }): AuthUserViewDto {
     return {
@@ -726,6 +729,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
       role: user.role,
       permissions: user.permissions ?? [],
       isOffboardedGraceAccess: user.isOffboardedGraceAccess,
+      ...(user.firstLogin ? { firstLogin: true } : {}),
       photoUrl: user.photoUrl ?? null,
     };
   }
