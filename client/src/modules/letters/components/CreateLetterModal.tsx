@@ -8,6 +8,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../../services/toast';
+import { isPhone10, toPhone10 } from '../../../utils/phone';
 import { LetterDocument } from './LetterDocument';
 import { lettersApi } from '../letters.api';
 import { recruitmentApi } from '../../recruitment/recruitment.api';
@@ -339,9 +340,19 @@ export function CreateLetterModal({
       return;
     }
 
+    // Show progress at once: the duplicate check below is a network call too.
+    setSubmitting(true);
     try {
-      const existing = await lettersApi.getLetters();
+      // Only this recipient's letters, found by the server: the same email, or the
+      // same employee under any email. Not every letter ever issued.
       const targetEmail = recipientEmail.trim().toLowerCase();
+      const { data: existing } = await lettersApi.getLettersPage({
+        matchEmail: targetEmail,
+        matchEmployeeId: employeeId || undefined,
+        letterType,
+        page: 1,
+        limit: 100,
+      });
       const targetIsIntern = employmentType === 'INTERN';
       const hasDuplicate = (existing || []).some((l) => {
         if (l.status === 'REVOKED' || l.letterType !== letterType) return false;
@@ -355,6 +366,7 @@ export function CreateLetterModal({
         );
       });
       if (hasDuplicate) {
+        setSubmitting(false);
         setDuplicateWarningOpen(true);
         return;
       }
@@ -372,7 +384,8 @@ export function CreateLetterModal({
         letterType,
         recipientName: recipientName.trim(),
         recipientEmail: recipientEmail.trim().toLowerCase(),
-        recipientPhone: recipientPhone.trim() || undefined,
+        // Only a valid 10-digit number is sent; an old malformed one must not block the letter.
+        recipientPhone: isPhone10(toPhone10(recipientPhone)) ? toPhone10(recipientPhone) : undefined,
         designation: designation.trim(),
         department: department.trim(),
         annualGrossCtc: letterType === 'OFFER_LETTER' ? Number(annualGrossCtc) || undefined : undefined,

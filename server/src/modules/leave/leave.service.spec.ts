@@ -132,7 +132,7 @@ describe('LeaveService', () => {
     );
   });
 
-  it('should scope leave requests to team EMPLOYEE members + self for Team Leader', async () => {
+  it('should scope leave requests to current team EMPLOYEE members + self for Team Leader', async () => {
     prisma.user.findUnique.mockResolvedValue({ teamId: 'team-east' });
     prisma.leaveRequest.findMany.mockResolvedValue([]);
 
@@ -143,7 +143,16 @@ describe('LeaveService', () => {
         where: {
           OR: [
             { userId: 'tl-1' },
-            { user: { teamId: 'team-east', role: Role.EMPLOYEE } },
+            {
+              user: {
+                teamId: 'team-east',
+                isArchived: false,
+                // People whose exit is complete are no longer in the team.
+                employmentStatus: { in: ['ACTIVE', 'ON_NOTICE'] },
+                offboardingRequests: { none: { status: 'COMPLETED' } },
+                role: Role.EMPLOYEE,
+              },
+            },
           ],
         },
       }),

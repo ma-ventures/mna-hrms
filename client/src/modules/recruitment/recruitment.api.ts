@@ -72,8 +72,9 @@ export const recruitmentApi = {
   },
 
   // 3c. Public QR walk-in self-registration
-  registerWalkIn: async (payload: CreateCandidatePayload): Promise<Candidate> => {
-    return httpClient.post<Candidate>('/recruitment/walk-in', payload);
+  // The public form gets only a confirmation, never the stored candidate.
+  registerWalkIn: async (payload: CreateCandidatePayload): Promise<{ received: true }> => {
+    return httpClient.post<{ received: true }>('/recruitment/walk-in', payload);
   },
 
   // 3d. HR verify walk-in candidate, assign Team Lead & confidential notes, and optionally forward to HR Round

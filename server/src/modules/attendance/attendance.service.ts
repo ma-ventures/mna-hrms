@@ -19,6 +19,7 @@ import {
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { calculateDistanceMeters } from '../../shared/utils/geo.util.js';
+import { currentTeamMemberWhere } from '../../shared/utils/team-member.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -258,6 +259,8 @@ export class AttendanceService {
 
     const where = {
       ...scopeWhere,
+      // `team` drops the caller's own rows; an AND keeps it from widening the scope.
+      ...(query.team && !query.mine ? { AND: [{ userId: { not: currentUser.id } }] } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(dateFilter ? { attendanceDate: dateFilter } : {}),
     };
@@ -928,7 +931,7 @@ export class AttendanceService {
       });
       if (actor?.teamId) {
         return {
-          OR: [{ userId: currentUser.id }, { user: { teamId: actor.teamId } }],
+          OR: [{ userId: currentUser.id }, { user: currentTeamMemberWhere(actor.teamId) }],
         };
       }
     }

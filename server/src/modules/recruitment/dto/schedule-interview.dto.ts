@@ -9,6 +9,7 @@ import {
   IsUUID,
   ValidateIf,
 } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { InterviewRoundType, RecruitmentDepartment } from '@prisma/client';
 
 /**
@@ -29,10 +30,11 @@ export class ScheduleInterviewDto {
   @IsNotEmpty()
   fullName?: string;
 
-  @ApiPropertyOptional({ example: '+91 98234 56789' })
+  @ApiPropertyOptional({ example: '9823456789' })
   @ValidateIf((o) => !o.candidateId)
   @IsString()
   @IsNotEmpty()
+  @IsPhone10()
   phone?: string;
 
   @ApiPropertyOptional({ example: 'rohan.deshmukh@gmail.com' })

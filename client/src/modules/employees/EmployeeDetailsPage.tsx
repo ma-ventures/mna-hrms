@@ -21,6 +21,7 @@ import {
 import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import DesignationSelect from '../../components/ui/DesignationSelect';
+import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
@@ -129,7 +130,7 @@ export function EmployeeDetailsPage() {
     setEditForm({
       name: emp.user.name ?? '',
       email: emp.user.email ?? '',
-      phone: emp.user.phone ?? '',
+      phone: toPhone10(emp.user.phone),
       role: emp.user.role,
       departmentId: emp.departmentId ?? '',
       teamId: emp.user.teamId ?? '',
@@ -141,7 +142,7 @@ export function EmployeeDetailsPage() {
       bloodGroup: emp.bloodGroup ?? '',
       address: emp.address ?? '',
       emergencyContactName: emp.emergencyContactName ?? '',
-      emergencyContactPhone: emp.emergencyContactPhone ?? '',
+      emergencyContactPhone: toPhone10(emp.emergencyContactPhone),
       bankName: emp.bankName ?? '',
       bankAccountNumber: emp.bankAccountNumber ?? '',
       bankIfsc: emp.bankIfsc ?? '',
@@ -187,6 +188,13 @@ export function EmployeeDetailsPage() {
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
     if (!employee) return;
+    if (
+      (editForm.phone && !isPhone10(editForm.phone)) ||
+      (editForm.emergencyContactPhone && !isPhone10(editForm.emergencyContactPhone))
+    ) {
+      setError('Phone and emergency contact phone must be 10-digit numbers.');
+      return;
+    }
     setSaving(true);
     setError(null);
     setSaveMessage(null);
@@ -735,8 +743,9 @@ export function EmployeeDetailsPage() {
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Phone</label>
               <input
+                {...phoneInputProps}
                 value={editForm.phone}
-                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                onChange={(e) => setEditForm({ ...editForm, phone: toPhone10(e.target.value) })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
@@ -885,9 +894,10 @@ export function EmployeeDetailsPage() {
                 Emergency Contact Phone
               </label>
               <input
+                {...phoneInputProps}
                 value={editForm.emergencyContactPhone}
                 onChange={(e) =>
-                  setEditForm({ ...editForm, emergencyContactPhone: e.target.value })
+                  setEditForm({ ...editForm, emergencyContactPhone: toPhone10(e.target.value) })
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />

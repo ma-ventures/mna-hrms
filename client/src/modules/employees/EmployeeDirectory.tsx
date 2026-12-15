@@ -3,6 +3,7 @@ import { Pagination } from '../../components/ui/Pagination';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
+import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -250,6 +251,10 @@ export function EmployeeDirectory() {
   const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setCreateError(null);
+    if ((form.phone && !isPhone10(form.phone)) || (form.emergencyContactPhone && !isPhone10(form.emergencyContactPhone))) {
+      setCreateError('Phone and emergency contact must be 10-digit numbers.');
+      return;
+    }
     setCreating(true);
     try {
       await employeesApi.create({
@@ -925,9 +930,9 @@ export function EmployeeDirectory() {
                     Phone
                   </label>
                   <input
-                    placeholder="+919876543210"
+                    {...phoneInputProps}
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => setForm({ ...form, phone: toPhone10(e.target.value) })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -1013,10 +1018,10 @@ export function EmployeeDirectory() {
                     Emergency Contact
                   </label>
                   <input
-                    placeholder="+919800000099"
+                    {...phoneInputProps}
                     value={form.emergencyContactPhone}
                     onChange={(e) =>
-                      setForm({ ...form, emergencyContactPhone: e.target.value })
+                      setForm({ ...form, emergencyContactPhone: toPhone10(e.target.value) })
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />

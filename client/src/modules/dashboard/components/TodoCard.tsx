@@ -8,6 +8,7 @@ import { attendanceApi } from '../../attendance/attendance.api';
 import { offboardingApi } from '../../offboarding/offboarding.api';
 import { recruitmentApi } from '../../recruitment/recruitment.api';
 import { useAuth } from '../../auth';
+import { istToday } from '../../attendance/components/DailyPresenceBoard';
 
 interface TodoItem {
   key: string;
@@ -71,26 +72,27 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
     }
   }, [scope, refreshKey]);
 
-  // Recruitment, across every visit date:
-  //  - HR: walk-ins waiting to be verified, and candidates waiting for the HR
-  //    round (a coordinator counts those assigned to them or to nobody).
-  //  - Team Lead: candidates in the MR round assigned to them (the server
-  //    returns only their own).
+  // Recruitment:
+  //  - HR: today's walk-ins waiting to be verified (a walk-in is verified the
+  //    day they come in), and candidates waiting for the HR round on any date
+  //    (a coordinator counts those assigned to them or to nobody).
+  //  - Team Lead: candidates in the MR round assigned to them, any date (the
+  //    server returns only their own).
   useEffect(() => {
     if (!canRecruit) return;
     recruitmentApi
       .getTodayInterviews()
       .then((r) => setInterviewsToday(r.count ?? 0))
       .catch(() => {});
-    const count = (status: string) =>
+    const count = (status: string, visitDate?: string) =>
       recruitmentApi
-        .getCandidatesPage({ status, page: 1, limit: 1 })
+        .getCandidatesPage({ status, visitDate, page: 1, limit: 1 })
         .then((r) => r.total ?? 0);
     if (scope === 'TEAM_LEADER') {
       count('MR_ROUND').then(setInterviewsToDo).catch(() => {});
       return;
     }
-    count('REGISTERED').then(setWalkInsToVerify).catch(() => {});
+    count('REGISTERED', istToday()).then(setWalkInsToVerify).catch(() => {});
     if (role === 'HR_COORDINATOR') {
       recruitmentApi
         .getCandidates({ status: 'HR_ROUND' })
@@ -141,7 +143,11 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
     items.push({
       key: 'mr-round',
       count: interviewsToDo,
-      label: `${plural(interviewsToDo, 'candidate is', 'candidates are')} waiting for your MR round`,
+      // One line for a Team Lead: today's interviews are the same candidates, so
+      // they are noted here instead of as a second to-do.
+      label: `${plural(interviewsToDo, 'candidate is', 'candidates are')} waiting for your MR round${
+        interviewsToday > 0 ? ` (${interviewsToday} today)` : ''
+      }`,
       action: 'Interview',
       path: '/recruitment?status=MR_ROUND&date=ALL',
       icon: Briefcase,
@@ -152,9 +158,10 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
       {
         key: 'walk-in',
         count: walkInsToVerify,
-        label: `${plural(walkInsToVerify, 'walk-in candidate is', 'walk-in candidates are')} waiting to be verified`,
+        label: `${plural(walkInsToVerify, 'walk-in candidate is', 'walk-in candidates are')} waiting to be verified today`,
         action: 'Verify',
-        path: '/recruitment?status=REGISTERED&date=ALL',
+        // No date: the page opens on today, matching this count.
+        path: '/recruitment?status=REGISTERED',
         icon: UserCheck,
       },
       {
@@ -186,7 +193,8 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
     }
   }
 
-  if (canRecruit) {
+  // HR only: a Team Lead's interviews today are folded into their MR round line.
+  if (canRecruit && scope === 'HR') {
     items.push({
       key: 'interviews-today',
       count: interviewsToday,
@@ -209,7 +217,7 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
       className={
         embedded
           ? ''
-          : 'rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs'
+          : 'flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs'
       }
     >
       {!embedded && (

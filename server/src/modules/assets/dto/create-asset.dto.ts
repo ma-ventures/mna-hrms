@@ -9,6 +9,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 
 export class CreateAssetDto {
   @ApiPropertyOptional({ enum: AssetType, default: AssetType.LAPTOP })
@@ -95,10 +96,10 @@ export class CreateAssetDto {
   @MaxLength(100)
   designation?: string;
 
-  @ApiPropertyOptional({ example: '+91 98765 43210' })
+  @ApiPropertyOptional({ example: '9876543210' })
   @IsOptional()
   @IsString()
-  @MaxLength(30)
+  @IsPhone10()
   contactNumber?: string;
 
   @ApiPropertyOptional({ example: '2026-11-28T10:30:00' })
