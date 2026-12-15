@@ -70,6 +70,31 @@ function parseHHMM(name) {
 const ACTIVE_FROM = parseHHMM('SYNC_ACTIVE_FROM');
 const ACTIVE_UNTIL = parseHHMM('SYNC_ACTIVE_UNTIL');
 const HAS_WINDOW = ACTIVE_FROM !== null && ACTIVE_UNTIL !== null && ACTIVE_FROM !== ACTIVE_UNTIL;
+/**
+ * Days with no scheduled syncs (SYNC_OFF_DAYS, comma separated, e.g. "SUN" or
+ * "SAT,SUN"; default SUN, empty = every day). The dashboard button and [S]/[F]
+ * still work on these days, and the first sync afterwards reads back to the
+ * last full read, so punches made on an off day (or late the night before) are
+ * not lost.
+ */
+const DAY_NAMES = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const BAD_OFF_DAYS = [];
+const OFF_DAYS = new Set(
+  (process.env.SYNC_OFF_DAYS ?? 'SUN')
+    .split(',')
+    .map((s) => s.trim().slice(0, 3).toUpperCase())
+    .filter(Boolean)
+    .map((s) => {
+      const i = DAY_NAMES.indexOf(s);
+      if (i < 0) BAD_OFF_DAYS.push(s);
+      return i;
+    })
+    .filter((i) => i >= 0),
+);
+if (OFF_DAYS.size === 7) OFF_DAYS.clear(); // never switch syncing off completely by mistake
+/** Longest catch-up read after off days or downtime; older punches need a Full resync. */
+const MAX_CATCHUP_DAYS = 7;
 const MAX_FRAME = 64 * 1024; // largest frame accepted FROM the server (batch results carry names)
 const DAYS_PER_BATCH = 200; // employee-days per upload frame (server caps at 500)
 const BATCH_ACK_TIMEOUT_MS = 60_000;
@@ -162,7 +187,10 @@ function statusParts() {
     spinIndex = (spinIndex + 1) % SPINNER.length;
     main = `\x1b[35m${SPINNER[spinIndex]} Syncing: ${syncPhase || 'working'}  ${clock(Date.now() - syncStartedAtMs)}\x1b[0m`;
   } else if (nextSyncAt && pausedForNight) {
-    main = `\x1b[33mPaused (outside sync hours)\x1b[0m - resumes ${hhmm(nextSyncAt)}  \x1b[1m${clock(nextSyncAt - Date.now())}\x1b[0m left`;
+    const resumes = new Date(nextSyncAt).toDateString() === new Date().toDateString()
+      ? hhmm(nextSyncAt)
+      : `${DAY_LABELS[new Date(nextSyncAt).getDay()]} ${hhmm(nextSyncAt)}`;
+    main = `\x1b[33mPaused (${pausedReason || 'outside sync hours'})\x1b[0m - resumes ${resumes}  \x1b[1m${clock(nextSyncAt - Date.now())}\x1b[0m left`;
   } else if (nextSyncAt) {
     const left = nextSyncAt - Date.now();
     const done = 1 - left / (EVERY_MIN * 60_000);
@@ -465,7 +493,14 @@ async function doSync(trigger, force, requestedBy) {
     // Marker so a crash or restart mid-sync is noticed and caught up at the next start.
     state.syncInProgress = { trigger, startedAt: started.toISOString() };
     await saveState(state);
-    const since = force ? fullResyncSince() : localDateDaysAgo(LOOKBACK_DAYS);
+    // Normally yesterday + today. After an off day or downtime, read back to the
+    // last full read (at most MAX_CATCHUP_DAYS) so nothing in between is skipped.
+    let since = force ? fullResyncSince() : localDateDaysAgo(LOOKBACK_DAYS);
+    if (!force && state.lastFullReadDay && state.lastFullReadDay < since) {
+      const floor = localDateDaysAgo(MAX_CATCHUP_DAYS);
+      since = state.lastFullReadDay < floor ? floor : state.lastFullReadDay;
+      log('INFO', `Catching up: last full read was ${state.lastFullReadDay}, reading from ${since}.`);
+    }
     const today = localDateDaysAgo(0);
     syncPhase = 'checking device';
     const deviceCount = force ? null : await readDeviceLogCount((m) => log('INFO', m));
@@ -702,32 +737,54 @@ function inActiveHours(d = new Date()) {
     ? mins >= ACTIVE_FROM && mins <= ACTIVE_UNTIL
     : mins >= ACTIVE_FROM || mins <= ACTIVE_UNTIL; // window crosses midnight
 }
-/** First moment the sync window opens after `after`. */
-function nextWindowStart(after) {
+const isOffDay = (d = new Date()) => OFF_DAYS.has(d.getDay());
+const canSyncAt = (d = new Date()) => !isOffDay(d) && inActiveHours(d);
+/**
+ * First moment after `after` when a scheduled sync may run: the next window
+ * start (or midnight when syncing around the clock), skipping off days.
+ */
+function nextAllowedStart(after) {
   const start = new Date(after);
-  start.setHours(Math.floor(ACTIVE_FROM / 60), ACTIVE_FROM % 60, 0, 0);
-  if (start <= after) start.setDate(start.getDate() + 1);
+  if (HAS_WINDOW) {
+    start.setHours(Math.floor(ACTIVE_FROM / 60), ACTIVE_FROM % 60, 0, 0);
+    if (start <= after) start.setDate(start.getDate() + 1);
+  } else {
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() + 1);
+  }
+  for (let i = 0; i < 7 && isOffDay(start); i++) start.setDate(start.getDate() + 1);
   return start;
 }
+function dayWord(at, now) {
+  if (at.toDateString() === now.toDateString()) return 'today';
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return at.toDateString() === tomorrow.toDateString() ? 'tomorrow' : DAY_LABELS[at.getDay()];
+}
 
-let pausedForNight = false; // true while waiting outside sync hours (status line)
+let pausedForNight = false; // true while waiting outside sync hours or on an off day (status line)
+let pausedReason = '';
 
 function scheduleNext() {
   const now = new Date();
   let at = new Date(now.getTime() + msUntilNextSlot(now));
-  pausedForNight = !inActiveHours(at);
+  pausedForNight = !canSyncAt(at);
   if (pausedForNight) {
-    at = nextWindowStart(at);
-    const day = at.toDateString() === now.toDateString() ? 'today' : 'tomorrow';
-    log('INFO', `Outside sync hours (${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)}) - paused. Next scheduled sync ${day} at ${hhmm(at.getTime())}.`);
+    const offDay = isOffDay(at) ? DAY_LABELS[at.getDay()] : '';
+    pausedReason = offDay ? `${offDay}, day off` : 'outside sync hours';
+    at = nextAllowedStart(at);
+    const why = offDay
+      ? `${offDay} is a day off - no scheduled syncs`
+      : `Outside sync hours (${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)})`;
+    log('INFO', `${why} - paused. Next scheduled sync ${dayWord(at, now)} at ${hhmm(at.getTime())}.`);
   } else {
     log('INFO', `Next scheduled sync at ${hhmm(at.getTime())}.`);
   }
   nextSyncAt = at.getTime();
   setTimeout(async () => {
     pausedForNight = false;
-    // The PC may have slept past the window; only sync if we're still inside it.
-    if (inActiveHours()) {
+    // The PC may have slept past the window; only sync if we're still allowed to.
+    if (canSyncAt()) {
       const summary = await runSync('scheduled');
       sendFrame('sync-report', { summary });
     }
@@ -834,7 +891,7 @@ function connect() {
     log('OK', 'Connected to HRMS - dashboard sync button is live.');
     sendFrame('hello', { agentId: AGENT_ID, hostname: os.hostname(), version: VERSION, scheduleMinutes: EVERY_MIN });
     if (lastSummary) sendFrame('sync-report', { summary: lastSummary });
-    if (retryOnReconnect && inActiveHours()) { // outside sync hours the morning sync picks it up
+    if (retryOnReconnect && canSyncAt()) { // outside sync hours or on a day off, the next scheduled sync picks it up
       retryOnReconnect = false;
       // Short pause so a flapping link settles before we read the device again.
       setTimeout(() => {
@@ -933,6 +990,10 @@ if (BAD_HOURS.length) log('ERROR', `Ignoring invalid ${BAD_HOURS.join(', ')} - u
 log('INFO', HAS_WINDOW
   ? `Sync hours ${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)}; paused outside them (dashboard and [S]/[F] still work).`
   : 'Sync hours: around the clock (set SYNC_ACTIVE_FROM / SYNC_ACTIVE_UNTIL to pause at night).');
+if (BAD_OFF_DAYS.length) log('ERROR', `Ignoring unknown SYNC_OFF_DAYS value(s) ${BAD_OFF_DAYS.join(', ')} - use SUN, MON, TUE, WED, THU, FRI or SAT.`);
+log('INFO', OFF_DAYS.size
+  ? `Days off (no scheduled syncs): ${[...OFF_DAYS].sort().map((i) => DAY_LABELS[i]).join(', ')}; dashboard and [S]/[F] still work.`
+  : 'Days off: none (syncs every day).');
 // ---------------------------------------------------------------- resume after a crash or restart
 {
   let prev = '';

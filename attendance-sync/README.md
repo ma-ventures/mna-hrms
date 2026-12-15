@@ -4,6 +4,7 @@ Reads punches **directly from the CP Plus biometric device** (192.168.0.224:5005
 
 - Syncs every 15 min **on the clock** (:00/:15/:30/:45) and sends only employee-days with new punches.
 - Pauses outside sync hours (`SYNC_ACTIVE_FROM`–`SYNC_ACTIVE_UNTIL` in `.env`, e.g. 08:00–21:00) and resumes in the morning; overnight punches go up with the first morning sync.
+- No scheduled syncs on days off (`SYNC_OFF_DAYS`, default `SUN`). The dashboard button still works; Monday's first sync reads back to the last full read, so Saturday-night and Sunday punches are kept.
 - HR can trigger a sync from the dashboard (**Attendance → Sync from Biometric**). The command and the uploads use one key-protected WebSocket (`wss://` required outside the office LAN).
 - Runs in a visible cmd window. Logs are in `logs\agent-YYYY-MM-DD.log` and kept 30 days.
 
