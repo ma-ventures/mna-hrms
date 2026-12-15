@@ -16,7 +16,7 @@ import {
   type CalendarDay,
 } from '../../../components/charts/Charts';
 import type { AttendanceMasterRecord } from '../../attendance/types';
-import type { LeaveBalance, LeaveRequest } from '../../leave/types';
+import type { LeaveRequest } from '../../leave/types';
 import type { EmployeeRecord } from '../../employees/types';
 import type { AssetAssignment } from '../../assets/types';
 import type { Candidate } from '../../recruitment/types';
@@ -377,20 +377,54 @@ export function kycRows(employees: EmployeeRecord[]): BarRow[] {
   ];
 }
 
-export function leaveBalanceRows(balances: LeaveBalance[]): BarRow[] {
-  return balances
-    .filter((b) => b.allocatedDays > 0)
-    .map((b) => {
-      const label = LEAVE_LABEL[b.leaveType] ?? b.leaveType;
-      return {
-        key: b.id,
-        label,
-        value: b.usedDays,
-        max: b.allocatedDays,
-        valueLabel: `${b.remainingDays} left`,
-        tooltip: `${label}: ${b.usedDays} of ${b.allocatedDays} days used, ${b.remainingDays} left`,
-      };
-    });
+/**
+ * Leave days of one request that fall in a month ("YYYY-MM"). A leave from
+ * 30 Dec to 2 Jan counts 30 and 31 in December and 1 and 2 in January.
+ * Like the server, weekly offs and company holidays inside the range are not
+ * counted. The weekly off is Sunday, or Monday for Sales; the client doesn't
+ * know which, so it takes the one that reproduces the server's totalDays.
+ */
+function leaveDaysInMonth(leave: LeaveRequest, monthPrefix: string, holidayKeys: Set<string>): number {
+  const start = day10(leave.startDate);
+  const end = day10(leave.endDate || leave.startDate);
+  const perDay = leave.leaveType === 'HALF_DAY' ? 0.5 : 1;
+  const days: string[] = [];
+  for (let d = new Date(`${start}T00:00:00Z`); day10(d.toISOString()) <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10));
+  }
+  const working = (weekOff: number) =>
+    days.filter((k) => new Date(`${k}T00:00:00Z`).getUTCDay() !== weekOff && !holidayKeys.has(k));
+  const total = Number(leave.totalDays) || 0;
+  const weekOff = [0, 1].find((w) => working(w).length * perDay === total) ?? 0;
+  return working(weekOff).filter((k) => k.startsWith(monthPrefix)).length * perDay;
+}
+
+/** Days of approved WFH, half-day and full-day (LOP) leave taken in a month ("YYYY-MM"). */
+export function leaveBalanceRows(
+  leaves: LeaveRequest[],
+  monthPrefix: string,
+  holidays: Array<{ date: string }> = [],
+): BarRow[] {
+  const types = [
+    { type: 'WFH', label: 'Work from home' },
+    { type: 'HALF_DAY', label: 'Half day' },
+    { type: 'LOP', label: 'Full day' },
+  ];
+  const holidayKeys = new Set(holidays.map((h) => day10(h.date)));
+  const rows = types.map(({ type, label }) => {
+    const value = leaves
+      .filter((l) => l.status === 'APPROVED' && l.leaveType === type)
+      .reduce((sum, l) => sum + leaveDaysInMonth(l, monthPrefix, holidayKeys), 0);
+    return {
+      key: type,
+      label,
+      value,
+      valueLabel: `${value} ${value === 1 ? 'day' : 'days'}`,
+      tooltip: `${label}: ${value} approved ${value === 1 ? 'day' : 'days'} this month`,
+    };
+  });
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return rows.map((r) => ({ ...r, max }));
 }
 
 /* ------------------------------------------------------------------ */

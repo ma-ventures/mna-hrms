@@ -33,7 +33,6 @@ import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
 import { recruitmentApi } from '../recruitment/recruitment.api';
 import type { Candidate } from '../recruitment/types';
-import type { LeaveBalance } from '../leave/types';
 import {
   ATTENDANCE,
   AssetsDonutCard,
@@ -66,11 +65,10 @@ export function Dashboard() {
   const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
   const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
   const [todoCount, setTodoCount] = useState(0);
-  // Chart data: today's attendance, a range for trends, candidates, my leave balances.
+  // Chart data: today's attendance, a range for trends, candidates.
   const [todayRows, setTodayRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [rangeRows, setRangeRows] = useState<AttendanceMasterRecord[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [balances, setBalances] = useState<LeaveBalance[]>([]);
 
   useEffect(() => {
     if (!user) return;
@@ -101,10 +99,6 @@ export function Dashboard() {
         .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
         .catch(() => {});
       assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
-      leaveApi
-        .getMyBalances(now.getFullYear())
-        .then((b) => setBalances(b || []))
-        .catch(() => {});
       lettersApi
         .getLetters()
         .then((lt) => {
@@ -851,7 +845,7 @@ export function Dashboard() {
           [
             <MyMonthCard key="month" rows={myAttendance} leaves={leaves} holidays={holidays} today={todayStr} userId={user.id} action={openLink('Open', '/attendance')} />,
             <MyWeekHoursCard key="hours" rows={myAttendance} today={todayStr} userId={user.id} />,
-            <BarCard key="bal" title="Leave balance" subtitle={`${new Date().getFullYear()} · days used of allowed`} rows={leaveBalanceRows(balances)} track empty="No leave balances set up for this year." action={openLink('Apply', '/leave?tab=calendar')} />,
+            <BarCard key="bal" title="Leave Taken" subtitle={`${new Date(`${monthPrefix}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} · approved days taken`} rows={leaveBalanceRows(leaves, monthPrefix, holidays)} track empty="No leave taken this month." action={openLink('Apply', '/leave?tab=calendar')} />,
           ],
           [mainCard, punchesCard, holidaysCard],
         ];
