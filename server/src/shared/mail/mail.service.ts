@@ -137,6 +137,11 @@ export class MailService {
           user: this.smtpConfig.user,
           pass: this.smtpConfig.pass,
         },
+        // Nodemailer waits up to 2 min to connect and 10 min on a stalled socket by
+        // default, which leaves "Send email" hanging. Fail fast instead.
+        connectionTimeout: 15_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 30_000,
       });
     } else {
       this.transporter = null;
