@@ -66,10 +66,13 @@ function latestPunch(r: AttendanceMasterRecord): number {
 export function TodayPunchesCard({
   personal,
   userId,
+  excludeSelf = false,
   showSyncStatus,
 }: {
   personal: boolean;
   userId: string;
+  /** Team view: leave the viewer's own punches out of the list. */
+  excludeSelf?: boolean;
   showSyncStatus: boolean;
 }) {
   const navigate = useNavigate();
@@ -80,14 +83,14 @@ export function TodayPunchesCard({
     const today = istToday();
     try {
       const data = await attendanceApi.getMaster({ startDate: today, endDate: today, ...(personal ? { mine: true } : {}) });
-      setRows((data || []).filter((r) => r.firstPunchIn));
+      setRows((data || []).filter((r) => r.firstPunchIn && !(excludeSelf && r.userId === userId)));
     } catch {
       setRows([]);
     }
     if (showSyncStatus) {
       attendanceApi.getBiometricStatus().then(setSync).catch(() => setSync(null));
     }
-  }, [personal, showSyncStatus]);
+  }, [personal, showSyncStatus, excludeSelf, userId]);
 
   useEffect(() => {
     void load();

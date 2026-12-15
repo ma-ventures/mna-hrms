@@ -1,4 +1,5 @@
 import { IsString, IsNotEmpty, IsEmail, IsOptional, IsEnum, IsNumber, Min } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LetterType } from '@prisma/client';
 
@@ -18,9 +19,10 @@ export class CreateLetterDto {
   @IsNotEmpty()
   recipientEmail: string;
 
-  @ApiPropertyOptional({ example: '+91 9825375182' })
+  @ApiPropertyOptional({ example: '9825375182' })
   @IsString()
   @IsOptional()
+  @IsPhone10()
   recipientPhone?: string;
 
   @ApiProperty({ example: 'Senior Sales Executive' })

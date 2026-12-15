@@ -12,11 +12,21 @@ import {
   LineChart,
   MonthCalendar,
   fmtInt,
+  useHoverTip,
   type BarRow,
   type CalendarDay,
 } from '../../../components/charts/Charts';
 import type { AttendanceMasterRecord } from '../../attendance/types';
-import type { LeaveBalance, LeaveRequest } from '../../leave/types';
+import {
+  DAY_KIND,
+  DAY_KIND_ORDER,
+  LEAVE_TYPE_COLOR,
+  classifyMonthDay,
+  hoursOf,
+  weekOffDayFor,
+  type DayKind,
+} from '../../attendance/dayKind';
+import type { LeaveRequest } from '../../leave/types';
 import type { EmployeeRecord } from '../../employees/types';
 import type { AssetAssignment } from '../../assets/types';
 import type { Candidate } from '../../recruitment/types';
@@ -51,14 +61,6 @@ function dayName(date: string, opts: Intl.DateTimeFormatOptions) {
 function timeLabel(iso?: string | null) {
   if (!iso) return '—';
   return new Date(iso).toLocaleTimeString('en-IN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: true });
-}
-
-function hoursOf(r: AttendanceMasterRecord): number {
-  if (r.totalWorkHours > 0) return r.totalWorkHours;
-  if (r.firstPunchIn && r.lastPunchOut) {
-    return Math.max(0, (new Date(r.lastPunchOut).getTime() - new Date(r.firstPunchIn).getTime()) / 3_600_000);
-  }
-  return 0;
 }
 
 export function leaveCovers(l: LeaveRequest, date: string) {
@@ -220,51 +222,138 @@ export function AttendanceTrendCard({
 }
 
 /* ------------------------------------------------------------------ */
-/* Team, last 7 days (stacked columns)                                 */
+/* Team, last 7 days (person × day grid)                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * One row per team member, one cell per day: each cell is that person's day
+ * (full, late, half, WFH, leave, absent, holiday, week off) in the same
+ * colours as "My month", so a Team Lead sees who had what at a glance.
+ */
 export function TeamWeekCard({
+  employees,
   rows,
-  userIds,
   leaves,
+  holidays,
   today,
   action,
 }: {
+  employees: EmployeeRecord[];
   rows: AttendanceMasterRecord[];
-  userIds: string[];
   leaves: LeaveRequest[];
+  holidays: Array<{ date: string; title: string }>;
   today: string;
   action?: ReactNode;
 }) {
-  const kinds: AttendanceKind[] = ['ONTIME', 'WFH', 'LATE'];
+  const hover = useHoverTip();
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
   const rowMap = new Map(rows.map((r) => [`${r.userId}|${day10(r.attendanceDate)}`, r]));
-  const totals: Record<string, number> = { ONTIME: 0, WFH: 0, LATE: 0 };
-  const columns = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(today, i - 6);
-    const c: Record<string, number> = { ONTIME: 0, WFH: 0, LATE: 0 };
-    userIds.forEach((id) => {
-      const k = classifyDay(id, rowMap.get(`${id}|${date}`), leaves, date);
-      if (k in c) c[k] += 1;
+  const holidayByDate = new Map(holidays.map((h) => [day10(h.date), h.title]));
+  const totals = Object.fromEntries(DAY_KIND_ORDER.map((k) => [k, 0])) as Record<DayKind, number>;
+
+  const people = [...employees]
+    .sort((a, b) => (a.user?.name || '').localeCompare(b.user?.name || ''))
+    .map((emp) => {
+      const weekOffDay = weekOffDayFor(emp.department?.name, emp.user?.team?.name);
+      const days = dates.map((date) => {
+        const leave = leaves.find((l) => l.userId === emp.userId && leaveCovers(l, date));
+        const info = classifyMonthDay({
+          date,
+          today,
+          rec: rowMap.get(`${emp.userId}|${date}`),
+          leave,
+          holiday: holidayByDate.get(date),
+          weekOffDay,
+        });
+        if (info.kind) totals[info.kind] += 1;
+        return { date, ...info };
+      });
+      return { emp, days };
     });
-    kinds.forEach((k) => (totals[k] += c[k]));
-    const label = dayName(date, { weekday: 'short', day: '2-digit', month: 'short' });
-    return {
-      key: date,
-      label: dayName(date, { weekday: 'short' }),
-      segments: kinds.map((k) => ({ key: k, value: c[k], color: ATTENDANCE[k].color })),
-      tooltip: (
-        <>
-          <strong>{label}</strong> · on time {c.ONTIME} · WFH {c.WFH} · late {c.LATE} of {userIds.length}
-        </>
-      ),
-    };
-  });
-  const top = Math.max(1, userIds.length);
-  const half = Math.round(top / 2);
+
+  const shown = DAY_KIND_ORDER.filter((k) => totals[k] > 0);
   return (
-    <ChartCard title="My team, last 7 days" subtitle="Who came in each day" action={action}>
-      <ColumnChart columns={columns} yMax={top} yTicks={half > 0 && half < top ? [0, half, top] : [0, top]} />
-      <Legend items={kinds.map((k) => ({ key: k, label: ATTENDANCE[k].label, color: ATTENDANCE[k].color, value: totals[k] }))} />
+    <ChartCard
+      title="My team, last 7 days"
+      subtitle={`${fmtInt(employees.length)} people · each square is one person's day`}
+      action={action}
+    >
+      {people.length === 0 ? (
+        <p className="text-xs text-slate-500 py-6 text-center">No team members to show.</p>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
+            <table className="w-full border-separate border-spacing-[3px] text-[11px]">
+              <thead className="sticky top-0 bg-white dark:bg-slate-900">
+                <tr>
+                  <th className="text-left font-semibold text-slate-500 pr-2">Name</th>
+                  {dates.map((d) => (
+                    <th
+                      key={d}
+                      className={`font-semibold text-center w-[11%] ${d === today ? 'text-[#072b53] dark:text-amber-400' : 'text-slate-500'}`}
+                    >
+                      <div>{dayName(d, { weekday: 'short' })}</div>
+                      <div className="font-mono text-[10px] font-normal">{d.slice(8)}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {people.map(({ emp, days }) => (
+                  <tr key={emp.id}>
+                    <td className="pr-2 max-w-0 w-[23%]">
+                      <div
+                        className="truncate font-semibold text-slate-800 dark:text-slate-100 cursor-default"
+                        onMouseMove={(e) =>
+                          hover.show(
+                            e,
+                            <>
+                              <strong>{emp.user?.name}</strong>
+                              {emp.user?.employeeId ? ` · ${emp.user.employeeId}` : ''}
+                            </>,
+                          )
+                        }
+                        onMouseLeave={hover.hide}
+                      >
+                        {emp.user?.name}
+                      </div>
+                    </td>
+                    {days.map((d) => {
+                      const meta = d.kind ? DAY_KIND[d.kind] : null;
+                      const date = dayName(d.date, { weekday: 'short', day: '2-digit', month: 'short' });
+                      return (
+                        <td key={d.date} className="p-0">
+                          <div
+                            onMouseMove={(e) =>
+                              hover.show(
+                                e,
+                                <>
+                                  <strong>{emp.user?.name}</strong> · {date} · {d.label}
+                                </>,
+                              )
+                            }
+                            onMouseLeave={hover.hide}
+                            className={`h-6 rounded flex items-center justify-center text-[10px] font-bold cursor-default ${
+                              meta ? '' : 'border border-dashed border-slate-300 dark:border-slate-700 text-slate-400'
+                            }`}
+                            style={meta ? { background: meta.color, color: meta.darkText ? '#1e293b' : '#fff' } : undefined}
+                          >
+                            {d.marker ?? (meta ? '' : '·')}
+                          </div>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {hover.tooltip}
+        </div>
+      )}
+      {shown.length > 0 && (
+        <Legend items={shown.map((k) => ({ key: k, label: DAY_KIND[k].label, color: DAY_KIND[k].color, value: totals[k] }))} />
+      )}
     </ChartCard>
   );
 }
@@ -377,20 +466,104 @@ export function kycRows(employees: EmployeeRecord[]): BarRow[] {
   ];
 }
 
-export function leaveBalanceRows(balances: LeaveBalance[]): BarRow[] {
-  return balances
-    .filter((b) => b.allocatedDays > 0)
-    .map((b) => {
-      const label = LEAVE_LABEL[b.leaveType] ?? b.leaveType;
-      return {
-        key: b.id,
-        label,
-        value: b.usedDays,
-        max: b.allocatedDays,
-        valueLabel: `${b.remainingDays} left`,
-        tooltip: `${label}: ${b.usedDays} of ${b.allocatedDays} days used, ${b.remainingDays} left`,
-      };
-    });
+/**
+ * Leave days of one request that fall in a month ("YYYY-MM"). A leave from
+ * 30 Dec to 2 Jan counts 30 and 31 in December and 1 and 2 in January.
+ * Like the server, weekly offs and company holidays inside the range are not
+ * counted. The weekly off is Sunday, or Monday for Sales; the client doesn't
+ * know which, so it takes the one that reproduces the server's totalDays.
+ */
+function leaveDaysInMonth(leave: LeaveRequest, monthPrefix: string, holidayKeys: Set<string>): number {
+  const start = day10(leave.startDate);
+  const end = day10(leave.endDate || leave.startDate);
+  const perDay = leave.leaveType === 'HALF_DAY' ? 0.5 : 1;
+  const days: string[] = [];
+  for (let d = new Date(`${start}T00:00:00Z`); day10(d.toISOString()) <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10));
+  }
+  const working = (weekOff: number) =>
+    days.filter((k) => new Date(`${k}T00:00:00Z`).getUTCDay() !== weekOff && !holidayKeys.has(k));
+  const total = Number(leave.totalDays) || 0;
+  const weekOff = [0, 1].find((w) => working(w).length * perDay === total) ?? 0;
+  return working(weekOff).filter((k) => k.startsWith(monthPrefix)).length * perDay;
+}
+
+/**
+ * Work-from-home, half-day and full-day leave days in the current month, for
+ * one person. Each day is classified exactly as on "My month", so a half day
+ * from punch hours (attendance status HALF_DAY) counts as well as a half-day
+ * leave request, and the card always agrees with the calendar. Upcoming days
+ * of approved leave this month count too. Leave still awaiting approval is
+ * shown beside the bar. Full-day leave is LOP, plus Casual/Sick/Earned from
+ * before every full day was stored as LOP.
+ */
+export function leaveBalanceRows({
+  rows: attendance,
+  leaves,
+  holidays,
+  today,
+  userId,
+  department,
+}: {
+  rows: AttendanceMasterRecord[];
+  leaves: LeaveRequest[];
+  holidays: Array<{ date: string; title: string }>;
+  today: string;
+  userId: string;
+  department?: string;
+}): BarRow[] {
+  const monthPrefix = today.slice(0, 7);
+  const [y, m] = today.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const mine = attendance.filter((r) => r.userId === userId);
+  const recByDate = new Map(mine.map((r) => [day10(r.attendanceDate), r]));
+  const holidayByDate = new Map(holidays.map((h) => [day10(h.date), h.title]));
+  const who = mine[0]?.user;
+  const weekOffDay = weekOffDayFor(department, who?.employee?.department?.name, who?.team?.name);
+  const myLeaves = leaves.filter((l) => l.userId === userId);
+
+  const taken: Record<'WFH' | 'HALF' | 'LEAVE', number> = { WFH: 0, HALF: 0, LEAVE: 0 };
+  for (let i = 1; i <= daysInMonth; i++) {
+    const date = `${monthPrefix}-${String(i).padStart(2, '0')}`;
+    const leave = myLeaves.find((l) => leaveCovers(l, date));
+    const holiday = holidayByDate.get(date);
+    let kind: DayKind | null;
+    if (date > today) {
+      // Not happened yet: only approved leave on a working day counts.
+      const off = holiday || new Date(`${date}T00:00:00Z`).getUTCDay() === weekOffDay;
+      kind = !leave || off ? null : leave.leaveType === 'WFH' ? 'WFH' : leave.leaveType === 'HALF_DAY' ? 'HALF' : 'LEAVE';
+    } else {
+      kind = classifyMonthDay({ date, today, rec: recByDate.get(date), leave, holiday, weekOffDay }).kind;
+    }
+    if (kind === 'WFH' || kind === 'HALF' || kind === 'LEAVE') taken[kind] += 1;
+  }
+
+  const types = [
+    { type: 'WFH', kind: 'WFH' as const, label: 'Work from home', matches: ['WFH'] },
+    { type: 'HALF_DAY', kind: 'HALF' as const, label: 'Half day', matches: ['HALF_DAY'] },
+    { type: 'LOP', kind: 'LEAVE' as const, label: 'Full day', matches: ['LOP', 'CASUAL', 'SICK', 'EARNED'] },
+  ];
+  const holidayKeys = new Set(holidayByDate.keys());
+  const pendingDays = (matches: string[]) =>
+    myLeaves
+      .filter((l) => l.status === 'PENDING' && matches.includes(l.leaveType))
+      // A pending half day counts as one day here, like the half days above.
+      .reduce((sum, l) => sum + leaveDaysInMonth(l, monthPrefix, holidayKeys) * (l.leaveType === 'HALF_DAY' ? 2 : 1), 0);
+  const plural = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  const rows = types.map(({ type, kind, label, matches }) => {
+    const value = taken[kind];
+    const pending = pendingDays(matches);
+    return {
+      key: type,
+      label,
+      value,
+      color: LEAVE_TYPE_COLOR[type],
+      valueLabel: pending > 0 ? `${plural(value)} · ${pending} pending` : plural(value),
+      tooltip: `${label}: ${plural(value)} this month${pending > 0 ? `, ${plural(pending)} awaiting approval` : ''}`,
+    };
+  });
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return rows.map((r) => ({ ...r, max }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -422,6 +595,7 @@ export function MyMonthCard({
   holidays,
   today,
   userId,
+  department,
   action,
 }: {
   rows: AttendanceMasterRecord[];
@@ -429,59 +603,39 @@ export function MyMonthCard({
   holidays: Array<{ date: string; title: string }>;
   today: string;
   userId: string;
+  /** The signed-in user's department; Sales has Monday off, everyone else Sunday. */
+  department?: string;
   action?: ReactNode;
 }) {
   const [y, m] = today.split('-').map(Number);
   const monthPrefix = today.slice(0, 7);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const firstWeekday = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  const recByDate = new Map(rows.filter((r) => r.userId === userId).map((r) => [day10(r.attendanceDate), r]));
+  const mine = rows.filter((r) => r.userId === userId);
+  const recByDate = new Map(mine.map((r) => [day10(r.attendanceDate), r]));
   const holidayByDate = new Map(holidays.map((h) => [day10(h.date), h.title]));
-  const counts: Record<string, number> = { ONTIME: 0, WFH: 0, LATE: 0, LEAVE: 0, ABSENT: 0 };
+  const who = mine[0]?.user;
+  const weekOffDay = weekOffDayFor(department, who?.employee?.department?.name, who?.team?.name);
+  const counts = Object.fromEntries(DAY_KIND_ORDER.map((k) => [k, 0])) as Record<DayKind, number>;
 
   const days: CalendarDay[] = Array.from({ length: daysInMonth }, (_, i) => {
     const date = `${monthPrefix}-${String(i + 1).padStart(2, '0')}`;
     const pretty = dayName(date, { weekday: 'long', day: 'numeric', month: 'short' });
     const rec = recByDate.get(date);
-    const holiday = holidayByDate.get(date);
-    const base = { date, day: i + 1 };
-    if (date > today) {
-      return { ...base, color: null, outlined: true, muted: true, marker: holiday ? 'H' : undefined, tooltip: holiday ? `${pretty} · ${holiday}` : `${pretty} · upcoming` };
-    }
-    if (rec?.firstPunchIn || rec?.status === 'WFH') {
-      const k = classifyDay(userId, rec, leaves, date);
-      counts[k] += 1;
-      const hrs = rec ? hoursOf(rec) : 0;
-      return {
-        ...base,
-        color: ATTENDANCE[k].color,
-        darkText: k === 'LATE',
-        tooltip: (
-          <>
-            <strong>{pretty}</strong> · {ATTENDANCE[k].label}
-            {rec?.firstPunchIn ? ` · in ${timeLabel(rec.firstPunchIn)} · out ${timeLabel(rec.lastPunchOut)}` : ''}
-            {hrs > 0 ? ` · ${hrs.toFixed(1)}h` : ''}
-          </>
-        ),
-      };
-    }
-    if (holiday) {
-      return { ...base, color: null, marker: 'H', tooltip: `${pretty} · holiday: ${holiday}` };
-    }
-    const lv = leaves.find((l) => l.userId === userId && leaveCovers(l, date));
-    if (lv) {
-      const k: AttendanceKind = lv.leaveType === 'WFH' ? 'WFH' : 'LEAVE';
-      counts[k] += 1;
-      return { ...base, color: ATTENDANCE[k].color, marker: lv.leaveType === 'HALF_DAY' ? '½' : undefined, tooltip: `${pretty} · ${LEAVE_LABEL[lv.leaveType] ?? lv.leaveType} leave` };
-    }
-    if (new Date(`${date}T00:00:00Z`).getUTCDay() === 0) {
-      return { ...base, color: null, muted: true, tooltip: `${pretty} · Sunday` };
-    }
-    if (rec && (rec.status === 'ABSENT' || rec.status === 'LOP')) {
-      counts.ABSENT += 1;
-      return { ...base, color: 'var(--viz-neutral)', darkText: true, tooltip: `${pretty} · absent` };
-    }
-    return { ...base, color: null, tooltip: `${pretty} · no punch recorded` };
+    const leave = leaves.find((l) => l.userId === userId && leaveCovers(l, date));
+    const info = classifyMonthDay({ date, today, rec, leave, holiday: holidayByDate.get(date), weekOffDay });
+    const hrs = rec ? hoursOf(rec) : 0;
+    const tooltip = (
+      <>
+        <strong>{pretty}</strong> · {info.label}
+        {rec?.firstPunchIn ? ` · in ${timeLabel(rec.firstPunchIn)} · out ${timeLabel(rec.lastPunchOut)}` : ''}
+        {hrs > 0 ? ` · ${hrs.toFixed(1)}h` : ''}
+      </>
+    );
+    const base = { date, day: i + 1, tooltip, marker: info.marker };
+    if (!info.kind) return { ...base, color: null, outlined: true, muted: info.upcoming };
+    counts[info.kind] += 1;
+    return { ...base, color: DAY_KIND[info.kind].color, darkText: DAY_KIND[info.kind].darkText };
   });
 
   const monthLabel = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
@@ -489,10 +643,12 @@ export function MyMonthCard({
     <ChartCard title="My month" subtitle={monthLabel} action={action}>
       <MonthCalendar days={days} firstWeekday={firstWeekday} />
       <Legend
-        items={[
-          ...(['ONTIME', 'WFH', 'LATE', 'LEAVE'] as AttendanceKind[]).map((k) => ({ key: k, label: ATTENDANCE[k].label, color: ATTENDANCE[k].color, value: counts[k] })),
-          { key: 'ABSENT', label: 'Absent', color: 'var(--viz-neutral)', value: counts.ABSENT },
-        ]}
+        items={DAY_KIND_ORDER.map((k) => ({
+          key: k,
+          label: DAY_KIND[k].label,
+          color: DAY_KIND[k].color,
+          value: counts[k],
+        }))}
       />
     </ChartCard>
   );
@@ -559,12 +715,11 @@ export function TeamLeaveAheadCard({ leaves, today, action }: { leaves: LeaveReq
       ) : (
         <div className="fit-list gap-2">
           {upcoming.map((l) => {
-            const kind: AttendanceKind = l.leaveType === 'WFH' ? 'WFH' : 'LEAVE';
             const s = day10(l.startDate);
             const e = day10(l.endDate);
             return (
               <div key={l.id} className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5 text-xs">
-                <span className="w-1 self-stretch rounded-full" style={{ background: ATTENDANCE[kind].color }} />
+                <span className="w-1 self-stretch rounded-full" style={{ background: LEAVE_TYPE_COLOR[l.leaveType] ?? DAY_KIND.LEAVE.color }} />
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-slate-900 dark:text-white truncate">{l.user?.name || 'Team member'}</div>
                   <div className="text-[11px] text-slate-500 truncate">

@@ -19,6 +19,19 @@ export class LetterFilterDto {
   @IsOptional()
   search?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Duplicate check: letters sent to exactly this email OR belonging to matchEmployeeId (either may be given alone).',
+  })
+  @IsString()
+  @IsOptional()
+  matchEmail?: string;
+
+  @ApiPropertyOptional({ description: 'Duplicate check: letters for this employee (Employee.id); OR-ed with matchEmail.' })
+  @IsString()
+  @IsOptional()
+  matchEmployeeId?: string;
+
   @ApiPropertyOptional({ description: 'Page number (1-indexed)' })
   @Type(() => Number)
   @IsInt()

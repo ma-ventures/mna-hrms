@@ -54,12 +54,15 @@ export class RecruitmentController {
   @ApiOperation({ summary: 'Public QR walk-in candidate self-registration endpoint' })
   @ApiResponse({ status: 201, description: 'Walk-in candidate registered in REGISTERED status.' })
   async registerWalkIn(@Body() dto: CreateCandidateDto, @Req() req: Request) {
-    return this.recruitmentService.createCandidate(
+    await this.recruitmentService.createCandidate(
       dto,
       undefined,
       this.extractMeta(req),
       'QR_WALKIN',
     );
+    // Anyone can post this form, and a booked candidate is matched by mobile
+    // number, so never echo the stored record (email, CTC, HR notes) back.
+    return { received: true };
   }
 
   @Get('stats')
@@ -212,8 +215,8 @@ export class RecruitmentController {
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR, AppRole.TEAM_LEADER)
   @ApiOperation({ summary: "Today's interviews with a count, for the dashboard card" })
   @ApiResponse({ status: 200, description: "Today's interviews retrieved." })
-  async getTodayInterviews() {
-    return this.recruitmentService.getTodayInterviews();
+  async getTodayInterviews(@CurrentUser() actor: AuthenticatedUser) {
+    return this.recruitmentService.getTodayInterviews(actor);
   }
 
   @Patch('interviews/:id')

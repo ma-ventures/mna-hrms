@@ -10,6 +10,7 @@ import {
   ChevronUp,
   FileCheck,
   Paperclip,
+  Loader2,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import { lettersApi } from '../letters.api';
@@ -37,6 +38,8 @@ export function SendEmailModal({
   const [previewExpanded, setPreviewExpanded] = useState(false);
 
   const [sending, setSending] = useState(false);
+  /** What the send is doing right now, shown on the button. */
+  const [stage, setStage] = useState<'pdf' | 'send' | 'verify' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<SendEmailResponse | null>(null);
 
@@ -147,8 +150,12 @@ Mark Anthony Ventures`
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!letter) return;
     setError(null);
     setSending(true);
+    setStage('pdf');
+    // Let the browser paint the "Preparing PDF" state before html2canvas takes over the main thread.
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
     try {
       // 1. Try to render exact pixel-perfect base64 PDF from rendered DOM
@@ -168,6 +175,7 @@ Mark Anthony Ventures`
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
 
+      setStage('send');
       const res = await lettersApi.sendEmail(letter.id, {
         recipientEmail: recipientEmail.trim(),
         ccEmails: ccList.length > 0 ? ccList : undefined,
@@ -187,11 +195,34 @@ Mark Anthony Ventures`
       notifySuccess(`Email dispatched to ${recipientEmail.trim()}.`);
       onSuccess?.();
     } catch (err: any) {
-      const msg = err?.message || 'Failed to dispatch offer letter email.';
-      setError(msg);
-      notifyError(msg);
+      // A slow mail server or a dropped connection can fail the request even
+      // though the server went on to send the email. Ask the server before
+      // reporting a failure, so nobody has to refresh to find out.
+      setStage('verify');
+      const sent = await lettersApi
+        .getLetterById(letter.id)
+        .then((l) => (l.emailSentAt ? l : null))
+        .catch(() => null);
+      if (sent) {
+        setSuccessResult({
+          success: true,
+          messageId: '',
+          sentTo: sent.emailSentTo || recipientEmail.trim(),
+          subject: subject.trim(),
+          sentAt: sent.emailSentAt || new Date().toISOString(),
+        });
+        notifySuccess(`Email dispatched to ${sent.emailSentTo || recipientEmail.trim()}.`);
+        onSuccess?.();
+      } else {
+        const msg = err?.message || 'Failed to dispatch offer letter email.';
+        setError(msg);
+        notifyError(msg);
+        // The list may still have changed (e.g. the letter was sent meanwhile); refresh it.
+        onSuccess?.();
+      }
     } finally {
       setSending(false);
+      setStage(null);
     }
   };
 
@@ -244,9 +275,11 @@ Mark Anthony Ventures`
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                   Sent to <strong className="text-slate-800 dark:text-slate-200">{successResult.sentTo}</strong> with attached PDF: <span className="font-mono text-emerald-600 font-bold">{pdfFileName}</span>
                 </p>
-                <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                  Message-ID: {successResult.messageId}
-                </p>
+                {successResult.messageId && (
+                  <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                    Message-ID: {successResult.messageId}
+                  </p>
+                )}
               </div>
 
               <div className="pt-3 flex items-center justify-center gap-3">
@@ -435,7 +468,9 @@ Mark Anthony Ventures`
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              disabled={sending}
+              title={sending ? 'Wait until the email is sent' : undefined}
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
@@ -444,10 +479,22 @@ Mark Anthony Ventures`
               type="submit"
               form="send-letter-email-form"
               disabled={sending}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-50 transition-all shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-70 transition-all shadow-sm cursor-pointer"
             >
-              <Send className="w-4 h-4 text-amber-400" />
-              <span>{sending ? 'Attaching PDF & Sending...' : 'Send Official Email with PDF'}</span>
+              {sending ? (
+                <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4 text-amber-400" />
+              )}
+              <span>
+                {stage === 'pdf'
+                  ? 'Preparing PDF…'
+                  : stage === 'send'
+                    ? 'Sending email…'
+                    : stage === 'verify'
+                      ? 'Checking if it was sent…'
+                      : 'Send Official Email with PDF'}
+              </span>
             </button>
           </div>
         )}

@@ -9,6 +9,7 @@
  * from the swatch beside it.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
@@ -36,24 +37,49 @@ interface Tip {
   content: ReactNode;
 }
 
-/** Tooltip inside a `relative` box; flips its anchor near the edges. */
-function Tooltip({ tip, width }: { tip: Tip | null; width: number }) {
-  if (!tip) return null;
-  const align = tip.x < 90 ? 'left' : tip.x > width - 90 ? 'right' : 'center';
-  return (
+/**
+ * The dark hover tooltip. `tip` is relative to `box` (or to the viewport when
+ * there is no box). It is drawn on document.body with fixed positioning, so a
+ * card's `overflow-hidden` or a scrolling list never clips it; near the edges
+ * of the screen it flips its anchor so it stays in view.
+ */
+function Tooltip({ tip, box }: { tip: Tip | null; box?: HTMLElement | null }) {
+  if (!tip || typeof document === 'undefined') return null;
+  const r = box?.getBoundingClientRect();
+  const x = tip.x + (r?.left ?? 0);
+  const y = tip.y + (r?.top ?? 0);
+  const align = x < 160 ? 'left' : x > window.innerWidth - 160 ? 'right' : 'center';
+  // Too close to the top to fit above the pointer: show it below instead.
+  const below = y < 60;
+  return createPortal(
     <div
-      className={`viz-tooltip viz-tooltip-${align}`}
-      style={{ left: tip.x, top: tip.y }}
+      className={`viz-tooltip viz-tooltip-${align}${below ? ' viz-tooltip-below' : ''}`}
+      style={{ position: 'fixed', left: x, top: y, zIndex: 60 }}
       role="tooltip"
     >
       {tip.content}
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 function pointerIn(e: React.MouseEvent, el: HTMLElement | null) {
   const r = el?.getBoundingClientRect();
   return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
+}
+
+/**
+ * The charts' dark hover tooltip for any other dashboard markup: call
+ * `show(e, content)` on mouse move and `hide` on mouse leave, and render
+ * `tooltip` anywhere in the component.
+ */
+export function useHoverTip() {
+  const [tip, setTip] = useState<Tip | null>(null);
+  return {
+    show: (e: React.MouseEvent, content: ReactNode) => setTip({ x: e.clientX, y: e.clientY, content }),
+    hide: () => setTip(null),
+    tooltip: <Tooltip tip={tip} />,
+  };
 }
 
 export function Swatch({ color }: { color: string }) {
@@ -161,9 +187,8 @@ export function DonutChart({
         {segments.map((s) => (
           <li
             key={s.key}
-            onMouseEnter={() => setHover(s.key)}
+            onMouseMove={(e) => showTip(e, s)}
             onMouseLeave={clear}
-            title={`${s.label}: ${fmtInt(s.value)} (${pct(s.value)}%)`}
             className={`flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors ${hover === s.key ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
           >
             <Swatch color={s.color} />
@@ -172,7 +197,7 @@ export function DonutChart({
           </li>
         ))}
       </ul>
-      <Tooltip tip={tip} width={box.width} />
+      <Tooltip tip={tip} box={boxRef.current} />
     </div>
   );
 }
@@ -194,7 +219,7 @@ export interface BarRow {
 }
 
 export function BarList({ rows, track = false, empty }: { rows: BarRow[]; track?: boolean; empty?: string }) {
-  const [boxRef, box] = useSize<HTMLDivElement>();
+  const [boxRef] = useSize<HTMLDivElement>();
   const [tip, setTip] = useState<Tip | null>(null);
   const maxAll = Math.max(1, ...rows.map((r) => r.max ?? r.value));
   if (rows.length === 0) {
@@ -233,7 +258,7 @@ export function BarList({ rows, track = false, empty }: { rows: BarRow[]; track?
           );
         })}
       </div>
-      <Tooltip tip={tip} width={box.width} />
+      <Tooltip tip={tip} box={boxRef.current} />
     </div>
   );
 }
@@ -358,7 +383,7 @@ export function LineChart({
         </svg>
       )}
       {hp && hoverIdx !== null && (
-        <Tooltip tip={{ x: x(hoverIdx), y: hp.value !== null ? y(hp.value) : pad.t + h / 2, content: hp.tooltip }} width={box.width} />
+        <Tooltip tip={{ x: x(hoverIdx), y: hp.value !== null ? y(hp.value) : pad.t + h / 2, content: hp.tooltip }} box={boxRef.current} />
       )}
     </div>
   );
@@ -486,7 +511,7 @@ export function ColumnChart({
             y: y(columns[hoverIdx].segments.reduce((s, x) => s + x.value, 0)),
             content: columns[hoverIdx].tooltip,
           }}
-          width={box.width}
+          box={boxRef.current}
         />
       )}
     </div>
@@ -511,7 +536,7 @@ export interface CalendarDay {
 }
 
 export function MonthCalendar({ days, firstWeekday }: { days: CalendarDay[]; firstWeekday: number }) {
-  const [boxRef, box] = useSize<HTMLDivElement>();
+  const [boxRef] = useSize<HTMLDivElement>();
   const [tip, setTip] = useState<Tip | null>(null);
   const blanks = (firstWeekday + 6) % 7; // Monday-first grid
   const rows = Math.ceil((blanks + days.length) / 7);
@@ -548,7 +573,7 @@ export function MonthCalendar({ days, firstWeekday }: { days: CalendarDay[]; fir
             )}
           </div>
         ))}
-        <Tooltip tip={tip} width={box.width} />
+        <Tooltip tip={tip} box={boxRef.current} />
       </div>
     </div>
   );

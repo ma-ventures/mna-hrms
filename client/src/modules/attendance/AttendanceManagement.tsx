@@ -128,17 +128,25 @@ export function AttendanceManagement() {
     isHrAdminOrSuper ||
     user?.role === 'HR_COORDINATOR' ||
     user?.role === 'TEAM_LEADER';
+  // A Team Lead's own view shows their team only; their own attendance is in Employee View.
+  const teamView = user?.role === 'TEAM_LEADER' && !employeeMode;
+  const notMe = useCallback(
+    <T extends { userId: string }>(rows: T[]) => (teamView ? rows.filter((r) => r.userId !== user?.id) : rows),
+    [teamView, user?.id],
+  );
 
   // The calendar loads exactly the month it shows. It used to take the newest 200
   // rows company-wide, which for HR cut off everything before the last ~4 days.
   const heatmapRangeRef = useRef(monthRange(new Date().getFullYear(), new Date().getMonth()));
   const loadHeatmap = useCallback(async () => {
     try {
-      setHeatmapRecords((await attendanceApi.getMaster(heatmapRangeRef.current)) || []);
+      setHeatmapRecords(
+        (await attendanceApi.getMaster({ ...heatmapRangeRef.current, ...(teamView ? { team: true } : {}) })) || [],
+      );
     } catch {
       setHeatmapRecords([]);
     }
-  }, []);
+  }, [teamView]);
   const onHeatmapMonthChange = useCallback(
     (range: { startDate: string; endDate: string }) => {
       const cur = heatmapRangeRef.current;
@@ -155,16 +163,16 @@ export function AttendanceManagement() {
     try {
       void loadHeatmap();
       const [mRes, rRes, sRes, regRes] = await Promise.all([
-        attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE }),
+        attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE, ...(teamView ? { team: true } : {}) }),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
       ]);
       setMaster(mRes.data);
       setMasterTotal(mRes.total);
-      setRawLogs(rRes);
-      setSiteVisits(sRes);
-      setRegularizations(regRes);
+      setRawLogs(notMe(rRes || []));
+      setSiteVisits(notMe(sRes || []));
+      setRegularizations(notMe(regRes || []));
     } catch (err: any) {
       const msg = err?.message || 'Failed to load attendance data';
       setError(msg);
@@ -172,7 +180,7 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [masterPage, loadHeatmap]);
+  }, [masterPage, loadHeatmap, teamView, notMe]);
 
   useEffect(() => {
     void loadData();
@@ -181,13 +189,15 @@ export function AttendanceManagement() {
   const loadDay = useCallback(async () => {
     setDayLoading(true);
     try {
-      setDayRecords((await attendanceApi.getMaster({ startDate: dayDate, endDate: dayDate })) || []);
+      setDayRecords(
+        (await attendanceApi.getMaster({ startDate: dayDate, endDate: dayDate, ...(teamView ? { team: true } : {}) })) || [],
+      );
     } catch {
       setDayRecords([]);
     } finally {
       setDayLoading(false);
     }
-  }, [dayDate]);
+  }, [dayDate, teamView]);
 
   useEffect(() => {
     void loadDay();

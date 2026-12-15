@@ -89,6 +89,9 @@ export interface LetterFilter {
   letterType?: LetterType;
   status?: LetterStatus;
   search?: string;
+  /** Duplicate check: letters to exactly this email OR for matchEmployeeId. */
+  matchEmail?: string;
+  matchEmployeeId?: string;
   [key: string]: string | number | boolean | undefined;
 }
 

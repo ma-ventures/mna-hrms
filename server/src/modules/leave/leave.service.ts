@@ -16,6 +16,7 @@ import {
 import { todayInAppTimezone } from '../../core/config/app.config.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { currentTeamMemberWhere } from '../../shared/utils/team-member.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { WhatsAppService } from '../notifications/whatsapp.service.js';
@@ -1029,7 +1030,7 @@ export class LeaveService {
         return {
           OR: [
             { userId: currentUser.id },
-            { user: { teamId: actor.teamId, role: Role.EMPLOYEE } },
+            { user: { ...currentTeamMemberWhere(actor.teamId), role: Role.EMPLOYEE } },
           ],
         };
       }
@@ -1065,7 +1066,7 @@ export class LeaveService {
           OR: [
             { userId: currentUser.id },
             {
-              user: { teamId: actor.teamId },
+              user: currentTeamMemberWhere(actor.teamId),
             },
           ],
         };

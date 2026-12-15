@@ -11,6 +11,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { AppRole } from '../../../core/decorators/roles.decorator.js';
 
 export class CreateEmployeeDto {
@@ -39,9 +40,10 @@ export class CreateEmployeeDto {
   @IsOptional()
   role?: AppRole;
 
-  @ApiPropertyOptional({ example: '+919876543210' })
+  @ApiPropertyOptional({ example: '9876543210' })
   @IsString()
   @IsOptional()
+  @IsPhone10()
   phone?: string;
 
   @ApiPropertyOptional()
@@ -103,6 +105,7 @@ export class CreateEmployeeDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
+  @IsPhone10()
   emergencyContactPhone?: string;
 
   @ApiPropertyOptional()

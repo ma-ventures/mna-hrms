@@ -179,15 +179,34 @@ export class LettersService {
       where.status = filter.status;
     }
 
+    // Each extra condition goes in AND, so it can't widen the role scope above.
+    const and: Prisma.OfficialLetterWhereInput[] = [];
+
     if (filter?.search) {
       const q = filter.search.trim();
-      where.OR = [
-        { recipientName: { contains: q } },
-        { recipientEmail: { contains: q } },
-        { refNumber: { contains: q } },
-        { designation: { contains: q } },
-      ];
+      and.push({
+        OR: [
+          { recipientName: { contains: q } },
+          { recipientEmail: { contains: q } },
+          { refNumber: { contains: q } },
+          { designation: { contains: q } },
+        ],
+      });
     }
+
+    // Duplicate check when issuing a letter: same email, or same employee under any email.
+    const matchEmail = filter?.matchEmail?.trim().toLowerCase();
+    const matchEmployeeId = filter?.matchEmployeeId?.trim();
+    if (matchEmail || matchEmployeeId) {
+      and.push({
+        OR: [
+          ...(matchEmail ? [{ recipientEmail: matchEmail }] : []),
+          ...(matchEmployeeId ? [{ employeeId: matchEmployeeId }] : []),
+        ],
+      });
+    }
+
+    if (and.length) where.AND = and;
 
     const include = {
       candidate: {

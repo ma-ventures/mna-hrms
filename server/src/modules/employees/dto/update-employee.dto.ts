@@ -9,6 +9,7 @@ import {
   IsUUID,
   Min,
 } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { AppRole } from '../../../core/decorators/roles.decorator.js';
 
 export class UpdateEmployeeDto {
@@ -32,6 +33,7 @@ export class UpdateEmployeeDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
+  @IsPhone10()
   phone?: string;
 
   @ApiPropertyOptional({ enum: AppRole })
@@ -93,6 +95,7 @@ export class UpdateEmployeeDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
+  @IsPhone10()
   emergencyContactPhone?: string;
 
   @ApiPropertyOptional()
