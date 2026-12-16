@@ -1422,11 +1422,11 @@ export function LeaveManagement() {
               {monthAgenda.leaves.length === 0 && monthAgenda.holidays.length === 0 ? (
                 <p className="text-xs text-slate-500">No leave or holidays in {MONTH_NAMES[calendarMonth - 1]}.</p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {monthAgenda.holidays.map((h) => (
                     <li
                       key={`h-${h.id}`}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg border border-purple-200 bg-purple-50 dark:bg-purple-950/30 dark:border-purple-900/50"
+                      className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-purple-200 bg-purple-50 dark:bg-purple-950/30 dark:border-purple-900/50"
                     >
                       <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0" />
                       <span className="text-xs font-semibold text-purple-900 dark:text-purple-200 truncate flex-1 min-w-0">
@@ -1448,7 +1448,7 @@ export function LeaveManagement() {
                     return (
                       <li
                         key={l.id}
-                        className="flex items-start gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a]"
+                        className="flex items-start gap-2.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs"
                       >
                         <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${dot}`} />
                         <div className="flex-1 min-w-0">

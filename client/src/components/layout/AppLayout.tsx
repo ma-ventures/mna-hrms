@@ -689,7 +689,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </header>
 
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8 min-w-0 max-w-full">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 min-w-0 max-w-full">
           <div key={location.pathname} className="animate-page-enter">
             {children}
           </div>

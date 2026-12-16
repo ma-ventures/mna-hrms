@@ -658,10 +658,10 @@ export function EmployeeDirectory() {
         </div>
 
         {/* Phone cards */}
-        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
           {loading ? (
             [1, 2, 3, 4].map((i) => (
-              <div key={i} className="p-4 space-y-2.5">
+              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full skeleton-shimmer" />
                   <div className="flex-1 space-y-1.5">
@@ -679,9 +679,9 @@ export function EmployeeDirectory() {
               <div
                 key={emp.id}
                 onClick={(e) => openDossierFromRow(e, emp.id)}
-                className="p-4 space-y-3 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors"
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors"
               >
-                <div className="flex items-start gap-3">
+                <div className="p-3 flex items-start gap-3">
                   <div className="w-10 h-10 rounded-full bg-[#072b53] text-white shadow-xs flex items-center justify-center font-bold text-xs shrink-0">
                     {employeeInitials(emp)}
                   </div>
@@ -706,7 +706,7 @@ export function EmployeeDirectory() {
                   </div>
                   <div className="shrink-0">{renderRowActions(emp)}</div>
                 </div>
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
                   <div className="min-w-0">
                     <dt className="text-slate-400">Department / Team</dt>
                     <dd className="font-medium text-slate-800 dark:text-slate-200 truncate">
@@ -718,7 +718,7 @@ export function EmployeeDirectory() {
                     <dd className="font-medium text-slate-800 dark:text-slate-200 truncate">{emp.jobTitle ?? '—'}</dd>
                   </div>
                 </dl>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2">
                   {renderAssetsCell(emp)}
                   {renderKycCell(emp)}
                 </div>

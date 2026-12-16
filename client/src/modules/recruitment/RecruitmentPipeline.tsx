@@ -849,7 +849,7 @@ export function RecruitmentPipeline() {
         /* Tabular List View */
         <div className="animate-fade-in bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
           {/* Phones: one card per candidate */}
-          <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
             {filteredCandidates.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">No candidates found.</div>
             ) : (
@@ -864,9 +864,9 @@ export function RecruitmentPipeline() {
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') setDrawerCandidate(c);
                     }}
-                    className="p-4 space-y-2.5 text-xs active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="p-3 flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-slate-900 dark:text-white break-words">{c.fullName}</div>
                         <div className="text-[11px] text-slate-400 break-all">
@@ -883,7 +883,7 @@ export function RecruitmentPipeline() {
                         {c.department}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-1">
                       <div className="min-w-0">
                         <div className="text-[10px] font-bold uppercase text-slate-400">Role</div>
                         <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">{c.appliedRole}</div>
@@ -894,7 +894,7 @@ export function RecruitmentPipeline() {
                         <div className="font-semibold text-slate-700 dark:text-slate-300">{c.visitDate?.split('T')[0] || c.visitDate}</div>
                       </div>
                     </div>
-                    <div>
+                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
                       <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border}`}>
                         {statusInfo.title}
                       </span>
@@ -902,7 +902,7 @@ export function RecruitmentPipeline() {
                         <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-1">Reason: {c.rejectionReason}</div>
                       )}
                     </div>
-                    <div>{renderListAction(c)}</div>
+                    <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">{renderListAction(c)}</div>
                   </div>
                 );
               })
