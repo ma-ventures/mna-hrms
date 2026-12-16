@@ -224,10 +224,10 @@ export function AuditLogs() {
         </div>
 
         {/* Phone cards */}
-        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800" aria-busy={loading}>
+        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40" aria-busy={loading}>
           {loading && items.length === 0 ? (
             [1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="p-4 space-y-2">
+              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
                 <div className="h-3.5 w-40 rounded skeleton-shimmer" />
                 <div className="h-3 w-56 rounded skeleton-shimmer" />
                 <div className="h-3 w-32 rounded skeleton-shimmer" />
@@ -336,9 +336,9 @@ function AuditCard({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogI
       type="button"
       onClick={() => onOpen(log)}
       aria-label={`View details: ${label}`}
-      className="w-full text-left p-4 space-y-1.5 text-xs active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors cursor-pointer"
+      className="block w-full text-left text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors cursor-pointer"
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="p-3 flex items-start justify-between gap-2">
         <span className="font-semibold text-slate-900 dark:text-white min-w-0 break-words">{label}</span>
         <span
           className={`shrink-0 inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${MODULE_BADGE_CLASSES[log.module]}`}
@@ -346,6 +346,7 @@ function AuditCard({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogI
           {MODULE_LABELS[log.module]}
         </span>
       </div>
+      <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
       <div className="text-slate-600 dark:text-slate-300 min-w-0">
         <span className="text-slate-400">By </span>
         <span
@@ -366,7 +367,8 @@ function AuditCard({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogI
           <span className="font-mono text-[11px] text-slate-500">{log.target.employeeId}</span>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2 pt-0.5">
+      </div>
+      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-2">
         <span className="text-[11px] text-slate-500">{formatDateTime(log.createdAt)}</span>
         <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#072b53] dark:text-sky-300">
           <Eye className="w-3.5 h-3.5" aria-hidden />

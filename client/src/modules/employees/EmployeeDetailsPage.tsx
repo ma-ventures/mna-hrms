@@ -1019,9 +1019,9 @@ export function EmployeeDetailsPage() {
                 return (
                   <div
                     key={asset.id}
-                    className="rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 space-y-2"
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="p-3 flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-mono text-xs font-bold text-amber-800 dark:text-amber-400">
                           {asset.assetTag}
@@ -1037,7 +1037,7 @@ export function EmployeeDetailsPage() {
                         {asset.status}
                       </span>
                     </div>
-                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                    <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2.5 text-[11px]">
                       <div className="min-w-0">
                         <dt className="text-slate-400">Serial No.</dt>
                         <dd className="font-mono text-slate-700 dark:text-slate-300 break-all">

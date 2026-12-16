@@ -482,10 +482,10 @@ export function LettersManagement() {
           ==================================================== */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
         {/* Phones: one card per person instead of a 7-column table */}
-        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
           {loading && filteredLetters.length === 0 ? (
             Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="p-4 space-y-2 animate-pulse">
+              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2 animate-pulse">
                 <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
                 <div className="h-3 w-3/4 rounded bg-slate-100 dark:bg-slate-800/60" />
                 <div className="h-3 w-1/3 rounded bg-slate-100 dark:bg-slate-800/60" />
@@ -513,9 +513,9 @@ export function LettersManagement() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') setSelectedPersonLetters(personLetters);
                   }}
-                  className="p-4 space-y-3 active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="px-3 pt-3 flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
                         {l.recipientName}
@@ -525,7 +525,7 @@ export function LettersManagement() {
                     <div className="shrink-0">{statusBadge(l)}</div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                  <div className="px-3 pt-1.5 pb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
                     <span className="font-mono font-bold text-[#072b53] dark:text-amber-400 break-all">
                       {l.refNumber}
                     </span>
@@ -536,7 +536,7 @@ export function LettersManagement() {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                  <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                     <div className="min-w-0">
                       <div className="text-[10px] font-bold uppercase text-slate-400">Role</div>
                       <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
@@ -565,7 +565,7 @@ export function LettersManagement() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">{renderActions(l)}</div>
+                  <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2">{renderActions(l)}</div>
                 </div>
               );
             })

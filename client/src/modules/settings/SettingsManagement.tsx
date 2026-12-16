@@ -534,10 +534,10 @@ export function SettingsManagement() {
             </div>
 
             {/* Phone cards */}
-            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+            <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
               {loading && filteredUsers.length === 0 ? (
                 [1, 2, 3].map((i) => (
-                  <div key={i} className="p-4 space-y-2">
+                  <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
                     <div className="h-3.5 w-36 rounded skeleton-shimmer" />
                     <div className="h-3 w-48 rounded skeleton-shimmer" />
                     <div className="h-8 w-full rounded skeleton-shimmer" />
@@ -547,8 +547,8 @@ export function SettingsManagement() {
                 <p className="py-10 text-center text-xs text-slate-500">No users found.</p>
               ) : (
                 filteredUsers.map((u) => (
-                  <div key={u.id} className="p-4 space-y-3 text-xs">
-                    <div className="min-w-0">
+                  <div key={u.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
+                    <div className="p-3 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-bold text-slate-900 dark:text-white">{u.name}</span>
                         <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
@@ -557,7 +557,7 @@ export function SettingsManagement() {
                       </div>
                       <p className="text-[11px] text-slate-500 break-all">{u.email}</p>
                     </div>
-                    <div className="space-y-2">
+                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                       <div>
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Role</span>
                         {renderRoleSelect(u, 'w-full')}
