@@ -459,7 +459,7 @@ export function OffboardingManagement() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           <button
             type="button"
             disabled={loading}
@@ -494,35 +494,35 @@ export function OffboardingManagement() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+          <div className="text-[9.5px] sm:text-[11px] leading-tight font-bold uppercase sm:tracking-wider text-slate-400">
             Pending HR Approval
           </div>
-          <div className="text-2xl font-black text-amber-600 mt-1">
+          <div className="text-xl sm:text-2xl font-black text-amber-600 mt-1.5 sm:mt-1">
             {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.pending}
           </div>
         </div>
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+          <div className="text-[9.5px] sm:text-[11px] leading-tight font-bold uppercase sm:tracking-wider text-slate-400">
             In 30-Day Notice Period
           </div>
-          <div className="text-2xl font-black text-[#072b53] dark:text-sky-400 mt-1">
+          <div className="text-xl sm:text-2xl font-black text-[#072b53] dark:text-sky-400 mt-1.5 sm:mt-1">
             {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.inNotice}
           </div>
         </div>
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
+          <div className="text-[9.5px] sm:text-[11px] leading-tight font-bold uppercase sm:tracking-wider text-slate-400">
             Completed / Terminated
           </div>
-          <div className="text-2xl font-black text-emerald-600 mt-1">
+          <div className="text-xl sm:text-2xl font-black text-emerald-600 mt-1.5 sm:mt-1">
             {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.completed}
           </div>
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-0.5">
         {(
           [
             { key: 'ALL', label: 'All Requests' },
@@ -536,7 +536,7 @@ export function OffboardingManagement() {
             key={tab.key}
             type="button"
             onClick={() => setStatusFilter(tab.key)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               statusFilter === tab.key
                 ? 'bg-[#072b53] text-white'
                 : 'bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'
@@ -556,7 +556,7 @@ export function OffboardingManagement() {
 
       {/* Offboarding Cards */}
       {loading ? (
-        <div className="p-6 space-y-3">
+        <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <div
               key={i}
@@ -566,7 +566,7 @@ export function OffboardingManagement() {
                 <div className="h-4 w-44 rounded skeleton-shimmer" />
                 <div className="h-5 w-24 rounded-full skeleton-shimmer" />
               </div>
-              <div className="h-3 w-72 rounded skeleton-shimmer" />
+              <div className="h-3 w-full max-w-72 rounded skeleton-shimmer" />
             </div>
           ))}
         </div>
@@ -600,16 +600,16 @@ export function OffboardingManagement() {
             return (
               <div
                 key={rec.id}
-                className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4"
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4 min-w-0"
               >
                 {/* Header Row */}
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                  <div>
+                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#072b53] dark:text-amber-400">
                         {rec.user.employeeId}
                       </span>
-                      <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words">
                         {rec.user.name}
                       </h2>
                       {isTermination && (
@@ -633,14 +633,16 @@ export function OffboardingManagement() {
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
                       {rec.employee.jobTitle || 'Staff'} &bull;{' '}
-                      {rec.employee.department?.name || 'General'} &bull; {rec.user.email}
+                      {rec.employee.department?.name || 'General'}
+                      <span className="hidden sm:inline"> &bull; </span>
+                      <span className="block sm:inline break-all">{rec.user.email}</span>
                     </p>
                   </div>
 
                   {/* Notice Period Countdown Pill */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs">
-                      <span className="text-slate-400">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2">
+                    <div className="min-w-0 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs">
+                      <span className="block sm:inline text-[10px] sm:text-xs text-slate-400">
                         {isTermination ? 'Effective Date:' : 'Resigned:'}
                       </span>{' '}
                       <strong className="text-slate-800 dark:text-slate-200">
@@ -648,8 +650,8 @@ export function OffboardingManagement() {
                       </strong>
                     </div>
                     {!isTermination && (
-                      <div className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs">
-                        <span className="text-slate-400">Last Working Day:</span>{' '}
+                      <div className="min-w-0 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs">
+                        <span className="block sm:inline text-[10px] sm:text-xs text-slate-400">Last Working Day:</span>{' '}
                         <strong className="text-[#072b53] dark:text-amber-400">
                           {formatDate(rec.lastWorkingDay)}
                         </strong>
@@ -657,7 +659,7 @@ export function OffboardingManagement() {
                     )}
                     {rec.status === 'IN_NOTICE' && (
                       <div
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border ${
+                        className={`col-span-2 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center sm:justify-start gap-1.5 border ${
                           daysLeft <= 0
                             ? 'bg-rose-600 text-white border-rose-700'
                             : daysLeft <= 5
@@ -678,8 +680,8 @@ export function OffboardingManagement() {
 
                 {/* Last Working Day Banner for HR & Employee */}
                 {isLastDayOrPast && (
-                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start sm:items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
                     <span>
                       Notice period completed! Both employee and HR must complete the final procedure today:
                       <strong> (1) Assets Return</strong> &amp; <strong>(2) Experience &amp; Relieving Letter</strong>.
@@ -688,7 +690,7 @@ export function OffboardingManagement() {
                 )}
 
                 {/* Reason & Handover Notes */}
-                <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1 break-words">
                   <div>
                     <strong className="text-slate-800 dark:text-slate-200">Reason: </strong>
                     {rec.reason}
@@ -800,7 +802,7 @@ export function OffboardingManagement() {
                 )}
 
                 {/* Action Footer */}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
                   {isHr && rec.status === 'PENDING_APPROVAL' && (
                     <button
                       type="button"
@@ -809,7 +811,8 @@ export function OffboardingManagement() {
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Accept Resignation (30-Day Notice)
+                      <span className="sm:hidden">Accept Resignation</span>
+                      <span className="hidden sm:inline">Accept Resignation (30-Day Notice)</span>
                     </button>
                   )}
 
@@ -824,7 +827,8 @@ export function OffboardingManagement() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5" />
-                      Adjust LWD (Early Release)
+                      <span className="sm:hidden">Adjust LWD</span>
+                      <span className="hidden sm:inline">Adjust LWD (Early Release)</span>
                     </button>
                   )}
 
@@ -834,7 +838,7 @@ export function OffboardingManagement() {
                       type="button"
                       disabled={busyId === rec.id}
                       onClick={() => void handleWithdraw(rec)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      className="inline-flex px-3 py-1.5 rounded-lg border border-rose-200 sm:border-transparent text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
                     >
                       Withdraw
                     </button>
@@ -858,8 +862,8 @@ export function OffboardingManagement() {
                   )}
 
                   {rec.status === 'COMPLETED' && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span className="w-full sm:w-auto justify-center text-center inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       Completed &bull; 7-Day Portal Access for Official Letters
                     </span>
                   )}
@@ -872,10 +876,10 @@ export function OffboardingManagement() {
 
       {/* Initiate Offboarding / Terminate Employee Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#0f172a] rounded-none sm:rounded-lg border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg h-dvh sm:h-auto sm:max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-start sm:items-center gap-2 min-w-0">
                 {modalMode === 'TERMINATION' && (
                   <AlertTriangle className="w-4 h-4 text-rose-600" />
                 )}
@@ -890,13 +894,14 @@ export function OffboardingManagement() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleSubmitModal(e)} className="p-6 space-y-4">
+            <form onSubmit={(e) => void handleSubmitModal(e)} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4">
               {formError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
                   {formError}
@@ -959,7 +964,7 @@ export function OffboardingManagement() {
                 </div>
               )}
 
-              <div className={modalMode === 'TERMINATION' ? '' : 'grid grid-cols-2 gap-3'}>
+              <div className={modalMode === 'TERMINATION' ? '' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
                 <div>
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
                     {modalMode === 'TERMINATION' ? 'Termination Effective Date *' : 'Resignation Date *'}
@@ -1027,7 +1032,7 @@ export function OffboardingManagement() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -1060,10 +1065,10 @@ export function OffboardingManagement() {
 
       {/* Verify Returned Assets Modal */}
       {assetCheckModalRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Verify Returned Assets &mdash; {assetCheckModalRecord.user.name}
                 </h3>
@@ -1074,12 +1079,13 @@ export function OffboardingManagement() {
               <button
                 type="button"
                 onClick={() => setAssetCheckModalRecord(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-3 max-h-[60vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-3 flex-1 min-h-0 overflow-y-auto sm:max-h-[60vh]">
               <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <span>Assigned Assets ({assetCheckModalRecord.assignedAssets?.length ?? 0})</span>
                 <span>
@@ -1112,15 +1118,15 @@ export function OffboardingManagement() {
                         className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#072b53] focus:ring-[#072b53]"
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-xs text-amber-800">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-bold text-xs text-amber-800 break-all">
                             {asset.assetTag}
                           </span>
                           <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-700">
                             {asset.assetType}
                           </span>
                         </div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 break-words">
                           {asset.laptopBrand} {asset.model} &bull; SN: {asset.serialNumber}
                         </div>
                       </div>
@@ -1129,7 +1135,7 @@ export function OffboardingManagement() {
                 })}
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 flex items-center justify-end gap-2">
+            <div className="px-4 sm:px-6 py-3 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 flex items-center justify-end gap-2 shrink-0 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => setAssetCheckModalRecord(null)}
@@ -1165,10 +1171,10 @@ export function OffboardingManagement() {
 
       {/* Early Release / Adjust LWD Modal */}
       {lwdModalRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
           <form
             onSubmit={(e) => void handleSaveLwd(e)}
-            className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-6 space-y-4"
+            className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
           >
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               Adjust Last Working Day — {lwdModalRecord.user.name}
@@ -1199,7 +1205,7 @@ export function OffboardingManagement() {
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
               />
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => setLwdModalRecord(null)}
@@ -1219,15 +1225,15 @@ export function OffboardingManagement() {
         </div>
       )}
       {confirmDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-5 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-md p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white">
               {confirmDialog.title}
             </h3>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {confirmDialog.message}
             </p>
-            <div className="flex justify-end gap-2 pt-1">
+            <div className="flex justify-end gap-2 pt-1 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => setConfirmDialog(null)}
