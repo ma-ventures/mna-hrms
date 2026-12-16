@@ -19,6 +19,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
+import { useHoverTip } from '../../../components/charts/Charts';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import { recruitmentApi } from '../recruitment.api';
@@ -39,13 +40,40 @@ const STATUS_META: Record<
   InterviewStatus,
   { label: string; chip: string; bar: string; dot: string; fg: string }
 > = {
-  SCHEDULED: { label: 'Scheduled', chip: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', bar: 'bg-sky-500', dot: 'bg-sky-500', fg: 'text-white' },
-  ARRIVED: { label: 'Arrived', chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300', bar: 'bg-emerald-500', dot: 'bg-emerald-500', fg: 'text-white' },
-  NO_SHOW: { label: 'No show', chip: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300', bar: 'bg-rose-500', dot: 'bg-rose-500', fg: 'text-white' },
-  DONE: { label: 'Done', chip: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300', bar: 'bg-slate-400', dot: 'bg-slate-400', fg: 'text-white' },
-  CANCELLED: { label: 'Cancelled', chip: 'bg-rose-50 text-rose-500 dark:bg-rose-950/30 dark:text-rose-300', bar: 'bg-rose-100 dark:bg-rose-950/50', dot: 'bg-rose-200', fg: 'text-rose-600 dark:text-rose-300 line-through decoration-rose-400' },
+  SCHEDULED: { label: 'Scheduled', chip: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', bar: 'border border-l-[3px] border-sky-200 border-l-sky-500 bg-sky-50 dark:border-sky-800 dark:border-l-sky-400 dark:bg-sky-500/15', dot: 'bg-sky-500', fg: 'text-sky-800 dark:text-sky-200' },
+  ARRIVED: { label: 'Arrived', chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300', bar: 'border border-l-[3px] border-emerald-200 border-l-emerald-500 bg-emerald-50 dark:border-emerald-800 dark:border-l-emerald-400 dark:bg-emerald-500/15', dot: 'bg-emerald-500', fg: 'text-emerald-800 dark:text-emerald-200' },
+  NO_SHOW: { label: 'No show', chip: 'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300', bar: 'border border-l-[3px] border-orange-200 border-l-orange-400 bg-orange-50 dark:border-orange-800 dark:border-l-orange-400 dark:bg-orange-500/15', dot: 'bg-orange-500', fg: 'text-orange-800 dark:text-orange-200' },
+  DONE: { label: 'Interview taken', chip: 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300', bar: 'border border-l-[3px] border-violet-200 border-l-violet-500 bg-violet-50 dark:border-violet-800 dark:border-l-violet-400 dark:bg-violet-500/15', dot: 'bg-violet-500', fg: 'text-violet-800 dark:text-violet-200' },
+  CANCELLED: { label: 'Cancelled', chip: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400', bar: 'border border-l-[3px] border-slate-200 border-l-slate-300 bg-slate-50 dark:border-slate-700 dark:border-l-slate-600 dark:bg-slate-800/50', dot: 'bg-slate-300 dark:bg-slate-600', fg: 'text-slate-400 dark:text-slate-500' },
 };
-const ALL_STATUSES: InterviewStatus[] = ['SCHEDULED', 'ARRIVED', 'NO_SHOW', 'DONE', 'CANCELLED'];
+type ChipMeta = { label: string; chip: string; bar: string; dot: string; fg: string };
+/** Final outcomes override the interview's own status once the candidate has been decided. */
+const OUTCOME_META: Record<'REJECTED' | 'SELECTED', ChipMeta> = {
+  REJECTED: { label: 'Rejected', chip: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300', bar: 'border border-l-[3px] border-rose-200 border-l-rose-500 bg-rose-100/70 dark:border-rose-800 dark:border-l-rose-400 dark:bg-rose-500/15', dot: 'bg-rose-600', fg: 'text-rose-500/90 dark:text-rose-300/80' },
+  SELECTED: { label: 'Selected', chip: 'bg-[#072b53]/10 text-[#072b53] dark:bg-amber-400/15 dark:text-amber-300', bar: 'border border-l-[3px] border-[#072b53]/20 border-l-[#072b53] bg-[#072b53]/10 dark:border-amber-400/30 dark:border-l-amber-400 dark:bg-amber-400/15', dot: 'bg-[#072b53] dark:bg-amber-400', fg: 'text-[#072b53] dark:text-amber-200' },
+};
+/**
+ * Colour for an interview on the calendar, by what actually happened:
+ * scheduled (sky), here now (green), interview taken (violet), selected (navy),
+ * rejected (solid red), no-show (orange), cancelled (grey, struck through).
+ */
+function displayKey(i: { status: InterviewStatus; candidate?: { status?: CandidateStatus } | null }): DisplayKey {
+  const c = i.candidate?.status;
+  if (i.status === 'ARRIVED' || i.status === 'DONE') {
+    if (c === 'REJECTED_HR' || c === 'REJECTED_MR') return 'REJECTED';
+    if (c === 'SELECTED') return 'SELECTED';
+  }
+  return i.status;
+}
+function metaFor(key: DisplayKey): ChipMeta {
+  return key === 'SELECTED' || key === 'REJECTED' ? OUTCOME_META[key] : STATUS_META[key];
+}
+function displayMeta(i: { status: InterviewStatus; candidate?: { status?: CandidateStatus } | null }): ChipMeta {
+  return metaFor(displayKey(i));
+}
+/** What a chip's colour stands for: the interview status, or the decision once there is one. */
+type DisplayKey = InterviewStatus | 'SELECTED' | 'REJECTED';
+const ALL_STATUSES: DisplayKey[] = ['SCHEDULED', 'ARRIVED', 'DONE', 'SELECTED', 'REJECTED', 'NO_SHOW', 'CANCELLED'];
 
 const MODE_OPTIONS = [
   { value: 'WALK_IN', label: 'Walk-in' },
@@ -94,6 +122,17 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [loading, setLoading] = useState(false);
+  // Only show the loading animation if a fetch takes a moment, so quick
+  // background refreshes don't make the calendar flicker.
+  const [showLoader, setShowLoader] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setShowLoader(false);
+      return;
+    }
+    const t = window.setTimeout(() => setShowLoader(true), 180);
+    return () => window.clearTimeout(t);
+  }, [loading]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleDefault, setScheduleDefault] = useState<{ day: string; hour?: number } | null>(null);
   const [detail, setDetail] = useState<Interview | null>(null);
@@ -120,7 +159,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<InterviewStatus[]>([]);
+  const [statusFilter, setStatusFilter] = useState<DisplayKey[]>([]);
   const [deptFilter, setDeptFilter] = useState<'ALL' | RecruitmentDepartment>('ALL');
 
   // Fetch window: generous around the current view so cells have data.
@@ -182,7 +221,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     () =>
       interviews
         .filter((i) => {
-          if (statusFilter.length && !statusFilter.includes(i.status)) return false;
+          if (statusFilter.length && !statusFilter.includes(displayKey(i))) return false;
           if (deptFilter !== 'ALL' && i.candidate?.department !== deptFilter) return false;
           if (search) {
             const q = search.toLowerCase();
@@ -379,9 +418,10 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
                 onClick={() => setStatusFilter((prev) => (on ? prev.filter((x) => x !== s) : [...prev, s]))}
                 className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
                   on ? `${STATUS_META[s].chip} border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
+
                 }`}
               >
-                <span className={`w-2 h-2 rounded-full ${STATUS_META[s].dot}`} /> {STATUS_META[s].label}
+                <span className={`w-2 h-2 rounded-full ${metaFor(s).dot}`} /> {metaFor(s).label}
               </button>
             );
           })}
@@ -396,7 +436,21 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
 
       {/* Views — re-keyed on view/date so the data gently fades in */}
-      <div key={`${view}-${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`} className="animate-fade-in">
+      <div className="relative" aria-busy={showLoader}>
+      {showLoader && (
+        <>
+          <div className="pointer-events-none absolute top-0 inset-x-3 z-20 h-0.5 overflow-hidden rounded-full bg-[#072b53]/10 dark:bg-amber-400/10">
+            <div className="cal-loading-bar h-full w-1/4 rounded-full bg-[#072b53] dark:bg-amber-400" />
+          </div>
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-2xl">
+            <div className="cal-sweep absolute inset-0" />
+          </div>
+        </>
+      )}
+      <div
+        key={`${view}-${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`}
+        className={`animate-fade-in transition-opacity duration-300 ${showLoader ? 'opacity-60' : ''}`}
+      >
       {view === 'month' && (
         <MonthView
           currentDate={currentDate}
@@ -416,6 +470,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         <DayView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} onEmptyClick={openSchedule} />
       )}
       {view === 'list' && <ListView events={events} onEventClick={setDetail} />}
+      </div>
       </div>
 
       {scheduleOpen && scheduleDefault && (
@@ -558,6 +613,113 @@ function ConfirmDialog({
 
 type Ev = Interview & { start: Date };
 
+// ---------------------------------------------------------------------------
+// Round progress: a small ✓ / ✕ / ○ per round (HR, MR) next to the candidate
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Stage tag: one short word for where the candidate stands
+// ---------------------------------------------------------------------------
+type StageTagKey = 'AT_HR' | 'AT_MR' | 'SELECTED' | 'OUT_HR' | 'OUT_MR' | 'CANCELLED';
+const STAGE_TAG: Record<StageTagKey, { label: string; cls: string }> = {
+  AT_HR: { label: 'At HR', cls: 'bg-white/90 border-slate-300 text-slate-600 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-300' },
+  AT_MR: { label: 'At MR', cls: 'bg-white/90 border-slate-300 text-slate-600 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-300' },
+  SELECTED: { label: 'Selected', cls: 'bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-400/20 dark:border-amber-500 dark:text-amber-200' },
+  OUT_HR: { label: 'Out at HR', cls: 'bg-white/90 border-rose-300 text-rose-600 dark:bg-slate-900 dark:border-rose-500 dark:text-rose-300' },
+  OUT_MR: { label: 'Out at MR', cls: 'bg-white/90 border-rose-300 text-rose-600 dark:bg-slate-900 dark:border-rose-500 dark:text-rose-300' },
+  CANCELLED: { label: 'Cancelled', cls: 'bg-white/90 border-slate-200 text-slate-400 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-500' },
+};
+
+function stageTagKey(status?: CandidateStatus): StageTagKey | null {
+  switch (status) {
+    case 'HR_ROUND':
+      return 'AT_HR';
+    case 'MR_ROUND':
+      return 'AT_MR';
+    case 'SELECTED':
+      return 'SELECTED';
+    case 'REJECTED_HR':
+      return 'OUT_HR';
+    case 'REJECTED_MR':
+      return 'OUT_MR';
+    default: // walk-in, no round yet
+      return null;
+  }
+}
+
+function roundSummary(status?: CandidateStatus): string {
+  switch (status) {
+    case 'HR_ROUND':
+      return 'In HR round';
+    case 'MR_ROUND':
+      return 'Cleared HR · in MR round';
+    case 'SELECTED':
+      return 'Cleared HR and MR · Selected';
+    case 'REJECTED_HR':
+      return 'Rejected in HR round';
+    case 'REJECTED_MR':
+      return 'Cleared HR · rejected in MR round';
+    default:
+      return 'Walk-in · no round yet';
+  }
+}
+
+/**
+ * A cancelled interview says "Cancelled", unless the candidate was already
+ * selected or rejected (that decision is the reason, so it's shown instead).
+ */
+function StageTag({ status, cancelled, size = 'sm' }: { status?: CandidateStatus; cancelled?: boolean; size?: 'sm' | 'md' }) {
+  const stage = stageTagKey(status);
+  const decided = stage === 'SELECTED' || stage === 'OUT_HR' || stage === 'OUT_MR';
+  const key: StageTagKey | null = cancelled && !decided ? 'CANCELLED' : stage;
+  if (!key) return null;
+  const t = STAGE_TAG[key];
+  const text = size === 'sm' ? 'text-[10px] px-1 leading-[14px]' : 'text-[11px] px-1.5 leading-4';
+  return (
+    <span title={key === 'CANCELLED' ? `Interview cancelled · ${roundSummary(status)}` : roundSummary(status)} className={`${text} shrink-0 whitespace-nowrap rounded border font-bold ${t.cls}`}>
+      {t.label}
+    </span>
+  );
+}
+
+/** Hover card for an interview: who, when, where they stand, and what you can do. */
+/**
+ * Name styling on a chip: rejected ("Out at …") candidates in a soft red, and
+ * cancelled interviews struck through with a line dark enough to see.
+ */
+function nameClass(ev: { status: InterviewStatus; candidate?: { status?: CandidateStatus } | null }) {
+  const out = ev.candidate?.status === 'REJECTED_HR' || ev.candidate?.status === 'REJECTED_MR';
+  return [
+    out ? 'text-rose-500/80 dark:text-rose-300/80' : '',
+    ev.status === 'CANCELLED' ? 'line-through decoration-[1.5px] decoration-slate-500/70 dark:decoration-slate-400/70' : '',
+  ].join(' ');
+}
+
+function InterviewHoverCard({ ev, canManage }: { ev: Ev; canManage: boolean }) {
+  const m = displayMeta(ev);
+  const early = /^arrived early/i.test(ev.notes ?? '');
+  const movable = canManage && canReschedule(ev);
+  const role = ev.candidate?.appliedRole || ev.candidate?.department;
+  return (
+    <div className="min-w-[200px] max-w-[260px] whitespace-normal">
+      <div className="font-bold text-[12px] leading-snug">{ev.candidate?.fullName ?? 'Candidate'}</div>
+      <div className="opacity-70">
+        {timeLabel(ev.start)}
+        {role ? ` · ${role}` : ''}
+      </div>
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <span className={`h-2 w-2 rounded-full shrink-0 ${m.dot}`} />
+        <span className="font-semibold">{m.label}</span>
+        {early && <span className="opacity-70">· arrived early</span>}
+      </div>
+      <div className="opacity-80">{roundSummary(ev.candidate?.status)}</div>
+      <div className="mt-1.5 pt-1.5 border-t border-white/15 dark:border-slate-900/15 flex items-center justify-between gap-3 opacity-70">
+        <span>Click for details</span>
+        {canManage && <span>{movable ? 'Drag to move' : "Can't be moved"}</span>}
+      </div>
+    </div>
+  );
+}
+
 function EventChip({
   ev,
   canManage,
@@ -573,25 +735,43 @@ function EventChip({
   onDragEnd: () => void;
   compact?: boolean;
 }) {
-  const m = STATUS_META[ev.status];
+  const m = displayMeta(ev);
   const early = /^arrived early/i.test(ev.notes ?? '');
   const canDrag = canManage && canReschedule(ev);
+  const tip = useHoverTip();
+  const showTip = (e: React.MouseEvent) => tip.show(e, <InterviewHoverCard ev={ev} canManage={canManage} />);
   return (
+    <>
+    {tip.tooltip}
     <div
       draggable={canDrag}
-      onDragStart={() => onDragStart(ev)}
+      onMouseEnter={showTip}
+      onMouseMove={showTip}
+      onMouseLeave={tip.hide}
+      onDragStart={() => {
+        tip.hide();
+        onDragStart(ev);
+      }}
       onDragEnd={onDragEnd}
       onClick={(e) => {
         e.stopPropagation();
+        tip.hide();
         onClick(ev);
       }}
-      title={`${ev.candidate?.fullName ?? 'Candidate'} · ${timeLabel(ev.start)}${early ? ' · Arrived early' : ''}${canManage && !canDrag ? ' · Can\'t be moved' : ''}`}
-      className={`${canDrag ? 'cursor-grab active:cursor-grabbing active:opacity-70' : 'cursor-pointer'} rounded px-1.5 py-0.5 text-[11px] font-semibold truncate ${m.bar} ${m.fg} hover:brightness-110 transition`}
+      // Empty title keeps the day box's own tooltip from showing over the card.
+      title=""
+      className={`group/chip ${canDrag ? 'cursor-grab active:cursor-grabbing active:opacity-70' : 'cursor-pointer'} flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${m.bar} ${m.fg} hover:brightness-95 dark:hover:brightness-125 transition`}
     >
-      {early && <span title="Arrived early">⏱ </span>}
-      {!compact && <span className="opacity-90">{timeLabel(ev.start)} · </span>}
-      {ev.candidate?.fullName ?? 'Candidate'}
+      <span className="truncate min-w-0 flex-1">
+        {early && <span title="Arrived early">⏱ </span>}
+        {!compact && <span className="opacity-90">{timeLabel(ev.start)} · </span>}
+        <span className={nameClass(ev)}>{ev.candidate?.fullName ?? 'Candidate'}</span>
+      </span>
+      <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} />
+      {/* Hints that the name opens the interview's details. */}
+      <ChevronRight className="w-3 h-3 shrink-0 -mr-0.5 opacity-40 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
     </div>
+    </>
   );
 }
 
@@ -629,12 +809,22 @@ function MonthView({
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2">
       <p className="px-1 pb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-        <span className="hidden sm:inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>Click a day to open its full schedule · &ldquo;+ more&rdquo; expands the box to show everyone.</span>
+        {/* One line: shorter wording, no wrapping; scrolls sideways on narrow screens. */}
+        <span className="hidden sm:flex flex-nowrap items-center gap-x-3 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <span>Click a day to open it · &ldquo;+ more&rdquo; expands it</span>
+          <span className="h-3 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
           <span className="inline-flex items-center gap-2">
             <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />Past</span>
             <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#072b53]" />Today</span>
             <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-400" />Upcoming</span>
+          </span>
+          <span className="h-3 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
+          <span className="inline-flex items-center gap-1.5">
+            <span>Stage:</span>
+            {(['AT_HR', 'AT_MR', 'SELECTED', 'OUT_HR', 'CANCELLED'] as StageTagKey[]).map((k) => (
+              <span key={k} className={`text-[10px] px-1 leading-[14px] rounded border font-bold ${STAGE_TAG[k].cls}`}>{STAGE_TAG[k].label}</span>
+            ))}
+            <span>· click a name for details</span>
           </span>
         </span>
         <span className="sm:hidden">Tap a day to see its interviews.</span>
@@ -723,7 +913,7 @@ function MonthView({
                 </span>
               )}
               {/* Full text chips on sm+ screens */}
-              <div className={`hidden sm:block space-y-1 ${inMonth ? '' : 'opacity-50 group-hover:opacity-100 transition-opacity'}`}>
+              <div className={`hidden sm:block space-y-1.5 ${inMonth ? '' : 'opacity-50 group-hover:opacity-100 transition-opacity'}`}>
                 {visible.map((ev) => (
                   <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact />
                 ))}
@@ -757,7 +947,7 @@ function MonthView({
               {dayEvents.length > 0 && (
                 <div className={`sm:hidden flex flex-wrap justify-center gap-0.5 mt-0.5 ${inMonth ? '' : 'opacity-50'}`}>
                   {dayEvents.slice(0, 4).map((ev) => (
-                    <span key={ev.id} className={`w-1.5 h-1.5 rounded-full ${STATUS_META[ev.status].dot}`} />
+                    <span key={ev.id} className={`w-1.5 h-1.5 rounded-full ${displayMeta(ev).dot}`} />
                   ))}
                   {dayEvents.length > 4 && (
                     <span className="text-[8px] font-bold leading-none text-slate-400">+{dayEvents.length - 4}</span>
@@ -890,9 +1080,15 @@ function DayView({
                     e.stopPropagation();
                     onEventClick(ev);
                   }}
-                  className={`cursor-pointer rounded-lg p-2.5 ${STATUS_META[ev.status].bar} ${STATUS_META[ev.status].fg} hover:brightness-110 transition`}
+                  className={`group/chip cursor-pointer rounded-lg p-2.5 ${displayMeta(ev).bar} ${displayMeta(ev).fg} hover:brightness-95 dark:hover:brightness-125 transition`}
                 >
-                  <div className="font-semibold text-sm">{ev.candidate?.fullName ?? 'Candidate'}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`font-semibold text-sm truncate ${nameClass(ev)}`}>{ev.candidate?.fullName ?? 'Candidate'}</span>
+                    <span className="shrink-0 inline-flex items-center gap-1">
+                      <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} size="md" />
+                      <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
+                    </span>
+                  </div>
                   <div className="text-xs opacity-90">{ev.candidate?.appliedRole || ev.candidate?.department} · {ev.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</div>
                   <div className="text-xs opacity-80 inline-flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" /> {timeLabel(ev.start)}</div>
                 </div>
@@ -927,14 +1123,17 @@ function ListView({ events, onEventClick }: { events: Ev[]; onEventClick: (i: In
         <div key={date} className="space-y-2">
           <h3 className="text-xs font-bold text-slate-400">{date}</h3>
           {items.map((ev) => {
-            const m = STATUS_META[ev.status];
+            const m = displayMeta(ev);
             return (
               <div key={ev.id} onClick={() => onEventClick(ev)} className="group cursor-pointer rounded-xl border border-slate-200/80 dark:border-slate-800 p-3 hover:shadow-md transition flex items-start gap-3">
                 <div className={`mt-1 w-2.5 h-2.5 rounded-full ${m.dot}`} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-sm text-slate-900 dark:text-white truncate group-hover:text-[#072b53] dark:group-hover:text-amber-300">{ev.candidate?.fullName ?? 'Candidate'}</span>
-                    <span className={`shrink-0 px-1.5 py-px rounded text-[10px] font-semibold ${m.chip}`}>{m.label}</span>
+                    <span className="shrink-0 inline-flex items-center gap-1.5">
+                      <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} size="md" />
+                      <span className={`px-1.5 py-px rounded text-[10px] font-semibold ${m.chip}`}>{m.label}</span>
+                    </span>
                   </div>
                   <div className="text-[11px] text-slate-500 truncate">{ev.candidate?.appliedRole || ev.candidate?.department} · {ev.round === 'MR_ROUND' ? 'MR round' : 'HR round'} · {MODE_OPTIONS.find((o) => o.value === ev.mode)?.label ?? ev.mode}</div>
                   <div className="text-[11px] text-slate-500 inline-flex items-center gap-1 mt-0.5"><Clock className="w-3 h-3" /> {timeLabel(ev.start)}{ev.candidate?.phone ? ` · ${ev.candidate.phone}` : ''}</div>
@@ -985,7 +1184,7 @@ function DayAgendaModal({
             <p className="text-sm text-slate-500 py-8 text-center">No interviews on this day.</p>
           ) : (
             events.map((ev) => {
-              const m = STATUS_META[ev.status];
+              const m = displayMeta(ev);
               return (
                 <button
                   key={ev.id}
@@ -1000,7 +1199,10 @@ function DayAgendaModal({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-sm text-slate-900 dark:text-white truncate">{ev.candidate?.fullName ?? 'Candidate'}</span>
-                      <span className={`shrink-0 px-1.5 py-px rounded text-[10px] font-semibold ${m.chip}`}>{m.label}</span>
+                      <span className="shrink-0 inline-flex items-center gap-1.5">
+                        <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} size="md" />
+                        <span className={`px-1.5 py-px rounded text-[10px] font-semibold ${m.chip}`}>{m.label}</span>
+                      </span>
                     </div>
                     <div className="text-[11px] text-slate-500 truncate">
                       {ev.candidate?.appliedRole || ev.candidate?.department} · {ev.round === 'MR_ROUND' ? 'MR round' : 'HR round'} · {MODE_OPTIONS.find((o) => o.value === ev.mode)?.label ?? ev.mode}
@@ -1124,7 +1326,7 @@ function DetailModal({
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
   act: (fn: () => Promise<unknown>, okMsg: string) => Promise<void>;
 }) {
-  const m = STATUS_META[interview.status];
+  const m = displayMeta(interview);
   const start = new Date(interview.scheduledAt);
   const scheduled = interview.status === 'SCHEDULED';
 

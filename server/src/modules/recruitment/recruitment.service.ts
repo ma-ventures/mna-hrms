@@ -647,9 +647,10 @@ export class RecruitmentService {
       Boolean(dto.proceedToHr) && existing.status === CandidateRecruitmentStatus.REGISTERED;
 
     // Verifying means they are here: an early walk-in booked for a later day
-    // moves to today so the board's Today view and the to-do show them.
+    // moves to today so the board's Today view and the to-do show them, and a
+    // slot booked for later today is marked Arrived now (they came early).
     if (shouldForwardToHr) {
-      await this.arriveTodayIfBooked(candidateId, { actorUserId: actor.id, meta });
+      await this.arriveTodayIfBooked(candidateId, { includeToday: true, actorUserId: actor.id, meta });
     }
 
     const updated = await this.prisma.candidate.update({
@@ -841,6 +842,8 @@ export class RecruitmentService {
         },
       },
     });
+    // A round evaluation means they were interviewed.
+    await this.closeInterviewsForDecision(candidateId, nextStatus, true);
 
     // Separated System Audit Logs per round & outcome
     const actionType =
@@ -992,6 +995,12 @@ export class RecruitmentService {
         },
       },
     });
+
+    await this.closeInterviewsForDecision(
+      candidateId,
+      dto.status,
+      Boolean(candidate.hrEvaluatedAt || candidate.mrEvaluatedAt),
+    );
 
     // Form System Audit Log for status override
     const actor = actorUserId || (await this.resolveFallbackActorId());
@@ -1221,10 +1230,24 @@ Mark Anthony Ventures`;
         select: {
           id: true,
           fullName: true,
+          status: true,
           interviews: { select: { id: true, status: true, scheduledAt: true }, orderBy: { scheduledAt: 'desc' } },
         },
       });
       if (!exists) throw new NotFoundException('Candidate not found.');
+      if (
+        exists.status === CandidateRecruitmentStatus.SELECTED ||
+        exists.status === CandidateRecruitmentStatus.REJECTED_HR ||
+        exists.status === CandidateRecruitmentStatus.REJECTED_MR
+      ) {
+        const what =
+          exists.status === CandidateRecruitmentStatus.SELECTED
+            ? 'was already selected'
+            : exists.status === CandidateRecruitmentStatus.REJECTED_HR
+              ? 'was already rejected in the HR round'
+              : 'was already rejected in the MR round';
+        throw new BadRequestException(`${exists.fullName} ${what}, so no interview can be booked.`);
+      }
 
       const visited = exists.interviews.find(
         (i) => i.status === InterviewStatus.ARRIVED || i.status === InterviewStatus.DONE,
@@ -1293,6 +1316,72 @@ Mark Anthony Ventures`;
     }
 
     return created;
+  }
+
+  /**
+   * Once a candidate is selected or rejected their interview is over, so the
+   * calendar never shows a decided candidate as still booked:
+   * - an interview they came to, or whose time has passed, becomes Done;
+   * - if they were actually evaluated (`interviewed`), a slot still ahead also
+   *   becomes Done and moves to when it really happened (they came early);
+   * - otherwise (decided without an interview) a slot still ahead is Cancelled.
+   * No-shows are left as they are.
+   */
+  private async closeInterviewsForDecision(
+    candidateId: string,
+    status: CandidateRecruitmentStatus,
+    interviewed: boolean,
+  ) {
+    const decided =
+      status === CandidateRecruitmentStatus.SELECTED ||
+      status === CandidateRecruitmentStatus.REJECTED_HR ||
+      status === CandidateRecruitmentStatus.REJECTED_MR;
+    if (!decided) return;
+    const now = new Date();
+    const outcome =
+      status === CandidateRecruitmentStatus.SELECTED
+        ? 'selected'
+        : status === CandidateRecruitmentStatus.REJECTED_HR
+          ? 'rejected in the HR round'
+          : 'rejected in the MR round';
+    await this.prisma.interview.updateMany({
+      where: {
+        candidateId,
+        OR: [
+          { status: InterviewStatus.ARRIVED },
+          { status: InterviewStatus.SCHEDULED, scheduledAt: { lte: now } },
+        ],
+      },
+      data: { status: InterviewStatus.DONE },
+    });
+    const ahead = await this.prisma.interview.findMany({
+      where: { candidateId, status: InterviewStatus.SCHEDULED, scheduledAt: { gt: now } },
+      select: { id: true, notes: true, scheduledAt: true },
+    });
+    for (const i of ahead) {
+      const note = (why: string) => (i.notes ? `${i.notes}\n${why}` : why);
+      if (interviewed) {
+        const booked = i.scheduledAt.toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+        await this.prisma.interview.update({
+          where: { id: i.id },
+          data: {
+            status: InterviewStatus.DONE,
+            scheduledAt: clampToOfficeHours(now),
+            arrivedAt: now,
+            notes: note(`Interviewed early (booked for ${booked}).`),
+          },
+        });
+      } else {
+        await this.prisma.interview.update({
+          where: { id: i.id },
+          data: { status: InterviewStatus.CANCELLED, notes: note(`Cancelled: candidate was ${outcome} before this interview.`) },
+        });
+      }
+    }
   }
 
   /** Calendar feed: interviews between `from` and `to` (inclusive of day bounds). */
