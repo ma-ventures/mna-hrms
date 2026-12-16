@@ -18,6 +18,7 @@ import {
 import { payrollApi } from './payroll.api';
 import { lettersApi } from '../letters/letters.api';
 import { LetterDocument } from '../letters/components/LetterDocument';
+import { ScaledA4 } from '../letters/components/ScaledA4';
 import { downloadElementAsPdf } from '../letters/utils/pdfExport';
 import type { OfficialLetterItem, PayslipItem } from './types';
 import type { OfficialLetter } from '../letters/types';
@@ -422,46 +423,49 @@ export function MyPayslips() {
 
       {/* Official Letter Preview Modal */}
       {previewLetter && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
-            <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
-              <div>
-                <h2 className="text-sm font-bold">
-                  Mark Anthony Ventures &mdash; {previewLetter.letterType.replace(/_/g, ' ')}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white sm:rounded-lg border-0 sm:border border-slate-200 shadow-xl w-full max-w-4xl h-dvh sm:h-[90vh] flex flex-col overflow-hidden text-slate-900">
+            <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-[#072b53] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold truncate">
+                  <span className="hidden sm:inline">Mark Anthony Ventures &mdash; </span>
+                  {previewLetter.letterType.replace(/_/g, ' ')}
                 </h2>
-                <p className="text-[11px] text-slate-200">
+                <p className="text-[11px] text-slate-200 truncate">
                   Ref: {previewLetter.refNumber} &bull; {previewLetter.status}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
-                    void handleDownloadOfficialLetterPdf(previewLetter, 'employee-preview-letterhead')
-                  }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
+                  // The off-screen full-size copy, not the on-screen one, which is scaled down on phones.
+                  onClick={() => void handleDownloadOfficialLetterPdf(previewLetter)}
+                  aria-label="Download PDF"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download PDF
+                  <span className="hidden sm:inline">Download PDF</span>
+                  <span className="sm:hidden">PDF</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewLetter(null)}
-                  className="p-1 rounded hover:bg-white/15 cursor-pointer"
+                  aria-label="Close"
+                  className="p-1.5 rounded hover:bg-white/15 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 bg-slate-100 flex justify-center">
-              <div className="w-full max-w-[794px]">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-100">
+              <ScaledA4>
                 <LetterDocument
                   id="employee-preview-letterhead"
                   letter={toOfficialLetter(previewLetter)}
                   showWatermark={false}
                 />
-              </div>
+              </ScaledA4>
             </div>
           </div>
         </div>
