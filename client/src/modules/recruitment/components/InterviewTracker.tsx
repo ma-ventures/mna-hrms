@@ -17,6 +17,7 @@ import {
   UserX,
   Users,
   Copy,
+  UserCheck,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import { useHoverTip } from '../../../components/charts/Charts';
@@ -89,8 +90,24 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
  * arrived, the interview is done, or it was cancelled, the slot is history.
  * A no-show can be moved to rebook them (the server sets it back to Scheduled).
  */
-function canReschedule(i: { status: InterviewStatus }) {
-  return i.status === 'SCHEDULED' || i.status === 'NO_SHOW';
+/** The Team Lead HR allotted to take this candidate's interview, if any. */
+function allottedTl(i: Pick<Interview, 'candidate'>) {
+  return i.candidate?.teamLeader?.name || i.candidate?.teamLeaderName?.trim() || null;
+}
+
+/** Has this interview's round got a recorded result (i.e. it was actually held)? */
+function roundHeld(i: Pick<Interview, 'round' | 'candidate'>) {
+  return Boolean(i.round === 'MR_ROUND' ? i.candidate?.mrEvaluatedAt : i.candidate?.hrEvaluatedAt);
+}
+
+/**
+ * Upcoming and no-show interviews can move. So can an arrived candidate whose
+ * round was never held (e.g. the interviewer was busy): they come back later.
+ */
+function canReschedule(i: Pick<Interview, 'status' | 'round' | 'candidate'>) {
+  if (i.status === 'SCHEDULED' || i.status === 'NO_SHOW') return true;
+  const decided = ['SELECTED', 'REJECTED_HR', 'REJECTED_MR'].includes(i.candidate?.status ?? '');
+  return i.status === 'ARRIVED' && !roundHeld(i) && !decided;
 }
 
 // Office hours: interviews start between 9:00 am and 7:00 pm.
@@ -408,7 +425,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
@@ -711,7 +728,19 @@ function InterviewHoverCard({ ev, canManage }: { ev: Ev; canManage: boolean }) {
         {early && <span className="opacity-70">· arrived early</span>}
       </div>
       <div className="opacity-80">{roundSummary(ev.candidate?.status)}</div>
-      <div className="mt-1.5 pt-1.5 border-t border-white/15 dark:border-slate-900/15 flex items-center justify-between gap-3 opacity-70">
+      {canManage && (
+        <div className="mt-1 flex items-center gap-1.5">
+          <UserCheck className="w-3 h-3 shrink-0 opacity-70" />
+          {allottedTl(ev) ? (
+            <span>
+              TL: <span className="font-semibold">{allottedTl(ev)}</span>
+            </span>
+          ) : (
+            <span className="opacity-70">No TL allotted yet</span>
+          )}
+        </div>
+      )}
+      <div className="mt-1.5 pt-1.5 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3 text-slate-500 dark:text-slate-400">
         <span>Click for details</span>
         {canManage && <span>{movable ? 'Drag to move' : "Can't be moved"}</span>}
       </div>
@@ -737,7 +766,7 @@ function EventChip({
   const m = displayMeta(ev);
   const early = /^arrived early/i.test(ev.notes ?? '');
   const canDrag = canManage && canReschedule(ev);
-  const tip = useHoverTip();
+  const tip = useHoverTip({ light: true });
   const showTip = (e: React.MouseEvent) => tip.show(e, <InterviewHoverCard ev={ev} canManage={canManage} />);
   return (
     <>
@@ -768,7 +797,7 @@ function EventChip({
       </span>
       <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} />
       {/* Hints that the name opens the interview's details. */}
-      <ChevronRight className="w-3 h-3 shrink-0 -mr-0.5 opacity-40 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
+      <ChevronRight className="w-4 h-4 shrink-0 -mr-1 opacity-50 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
     </div>
     </>
   );
@@ -868,7 +897,7 @@ function MonthView({
                   className="pointer-events-none absolute -left-[5px] top-2 bottom-2 w-0.5 rounded-full bg-[#072b53]/45 dark:bg-amber-400/50"
                 />
               )}
-              <div className="mb-1 flex items-center gap-1">
+              <div className="mb-1 flex min-w-0 items-center gap-1 overflow-hidden">
               <button
                 type="button"
                 onClick={(e) => {
@@ -895,12 +924,13 @@ function MonthView({
               )}
               {/* Days from the previous / next month say which month they're in. */}
               {day.getDate() === 1 ? (
-                <span className="rounded px-1 py-px text-[9px] font-bold text-[#072b53] bg-[#072b53]/10 dark:text-amber-300 dark:bg-amber-400/10">
+                // Phones have no room for it: the month-break line and grey tiles show the change.
+                <span className="hidden sm:inline rounded px-1 py-px text-[9px] font-bold text-[#072b53] bg-[#072b53]/10 dark:text-amber-300 dark:bg-amber-400/10">
                   {day.toLocaleDateString('en-IN', { month: 'short' })}
                 </span>
               ) : (
                 !inMonth && (
-                  <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500">
+                  <span className="hidden sm:inline truncate text-[9px] font-medium text-slate-400 dark:text-slate-500">
                     {day.toLocaleDateString('en-IN', { month: 'short' })}
                   </span>
                 )
@@ -1085,7 +1115,7 @@ function DayView({
                     <span className={`font-semibold text-sm truncate ${nameClass(ev)}`}>{ev.candidate?.fullName ?? 'Candidate'}</span>
                     <span className="shrink-0 inline-flex items-center gap-1">
                       <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} size="md" />
-                      <ChevronRight className="w-3.5 h-3.5 opacity-40 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
+                      <ChevronRight className="w-[18px] h-[18px] opacity-50 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
                     </span>
                   </div>
                   <div className="text-xs opacity-90">{ev.candidate?.appliedRole || ev.candidate?.department} · {ev.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</div>
@@ -1441,6 +1471,7 @@ function DetailModal({
             <div className="flex justify-between"><dt className="text-slate-400">When</dt><dd>{start.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })} · {timeLabel(start)}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-400">Called for</dt><dd>{interview.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-400">Arranged via</dt><dd>{MODE_OPTIONS.find((o) => o.value === interview.mode)?.label ?? interview.mode}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-400">Team lead</dt><dd className={allottedTl(interview) ? 'font-semibold' : 'text-slate-400'}>{allottedTl(interview) ?? 'Not allotted yet'}</dd></div>
             {interview.interviewer && <div className="flex justify-between"><dt className="text-slate-400">Interviewer</dt><dd>{interview.interviewer}</dd></div>}
             {interview.candidate?.phone && <div className="flex justify-between"><dt className="text-slate-400">Phone</dt><dd>{interview.candidate.phone}</dd></div>}
           </dl>
@@ -1542,10 +1573,15 @@ function DetailModal({
                 </button>
               </>
             )}
-            {interview.status === 'ARRIVED' && (
-              <button type="button" onClick={() => void act(() => recruitmentApi.updateInterview(interview.id, { status: 'DONE' }), 'Interview marked done.')} className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800">
-                Mark done
+            {interview.status === 'ARRIVED' && canReschedule(interview) && (
+              <button type="button" onClick={() => setRescheduling(true)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#072b53]/30 dark:border-amber-400/40 text-[#072b53] dark:text-amber-300 text-xs font-semibold hover:bg-[#072b53]/5 dark:hover:bg-amber-400/10">
+                <CalendarClock className="w-3.5 h-3.5" /> Reschedule
               </button>
+            )}
+            {interview.status === 'ARRIVED' && (
+              <span className="self-center text-[11px] text-slate-500 dark:text-slate-400">
+                Marked as taken automatically once the candidate is selected or rejected.
+              </span>
             )}
           </div>
         )}

@@ -27,6 +27,10 @@ export interface InterviewCandidateSummary {
   appliedRole: string;
   status: CandidateStatus;
   teamLeaderName?: string | null;
+  teamLeaderId?: string | null;
+  teamLeader?: { name: string } | null;
+  hrEvaluatedAt?: string | null;
+  mrEvaluatedAt?: string | null;
 }
 
 export interface Interview {

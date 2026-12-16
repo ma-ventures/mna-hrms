@@ -77,11 +77,11 @@ export function RecruitmentPipeline() {
   // interviews first, then switch to Candidates. Deep links that target a
   // candidate stage (?status=... / ?date=...) still open the Candidates tab,
   // and ?tab=candidates forces it explicitly.
-  // Team Leads only work with their own candidates, so they get no Interview
-  // Tracker (it lists every interview) and land straight on Candidates.
+  // Team Leads get the Interview Tracker too, read-only and limited to the
+  // candidates allotted to them (the server filters it).
   const tabParam = searchParams.get('tab');
   const mainTab: 'PIPELINE' | 'INTERVIEWS' =
-    isTeamLeader || tabParam === 'candidates' || tabParam === 'pipeline'
+    tabParam === 'candidates' || tabParam === 'pipeline'
       ? 'PIPELINE'
       : tabParam === 'interviews'
         ? 'INTERVIEWS'
@@ -362,8 +362,7 @@ export function RecruitmentPipeline() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Section switch, inline with the page actions (HR only: Team Leads see Candidates alone) */}
-            {!isTeamLeader && (
+            {/* Section switch, inline with the page actions */}
             <nav
               className="inline-flex h-10 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
               aria-label="Recruitment sections"
@@ -392,7 +391,6 @@ export function RecruitmentPipeline() {
                 );
               })}
             </nav>
-            )}
             {!isTeamLeader && (
               <>
                 <button

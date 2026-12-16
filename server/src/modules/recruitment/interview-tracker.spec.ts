@@ -224,6 +224,67 @@ describe('RecruitmentService — interview tracker', () => {
     expect(updateArg.data.arrivedAt).toBeUndefined();
   });
 
+  it('gives a Team Lead only the interviews of candidates allotted to them', async () => {
+    prisma.interview.findMany.mockResolvedValue([]);
+    await service.getInterviews({ from: '2026-12-01', to: '2026-12-31' }, { id: 'tl-1', name: 'Karthik', role: 'TEAM_LEADER' });
+    const where = prisma.interview.findMany.mock.calls[0][0].where;
+    expect(where.candidate.OR).toEqual(
+      expect.arrayContaining([{ teamLeaderId: 'tl-1' }, { teamLeaderName: { contains: 'Karthik' } }]),
+    );
+
+    // HR sees everyone.
+    prisma.interview.findMany.mockClear();
+    await service.getInterviews({ from: '2026-12-01', to: '2026-12-31' }, { id: 'hr-1', name: 'Asha', role: 'HR_ADMIN' });
+    expect(prisma.interview.findMany.mock.calls[0][0].where.candidate).toBeUndefined();
+  });
+
+  it('lets an arrived candidate be rescheduled when their round was never held', async () => {
+    const arrived = {
+      id: 'iv-a',
+      candidateId: 'cand-1',
+      status: InterviewStatus.ARRIVED,
+      scheduledAt: new Date('2026-12-15T04:30:00.000Z'),
+      round: 'HR_ROUND',
+    };
+    prisma.interview.findUnique.mockResolvedValue(arrived);
+    prisma.candidate.findUnique.mockResolvedValue({ status: 'REGISTERED', hrEvaluatedAt: null, mrEvaluatedAt: null });
+    await service.updateInterview('iv-a', { scheduledAt: '2026-12-21T05:00:00.000Z' }, 'hr-1');
+    const data = prisma.interview.update.mock.calls[0][0].data;
+    expect(data.status).toBe(InterviewStatus.SCHEDULED);
+    expect(data.arrivedAt).toBeNull();
+
+    // Once the round has a result, the slot is history.
+    prisma.interview.update.mockClear();
+    prisma.candidate.findUnique.mockResolvedValue({ status: 'MR_ROUND', hrEvaluatedAt: new Date(), mrEvaluatedAt: null });
+    await expect(service.updateInterview('iv-a', { scheduledAt: '2026-12-21T05:00:00.000Z' }, 'hr-1')).rejects.toThrow(
+      /already happened/,
+    );
+    expect(prisma.interview.update).not.toHaveBeenCalled();
+  });
+
+  it('only marks an interview done once the candidate is selected or rejected', async () => {
+    prisma.interview.findUnique.mockResolvedValue({
+      id: 'iv-d',
+      candidateId: 'cand-1',
+      status: InterviewStatus.ARRIVED,
+      scheduledAt: new Date('2026-12-15T04:30:00.000Z'),
+      round: 'HR_ROUND',
+    });
+    // Walk-in who only arrived, and one who passed HR but is waiting for MR.
+    for (const [status, msg] of [
+      ['REGISTERED', /Kavya Iyer hasn't had their HR round yet/],
+      ['MR_ROUND', /Kavya Iyer is still in the MR round/],
+    ] as const) {
+      prisma.candidate.findUnique.mockResolvedValue({ fullName: 'Kavya Iyer', status });
+      await expect(service.updateInterview('iv-d', { status: InterviewStatus.DONE }, 'hr-1')).rejects.toThrow(msg);
+    }
+    expect(prisma.interview.update).not.toHaveBeenCalled();
+
+    prisma.candidate.findUnique.mockResolvedValue({ fullName: 'Kavya Iyer', status: 'SELECTED' });
+    await service.updateInterview('iv-d', { status: InterviewStatus.DONE }, 'hr-1');
+    expect(prisma.interview.update.mock.calls[0][0].data.status).toBe(InterviewStatus.DONE);
+  });
+
   it('logs a distinct audit action per kind of change (status / reschedule / relink)', async () => {
     const base = {
       id: 'iv-4',
@@ -296,8 +357,10 @@ describe('RecruitmentService — interview tracker', () => {
   });
 
   it.each([InterviewStatus.ARRIVED, InterviewStatus.DONE, InterviewStatus.CANCELLED])(
-    'refuses to reschedule an interview that is %s',
+    'refuses to reschedule an interview that is %s (once its round was held)',
     async (status) => {
+      // An ARRIVED slot is only locked once the round has a result.
+      prisma.candidate.findUnique.mockResolvedValue({ status: 'MR_ROUND', hrEvaluatedAt: new Date(), mrEvaluatedAt: null });
       prisma.interview.findUnique.mockResolvedValue({
         id: 'iv-l',
         candidateId: 'cand-l',
