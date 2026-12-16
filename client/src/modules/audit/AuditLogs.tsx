@@ -147,8 +147,8 @@ export function AuditLogs() {
       </div>
 
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex flex-wrap items-end gap-3 p-4 border-b border-slate-200/80 dark:border-slate-800">
-          <label className="flex-1 min-w-[14rem] space-y-1">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800">
+          <label className="col-span-2 sm:flex-1 min-w-0 sm:min-w-[14rem] space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               Person
             </span>
@@ -165,7 +165,7 @@ export function AuditLogs() {
             </span>
           </label>
 
-          <div className="w-52 space-y-1">
+          <div className="col-span-2 sm:w-52 space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               Module
             </span>
@@ -176,7 +176,7 @@ export function AuditLogs() {
             />
           </div>
 
-          <label className="space-y-1">
+          <label className="min-w-0 space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               From
             </span>
@@ -185,11 +185,11 @@ export function AuditLogs() {
               value={filters.fromDay}
               max={filters.toDay || undefined}
               onChange={(e) => updateFilters({ fromDay: e.target.value })}
-              className={INPUT_CLASSES}
+              className={`${INPUT_CLASSES} w-full sm:w-auto`}
             />
           </label>
 
-          <label className="space-y-1">
+          <label className="min-w-0 space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               To
             </span>
@@ -198,11 +198,11 @@ export function AuditLogs() {
               value={filters.toDay}
               min={filters.fromDay || undefined}
               onChange={(e) => updateFilters({ toDay: e.target.value })}
-              className={INPUT_CLASSES}
+              className={`${INPUT_CLASSES} w-full sm:w-auto`}
             />
           </label>
 
-          <label className="inline-flex items-center gap-2 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 py-1 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
               checked={filters.includeRoutine}
@@ -216,14 +216,52 @@ export function AuditLogs() {
             <button
               type="button"
               onClick={clearFilters}
-              className="py-2 text-xs font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+              className="col-span-2 sm:col-span-1 justify-self-start py-1 sm:py-2 text-xs font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
             >
               Clear filters
             </button>
           )}
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Phone cards */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800" aria-busy={loading}>
+          {loading && items.length === 0 ? (
+            [1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="p-4 space-y-2">
+                <div className="h-3.5 w-40 rounded skeleton-shimmer" />
+                <div className="h-3 w-56 rounded skeleton-shimmer" />
+                <div className="h-3 w-32 rounded skeleton-shimmer" />
+              </div>
+            ))
+          ) : error ? (
+            <div className="p-8 text-center">
+              <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+                {error}
+              </p>
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                Try again
+              </button>
+            </div>
+          ) : items.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <ScrollText className="w-8 h-8 text-slate-300 mx-auto" aria-hidden />
+              <div className="text-sm font-bold text-slate-800 dark:text-white">No entries found</div>
+              <p className="text-xs text-slate-500">
+                {filtersActive
+                  ? 'Nothing matches these filters. Try a wider date range or clear the filters.'
+                  : 'Nothing has been recorded yet.'}
+              </p>
+            </div>
+          ) : (
+            items.map((log) => <AuditCard key={log.id} log={log} onOpen={setSelected} />)
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               <tr>
@@ -286,6 +324,56 @@ export function AuditLogs() {
 
       {selected && <AuditLogDetailPanel log={selected} onClose={closeDetail} />}
     </div>
+  );
+}
+
+function AuditCard({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogItem) => void }) {
+  const actor = actorLabel(log);
+  const label = actionLabel(log.actionType);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(log)}
+      aria-label={`View details: ${label}`}
+      className="w-full text-left p-4 space-y-1.5 text-xs active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors cursor-pointer"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-semibold text-slate-900 dark:text-white min-w-0 break-words">{label}</span>
+        <span
+          className={`shrink-0 inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${MODULE_BADGE_CLASSES[log.module]}`}
+        >
+          {MODULE_LABELS[log.module]}
+        </span>
+      </div>
+      <div className="text-slate-600 dark:text-slate-300 min-w-0">
+        <span className="text-slate-400">By </span>
+        <span
+          className={
+            log.actorKind === 'USER'
+              ? 'font-semibold text-slate-800 dark:text-slate-100'
+              : 'italic text-slate-500 dark:text-slate-400'
+          }
+        >
+          {actor.name}
+        </span>
+        {actor.detail && <span className="text-slate-500"> ({actor.detail})</span>}
+      </div>
+      {log.target && (
+        <div className="text-slate-600 dark:text-slate-300 min-w-0">
+          <span className="text-slate-400">For </span>
+          <span className="font-medium">{log.target.name}</span>{' '}
+          <span className="font-mono text-[11px] text-slate-500">{log.target.employeeId}</span>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <span className="text-[11px] text-slate-500">{formatDateTime(log.createdAt)}</span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#072b53] dark:text-sky-300">
+          <Eye className="w-3.5 h-3.5" aria-hidden />
+          View
+        </span>
+      </div>
+    </button>
   );
 }
 

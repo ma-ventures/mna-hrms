@@ -72,7 +72,7 @@ export function VerifyIdCardPage() {
   return (
     <div className="min-h-screen bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl overflow-hidden">
-        <div className="bg-[#072b53] px-6 py-5 text-white flex items-center justify-between">
+        <div className="bg-[#072b53] px-4 sm:px-6 py-4 sm:py-5 text-white flex items-center justify-between gap-3">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-widest text-amber-300">
               Mark Anthony Ventures
@@ -99,7 +99,7 @@ export function VerifyIdCardPage() {
             <p className="text-xs text-slate-500">{error || 'Record not found.'}</p>
           </div>
         ) : (
-          <div className="p-6 space-y-5">
+          <div className="p-4 sm:p-6 space-y-5">
             {/* Live Active / Inactive Status Banner */}
             <div
               className={`rounded-lg px-4 py-3 border flex items-center gap-3 ${
@@ -160,7 +160,7 @@ export function VerifyIdCardPage() {
                     <Building2 className="w-3.5 h-3.5" />
                     Department
                   </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200 text-right min-w-0 break-words">
                     {data.department}
                   </span>
                 </div>
@@ -170,7 +170,7 @@ export function VerifyIdCardPage() {
                   <Calendar className="w-3.5 h-3.5" />
                   Joined
                 </span>
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                <span className="font-semibold text-slate-800 dark:text-slate-200 text-right min-w-0 break-words">
                   {new Date(data.joiningDate).toLocaleDateString('en-IN', {
                     day: '2-digit',
                     month: 'short',

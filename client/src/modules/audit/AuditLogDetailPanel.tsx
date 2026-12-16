@@ -61,9 +61,9 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
         role="dialog"
         aria-modal="true"
         aria-labelledby="audit-detail-title"
-        className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-[#0f172a]"
+        className="relative flex h-full h-dvh w-full sm:max-w-md flex-col bg-white shadow-2xl dark:bg-[#0f172a]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 sm:px-5 py-4 dark:border-slate-800">
           <div className="min-w-0 space-y-1.5">
             <span
               className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${MODULE_BADGE_CLASSES[log.module]}`}
@@ -72,7 +72,7 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
             </span>
             <h2
               id="audit-detail-title"
-              className="text-base font-bold text-slate-900 dark:text-white"
+              className="text-base font-bold text-slate-900 dark:text-white break-words"
             >
               {actionLabel(log.actionType)}
             </h2>
@@ -85,13 +85,13 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
             type="button"
             onClick={onClose}
             aria-label="Close details"
-            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+            className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-xs">
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 sm:px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-xs">
           <Section title="Who and where">
             <Field label="Done by" value={actor.name} hint={actor.detail} />
             {log.actor && <PersonFields person={log.actor} />}
@@ -148,7 +148,7 @@ function Field({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[7.5rem_1fr] gap-3">
+    <div className="grid grid-cols-[6.5rem_1fr] sm:grid-cols-[7.5rem_1fr] gap-2 sm:gap-3">
       <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
       <dd className={`min-w-0 break-words text-slate-900 dark:text-slate-100 ${mono ? 'font-mono text-[11px]' : 'font-medium'}`}>
         {value}
@@ -178,8 +178,8 @@ function ValueSection({ title, payload }: { title: string; payload: unknown }) {
           row.multiline ? (
             <div key={row.label} className="space-y-1">
               <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
-              <dd>
-                <pre className="max-h-64 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+              <dd className="min-w-0">
+                <pre className="max-h-64 overflow-auto max-w-full whitespace-pre-wrap break-all sm:whitespace-pre sm:break-normal rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
                   {row.value}
                 </pre>
               </dd>

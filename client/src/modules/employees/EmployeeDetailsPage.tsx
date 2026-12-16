@@ -328,14 +328,15 @@ export function EmployeeDetailsPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white w-fit"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Employee Directory
+          <span className="sm:hidden">Back to Directory</span>
+          <span className="hidden sm:inline">Back to Employee Directory</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           <button
             type="button"
             onClick={() => void loadEmployee()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white dark:bg-[#0f172a] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+            className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white dark:bg-[#0f172a] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Refresh
@@ -368,7 +369,8 @@ export function EmployeeDetailsPage() {
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs"
               >
-                Convert to Full-Time (PPO)
+                <span className="sm:hidden">Convert (PPO)</span>
+                <span className="hidden sm:inline">Convert to Full-Time (PPO)</span>
               </button>
               <button
                 type="button"
@@ -387,7 +389,8 @@ export function EmployeeDetailsPage() {
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-50"
               >
-                Reject PPO &amp; Issue Certificate
+                <span className="sm:hidden">Reject PPO</span>
+                <span className="hidden sm:inline">Reject PPO &amp; Issue Certificate</span>
               </button>
             </>
           )}
@@ -418,23 +421,23 @@ export function EmployeeDetailsPage() {
       )}
 
       {/* Profile Hero Header */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="flex items-center gap-4">
+          <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
             {employee.photoUrl ? (
               <img
                 src={employee.photoUrl}
                 alt={employee.user.name}
-                className="w-16 h-16 rounded-lg object-cover border-2 border-amber-400 shadow-sm shrink-0"
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover border-2 border-amber-400 shadow-sm shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-lg bg-[#072b53] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-[#072b53] text-white flex items-center justify-center font-bold text-lg sm:text-xl shadow-sm shrink-0">
                 {initials}
               </div>
             )}
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                <h1 className="text-lg sm:text-xl font-bold break-words text-slate-900 dark:text-white tracking-tight">
                   {employee.user.name}
                 </h1>
                 <span className="font-mono text-[11px] font-semibold text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300 px-2 py-0.5 rounded">
@@ -455,10 +458,10 @@ export function EmployeeDetailsPage() {
                 {employee.department?.name ?? 'General'} &bull;{' '}
                 {employee.user.team?.name ?? 'No Team Assigned'}
               </p>
-              <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-slate-600 dark:text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  {employee.user.email}
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-4 mt-2 text-xs text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="break-all">{employee.user.email}</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-slate-400" />
@@ -472,20 +475,20 @@ export function EmployeeDetailsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 shrink-0">
+            <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800">
               <div className="text-[10px] font-semibold uppercase text-slate-400">Monthly Gross</div>
               <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
                 {formatCurrency(employee.salary)}
               </div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
+            <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800">
               <div className="text-[10px] font-semibold uppercase text-slate-400">Joined</div>
               <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
                 {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}
               </div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
+            <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
               <div className="text-[10px] font-semibold uppercase text-slate-400">KYC Docs</div>
               <div className="mt-0.5">
                 {employee.kycVerified ||
@@ -504,7 +507,7 @@ export function EmployeeDetailsPage() {
         </div>
 
         {/* Section Tabs */}
-        <div className="mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-3 overflow-x-auto">
+        <div className="mt-4 sm:mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 sm:gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
           {(['profile', 'assets', 'vault', 'qr'] as const).map((tab) => {
             const assetCount = Math.max(
               assignedAssets.length,
@@ -515,19 +518,30 @@ export function EmployeeDetailsPage() {
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                className={`shrink-0 px-2.5 sm:px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === tab
                     ? 'border-[#072b53] text-[#072b53] dark:border-white dark:text-white'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {tab === 'profile'
-                  ? 'Full Employee Dossier'
-                  : tab === 'assets'
-                    ? `Assigned Assets (${assetCount})`
-                    : tab === 'vault'
-                      ? 'KYC Document Vault'
-                      : 'Digital & Physical ID Card'}
+                <span className="sm:hidden">
+                  {tab === 'profile'
+                    ? 'Profile'
+                    : tab === 'assets'
+                      ? `Assets (${assetCount})`
+                      : tab === 'vault'
+                        ? 'KYC'
+                        : 'ID Card'}
+                </span>
+                <span className="hidden sm:inline">
+                  {tab === 'profile'
+                    ? 'Full Employee Dossier'
+                    : tab === 'assets'
+                      ? `Assigned Assets (${assetCount})`
+                      : tab === 'vault'
+                        ? 'KYC Document Vault'
+                        : 'Digital & Physical ID Card'}
+                </span>
               </button>
             );
           })}
@@ -538,60 +552,60 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && !editing && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Employment & Organization */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Building2 className="w-4 h-4 text-[#072b53]" />
               Employment &amp; Organization
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Employee ID</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Employee ID</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.employeeId}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">System Role</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">System Role</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.role}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Department</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Department</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.department?.name ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Team</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Team</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.team?.name ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Job Title</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Job Title</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.jobTitle ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Hire Date</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1">
+                <dt className="text-slate-500 shrink-0">Hire Date</dt>
+                <dd className="min-w-0 font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
                   {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500">Assigned Asset IDs</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100 text-right">
+                <dt className="text-slate-500 shrink-0">Assigned Asset IDs</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.assignedAssetIds && employee.assignedAssetIds.length > 0
                     ? employee.assignedAssetIds.join(', ')
                     : 'None'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500">Monthly Gross</dt>
-                <dd className="font-bold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Monthly Gross</dt>
+                <dd className="min-w-0 text-right break-words font-bold text-slate-900 dark:text-slate-100">
                   {formatCurrency(employee.salary)}
                 </dd>
               </div>
@@ -599,39 +613,39 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Personal & Emergency Contact */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <UserCheck className="w-4 h-4 text-[#072b53]" />
               Personal &amp; Emergency Contact
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Phone</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Phone</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.phone ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Gender</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Gender</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.gender ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Date of Birth</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Date of Birth</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {formatDate(employee.dateOfBirth)}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Blood Group</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Blood Group</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bloodGroup ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Emergency Contact</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100 text-right">
+                <dt className="text-slate-500 shrink-0">Emergency Contact</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.emergencyContactName ?? '—'}
                   {employee.emergencyContactPhone ? ` (${employee.emergencyContactPhone})` : ''}
                 </dd>
@@ -641,7 +655,7 @@ export function EmployeeDetailsPage() {
                   <MapPin className="w-3.5 h-3.5 text-slate-400" />
                   Address
                 </dt>
-                <dd className="font-medium text-slate-800 dark:text-slate-200">
+                <dd className="font-medium text-slate-800 dark:text-slate-200 break-words">
                   {employee.address ?? 'Not provided'}
                 </dd>
               </div>
@@ -649,32 +663,32 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Banking & Statutory KYC */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Landmark className="w-4 h-4 text-[#072b53]" />
               Banking &amp; Statutory KYC
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Bank Name</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Bank Name</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bankName ?? 'Restricted / Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Account Number</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Account Number</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bankAccountNumber ?? 'Restricted / Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">IFSC Code</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">IFSC Code</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bankIfsc ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500">Manual KYC Status</dt>
+                <dt className="text-slate-500 shrink-0">Manual KYC Status</dt>
                 <dd>
                   {employee.kycVerified ? (
                     <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
@@ -696,7 +710,7 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && editing && (
         <form
           onSubmit={(e) => void handleSaveEdit(e)}
-          className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5"
+          className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-5"
         >
           <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -705,7 +719,8 @@ export function EmployeeDetailsPage() {
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              aria-label="Close editor"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
             >
               <X className="w-4 h-4" />
             </button>
@@ -936,7 +951,7 @@ export function EmployeeDetailsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
             <button
               type="button"
               onClick={() => setEditing(false)}
@@ -958,7 +973,7 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 2: Assigned Assets */}
       {activeTab === 'assets' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-4">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Laptop className="w-4 h-4 text-[#072b53]" />
@@ -991,7 +1006,62 @@ export function EmployeeDetailsPage() {
           </div>
 
           {assignedAssets.length > 0 ? (
-            <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
+            <>
+            <div className="md:hidden space-y-2.5">
+              {assignedAssets.map((asset) => {
+                const accessories = [
+                  asset.chargerReceived && 'Charger',
+                  asset.mouseReceived && 'Mouse',
+                  asset.keyboardReceived && 'Keyboard',
+                  asset.simCardReceived &&
+                    `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
+                ].filter(Boolean);
+                return (
+                  <div
+                    key={asset.id}
+                    className="rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-bold text-amber-800 dark:text-amber-400">
+                          {asset.assetTag}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {asset.assetType}
+                          {[asset.laptopBrand, asset.model].filter(Boolean).length > 0
+                            ? ` · ${[asset.laptopBrand, asset.model].filter(Boolean).join(' ')}`
+                            : ''}
+                        </div>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                        {asset.status}
+                      </span>
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                      <div className="min-w-0">
+                        <dt className="text-slate-400">Serial No.</dt>
+                        <dd className="font-mono text-slate-700 dark:text-slate-300 break-all">
+                          {asset.serialNumber || '—'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-slate-400">Assigned On</dt>
+                        <dd className="text-slate-700 dark:text-slate-300">
+                          {formatDate(asset.collectedAt || asset.reportDate)}
+                        </dd>
+                      </div>
+                      <div className="col-span-2 min-w-0">
+                        <dt className="text-slate-400">Accessories</dt>
+                        <dd className="text-slate-700 dark:text-slate-300">
+                          {accessories.length > 0 ? accessories.join(', ') : '—'}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-900/60 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200/80 dark:border-slate-800">
                   <tr>
@@ -1044,6 +1114,7 @@ export function EmployeeDetailsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           ) : employee.assignedAssetIds && employee.assignedAssetIds.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {employee.assignedAssetIds.map((tag) => (
@@ -1065,8 +1136,8 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 3: Manual KYC Status */}
       {activeTab === 'vault' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-lg bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-lg bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-start gap-3">
               <div
                 className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
@@ -1099,7 +1170,7 @@ export function EmployeeDetailsPage() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none [&>*]:justify-center">
               {employee.kycVerified ||
               (employee.documents.length > 0 &&
                 employee.documents.every((d) => d.isVerified)) ? (
@@ -1172,11 +1243,11 @@ export function EmployeeDetailsPage() {
 
       {convertModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setConvertModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1211,7 +1282,7 @@ export function EmployeeDetailsPage() {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setConvertModalOpen(false)}

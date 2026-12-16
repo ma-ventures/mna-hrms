@@ -403,37 +403,39 @@ export function EmployeeIdCardStudio({
         : 'bg-rose-500 text-white';
 
   return (
-    <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5">
+    <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs space-y-5 min-w-0">
       {/* Mode Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
           <button
             type="button"
             onClick={() => setCardMode('DIGITAL')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               cardMode === 'DIGITAL'
                 ? 'bg-[#072b53] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
             <QrCode className="w-3.5 h-3.5 text-amber-400" />
-            Live Digital ID Card
+            <span className="sm:hidden">Digital Card</span>
+            <span className="hidden sm:inline">Live Digital ID Card</span>
           </button>
           <button
             type="button"
             onClick={() => setCardMode('PHYSICAL')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
               cardMode === 'PHYSICAL'
                 ? 'bg-[#072b53] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
             <CreditCard className="w-3.5 h-3.5 text-amber-400" />
-            Physical ID Card (Print / PDF)
+            <span className="sm:hidden">Physical Card</span>
+            <span className="hidden sm:inline">Physical ID Card (Print / PDF)</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           {canEditPhoto && (
             <>
               <input
@@ -454,7 +456,7 @@ export function EmployeeIdCardStudio({
                   ? 'Uploading...'
                   : photoUrl
                     ? 'Change Photo'
-                    : 'Upload Employee Photo'}
+                    : 'Upload Photo'}
               </button>
             </>
           )}
@@ -474,7 +476,8 @@ export function EmployeeIdCardStudio({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5 text-amber-400" />
-                Print Digital ID Card
+                <span className="sm:hidden">Print</span>
+                <span className="hidden sm:inline">Print Digital ID Card</span>
               </button>
             </>
           ) : (
@@ -494,21 +497,21 @@ export function EmployeeIdCardStudio({
 
       {/* Live Digital ID Card View */}
       {cardMode === 'DIGITAL' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 flex justify-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+          <div className="lg:col-span-7 flex justify-center min-w-0">
             <div
               ref={digitalCardRef}
               className="w-full max-w-md rounded-lg overflow-hidden bg-gradient-to-br from-[#072b53] via-[#0b396b] to-[#051d3a] text-white shadow-xl border border-[#1a497d]"
             >
-              <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between">
-                <div>
-                  <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-400">
+              <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.12em] sm:tracking-[0.18em] text-amber-400 truncate">
                     Mark Anthony Ventures
                   </div>
                   <div className="text-[10px] text-slate-300">Live Digital Employee Pass</div>
                 </div>
                 <span
-                  className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${statusColor}`}
+                  className={`shrink-0 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${statusColor}`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                   {employee.user.employmentStatus}
@@ -522,10 +525,10 @@ export function EmployeeIdCardStudio({
                       <img
                         src={photoUrl}
                         alt={employee.user.name}
-                        className="w-20 h-20 rounded-lg object-cover border-2 border-amber-400 shrink-0 shadow-md"
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover border-2 border-amber-400 shrink-0 shadow-md"
                       />
                     ) : (
-                      <div className="w-20 h-20 rounded-lg bg-amber-400 text-[#072b53] font-black text-xl flex items-center justify-center shrink-0 shadow-md">
+                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg bg-amber-400 text-[#072b53] font-black text-xl flex items-center justify-center shrink-0 shadow-md">
                         {initials}
                       </div>
                     )}
@@ -571,7 +574,7 @@ export function EmployeeIdCardStudio({
                 </div>
               </div>
 
-              <div className="px-6 py-3 bg-black/25 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-300">
+              <div className="px-4 sm:px-6 py-3 bg-black/25 border-t border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-slate-300">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                   KYC: {employee.kycVerified ? 'Verified' : 'Pending'}
@@ -581,7 +584,7 @@ export function EmployeeIdCardStudio({
             </div>
           </div>
 
-          <div className="lg:col-span-5 space-y-3 text-xs">
+          <div className="lg:col-span-5 space-y-3 text-xs min-w-0">
             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
               <BadgeCheck className="w-4 h-4 text-emerald-600" />
               Scannable vCard Payload
@@ -589,7 +592,7 @@ export function EmployeeIdCardStudio({
             <p className="text-[11px] text-slate-500">
               Scanning the QR code on any smartphone instantly imports {employee.user.name}&apos;s verified contact card.
             </p>
-            <pre className="p-3.5 rounded-lg bg-slate-900 text-slate-100 text-[11px] overflow-x-auto">
+            <pre className="p-3 sm:p-3.5 rounded-lg bg-slate-900 text-slate-100 text-[10px] sm:text-[11px] overflow-x-auto max-w-full">
               {vCardText}
             </pre>
           </div>
@@ -602,10 +605,10 @@ export function EmployeeIdCardStudio({
           </p>
           <div
             ref={physicalCardsRef}
-            className="flex flex-wrap items-center justify-center gap-8 p-6 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
+            className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 p-3 sm:p-6 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
           >
             {/* Front Side */}
-            <div className="w-[230px] h-[365px] rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
+            <div className="w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
               <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
                 <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
                   Mark Anthony Ventures
@@ -645,7 +648,7 @@ export function EmployeeIdCardStudio({
             </div>
 
             {/* Back Side */}
-            <div className="w-[230px] h-[365px] rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
+            <div className="w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
               <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
                 <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
                   Mark Anthony Ventures
