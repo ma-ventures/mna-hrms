@@ -61,7 +61,7 @@ export function LetterDocument({
   return (
     <div
       id={id}
-      className="relative mx-auto shadow-lg font-sans print:shadow-none print:max-w-full print:m-0 flex flex-col justify-between overflow-hidden"
+      className="keep-light relative mx-auto shadow-lg font-sans print:shadow-none print:max-w-full print:m-0 flex flex-col justify-between overflow-hidden"
       style={{
         width: '100%',
         maxWidth: '794px',

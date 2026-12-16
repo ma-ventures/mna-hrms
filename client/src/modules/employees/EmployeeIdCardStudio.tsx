@@ -558,7 +558,7 @@ export function EmployeeIdCardStudio({
                   </div>
                 </div>
 
-                <div className="bg-white p-2 rounded-lg shrink-0 text-center shadow-md self-center sm:self-auto">
+                <div className="keep-light bg-white p-2 rounded-lg shrink-0 text-center shadow-md self-center sm:self-auto">
                   {qrDataUrl ? (
                     <img
                       src={qrDataUrl}
@@ -608,7 +608,7 @@ export function EmployeeIdCardStudio({
             className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 p-3 sm:p-6 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
           >
             {/* Front Side */}
-            <div className="w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
+            <div className="keep-light w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
               <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
                 <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
                   Mark Anthony Ventures
@@ -648,7 +648,7 @@ export function EmployeeIdCardStudio({
             </div>
 
             {/* Back Side */}
-            <div className="w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
+            <div className="keep-light w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
               <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
                 <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
                   Mark Anthony Ventures
