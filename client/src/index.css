@@ -288,6 +288,26 @@ html, body {
   background: #f8fafc;
   color: #0f172a;
 }
+/* Light variant (interview calendar hover card): white card, dark text. */
+.viz-tooltip.viz-tooltip-light {
+  /* Light navy tint + navy top edge so it never blends into the white calendar. */
+  background: #eef3f9;
+  color: #0f172a;
+  border: 1px solid #9fb3cc;
+  border-top: 3px solid #072b53;
+  box-shadow:
+    0 4px 8px -2px rgba(7, 43, 83, 0.18),
+    0 16px 36px -8px rgba(7, 43, 83, 0.38);
+}
+.dark .viz-tooltip.viz-tooltip-light {
+  background: #1e293b;
+  color: #f1f5f9;
+  border-color: #475569;
+  border-top-color: #fbbf24;
+  box-shadow:
+    0 4px 8px -2px rgba(0, 0, 0, 0.4),
+    0 16px 36px -8px rgba(0, 0, 0, 0.6);
+}
 .viz-tooltip-center { transform: translate(-50%, calc(-100% - 10px)); }
 .viz-tooltip-left { transform: translate(-12px, calc(-100% - 10px)); }
 .viz-tooltip-right { transform: translate(calc(-100% + 12px), calc(-100% - 10px)); }

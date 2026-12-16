@@ -8,7 +8,7 @@
  * separation in both modes. Text never wears a series color: identity comes
  * from the swatch beside it.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /* ------------------------------------------------------------------ */
@@ -43,7 +43,7 @@ interface Tip {
  * card's `overflow-hidden` or a scrolling list never clips it; near the edges
  * of the screen it flips its anchor so it stays in view.
  */
-function Tooltip({ tip, box }: { tip: Tip | null; box?: HTMLElement | null }) {
+function Tooltip({ tip, box, light }: { tip: Tip | null; box?: HTMLElement | null; light?: boolean }) {
   if (!tip || typeof document === 'undefined') return null;
   const r = box?.getBoundingClientRect();
   const x = tip.x + (r?.left ?? 0);
@@ -53,7 +53,7 @@ function Tooltip({ tip, box }: { tip: Tip | null; box?: HTMLElement | null }) {
   const below = y < 60;
   return createPortal(
     <div
-      className={`viz-tooltip viz-tooltip-${align}${below ? ' viz-tooltip-below' : ''}`}
+      className={`viz-tooltip viz-tooltip-${align}${below ? ' viz-tooltip-below' : ''}${light ? ' viz-tooltip-light' : ''}`}
       style={{ position: 'fixed', left: x, top: y, zIndex: 60 }}
       role="tooltip"
     >
@@ -71,14 +71,14 @@ function pointerIn(e: React.MouseEvent, el: HTMLElement | null) {
 /**
  * The charts' dark hover tooltip for any other dashboard markup: call
  * `show(e, content)` on mouse move and `hide` on mouse leave, and render
- * `tooltip` anywhere in the component.
+ * `tooltip` anywhere in the component. `light` gives a white card instead.
  */
-export function useHoverTip() {
+export function useHoverTip({ light = false }: { light?: boolean } = {}) {
   const [tip, setTip] = useState<Tip | null>(null);
   return {
     show: (e: React.MouseEvent, content: ReactNode) => setTip({ x: e.clientX, y: e.clientY, content }),
     hide: () => setTip(null),
-    tooltip: <Tooltip tip={tip} />,
+    tooltip: <Tooltip tip={tip} light={light} />,
   };
 }
 
@@ -271,6 +271,10 @@ export interface LinePoint {
   key: string;
   xLabel: string;
   value: number | null;
+  /** Optional second, muted series on the same x axis (e.g. last month). */
+  compare?: number | null;
+  /** Date shown in the marker under the hover line; defaults to xLabel. */
+  hoverLabel?: string;
   tooltip: ReactNode;
 }
 
@@ -280,12 +284,14 @@ export function LineChart({
   yTicks,
   ySuffix = '',
   color = 'var(--viz-blue)',
+  compareColor = 'var(--viz-text-2)',
 }: {
   points: LinePoint[];
   yMax: number;
   yTicks: number[];
   ySuffix?: string;
   color?: string;
+  compareColor?: string;
 }) {
   const [boxRef, box] = useSize<HTMLDivElement>();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -296,16 +302,43 @@ export function LineChart({
   const x = (i: number) => pad.l + (n <= 1 ? w / 2 : (i / (n - 1)) * w);
   const y = (v: number) => pad.t + h - (Math.min(v, yMax) / yMax) * h;
 
-  // Split into runs of consecutive non-null values.
-  const runs: Array<Array<{ i: number; v: number }>> = [];
-  points.forEach((p, i) => {
-    if (p.value === null) return;
-    const last = runs[runs.length - 1];
-    if (last && last[last.length - 1].i === i - 1) last.push({ i, v: p.value });
-    else runs.push([{ i, v: p.value }]);
-  });
-  const lastIdx = [...points.keys()].reverse().find((i) => points[i].value !== null);
-  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 70))));
+  // Every day that has a value, in order. The curve runs through all of them;
+  // a stretch over missing days (Sundays, holidays) is drawn dashed instead of
+  // breaking the line, so the shape never looks cut off.
+  const curve = (vals: Array<number | null | undefined>) => {
+    const pts = vals.flatMap((v, i) => (v === null || v === undefined ? [] : [{ i, v, px: x(i), py: y(v) }]));
+    // Smooth but never overshooting (monotone cubic, Fritsch-Carlson).
+    const tan: number[] = pts.map(() => 0);
+    if (pts.length > 1) {
+      const d = pts.slice(1).map((p, k) => (p.py - pts[k].py) / Math.max(1e-6, p.px - pts[k].px));
+      pts.forEach((_, k) => {
+        if (k === 0) tan[k] = d[0];
+        else if (k === pts.length - 1) tan[k] = d[k - 1];
+        else tan[k] = d[k - 1] * d[k] <= 0 ? 0 : (2 * d[k - 1] * d[k]) / (d[k - 1] + d[k]);
+      });
+    }
+    const seg = (k: number) => {
+      const a0 = pts[k];
+      const a1 = pts[k + 1];
+      const dx = (a1.px - a0.px) / 3;
+      return `C${a0.px + dx} ${a0.py + tan[k] * dx} ${a1.px - dx} ${a1.py - tan[k + 1] * dx} ${a1.px} ${a1.py}`;
+    };
+    const segments = pts.slice(1).map((p, k) => ({ d: `M${pts[k].px} ${pts[k].py} ${seg(k)}`, gap: p.i - pts[k].i > 1 }));
+    const area =
+      pts.length > 1
+        ? `M${pts[0].px} ${y(0)} L${pts[0].px} ${pts[0].py} ${pts.slice(1).map((_, k) => seg(k)).join(' ')} L${pts[pts.length - 1].px} ${y(0)} Z`
+        : '';
+    return { pts, segments, area };
+  };
+  const { pts, segments, area } = curve(points.map((p) => p.value));
+  const hasCompare = points.some((p) => p.compare !== undefined && p.compare !== null);
+  const cmp = hasCompare ? curve(points.map((p) => p.compare)) : null;
+  const lastIdx = pts.length ? pts[pts.length - 1].i : undefined;
+  // As many date labels as fit (about one per 46px).
+  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 46))));
+  // Don't print a regular label so close to the last one that they overlap.
+  const showLabel = (i: number) => i === n - 1 || (i % labelEvery === 0 && n - 1 - i >= labelEvery * 0.75);
+  const gradId = `line-fill-${useId().replace(/:/g, '')}`;
 
   const onMove = (e: React.MouseEvent) => {
     const { x: px } = pointerIn(e, boxRef.current);
@@ -328,31 +361,45 @@ export function LineChart({
             </g>
           ))}
           {points.map((p, i) =>
-            i % labelEvery === 0 || i === n - 1 ? (
+            showLabel(i) ? (
               <text key={p.key} x={x(i)} y={box.height - 6} textAnchor="middle" className="viz-axis">
                 {p.xLabel}
               </text>
             ) : null,
           )}
-          {runs.map((run, k) => (
-            <g key={k}>
-              {run.length > 1 && (
-                <path
-                  d={`M${x(run[0].i)} ${y(0)} ${run.map((p) => `L${x(p.i)} ${y(p.v)}`).join(' ')} L${x(run[run.length - 1].i)} ${y(0)} Z`}
-                  fill={color}
-                  opacity={0.1}
-                />
-              )}
-              <path
-                d={run.map((p, j) => `${j ? 'L' : 'M'}${x(p.i)} ${y(p.v)}`).join(' ')}
-                fill="none"
-                stroke={color}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-              {run.length === 1 && <circle cx={x(run[0].i)} cy={y(run[0].v)} r={3} fill={color} />}
-            </g>
+          <defs>
+            <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity={0.22} />
+              <stop offset="100%" stopColor={color} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          {cmp?.segments.map((sg, k) => (
+            <path
+              key={`c${k}`}
+              d={sg.d}
+              fill="none"
+              stroke={compareColor}
+              strokeWidth={1.75}
+              strokeDasharray={sg.gap ? '2 4' : '5 4'}
+              opacity={sg.gap ? 0.5 : 0.9}
+              strokeLinecap="round"
+            />
+          ))}
+          {area && <path d={area} fill={`url(#${gradId})`} />}
+          {segments.map((sg, k) => (
+            <path
+              key={k}
+              d={sg.d}
+              fill="none"
+              stroke={color}
+              strokeWidth={sg.gap ? 1.5 : 2.25}
+              strokeDasharray={sg.gap ? '3 4' : undefined}
+              opacity={sg.gap ? 0.55 : 1}
+              strokeLinecap="round"
+            />
+          ))}
+          {pts.map((p) => (
+            <circle key={p.i} cx={p.px} cy={p.py} r={2.25} fill={color} />
           ))}
           {lastIdx !== undefined && (
             <>
@@ -365,7 +412,24 @@ export function LineChart({
           )}
           {hp && hoverIdx !== null && (
             <g pointerEvents="none">
-              <line x1={x(hoverIdx)} x2={x(hoverIdx)} y1={pad.t} y2={pad.t + h} stroke="var(--viz-axis)" strokeWidth={1} />
+              <line x1={x(hoverIdx)} x2={x(hoverIdx)} y1={pad.t} y2={pad.t + h} stroke="var(--viz-text-2)" strokeWidth={1} strokeDasharray="3 3" />
+              {/* Date marker on the axis, so it's clear which day the line points at. */}
+              {(() => {
+                const text = hp.hoverLabel ?? hp.xLabel;
+                const bw = text.length * 6 + 14;
+                const bx = Math.max(2, Math.min(box.width - bw - 2, x(hoverIdx) - bw / 2));
+                return (
+                  <g>
+                    <rect x={bx} y={box.height - 19} width={bw} height={17} rx={4} fill="#072b53" />
+                    <text x={bx + bw / 2} y={box.height - 7} textAnchor="middle" fontSize={10} fontWeight={700} fill="#ffffff">
+                      {text}
+                    </text>
+                  </g>
+                );
+              })()}
+              {hp.compare !== undefined && hp.compare !== null && (
+                <circle cx={x(hoverIdx)} cy={y(hp.compare)} r={3.5} fill={compareColor} stroke="var(--viz-surface)" strokeWidth={2} />
+              )}
               {hp.value !== null && (
                 <circle cx={x(hoverIdx)} cy={y(hp.value)} r={4} fill={color} stroke="var(--viz-surface)" strokeWidth={2} />
               )}

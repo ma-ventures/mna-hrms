@@ -3,7 +3,7 @@
  * (attendance, leave, employees, assets, candidates, leave balances) and
  * draws it with the small chart kit in components/charts.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   BarList,
   ColumnChart,
@@ -15,6 +15,7 @@ import {
   useHoverTip,
   type BarRow,
   type CalendarDay,
+  type LinePoint,
 } from '../../../components/charts/Charts';
 import type { AttendanceMasterRecord } from '../../attendance/types';
 import {
@@ -159,19 +160,25 @@ export function AttendanceTodayCard({
 /* Attendance trend (line, % of headcount who punched in)              */
 /* ------------------------------------------------------------------ */
 
+type TrendRange = number | 'MONTH';
+
 export function AttendanceTrendCard({
   rows,
   headcount,
   today,
-  days,
+  ranges = [7, 30, 'MONTH'],
+  defaultRange = 30,
   action,
 }: {
   rows: AttendanceMasterRecord[];
   headcount: number;
   today: string;
-  days: number;
+  /** Ranges to switch between: a number of days, or 'MONTH' (this month vs last month). */
+  ranges?: TrendRange[];
+  defaultRange?: TrendRange;
   action?: ReactNode;
 }) {
+  const [range, setRange] = useState<TrendRange>(ranges.includes(defaultRange) ? defaultRange : ranges[0]);
   const byDate = new Map<string, { in: Set<string>; late: number }>();
   rows.forEach((r) => {
     if (!r.firstPunchIn && r.status !== 'WFH') return;
@@ -183,39 +190,143 @@ export function AttendanceTrendCard({
     }
     byDate.set(d, e);
   });
-  const points = Array.from({ length: days }, (_, i) => {
-    const date = addDays(today, i - (days - 1));
+  const pctOn = (date: string) => {
     const e = byDate.get(date);
-    const value = e && headcount > 0 ? Math.round((e.in.size / headcount) * 100) : null;
-    const label = dayName(date, { weekday: 'short', day: '2-digit', month: 'short' });
-    return {
-      key: date,
-      xLabel: dayName(date, { day: '2-digit', month: 'short' }),
-      value,
-      tooltip:
-        value === null ? (
+    return e && headcount > 0 ? Math.round((e.in.size / headcount) * 100) : null;
+  };
+  const longLabel = (date: string) => dayName(date, { weekday: 'short', day: '2-digit', month: 'short' });
+  const dayLine = (date: string) => {
+    const e = byDate.get(date);
+    return e ? `${e.in.size} of ${headcount} in (${pctOn(date)}%) · ${e.late} late` : 'no punches (holiday or Sunday)';
+  };
+  const average = (vals: Array<number | null | undefined>) => {
+    const got = vals.filter((v): v is number => v !== null && v !== undefined);
+    return got.length ? Math.round(got.reduce((s, v) => s + v, 0) / got.length) : null;
+  };
+
+  let points: LinePoint[];
+  let subtitle: string;
+  let legend: { now: string; prev: string } | null = null;
+
+  if (range === 'MONTH') {
+    // This month vs last month, lined up by day of the month (1st with 1st).
+    const thisStart = `${today.slice(0, 7)}-01`;
+    const prevStart = addDays(thisStart, -1).slice(0, 7) + '-01';
+    const daysIn = (start: string) => Number(addDays(addDays(start, 32).slice(0, 7) + '-01', -1).slice(8, 10));
+    const nThis = daysIn(thisStart);
+    const nPrev = daysIn(prevStart);
+    const thisMon = dayName(thisStart, { month: 'short' });
+    const prevMon = dayName(prevStart, { month: 'short' });
+    points = Array.from({ length: Math.max(nThis, nPrev) }, (_, i) => {
+      const dNow = addDays(thisStart, i);
+      const dPrev = addDays(prevStart, i);
+      const nowOk = i < nThis && dNow <= today;
+      const prevOk = i < nPrev;
+      return {
+        key: `d${i + 1}`,
+        xLabel: `${i + 1}`,
+        hoverLabel: `${i + 1} ${thisMon} / ${i + 1} ${prevMon}`,
+        value: nowOk ? pctOn(dNow) : null,
+        compare: prevOk ? pctOn(dPrev) : null,
+        tooltip: (
           <>
-            <strong>{label}</strong> · no punches (holiday or Sunday)
-          </>
-        ) : (
-          <>
-            <strong>{label}</strong> · {e!.in.size} of {headcount} in ({value}%) · {e!.late} late
+            {nowOk ? (
+              <>
+                <strong>{longLabel(dNow)}</strong> · {dayLine(dNow)}
+              </>
+            ) : i < nThis ? (
+              <>
+                <strong>{longLabel(dNow)}</strong> · not yet
+              </>
+            ) : null}
+            {prevOk && (
+              <>
+                {i < nThis && <br />}
+                <span className="opacity-75">
+                  {longLabel(dPrev)} · {dayLine(dPrev)}
+                </span>
+              </>
+            )}
           </>
         ),
-    };
-  });
-  const worked = points.filter((p) => p.value !== null);
-  const avg = worked.length ? Math.round(worked.reduce((s, p) => s + (p.value ?? 0), 0) / worked.length) : null;
+      };
+    });
+    const avgNow = average(points.map((p) => p.value));
+    const avgPrev = average(points.map((p) => p.compare));
+    const diff = avgNow !== null && avgPrev !== null ? avgNow - avgPrev : null;
+    subtitle =
+      `${thisMon} so far ${avgNow ?? '–'}% vs ${prevMon} ${avgPrev ?? '–'}%` +
+      (diff !== null ? ` · ${diff > 0 ? '▲' : diff < 0 ? '▼' : ''}${diff === 0 ? 'same' : `${Math.abs(diff)} pts`}` : '');
+    legend = { now: thisMon, prev: prevMon };
+  } else {
+    const days = range;
+    points = Array.from({ length: days }, (_, i) => {
+      const date = addDays(today, i - (days - 1));
+      return {
+        key: date,
+        // A week fits every day; longer ranges fall back to dates only.
+        xLabel: days <= 10 ? dayName(date, { weekday: 'short', day: 'numeric' }) : dayName(date, { day: 'numeric', month: 'short' }),
+        hoverLabel: dayName(date, { weekday: 'short', day: 'numeric', month: 'short' }),
+        value: pctOn(date),
+        tooltip: (
+          <>
+            <strong>{longLabel(date)}</strong> · {dayLine(date)}
+          </>
+        ),
+      };
+    });
+    const avg = average(points.map((p) => p.value));
+    subtitle = `Share of employees who came in, last ${days} days${avg !== null ? ` · average ${avg}%` : ''}`;
+  }
+
+  const hasData = points.some((p) => p.value !== null || (p.compare ?? null) !== null);
   return (
     <ChartCard
       title="Attendance trend"
-      subtitle={`Share of employees who came in, last ${days} days${avg !== null ? ` · average ${avg}%` : ''}`}
-      action={action}
+      subtitle={subtitle}
+      action={
+        <div className="flex items-center gap-3 shrink-0">
+          {ranges.length > 1 && (
+            <div role="group" aria-label="Range" className="inline-flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800/60">
+              {ranges.map((r) => (
+                <button
+                  key={String(r)}
+                  type="button"
+                  onClick={() => setRange(r)}
+                  aria-pressed={range === r}
+                  className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                    range === r
+                      ? 'bg-white dark:bg-slate-700 text-[#072b53] dark:text-amber-300 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  {r === 'MONTH' ? 'Month vs last' : `${r} days`}
+                </button>
+              ))}
+            </div>
+          )}
+          {action}
+        </div>
+      }
     >
-      {worked.length === 0 ? (
+      {!hasData ? (
         <p className="text-xs text-slate-500 py-6 text-center">No attendance recorded in this period yet.</p>
       ) : (
-        <LineChart points={points} yMax={100} yTicks={[0, 50, 100]} ySuffix="%" />
+        <>
+          <LineChart points={points} yMax={100} yTicks={[0, 25, 50, 75, 100]} ySuffix="%" />
+          {legend && (
+            <div className="flex items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
+              <span className="inline-flex items-center gap-1.5">
+                <svg width="18" height="6" aria-hidden><line x1="1" x2="17" y1="3" y2="3" stroke="var(--viz-blue)" strokeWidth="2.25" strokeLinecap="round" /></svg>
+                {legend.now} (this month)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <svg width="18" height="6" aria-hidden><line x1="1" x2="17" y1="3" y2="3" stroke="var(--viz-text-2)" strokeWidth="1.75" strokeDasharray="5 4" /></svg>
+                {legend.prev} (last month)
+              </span>
+            </div>
+          )}
+        </>
       )}
     </ChartCard>
   );

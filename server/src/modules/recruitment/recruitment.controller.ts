@@ -207,8 +207,9 @@ export class RecruitmentController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('status') status?: InterviewStatus,
+    @CurrentUser() actor?: AuthenticatedUser,
   ) {
-    return this.recruitmentService.getInterviews({ from, to, status });
+    return this.recruitmentService.getInterviews({ from, to, status }, actor);
   }
 
   @Get('interviews/today')

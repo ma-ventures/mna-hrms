@@ -133,7 +133,11 @@ export function Dashboard() {
     if (trendDays) {
       const monthStart = `${today.slice(0, 7)}-01`;
       attendanceApi
-        .getMaster({ startDate: [monthStart, addDays(today, -(trendDays - 1))].sort()[0], endDate: today })
+        // Admins also get last month in full, for the month-vs-last-month comparison.
+        .getMaster({
+          startDate: [trendDays === 30 ? `${addDays(monthStart, -1).slice(0, 7)}-01` : monthStart, addDays(today, -(trendDays - 1))].sort()[0],
+          endDate: today,
+        })
         .then((rows) => setRangeRows(notMe(rows || [])))
         .catch(() => {});
     }
@@ -728,7 +732,7 @@ export function Dashboard() {
     />
   );
   const trend = (
-    <AttendanceTrendCard rows={rangeRows} headcount={peopleIds.length} today={todayStr} days={30} action={openLink('Open', '/attendance')} />
+    <AttendanceTrendCard rows={rangeRows} headcount={peopleIds.length} today={todayStr} action={openLink('Open', '/attendance')} />
   );
   const funnel = (
     <BarCard

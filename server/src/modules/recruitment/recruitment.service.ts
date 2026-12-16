@@ -20,6 +20,7 @@ import {
   RoundEvaluationResult,
   RecruitmentDepartment,
   Role,
+  type Prisma,
 } from '@prisma/client';
 import { CreateCandidateDto } from './dto/create-candidate.dto.js';
 import { EvaluateRoundDto } from './dto/evaluate-round.dto.js';
@@ -36,6 +37,12 @@ export interface RequestMeta {
 
 // Interviews run during office hours only: 9:00 am to 7:00 pm, India time.
 const IST_OFFSET_MIN = 330;
+/** A selected or rejected candidate's interviews never move again. */
+const DECIDED_STATUSES: CandidateRecruitmentStatus[] = [
+  CandidateRecruitmentStatus.SELECTED,
+  CandidateRecruitmentStatus.REJECTED_HR,
+  CandidateRecruitmentStatus.REJECTED_MR,
+];
 const OFFICE_OPEN_MIN = 9 * 60;
 const OFFICE_CLOSE_MIN = 19 * 60;
 /** Last start time used when a slot has to be pulled back inside office hours. */
@@ -1180,6 +1187,12 @@ Mark Anthony Ventures`;
         appliedRole: true,
         status: true,
         teamLeaderName: true,
+        // The allotted Team Lead, so HR can see who is taking each interview.
+        teamLeaderId: true,
+        teamLeader: { select: { name: true } },
+        // Which rounds have a result (decides whether an arrived slot can still move).
+        hrEvaluatedAt: true,
+        mrEvaluatedAt: true,
       },
     },
   } as const;
@@ -1384,12 +1397,36 @@ Mark Anthony Ventures`;
     }
   }
 
-  /** Calendar feed: interviews between `from` and `to` (inclusive of day bounds). */
-  async getInterviews(params: { from?: string; to?: string; status?: InterviewStatus }) {
+  /**
+   * Candidates HR allotted to this Team Lead: by id, or (older records) by the
+   * name typed in or a "TL:<name>" tag. Same match as their candidate list.
+   */
+  private allottedToTeamLead(actor: { id: string; name?: string }) {
+    const or: Prisma.CandidateWhereInput[] = [{ teamLeaderId: actor.id }];
+    if (actor.name) {
+      or.push(
+        { teamLeaderName: { contains: actor.name } },
+        { tags: { array_contains: `TL:${actor.name}` } },
+        { tags: { array_contains: `TL: ${actor.name}` } },
+      );
+    }
+    return { OR: or };
+  }
+
+  /**
+   * Calendar feed: interviews between `from` and `to` (inclusive of day bounds).
+   * A Team Lead only gets interviews of candidates allotted to them.
+   */
+  async getInterviews(
+    params: { from?: string; to?: string; status?: InterviewStatus },
+    actor?: { id: string; name?: string; role?: string },
+  ) {
     const where: {
       scheduledAt?: { gte?: Date; lte?: Date };
       status?: InterviewStatus;
+      candidate?: Prisma.CandidateWhereInput;
     } = {};
+    if (actor?.role === 'TEAM_LEADER') where.candidate = this.allottedToTeamLead(actor);
     if (params.from || params.to) {
       where.scheduledAt = {};
       if (params.from) where.scheduledAt.gte = new Date(params.from);
@@ -1421,17 +1458,7 @@ Mark Anthony Ventures`;
     const end = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - istOffsetMs);
 
     const where: any = { scheduledAt: { gte: start, lte: end } };
-    if (actor?.role === 'TEAM_LEADER') {
-      const assignedToMe: any[] = [{ teamLeaderId: actor.id }];
-      if (actor.name) {
-        assignedToMe.push(
-          { teamLeaderName: { contains: actor.name } },
-          { tags: { array_contains: `TL:${actor.name}` } },
-          { tags: { array_contains: `TL: ${actor.name}` } },
-        );
-      }
-      where.candidate = { OR: assignedToMe };
-    }
+    if (actor?.role === 'TEAM_LEADER') where.candidate = this.allottedToTeamLead(actor);
 
     const items = await this.prisma.interview.findMany({
       where,
@@ -1454,12 +1481,46 @@ Mark Anthony Ventures`;
     const nowArriving =
       dto.status === InterviewStatus.ARRIVED && existing.status !== InterviewStatus.ARRIVED;
 
-    // Only interviews that haven't happened yet can move. Once the candidate
-    // arrived, the interview is done, or it was cancelled, the slot is history.
+    // "Interview taken" means the visit is over: HR and MR happen in the same
+    // visit, so it's only done once the candidate is selected or rejected (that
+    // closes the interview automatically). Until then it stays Arrived, even
+    // after the HR round, while the MR round is still to come.
+    if (dto.status === InterviewStatus.DONE && existing.status !== InterviewStatus.DONE) {
+      const cand = await this.prisma.candidate.findUnique({
+        where: { id: existing.candidateId },
+        select: { fullName: true, status: true },
+      });
+      if (!cand || !DECIDED_STATUSES.includes(cand.status)) {
+        const where =
+          cand?.status === CandidateRecruitmentStatus.MR_ROUND
+            ? 'is still in the MR round'
+            : cand?.status === CandidateRecruitmentStatus.HR_ROUND
+              ? 'is still in the HR round'
+              : "hasn't had their HR round yet";
+        throw new BadRequestException(
+          `${cand?.fullName ?? 'The candidate'} ${where}. The interview is marked taken automatically once they're selected or rejected.`,
+        );
+      }
+    }
+
+    // Only interviews that haven't happened yet can move. Done or cancelled
+    // interviews are history. An arrived candidate whose round was never held
+    // (no result yet) can still be rescheduled: they come back another time.
     const movingDate =
       !!dto.scheduledAt && new Date(dto.scheduledAt).getTime() !== existing.scheduledAt.getTime();
+    let rebookingArrived = false;
+    if (movingDate && existing.status === InterviewStatus.ARRIVED && dto.status !== InterviewStatus.ARRIVED) {
+      const cand = await this.prisma.candidate.findUnique({
+        where: { id: existing.candidateId },
+        select: { status: true, hrEvaluatedAt: true, mrEvaluatedAt: true },
+      });
+      const round = dto.round ?? existing.round;
+      const held = round === InterviewRoundType.MR_ROUND ? cand?.mrEvaluatedAt : cand?.hrEvaluatedAt;
+      const decided = !!cand && DECIDED_STATUSES.includes(cand.status);
+      rebookingArrived = !held && !decided;
+    }
     const lockedStatuses: InterviewStatus[] = [
-      InterviewStatus.ARRIVED,
+      ...(rebookingArrived ? [] : [InterviewStatus.ARRIVED]),
       InterviewStatus.DONE,
       InterviewStatus.CANCELLED,
     ];
@@ -1517,6 +1578,8 @@ Mark Anthony Ventures`;
         ...(dto.scheduledAt ? { scheduledAt: new Date(dto.scheduledAt) } : {}),
         ...(dto.status ? { status: dto.status } : {}),
         ...(rebookingNoShow ? { status: InterviewStatus.SCHEDULED } : {}),
+        // Arrived but the round wasn't held: it's a fresh booking again.
+        ...(rebookingArrived && !dto.status ? { status: InterviewStatus.SCHEDULED, arrivedAt: null } : {}),
         ...(dto.round ? { round: dto.round } : {}),
         ...(dto.mode ? { mode: dto.mode } : {}),
         ...(dto.interviewer !== undefined ? { interviewer: dto.interviewer?.trim() || null } : {}),
