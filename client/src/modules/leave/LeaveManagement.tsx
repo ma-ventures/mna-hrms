@@ -1026,6 +1026,10 @@ export function LeaveManagement() {
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
+                  Today
+                </span>
+                <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   Approved Leave
                 </span>
@@ -1299,7 +1303,7 @@ export function LeaveManagement() {
                             isSelected
                               ? 'bg-[#072b53] text-white'
                               : isToday
-                                ? 'bg-amber-500 text-white'
+                                ? 'bg-cyan-500 text-white'
                                 : isMyWeekOff
                                   ? 'text-violet-700 dark:text-violet-300'
                                   : isPast
