@@ -194,18 +194,163 @@ export function LettersManagement() {
     return `₹${Number(amt).toLocaleString('en-IN')}`;
   };
 
+  const formatIssueDate = (d: string) =>
+    new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+  // One row per person: their letters grouped by email (or name).
+  const groupedLetters = useMemo(
+    () =>
+      Object.values(
+        filteredLetters.reduce<Record<string, OfficialLetter[]>>((acc, item) => {
+          const key = (item.recipientEmail || item.recipientName || item.id).trim().toLowerCase();
+          if (!acc[key]) acc[key] = [];
+          acc[key].push(item);
+          return acc;
+        }, {}),
+      ),
+    [filteredLetters],
+  );
+
+  const statusBadge = (l: OfficialLetter) => (
+    <span
+      className={`inline-flex items-center text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
+        l.status === 'ISSUED'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-rose-50 text-rose-700 border-rose-200'
+      }`}
+    >
+      {l.status}
+    </span>
+  );
+
+  // Row actions, shared by the desktop table and the mobile cards.
+  const renderActions = (l: OfficialLetter) => (
+    <>
+      {!l.emailSentAt && l.status === 'ISSUED' ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (l.emailSentAt) {
+              setResendWarningLetter(l);
+            } else {
+              setEmailLetter(l);
+            }
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#072b53] dark:text-amber-400 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/40 border border-sky-200/60 dark:border-sky-800/60 transition-colors cursor-pointer"
+          title="Email letter to candidate via SMTP"
+        >
+          <Mail className="w-3.5 h-3.5" />
+          <span>Email</span>
+        </button>
+      ) : l.emailSentAt && l.letterType === 'OFFER_LETTER' && l.candidateResponse !== 'ACCEPTED' && l.candidateResponse !== 'REJECTED' && l.status === 'ISSUED' ? (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={respondingId === l.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleRecordResponse(l, 'ACCEPTED');
+            }}
+            className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
+          >
+            {respondingId === l.id ? 'Processing...' : 'Accept'}
+          </button>
+          <button
+            type="button"
+            disabled={respondingId === l.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleRecordResponse(l, 'REJECTED');
+            }}
+            className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
+          >
+            {respondingId === l.id ? 'Processing...' : 'Reject'}
+          </button>
+        </div>
+      ) : l.emailSentAt && l.letterType === 'OFFER_LETTER' && l.candidateResponse === 'ACCEPTED' ? (
+        l.isEmployeeCreated || l.employeeId ? (
+          <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Onboarded
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate('/employees', {
+                state: {
+                  prefillFromLetter: {
+                    name: l.recipientName,
+                    email: l.recipientEmail,
+                    phone: l.recipientPhone || '',
+                    jobTitle: l.designation,
+                    employmentType:
+                      l.probationMonths === 0 ||
+                      (l.designation || '').toLowerCase().includes('intern')
+                        ? 'INTERN'
+                        : 'FULL_TIME',
+                    departmentName: l.department,
+                    salary: l.monthlyGross
+                      ? String(Math.round(l.monthlyGross))
+                      : l.annualGrossCtc
+                      ? String(Math.round(l.annualGrossCtc / 12))
+                      : '',
+                  },
+                },
+              });
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
+            title="Onboard accepted candidate into Employee Directory"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Add to Employee</span>
+          </button>
+        )
+      ) : l.emailSentAt ? (
+        <span
+          className={`inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold border ${
+            l.candidateResponse === 'ACCEPTED'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : l.candidateResponse === 'REJECTED'
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-amber-50 text-amber-800 border-amber-200'
+          }`}
+        >
+          {l.candidateResponse === 'ACCEPTED'
+            ? 'Accepted'
+            : l.candidateResponse === 'REJECTED'
+            ? 'Rejected'
+            : 'Email Sent'}
+        </span>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setViewLetter(l);
+        }}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer whitespace-nowrap"
+      >
+        <Eye className="w-3.5 h-3.5 text-slate-500" />
+        <span>View &amp; Download</span>
+      </button>
+    </>
+  );
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto">
       {/* ====================================================
           PAGE HEADER
           ==================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="shrink-0 p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <FileCheck className="w-5 h-5" />
             </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+            <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
               Official Letters Releasing &amp; Vault
             </h1>
           </div>
@@ -214,11 +359,11 @@ export function LettersManagement() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => void loadLetters()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             title="Refresh Letters"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -231,7 +376,7 @@ export function LettersManagement() {
               setPreSelectedCandidate(null);
               setCreateModalOpen(true);
             }}
-            className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+            className="flex-1 sm:flex-none justify-center px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 text-amber-400" />
             Issue Official Letter
@@ -242,7 +387,7 @@ export function LettersManagement() {
       {/* ====================================================
           METRICS CARDS
           ==================================================== */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Letters */}
         <div className="p-4 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -293,9 +438,9 @@ export function LettersManagement() {
       {/* ====================================================
           SEARCH & FILTER CONTROLS
           ==================================================== */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Search Input */}
-        <div className="relative flex-1 max-w-md">
+        <div className="relative flex-1 md:max-w-md">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -307,11 +452,11 @@ export function LettersManagement() {
         </div>
 
         {/* Filter Dropdowns */}
-        <div className="flex items-center gap-2.5">
+        <div className="grid grid-cols-2 md:flex md:items-center gap-2.5">
           <SelectDropdown
             value={selectedType}
             onChange={(val) => setSelectedType(val as any)}
-            className="w-44"
+            className="w-full md:w-44"
             options={[
               { value: 'ALL', label: 'All Document Types' },
               { value: 'OFFER_LETTER', label: 'Offer Letters' },
@@ -322,7 +467,7 @@ export function LettersManagement() {
           <SelectDropdown
             value={selectedStatus}
             onChange={(val) => setSelectedStatus(val as any)}
-            className="w-36"
+            className="w-full md:w-36"
             options={[
               { value: 'ALL', label: 'All Statuses' },
               { value: 'ISSUED', label: 'Issued' },
@@ -336,7 +481,98 @@ export function LettersManagement() {
           LETTERS REGISTRY TABLE
           ==================================================== */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
+        {/* Phones: one card per person instead of a 7-column table */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {loading && filteredLetters.length === 0 ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="p-4 space-y-2 animate-pulse">
+                <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-3 w-3/4 rounded bg-slate-100 dark:bg-slate-800/60" />
+                <div className="h-3 w-1/3 rounded bg-slate-100 dark:bg-slate-800/60" />
+              </div>
+            ))
+          ) : groupedLetters.length === 0 ? (
+            <div className="px-5 py-12 text-center text-slate-400">
+              <FileText className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+              <p className="font-semibold text-slate-600 dark:text-slate-300 text-sm">
+                No official letters found
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Generate your first official offer or relieving letter using the button above.
+              </p>
+            </div>
+          ) : (
+            groupedLetters.map((personLetters) => {
+              const l = personLetters[0];
+              return (
+                <div
+                  key={l.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedPersonLetters(personLetters)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') setSelectedPersonLetters(personLetters);
+                  }}
+                  className="p-4 space-y-3 active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                        {l.recipientName}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">{l.recipientEmail}</div>
+                    </div>
+                    <div className="shrink-0">{statusBadge(l)}</div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                    <span className="font-mono font-bold text-[#072b53] dark:text-amber-400 break-all">
+                      {l.refNumber}
+                    </span>
+                    {personLetters.length > 1 && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {personLetters.length} Letters
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">Role</div>
+                      <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                        {l.designation}
+                      </div>
+                      <div className="text-[10px] text-slate-500 uppercase">{l.department}</div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] font-bold uppercase text-slate-400">
+                        {l.letterType === 'OFFER_LETTER' ? 'Gross CTC' : 'Issued'}
+                      </div>
+                      {l.letterType === 'OFFER_LETTER' ? (
+                        <>
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {formatCurrency(l.annualGrossCtc)} / yr
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {formatIssueDate(l.createdAt)}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="font-semibold text-slate-700 dark:text-slate-300">
+                          {formatIssueDate(l.createdAt)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">{renderActions(l)}</div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               <tr>
@@ -352,7 +588,7 @@ export function LettersManagement() {
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading && filteredLetters.length === 0 ? (
                 <TableSkeleton rows={6} cols={7} />
-              ) : filteredLetters.length === 0 ? (
+              ) : groupedLetters.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
                     <FileText className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
@@ -365,16 +601,7 @@ export function LettersManagement() {
                   </td>
                 </tr>
               ) : (
-                Object.values(
-                  filteredLetters.reduce<Record<string, OfficialLetter[]>>((acc, item) => {
-                    const key = (item.recipientEmail || item.recipientName || item.id)
-                      .trim()
-                      .toLowerCase();
-                    if (!acc[key]) acc[key] = [];
-                    acc[key].push(item);
-                    return acc;
-                  }, {}),
-                ).map((personLetters) => {
+                groupedLetters.map((personLetters) => {
                   const l = personLetters[0];
                   return (
                   <tr
@@ -426,140 +653,15 @@ export function LettersManagement() {
 
                     {/* Issue Date */}
                     <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">
-                      {new Date(l.createdAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
+                      {formatIssueDate(l.createdAt)}
                     </td>
 
                     {/* Status */}
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-flex items-center text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                          l.status === 'ISSUED'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-rose-50 text-rose-700 border-rose-200'
-                        }`}
-                      >
-                        {l.status}
-                      </span>
-                    </td>
+                    <td className="px-5 py-3.5">{statusBadge(l)}</td>
 
                     {/* Actions */}
                     <td className="px-5 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {!l.emailSentAt && l.status === 'ISSUED' ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (l.emailSentAt) {
-                                setResendWarningLetter(l);
-                              } else {
-                                setEmailLetter(l);
-                              }
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-[#072b53] dark:text-amber-400 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/40 border border-sky-200/60 dark:border-sky-800/60 transition-colors cursor-pointer"
-                            title="Email letter to candidate via SMTP"
-                          >
-                            <Mail className="w-3.5 h-3.5" />
-                            <span>Email</span>
-                          </button>
-                        ) : l.emailSentAt && l.letterType === 'OFFER_LETTER' && l.candidateResponse !== 'ACCEPTED' && l.candidateResponse !== 'REJECTED' && l.status === 'ISSUED' ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={respondingId === l.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleRecordResponse(l, 'ACCEPTED');
-                              }}
-                              className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
-                            >
-                              {respondingId === l.id ? 'Processing...' : 'Accept'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={respondingId === l.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleRecordResponse(l, 'REJECTED');
-                              }}
-                              className="px-2.5 py-1 rounded-md text-[10px] font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
-                            >
-                              {respondingId === l.id ? 'Processing...' : 'Reject'}
-                            </button>
-                          </div>
-                        ) : l.emailSentAt && l.letterType === 'OFFER_LETTER' && l.candidateResponse === 'ACCEPTED' ? (
-                          l.isEmployeeCreated || l.employeeId ? (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              Onboarded
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate('/employees', {
-                                  state: {
-                                    prefillFromLetter: {
-                                      name: l.recipientName,
-                                      email: l.recipientEmail,
-                                      phone: l.recipientPhone || '',
-                                      jobTitle: l.designation,
-                                      employmentType:
-                                        l.probationMonths === 0 ||
-                                        (l.designation || '').toLowerCase().includes('intern')
-                                          ? 'INTERN'
-                                          : 'FULL_TIME',
-                                      departmentName: l.department,
-                                      salary: l.monthlyGross
-                                        ? String(Math.round(l.monthlyGross))
-                                        : l.annualGrossCtc
-                                        ? String(Math.round(l.annualGrossCtc / 12))
-                                        : '',
-                                    },
-                                  },
-                                });
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer"
-                              title="Onboard accepted candidate into Employee Directory"
-                            >
-                              <UserPlus className="w-3.5 h-3.5" />
-                              <span>Add to Employee</span>
-                            </button>
-                          )
-                        ) : l.emailSentAt ? (
-                          <span
-                            className={`inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold border ${
-                              l.candidateResponse === 'ACCEPTED'
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : l.candidateResponse === 'REJECTED'
-                                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
-                          >
-                            {l.candidateResponse === 'ACCEPTED'
-                              ? 'Accepted'
-                              : l.candidateResponse === 'REJECTED'
-                              ? 'Rejected'
-                              : 'Email Sent'}
-                          </span>
-                        ) : null}
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setViewLetter(l);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-slate-500" />
-                          <span>View &amp; Download</span>
-                        </button>
-                      </div>
+                      <div className="flex items-center justify-end gap-2">{renderActions(l)}</div>
                     </td>
                   </tr>
                   );
@@ -581,63 +683,56 @@ export function LettersManagement() {
       ==================================================== */}
       {selectedPersonLetters && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4"
           onClick={() => setSelectedPersonLetters(null)}
         >
           <div
-            className="w-full max-w-2xl rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            className="w-full max-w-2xl rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85dvh] sm:max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
                   Issued Letters — {selectedPersonLetters[0]?.recipientName}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 truncate">
                   {selectedPersonLetters[0]?.recipientEmail} • {selectedPersonLetters.length} letter(s)
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedPersonLetters(null)}
-                className="px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Close
               </button>
             </div>
-            <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
+            <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 overflow-y-auto">
               {selectedPersonLetters.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                         {item.letterType.replace(/_/g, ' ')}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500">{item.refNumber}</span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {item.status}
-                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 break-all">{item.refNumber}</span>
+                      {statusBadge(item)}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1">
-                      {item.designation} • {item.department} • Issued{' '}
-                      {new Date(item.createdAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
+                      {item.designation} • {item.department} • Issued {formatIssueDate(item.createdAt)}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedPersonLetters(null);
                         setViewLetter(item);
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+                      className="w-full sm:w-auto px-3 py-2 sm:py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                     >
                       View &amp; Download
                     </button>

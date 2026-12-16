@@ -338,6 +338,122 @@ export function EmployeeDirectory() {
     }
   };
 
+  // A click anywhere on a row/card opens the dossier, except on its own buttons
+  // (Assign Assets, Verify KYC, Archive), which keep their own action.
+  const openDossierFromRow = (e: React.MouseEvent<HTMLElement>, empId: string) => {
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    navigate(`/employees/${empId}`);
+  };
+
+  const employeeInitials = (emp: (typeof displayedEmployees)[number]) =>
+    emp.user.name
+      .split(' ')
+      .map((p) => p[0])
+      .slice(0, 2)
+      .join('');
+
+  const renderStatusTags = (emp: (typeof displayedEmployees)[number]) => (
+    <>
+      {emp.user.employmentStatus === 'INACTIVE' && (
+        <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+          INACTIVE
+        </span>
+      )}
+      {emp.user.employmentStatus === 'ON_NOTICE' && (
+        <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+          ON NOTICE
+        </span>
+      )}
+    </>
+  );
+
+  // Shared by the phone cards and the desktop table so the actions stay in sync.
+  const renderAssetsCell = (emp: (typeof displayedEmployees)[number]) => (
+    <>
+      {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setAssetModalTarget(emp)}
+              title={`View ${emp.assignedAssetIds.length} assigned asset(s)`}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
+            >
+              Assets Assigned
+            </button>
+          ) : isHrAdminOrSuper ? (
+            <button
+              type="button"
+              onClick={() =>
+                navigate('/assets', {
+                  state: {
+                    prefillAssignEmployee: {
+                      userId: emp.userId,
+                      employeeName: emp.user.name,
+                      employeeCode: emp.user.employeeId,
+                      department: emp.department?.name || 'General',
+                      designation: emp.jobTitle || emp.user.role,
+                      contactNumber: emp.user.phone || '',
+                    },
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+            >
+              Assign Assets
+            </button>
+          ) : (
+            <span className="text-[11px] text-slate-400">&mdash;</span>
+          )}
+    </>
+  );
+
+  const renderKycCell = (emp: (typeof displayedEmployees)[number]) => {
+    const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
+    return (
+      <>
+        {emp.kycVerified || (emp.documents.length > 0 && verifiedCount === emp.documents.length) ? (
+              <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                KYC Verified
+              </span>
+            ) : isHrAdminOrSuper ? (
+              <button
+                type="button"
+                onClick={() => setKycConfirmTarget(emp)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
+              >
+                Verify KYC
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-400 whitespace-nowrap">Pending</span>
+            )}
+      </>
+    );
+  };
+
+  const renderRowActions = (emp: (typeof displayedEmployees)[number]) => (
+    <div className="inline-flex items-center justify-end gap-1.5">
+      <button
+        type="button"
+        onClick={() => navigate(`/employees/${emp.id}`)}
+        title="View Profile"
+        aria-label="View Profile"
+        className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-[#072b53] hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+      >
+        <Eye className="w-4 h-4" />
+      </button>
+      {isHrAdminOrSuper && emp.userId !== user?.id && (
+        <button
+          type="button"
+          onClick={() => void handleArchive(emp)}
+          title="Archive employee"
+          aria-label="Archive employee"
+          className="p-1.5 rounded-lg border border-rose-200/80 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -356,12 +472,12 @@ export function EmployeeDirectory() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             disabled={loading}
             onClick={() => void loadDirectory()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -374,9 +490,10 @@ export function EmployeeDirectory() {
                   setImportRows([]);
                   setImportOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs text-xs font-bold cursor-pointer"
+                className="justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] hover:bg-slate-50 text-slate-700 dark:text-slate-200 shadow-xs text-xs font-bold cursor-pointer whitespace-nowrap"
               >
-                Import Excel / CSV
+                <span className="sm:hidden">Import</span>
+                <span className="hidden sm:inline">Import Excel / CSV</span>
               </button>
               <button
                 type="button"
@@ -393,7 +510,7 @@ export function EmployeeDirectory() {
                     )
                     .catch(() => {});
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
+                className="col-span-2 sm:col-span-1 justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-4 h-4 text-amber-400" />
                 Add Employee
@@ -410,30 +527,30 @@ export function EmployeeDirectory() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Visible Headcount</span>
             <Users className="w-4 h-4 text-indigo-600" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{employees.length}</p>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Departments</span>
             <Building2 className="w-4 h-4 text-emerald-600" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{departments.length}</p>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Teams</span>
             <UserCheck className="w-4 h-4 text-amber-600" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{teams.length}</p>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Pending KYC Docs</span>
             <Shield className="w-4 h-4 text-rose-600" />
           </div>
@@ -443,7 +560,7 @@ export function EmployeeDirectory() {
 
       {/* Filters + Table */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
+        <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
           {/* Search on its own line, with the result count and a reset beside it */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="relative flex-1 min-w-0">
@@ -540,7 +657,77 @@ export function EmployeeDirectory() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Phone cards */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+          {loading ? (
+            [1, 2, 3, 4].map((i) => (
+              <div key={i} className="p-4 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full skeleton-shimmer" />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="h-3.5 w-32 rounded skeleton-shimmer" />
+                    <div className="h-3 w-44 rounded skeleton-shimmer" />
+                  </div>
+                </div>
+                <div className="h-3 w-56 rounded skeleton-shimmer" />
+              </div>
+            ))
+          ) : employees.length === 0 ? (
+            <p className="py-10 text-center text-xs text-slate-500">No employees matched your filters.</p>
+          ) : (
+            displayedEmployees.map((emp) => (
+              <div
+                key={emp.id}
+                onClick={(e) => openDossierFromRow(e, emp.id)}
+                className="p-4 space-y-3 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#072b53] text-white shadow-xs flex items-center justify-center font-bold text-xs shrink-0">
+                    {employeeInitials(emp)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/employees/${emp.id}`)}
+                      className="block max-w-full text-left text-sm font-bold text-slate-900 dark:text-white hover:text-[#072b53] hover:underline truncate cursor-pointer"
+                    >
+                      {emp.user.name}
+                    </button>
+                    <p className="text-[11px] text-slate-500 truncate">{emp.user.email}</p>
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                        {emp.user.employeeId}
+                      </span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {emp.user.role}
+                      </span>
+                      {renderStatusTags(emp)}
+                    </div>
+                  </div>
+                  <div className="shrink-0">{renderRowActions(emp)}</div>
+                </div>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                  <div className="min-w-0">
+                    <dt className="text-slate-400">Department / Team</dt>
+                    <dd className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {emp.department?.name ?? '—'} · {emp.user.team?.name ?? 'No Team'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-slate-400">Job Title</dt>
+                    <dd className="font-medium text-slate-800 dark:text-slate-200 truncate">{emp.jobTitle ?? '—'}</dd>
+                  </div>
+                </dl>
+                <div className="flex flex-wrap items-center gap-2">
+                  {renderAssetsCell(emp)}
+                  {renderKycCell(emp)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -564,17 +751,16 @@ export function EmployeeDirectory() {
                 </tr>
               ) : (
                 displayedEmployees.map((emp) => {
-                  const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
                   return (
-                    <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <tr
+                      key={emp.id}
+                      onClick={(e) => openDossierFromRow(e, emp.id)}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-full bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs flex items-center justify-center font-bold text-[11px]">
-                            {emp.user.name
-                              .split(' ')
-                              .map((p) => p[0])
-                              .slice(0, 2)
-                              .join('')}
+                            {employeeInitials(emp)}
                           </div>
                           <div>
                             <div className="font-bold text-slate-900">
@@ -588,16 +774,7 @@ export function EmployeeDirectory() {
                               <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded ml-1">
                                 {emp.user.employeeId}
                               </span>
-                              {emp.user.employmentStatus === 'INACTIVE' && (
-                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 ml-1">
-                                  INACTIVE
-                                </span>
-                              )}
-                              {emp.user.employmentStatus === 'ON_NOTICE' && (
-                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 ml-1">
-                                  ON NOTICE
-                                </span>
-                              )}
+                              <span className="inline-flex gap-1 ml-1 align-middle">{renderStatusTags(emp)}</span>
                             </div>
                             <div className="text-[11px] text-slate-500">{emp.user.email}</div>
                           </div>
@@ -605,96 +782,23 @@ export function EmployeeDirectory() {
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-medium text-slate-800">
-                          {emp.department?.name ?? 'â€”'}
+                          {emp.department?.name ?? '—'}
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {emp.user.team?.name ?? 'No Team'}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-slate-700">
-                        {emp.jobTitle ?? 'â€”'}
+                        {emp.jobTitle ?? '—'}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
                           {emp.user.role}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => setAssetModalTarget(emp)}
-                            title={`View ${emp.assignedAssetIds.length} assigned asset(s)`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
-                          >
-                            Assets Assigned
-                          </button>
-                        ) : isHrAdminOrSuper ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate('/assets', {
-                                state: {
-                                  prefillAssignEmployee: {
-                                    userId: emp.userId,
-                                    employeeName: emp.user.name,
-                                    employeeCode: emp.user.employeeId,
-                                    department: emp.department?.name || 'General',
-                                    designation: emp.jobTitle || emp.user.role,
-                                    contactNumber: emp.user.phone || '',
-                                  },
-                                },
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold whitespace-nowrap cursor-pointer"
-                          >
-                            Assign Assets
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">&mdash;</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {emp.kycVerified || (emp.documents.length > 0 && verifiedCount === emp.documents.length) ? (
-                          <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                            KYC Verified
-                          </span>
-                        ) : isHrAdminOrSuper ? (
-                          <button
-                            type="button"
-                            onClick={() => setKycConfirmTarget(emp)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
-                          >
-                            Verify KYC
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 whitespace-nowrap">Pending</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/employees/${emp.id}`)}
-                            title="View Profile"
-                            aria-label="View Profile"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-[#072b53] hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          {isHrAdminOrSuper && emp.userId !== user?.id && (
-                            <button
-                              type="button"
-                              onClick={() => void handleArchive(emp)}
-                              title="Archive employee"
-                              aria-label="Archive employee"
-                              className="p-1.5 rounded-lg border border-rose-200/80 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">{renderAssetsCell(emp)}</td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">{renderKycCell(emp)}</td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">{renderRowActions(emp)}</td>
                     </tr>
                   );
                 })
@@ -712,14 +816,14 @@ export function EmployeeDirectory() {
 
       {importOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setImportOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Import Employees (Excel / CSV)
               </h3>
@@ -737,7 +841,7 @@ export function EmployeeDirectory() {
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="text-xs font-semibold text-[#072b53] hover:underline"
+                className="self-start sm:self-auto text-xs font-semibold text-[#072b53] dark:text-sky-300 hover:underline"
               >
                 Download Template CSV
               </button>
@@ -779,7 +883,7 @@ export function EmployeeDirectory() {
                 Ready to import {importRows.length} employee(s).
               </div>
             )}
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => setImportOpen(false)}
@@ -820,22 +924,23 @@ export function EmployeeDirectory() {
 
       {/* Add Employee Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white">
-              <h2 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-none sm:rounded-lg border-0 sm:border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-2xl h-dvh sm:h-auto sm:max-h-[90vh] overflow-y-auto">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 sticky top-0 z-10 bg-white dark:bg-[#0f172a]">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Add New Employee (Auto-Syncs Leave Balances)
               </h2>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleCreateSubmit(e)} className="p-6 space-y-4">
+            <form onSubmit={(e) => void handleCreateSubmit(e)} className="p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4">
               {createError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
                   {createError}
@@ -899,6 +1004,7 @@ export function EmployeeDirectory() {
                       disabled={loadingPassword}
                       onClick={() => void fillUniquePassword()}
                       title="Generate new 6-digit password"
+                      aria-label="Generate new 6-digit password"
                       className="p-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingPassword ? 'animate-spin' : ''}`} />
@@ -1028,7 +1134,7 @@ export function EmployeeDirectory() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
@@ -1049,10 +1155,10 @@ export function EmployeeDirectory() {
         </div>
       )}
       {assetModalTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Assigned Assets ({assetModalTarget.assignedAssetIds?.length ?? 0})
                 </h3>
@@ -1063,7 +1169,8 @@ export function EmployeeDirectory() {
               <button
                 type="button"
                 onClick={() => setAssetModalTarget(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1080,7 +1187,7 @@ export function EmployeeDirectory() {
                 ))}
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 flex items-center justify-end gap-2">
+            <div className="px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-end gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               {isHrAdminOrSuper && (
                 <button
                   type="button"

@@ -342,11 +342,11 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     <button
       type="button"
       onClick={() => setView(v)}
-      className={`h-8 px-2.5 shrink-0 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+      className={`h-8 px-1.5 sm:px-2.5 shrink-0 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
         view === v ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
       }`}
     >
-      <Icon className="w-3.5 h-3.5" /> <span>{label}</span>
+      <Icon className="hidden sm:block w-3.5 h-3.5" /> <span>{label}</span>
     </button>
   );
 
@@ -366,7 +366,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             <CalendarClock className="w-5 h-5" />
           </span>
           <h2 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white truncate min-w-0">{title}</h2>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
             <button type="button" onClick={() => navigate('prev')} className="h-8 w-8 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -386,13 +386,13 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
                 const [y, m, d] = e.target.value.split('-').map(Number);
                 setCurrentDate(new Date(y, m - 1, d));
               }}
-              className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              className="h-8 min-w-0 flex-1 sm:flex-none px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
             />
           </div>
         </div>
 
         <div className="flex items-center gap-2 w-full lg:w-auto">
-          <div className="flex min-w-0 flex-1 sm:flex-none items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1 overflow-x-auto">
+          <div className="grid grid-cols-4 sm:flex min-w-0 flex-1 sm:flex-none items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1">
             {viewBtn('month', CalendarIcon, 'Month')}
             {viewBtn('week', Grid3x3, 'Week')}
             {viewBtn('day', Clock, 'Day')}
@@ -410,8 +410,8 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
 
       {/* Search + filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+        <div className="relative flex-1 lg:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             value={search}
@@ -425,7 +425,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-center gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
@@ -442,7 +442,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             );
           })}
         </div>
-        <div className="w-full sm:w-36 shrink-0">
+        <div className="w-full lg:w-36 shrink-0">
           <SelectDropdown
             value={deptFilter}
             onChange={(v) => setDeptFilter(v as 'ALL' | RecruitmentDepartment)}
@@ -570,7 +570,7 @@ function ConfirmDialog({
       : 'bg-[#072b53] hover:bg-[#0a3869] dark:bg-amber-400 dark:text-slate-900 dark:hover:bg-amber-300';
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onCancel}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onCancel}>
       <div
         className={`w-full ${timeField ? 'max-w-md' : 'max-w-sm'} rounded-2xl bg-white dark:bg-[#0f172a] ring-1 ring-black/5 dark:ring-white/10 shadow-2xl overflow-hidden animate-modal-in`}
         onClick={(e) => e.stopPropagation()}
@@ -857,13 +857,13 @@ function MonthView({
         </span>
         <span className="sm:hidden">Tap a day to see its interviews.</span>
       </p>
-      <div className="grid grid-cols-7 gap-1.5 mb-1.5">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
         ))}
       </div>
       {/* rounded day tiles separated by a small gap */}
-      <div className="grid grid-cols-7 gap-1.5">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {days.map((day, i) => {
           const dayEvents = events.filter((e) => sameDay(e.start, day));
           const inMonth = day.getMonth() === currentDate.getMonth();
@@ -880,7 +880,7 @@ function MonthView({
               onDrop={() => onDrop(day)}
               onClick={() => onDayClick(day)}
               title={dayEvents.length ? `${dayEvents.length} interview${dayEvents.length > 1 ? 's' : ''} · click to open this day` : 'Click to open this day'}
-              className={`group relative min-h-[64px] sm:min-h-[104px] p-1 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] ${
+              className={`group relative min-h-[56px] sm:min-h-[104px] p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] ${
                 isToday
                   ? 'bg-amber-50 dark:bg-amber-400/10 border-[#072b53] dark:border-amber-400 ring-1 ring-inset ring-[#072b53] dark:ring-amber-400 shadow-xs'
                   : inMonth
@@ -894,10 +894,10 @@ function MonthView({
               {day.getDate() === 1 && (
                 <span
                   aria-hidden
-                  className="pointer-events-none absolute -left-[5px] top-2 bottom-2 w-0.5 rounded-full bg-[#072b53]/45 dark:bg-amber-400/50"
+                  className="hidden sm:block pointer-events-none absolute -left-[5px] top-2 bottom-2 w-0.5 rounded-full bg-[#072b53]/45 dark:bg-amber-400/50"
                 />
               )}
-              <div className="mb-1 flex min-w-0 items-center gap-1 overflow-hidden">
+              <div className="mb-1 flex items-center justify-center sm:justify-start gap-1">
               <button
                 type="button"
                 onClick={(e) => {
@@ -919,18 +919,17 @@ function MonthView({
               {!isToday && inMonth && (
                 <span
                   aria-hidden
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${isPast ? 'bg-slate-300 dark:bg-slate-600' : 'bg-sky-400 dark:bg-sky-500'}`}
+                  className={`hidden sm:inline-block h-1.5 w-1.5 shrink-0 rounded-full ${isPast ? 'bg-slate-300 dark:bg-slate-600' : 'bg-sky-400 dark:bg-sky-500'}`}
                 />
               )}
               {/* Days from the previous / next month say which month they're in. */}
               {day.getDate() === 1 ? (
-                // Phones have no room for it: the month-break line and grey tiles show the change.
                 <span className="hidden sm:inline rounded px-1 py-px text-[9px] font-bold text-[#072b53] bg-[#072b53]/10 dark:text-amber-300 dark:bg-amber-400/10">
                   {day.toLocaleDateString('en-IN', { month: 'short' })}
                 </span>
               ) : (
                 !inMonth && (
-                  <span className="hidden sm:inline truncate text-[9px] font-medium text-slate-400 dark:text-slate-500">
+                  <span className="hidden sm:inline text-[9px] font-medium text-slate-400 dark:text-slate-500">
                     {day.toLocaleDateString('en-IN', { month: 'short' })}
                   </span>
                 )
@@ -974,7 +973,7 @@ function MonthView({
               </div>
               {/* Compact status dots on mobile — tap the day to see the agenda */}
               {dayEvents.length > 0 && (
-                <div className={`sm:hidden flex flex-wrap gap-0.5 mt-0.5 ${inMonth ? '' : 'opacity-50'}`}>
+                <div className={`sm:hidden flex flex-wrap justify-center gap-0.5 mt-0.5 ${inMonth ? '' : 'opacity-50'}`}>
                   {dayEvents.slice(0, 4).map((ev) => (
                     <span key={ev.id} className={`w-1.5 h-1.5 rounded-full ${displayMeta(ev).dot}`} />
                   ))}
@@ -984,7 +983,7 @@ function MonthView({
                 </div>
               )}
               {dayEvents.length > 0 && !isToday && (
-                <span className="absolute top-1.5 right-1.5 text-[9px] font-bold text-slate-400 group-hover:text-[#072b53] dark:group-hover:text-amber-300">{dayEvents.length}</span>
+                <span className="hidden sm:inline absolute top-1.5 right-1.5 text-[9px] font-bold text-slate-400 group-hover:text-[#072b53] dark:group-hover:text-amber-300">{dayEvents.length}</span>
               )}
             </div>
           );
@@ -1097,7 +1096,7 @@ function DayView({
             onDrop={() => onDrop(currentDate, hour)}
             onClick={() => canManage && onEmptyClick(currentDate, hour)}
           >
-            <div className="w-16 shrink-0 border-r border-slate-100 dark:border-slate-800 p-2 text-xs text-slate-400">{String(hour).padStart(2, '0')}:00</div>
+            <div className="w-12 sm:w-16 shrink-0 border-r border-slate-100 dark:border-slate-800 p-2 text-xs text-slate-400">{String(hour).padStart(2, '0')}:00</div>
             <div className={`flex-1 p-1.5 space-y-1.5 min-h-[52px] ${canManage ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer' : ''}`}>
               {hourEvents.map((ev) => (
                 <div
@@ -1147,7 +1146,7 @@ function ListView({ events, onEventClick }: { events: Ev[]; onEventClick: (i: In
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-6">
+    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-xs space-y-6">
       {Object.entries(groups).map(([date, items]) => (
         <div key={date} className="space-y-2">
           <h3 className="text-xs font-bold text-slate-400">{date}</h3>
@@ -1197,16 +1196,16 @@ function DayAgendaModal({
 }) {
   const title = day.toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onClose}>
-      <div className="bg-white dark:bg-[#0f172a] rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-lg overflow-hidden max-h-[85vh] flex flex-col animate-modal-in" onClick={(e) => e.stopPropagation()}>
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-[#072b53] to-[#0a3869]">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onClose}>
+      <div className="bg-white dark:bg-[#0f172a] rounded-t-2xl sm:rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-lg overflow-hidden max-h-[90dvh] sm:max-h-[85vh] flex flex-col animate-modal-in" onClick={(e) => e.stopPropagation()}>
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-gradient-to-r from-[#072b53] to-[#0a3869]">
+          <div className="min-w-0">
             <h3 className="text-sm font-bold text-white inline-flex items-center gap-2">
               <CalendarIcon className="w-4 h-4 text-amber-400" /> {title}
             </h3>
             <p className="text-[11px] text-white/70 mt-0.5">{events.length} interview{events.length === 1 ? '' : 's'}</p>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-white/70 hover:bg-white/10"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 p-1.5 rounded-lg text-white/70 hover:bg-white/10"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-3 space-y-2 overflow-y-auto">
           {events.length === 0 ? (
@@ -1248,8 +1247,8 @@ function DayAgendaModal({
           )}
         </div>
         {canManage && (
-          <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-            <button type="button" onClick={onSchedule} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869]">
+          <div className="px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+            <button type="button" onClick={onSchedule} className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869]">
               <Plus className="w-4 h-4 text-amber-400" /> Schedule on this day
             </button>
           </div>
@@ -1431,11 +1430,11 @@ function DetailModal({
   }, [linking, linkCandidates.length, interview.candidateId]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onClose}>
-      <div className="relative bg-white dark:bg-[#0f172a] rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-md overflow-hidden animate-modal-in" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onClose}>
+      <div className="relative bg-white dark:bg-[#0f172a] rounded-t-2xl sm:rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-md max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto pb-[env(safe-area-inset-bottom)] animate-modal-in" onClick={(e) => e.stopPropagation()}>
         <span className={`absolute inset-x-0 top-0 h-1 ${m.bar}`} />
-        <button type="button" onClick={onClose} className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 z-10"><X className="w-4 h-4" /></button>
-        <div className="px-5 pt-6 pb-4 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 z-10"><X className="w-4 h-4" /></button>
+        <div className="px-4 sm:px-5 pt-6 pb-4 pr-12 sm:pr-12 flex items-center gap-3 border-b border-slate-100 dark:border-slate-800">
           <div className={`h-11 w-11 shrink-0 grid place-items-center rounded-full font-bold ${m.bar} ${m.fg.replace(/line-through\S*|decoration-\S+/g, '')}`}>
             {(interview.candidate?.fullName ?? 'C').trim().charAt(0).toUpperCase()}
           </div>
@@ -1468,12 +1467,12 @@ function DetailModal({
         </div>
         <div className="p-5 space-y-3">
           <dl className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5">
-            <div className="flex justify-between"><dt className="text-slate-400">When</dt><dd>{start.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })} · {timeLabel(start)}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-400">Called for</dt><dd>{interview.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-400">Arranged via</dt><dd>{MODE_OPTIONS.find((o) => o.value === interview.mode)?.label ?? interview.mode}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-400">Team lead</dt><dd className={allottedTl(interview) ? 'font-semibold' : 'text-slate-400'}>{allottedTl(interview) ?? 'Not allotted yet'}</dd></div>
-            {interview.interviewer && <div className="flex justify-between"><dt className="text-slate-400">Interviewer</dt><dd>{interview.interviewer}</dd></div>}
-            {interview.candidate?.phone && <div className="flex justify-between"><dt className="text-slate-400">Phone</dt><dd>{interview.candidate.phone}</dd></div>}
+            <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-400">When</dt><dd>{start.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })} · {timeLabel(start)}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-400">Called for</dt><dd>{interview.round === 'MR_ROUND' ? 'MR round' : 'HR round'}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-400">Arranged via</dt><dd>{MODE_OPTIONS.find((o) => o.value === interview.mode)?.label ?? interview.mode}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-400">Team lead</dt><dd className={allottedTl(interview) ? 'font-semibold' : 'text-slate-400'}>{allottedTl(interview) ?? 'Not allotted yet'}</dd></div>
+            {interview.interviewer && <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-400">Interviewer</dt><dd>{interview.interviewer}</dd></div>}
+            {interview.candidate?.phone && <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-400">Phone</dt><dd>{interview.candidate.phone}</dd></div>}
           </dl>
           {interview.candidate?.status && (
             <CandidateJourney status={interview.candidate.status} calledFor={interview.round} />
@@ -1712,15 +1711,15 @@ function ScheduleModal({
   const label = 'block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in">
-      <div className="bg-white dark:bg-[#0f172a] rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col animate-modal-in">
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-[#072b53] to-[#0a3869]">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in">
+      <div className="bg-white dark:bg-[#0f172a] rounded-t-2xl sm:rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-lg overflow-hidden max-h-[94dvh] sm:max-h-[90vh] flex flex-col animate-modal-in">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 shrink-0 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-[#072b53] to-[#0a3869]">
           <h3 className="text-sm font-bold text-white inline-flex items-center gap-2">
             <CalendarClock className="w-5 h-5 text-amber-400" /> Schedule Interview
           </h3>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-white/70 hover:bg-white/10"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 p-1.5 rounded-lg text-white/70 hover:bg-white/10"><X className="w-4 h-4" /></button>
         </div>
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
           <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-semibold">
             <button type="button" onClick={() => setMode('NEW')} className={`px-3 py-1.5 rounded-lg ${mode === 'NEW' ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm' : 'text-slate-500'}`}>New candidate</button>
             <button type="button" onClick={() => setMode('EXISTING')} className={`px-3 py-1.5 rounded-lg ${mode === 'EXISTING' ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm' : 'text-slate-500'}`}>Existing candidate</button>
@@ -1803,7 +1802,7 @@ function ScheduleModal({
             <div className="sm:col-span-2"><label className={label}>Notes</label><textarea className={`${field} min-h-[64px]`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Called in, coming tomorrow morning." /></div>
           </div>
         </div>
-        <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+        <div className="px-4 sm:px-5 py-3 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
           <button type="button" disabled={submitting} onClick={() => void submit()} className="px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-60 inline-flex items-center gap-2">
             {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />} Schedule

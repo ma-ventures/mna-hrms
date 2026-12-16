@@ -565,6 +565,26 @@ export function LeaveManagement() {
     [calendarYear, calendarMonth],
   );
 
+  // Phone-only agenda under the month grid: the cells are too narrow to show names.
+  const monthAgenda = useMemo(() => {
+    const first = toIsoDate(calendarYear, calendarMonth, 1);
+    const last = toIsoDate(
+      calendarYear,
+      calendarMonth,
+      new Date(Date.UTC(calendarYear, calendarMonth, 0)).getUTCDate(),
+    );
+    const leaves = visibleCalendarItems
+      .filter((i) => i.startDate.slice(0, 10) <= last && i.endDate.slice(0, 10) >= first)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const monthHolidays = holidays
+      .filter((h) => {
+        const d = String(h.date).slice(0, 10);
+        return d >= first && d <= last;
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    return { leaves, holidays: monthHolidays };
+  }, [calendarYear, calendarMonth, visibleCalendarItems, holidays]);
+
   const calSelectedDays = useMemo(() => {
     if (!calSelectStart || !calSelectEnd) return 0;
     return countWorkingDays(calSelectStart, calSelectEnd);
@@ -634,12 +654,12 @@ export function LeaveManagement() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
           <button
             type="button"
             disabled={loading}
             onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -651,7 +671,7 @@ export function LeaveManagement() {
                 setFormError(null);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 text-amber-400" />
               Apply Leave
@@ -667,11 +687,11 @@ export function LeaveManagement() {
       )}
 
       {/* LOP Policy Summary Cards */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 ${user?.role === 'SUPER_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
+      <div className={`grid grid-cols-2 ${user?.role === 'SUPER_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3 sm:gap-4`}>
         {user?.role !== 'SUPER_ADMIN' && (
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] sm:text-xs font-bold px-2 sm:px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700 truncate">
                 Loss of Pay (LOP)
               </span>
               <span className="text-[11px] font-semibold text-slate-400">
@@ -689,8 +709,8 @@ export function LeaveManagement() {
           </div>
         )}
 
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
             Pending Requests
           </span>
           <div className="mt-4">
@@ -705,8 +725,8 @@ export function LeaveManagement() {
           </div>
         </div>
 
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
             Approved Requests
           </span>
           <div className="mt-4">
@@ -721,7 +741,7 @@ export function LeaveManagement() {
           </div>
         </div>
 
-        <div className="bg-amber-50/60 dark:bg-amber-950/20 rounded-lg border border-amber-200/80 dark:border-amber-800/60 p-5 shadow-xs flex flex-col justify-between">
+        <div className={`${user?.role === 'SUPER_ADMIN' ? 'col-span-2' : 'col-span-2 sm:col-span-1'} lg:col-span-1 bg-amber-50/60 dark:bg-amber-950/20 rounded-lg border border-amber-200/80 dark:border-amber-800/60 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between`}>
           <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
             Leave &amp; Salary Policy
           </span>
@@ -733,39 +753,43 @@ export function LeaveManagement() {
 
       {/* Tabs & Filters */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2">
+        <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('requests')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === 'requests'
+              className={`justify-center inline-flex items-center px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'requests'
                 ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100'
                 }`}
             >
-              Leave Requests ({visibleRequests.length})
+              <span className="sm:hidden">Requests</span>
+              <span className="hidden sm:inline">Leave Requests</span>
+              &nbsp;({visibleRequests.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('calendar')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === 'calendar'
+              className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'calendar'
                 ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100'
                 }`}
             >
-              <CalendarDays className="w-3.5 h-3.5" />
-              Leave Calendar ({visibleCalendarItems.length})
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Calendar</span>
+              <span className="hidden sm:inline">Leave Calendar</span>
+              ({visibleCalendarItems.length})
             </button>
           </div>
 
           {activeTab === 'requests' && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 pb-0.5">
               {(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${statusFilter === st
+                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${statusFilter === st
                     ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs border-slate-900'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
@@ -829,9 +853,9 @@ export function LeaveManagement() {
                   <div
                     key={req.id}
                     data-request-id={req.id}
-                    className={`p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                    className={`p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-slate-900">
                           {req.user.name}
@@ -862,7 +886,7 @@ export function LeaveManagement() {
                         {formatDate(req.startDate)} &rarr; {formatDate(req.endDate)} ({req.totalDays}{' '}
                         {req.totalDays === 1 ? 'day' : 'days'})
                       </div>
-                      <p className="text-xs text-slate-500">Reason: {req.reason}</p>
+                      <p className="text-xs text-slate-500 break-words">Reason: {req.reason}</p>
 
                       {/* Dual-Stage Approval Badges */}
                       {req.status === 'CANCELLED' &&
@@ -898,7 +922,7 @@ export function LeaveManagement() {
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
                       {showTeamLeadActions && (
                         <>
                           <button
@@ -962,7 +986,7 @@ export function LeaveManagement() {
             )}
           </div>
         ) : (
-          <div className="p-6 space-y-5">
+          <div className="p-3 sm:p-6 space-y-4 sm:space-y-5">
             {/* Calendar Controls & Legend */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -971,10 +995,11 @@ export function LeaveManagement() {
                   onClick={() => shiftCalendarMonth(-1)}
                   className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 cursor-pointer"
                   title="Previous Month"
+                  aria-label="Previous Month"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white min-w-[140px] text-center">
+                <h3 className="flex-1 sm:flex-none text-sm font-bold text-slate-900 dark:text-white sm:min-w-[140px] text-center">
                   {MONTH_NAMES[calendarMonth - 1]} {calendarYear}
                 </h3>
                 <button
@@ -982,6 +1007,7 @@ export function LeaveManagement() {
                   onClick={() => shiftCalendarMonth(1)}
                   className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 cursor-pointer"
                   title="Next Month"
+                  aria-label="Next Month"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -998,7 +1024,7 @@ export function LeaveManagement() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   Approved Leave
@@ -1041,7 +1067,7 @@ export function LeaveManagement() {
                           : 'Ready to submit.'}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
                       <button
                         type="button"
                         onClick={() => {
@@ -1066,7 +1092,8 @@ export function LeaveManagement() {
                   </>
                 ) : (
                   <p className="text-xs text-slate-500">
-                    Click any today or upcoming date on the calendar to select a single day or date interval and apply for leave.
+                    <span className="sm:hidden">Tap today or an upcoming date to pick a day, then tap another to pick a range.</span>
+                    <span className="hidden sm:inline">Click any today or upcoming date on the calendar to select a single day or date interval and apply for leave.</span>
                   </p>
                 )}
               </div>
@@ -1075,22 +1102,22 @@ export function LeaveManagement() {
             {/* 7-Column Month Grid */}
             <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
               {canActAsHr && (
-                <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
+                <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                  <span className="col-span-2 text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
                     Announce Holiday:
                   </span>
                   <input
                     type="date"
                     value={holidayDate}
                     onChange={(e) => setHolidayDate(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
+                    className="order-2 sm:order-none w-full sm:w-auto min-w-0 px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
                   />
                   <input
                     type="text"
                     value={holidayTitle}
                     onChange={(e) => setHolidayTitle(e.target.value)}
                     placeholder="Holiday name (e.g. Diwali)"
-                    className="px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs min-w-[180px]"
+                    className="col-span-2 order-1 sm:order-none w-full sm:w-auto min-w-0 sm:min-w-[180px] px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
                   />
                   <button
                     type="button"
@@ -1112,12 +1139,12 @@ export function LeaveManagement() {
                         setHolidayBusy(false);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold"
+                    className="order-3 sm:order-none px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
                   >
                     Mark Holiday
                   </button>
                   {holidays.length > 0 && (
-                    <div className="w-full flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
+                    <div className="col-span-2 order-4 sm:order-none w-full flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
                       {holidays.map((h) => (
                         <span
                           key={h.id}
@@ -1127,7 +1154,8 @@ export function LeaveManagement() {
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteHoliday(h)}
-                            className="text-purple-700 hover:text-rose-600 font-bold"
+                            aria-label={`Remove holiday ${h.title}`}
+                            className="text-purple-700 hover:text-rose-600 font-bold px-0.5"
                           >
                             ×
                           </button>
@@ -1141,9 +1169,10 @@ export function LeaveManagement() {
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div
                     key={d}
-                    className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500"
+                    className="py-2 text-center text-[10px] sm:text-[11px] font-bold uppercase sm:tracking-wider text-slate-500"
                   >
-                    {d}
+                    <span className="sm:hidden">{d.slice(0, 1)}</span>
+                    <span className="hidden sm:inline">{d}</span>
                   </div>
                 ))}
               </div>
@@ -1153,7 +1182,7 @@ export function LeaveManagement() {
                     return (
                       <div
                         key={`empty-${idx}`}
-                        className="min-h-[92px] bg-slate-50/40 dark:bg-slate-950/30"
+                        className="min-h-[52px] sm:min-h-[92px] bg-slate-50/40 dark:bg-slate-950/30"
                       />
                     );
                   }
@@ -1246,7 +1275,7 @@ export function LeaveManagement() {
                                 ? 'Click to select date for leave'
                                 : undefined
                       }
-                      className={`min-h-[52px] sm:min-h-[92px] p-1 sm:p-2 text-left flex flex-col justify-between transition-colors ${
+                      className={`min-w-0 min-h-[52px] sm:min-h-[92px] p-1 sm:p-2 text-left flex flex-col items-center sm:items-stretch justify-start sm:justify-between transition-colors ${
                         dayHoliday
                           ? 'bg-purple-100/90 dark:bg-purple-950/40 ring-1 ring-inset ring-purple-300'
                           : isSelected
@@ -1264,9 +1293,9 @@ export function LeaveManagement() {
                                     : 'bg-slate-50/50 dark:bg-slate-900/40'
                       } ${canSelect || canViewDayModal ? 'cursor-pointer' : 'cursor-default'}`}
                     >
-                      <div className="flex items-center justify-between w-full">
+                      <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-0.5 w-full">
                         <span
-                          className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                          className={`text-[11px] sm:text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0 ${
                             isSelected
                               ? 'bg-[#072b53] text-white'
                               : isToday
@@ -1281,42 +1310,62 @@ export function LeaveManagement() {
                           {day}
                         </span>
                         {myApproved ? (
-                          <span
-                            className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white ${
-                              myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
-                            }`}
-                          >
-                            Approved
-                          </span>
+                          <>
+                            <span
+                              className={`hidden sm:inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white ${
+                                myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
+                              }`}
+                            >
+                              Approved
+                            </span>
+                            <span
+                              className={`sm:hidden w-2 h-2 rounded-full inline-block ${
+                                myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
+                              }`}
+                            />
+                          </>
                         ) : myPending ? (
-                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
-                            Pending
-                          </span>
+                          <>
+                            <span className="hidden sm:inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                              Pending
+                            </span>
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                          </>
                         ) : dayHoliday ? (
                           <>
                             <span className="hidden sm:inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-200 text-purple-900 truncate max-w-full">
                               {dayHoliday.title}
                             </span>
-                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-purple-600 inline-block" />
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-purple-600 inline-block" />
                           </>
                         ) : isMyWeekOff ? (
                           <>
                             <span className="hidden sm:inline-block text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-violet-200/80 text-violet-900 border border-violet-300">
                               Week Off
                             </span>
-                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-violet-500 inline-block" />
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-violet-500 inline-block" />
                           </>
                         ) : orgWeekOffLabel ? (
                           <>
                             <span className="hidden sm:inline-block text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-200">
                               {orgWeekOffLabel}
                             </span>
-                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-violet-400 inline-block" />
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-violet-400 inline-block" />
                           </>
                         ) : null}
                       </div>
 
-                      <div className="space-y-1 mt-1.5 w-full">
+                      {!isEmployeePortalView && dayLeaves.length > 0 && (
+                        <span
+                          className={`sm:hidden mt-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-[18px] text-center text-white ${
+                            dayLeaves.some((l) => l.status === 'PENDING') ? 'bg-amber-500' : 'bg-emerald-600'
+                          }`}
+                        >
+                          {dayLeaves.length}
+                        </span>
+                      )}
+
+                      <div className="hidden sm:block space-y-1 mt-1.5 w-full">
                         {isEmployeePortalView ? (
                           myLeaves.slice(0, 1).map((l) => {
                             const typeLabel =
@@ -1364,26 +1413,88 @@ export function LeaveManagement() {
                 })}
               </div>
             </div>
+
+            {/* Phone agenda: the cells only show dots on small screens */}
+            <div className="sm:hidden space-y-2">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                This month
+              </h4>
+              {monthAgenda.leaves.length === 0 && monthAgenda.holidays.length === 0 ? (
+                <p className="text-xs text-slate-500">No leave or holidays in {MONTH_NAMES[calendarMonth - 1]}.</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {monthAgenda.holidays.map((h) => (
+                    <li
+                      key={`h-${h.id}`}
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg border border-purple-200 bg-purple-50 dark:bg-purple-950/30 dark:border-purple-900/50"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0" />
+                      <span className="text-xs font-semibold text-purple-900 dark:text-purple-200 truncate flex-1 min-w-0">
+                        {h.title}
+                      </span>
+                      <span className="text-[11px] text-purple-700 dark:text-purple-300 shrink-0">
+                        {formatDate(String(h.date))}
+                      </span>
+                    </li>
+                  ))}
+                  {monthAgenda.leaves.map((l) => {
+                    const dot =
+                      l.status === 'APPROVED'
+                        ? l.leaveType === 'WFH'
+                          ? 'bg-sky-600'
+                          : 'bg-emerald-600'
+                        : 'bg-amber-500';
+                    const sameDay = l.startDate.slice(0, 10) === l.endDate.slice(0, 10);
+                    return (
+                      <li
+                        key={l.id}
+                        className="flex items-start gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a]"
+                      >
+                        <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              {isEmployeePortalView ? LEAVE_TYPE_META[l.leaveType].label : l.user.name}
+                            </span>
+                            <span
+                              className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(l.status)}`}
+                            >
+                              {l.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {formatDate(l.startDate)}
+                            {sameDay ? '' : ` – ${formatDate(l.endDate)}`}
+                            {!isEmployeePortalView ? ` • ${LEAVE_TYPE_META[l.leaveType].label}` : ''}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       {/* Apply Leave Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-none sm:rounded-lg border-0 sm:border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg h-dvh sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
               <h2 className="text-sm font-bold text-slate-900">Apply for Leave</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label="Close"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleApplySubmit(e)} className="p-5 space-y-3.5 overflow-y-auto">
+            <form onSubmit={(e) => void handleApplySubmit(e)} className="flex-1 min-h-0 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-3.5 overflow-y-auto">
               {formError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
                   {formError}
@@ -1394,7 +1505,7 @@ export function LeaveManagement() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Request Type
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {(
                     [
                       { key: 'HALF_DAY', title: 'Half Day', sub: '0.5d salary cut' },
@@ -1412,13 +1523,13 @@ export function LeaveManagement() {
                           if (startDate) setEndDate(startDate);
                         }
                       }}
-                      className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                      className={`p-2 sm:p-2.5 rounded-lg border text-left transition-colors cursor-pointer min-w-0 ${
                         leaveType === opt.key
                           ? 'bg-[#072b53] border-[#072b53] text-white shadow-xs'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      <div className="text-xs font-bold">{opt.title}</div>
+                      <div className="text-[11px] sm:text-xs font-bold leading-tight">{opt.title}</div>
                       <div
                         className={`text-[10px] mt-0.5 ${
                           leaveType === opt.key ? 'text-amber-300' : 'text-slate-500'
@@ -1491,7 +1602,7 @@ export function LeaveManagement() {
               )}
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700">
                     {leaveType === 'HALF_DAY' || durationMode === 'SINGLE'
                       ? 'Select Date'
@@ -1621,7 +1732,7 @@ export function LeaveManagement() {
                               setEndDate(dateStr);
                             }
                           }}
-                          className={`relative h-8 rounded-lg border text-[11px] transition-colors ${!isPast ? 'cursor-pointer' : ''} ${cellCls}`}
+                          className={`relative h-9 sm:h-8 rounded-lg border text-[11px] transition-colors ${!isPast ? 'cursor-pointer' : ''} ${cellCls}`}
                         >
                           {day}
                           {holiday && (
@@ -1704,7 +1815,7 @@ export function LeaveManagement() {
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -1726,10 +1837,10 @@ export function LeaveManagement() {
       )}
       {/* Day Leave Details Modal (TL / HR / Super Admin) */}
       {dayModalData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg max-h-[85dvh] sm:max-h-none flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   Employees on Leave &mdash; {formatDate(dayModalData.dateStr)}
                 </h2>
@@ -1741,16 +1852,17 @@ export function LeaveManagement() {
               <button
                 type="button"
                 onClick={() => setDayModalData(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+            <div className="p-4 sm:p-5 flex-1 min-h-0 sm:flex-none sm:max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
               {dayModalData.leaves.map((l) => (
                 <div key={l.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                         {l.user.name}
                       </span>
@@ -1776,18 +1888,18 @@ export function LeaveManagement() {
                       </span>
                     </div>
                   </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 break-words">
                     {formatDate(l.startDate)} &ndash; {formatDate(l.endDate)} ({l.totalDays}d)
                     {l.reason ? ` • ${l.reason}` : ''}
                   </div>
                 </div>
               ))}
             </div>
-            <div className="px-6 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 flex justify-end">
+            <div className="px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setDayModalData(null)}
-                className="px-4 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
               >
                 Close
               </button>
@@ -1829,17 +1941,17 @@ export function LeaveManagement() {
 
       {holidayModalDate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setHolidayModalDate(null)}
         >
           <div
-            className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Mark Company Holiday
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Start Date
@@ -1880,7 +1992,7 @@ export function LeaveManagement() {
                 autoFocus
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => {
@@ -1954,11 +2066,11 @@ export function LeaveManagement() {
 
       {dayInfoModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setDayInfoModal(null)}
         >
           <div
-            className="w-full max-w-sm rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-3"
+            className="w-full sm:max-w-sm rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1972,7 +2084,7 @@ export function LeaveManagement() {
               <button
                 type="button"
                 onClick={() => setDayInfoModal(null)}
-                className="px-4 py-2 rounded-lg bg-[#072b53] text-white text-xs font-semibold"
+                className="w-full sm:w-auto px-4 py-2 rounded-lg bg-[#072b53] text-white text-xs font-semibold"
               >
                 Close
               </button>

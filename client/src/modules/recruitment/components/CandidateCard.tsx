@@ -121,8 +121,8 @@ export function CandidateCard({
       )}
 
       {/* Card Actions Footer */}
-      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1">
-        <span className="text-[10px] font-semibold text-slate-400">
+      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+        <span className="min-w-0 truncate text-[10px] font-semibold text-slate-400">
           Expected: {candidate.expectedSalary || 'N/A'}
         </span>
 
