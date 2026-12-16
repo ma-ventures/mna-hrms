@@ -18,6 +18,7 @@ describe('RecruitmentService — interview tracker', () => {
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
     };
     candidate: {
       findUnique: ReturnType<typeof vi.fn>;
@@ -38,6 +39,7 @@ describe('RecruitmentService — interview tracker', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         findMany: vi.fn().mockResolvedValue([]),
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         create: vi.fn((args) =>
           Promise.resolve({ id: 'iv-1', scheduledAt: new Date(args.data.scheduledAt), ...args.data }),
         ),
@@ -121,13 +123,15 @@ describe('RecruitmentService — interview tracker', () => {
   });
 
   it('never moves a candidate backward or out of a terminal stage when advancing', async () => {
-    // Already SELECTED (terminal): an HR-round interview must not demote them.
+    // Already SELECTED (terminal): booking is refused, so they are never demoted.
     prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [], status: CandidateRecruitmentStatus.SELECTED });
 
-    await service.scheduleInterview(
-      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'HR_ROUND', advanceStage: true },
-      'hr-1',
-    );
+    await expect(
+      service.scheduleInterview(
+        { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'HR_ROUND', advanceStage: true },
+        'hr-1',
+      ),
+    ).rejects.toThrow(/already selected/);
 
     const stageChanged = prisma.candidate.update.mock.calls.some((c: any[]) => c[0]?.data?.status !== undefined);
     expect(stageChanged).toBe(false);
@@ -542,5 +546,66 @@ describe('RecruitmentService — interview tracker', () => {
     prisma.candidate.findMany.mockClear();
     await service.getCandidates({} as any);
     expect(prisma.candidate.findMany.mock.calls[0][0].where.AND).toBeUndefined();
+  });
+
+  describe('a decided candidate has no open interview', () => {
+    it('marks the interview they came to as Done and cancels one still ahead when rejected', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Ashish', status: CandidateRecruitmentStatus.HR_ROUND });
+      prisma.interview.findMany.mockResolvedValue([{ id: 'iv-9', notes: 'Self-registered via walk-in QR form.' }]);
+
+      await service.updateStatus('cand-1', { status: CandidateRecruitmentStatus.REJECTED_HR } as any, 'hr-1');
+
+      const done = prisma.interview.updateMany.mock.calls[0][0];
+      expect(done.data).toEqual({ status: InterviewStatus.DONE });
+      expect(done.where.OR).toContainEqual({ status: InterviewStatus.ARRIVED });
+      expect(prisma.interview.update).toHaveBeenCalledWith({
+        where: { id: 'iv-9' },
+        data: {
+          status: InterviewStatus.CANCELLED,
+          notes: 'Self-registered via walk-in QR form.\nCancelled: candidate was rejected in the HR round before this interview.',
+        },
+      });
+    });
+
+    it('counts a later slot as the interview they already had when they were evaluated early', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({
+        id: 'cand-1',
+        fullName: 'Pooja',
+        status: CandidateRecruitmentStatus.MR_ROUND,
+        hrEvaluatedAt: new Date(),
+      });
+      prisma.interview.findMany.mockResolvedValue([
+        { id: 'iv-7', notes: null, scheduledAt: new Date(Date.now() + 2 * 3600_000) },
+      ]);
+
+      await service.updateStatus('cand-1', { status: CandidateRecruitmentStatus.SELECTED } as any, 'hr-1');
+
+      const call = prisma.interview.update.mock.calls.find((c: any[]) => c[0].where.id === 'iv-7');
+      expect(call?.[0].data.status).toBe(InterviewStatus.DONE);
+      expect(call?.[0].data.notes).toMatch(/^Interviewed early \(booked for /);
+      expect(call?.[0].data.status).not.toBe(InterviewStatus.CANCELLED);
+    });
+
+    it('leaves interviews alone when the candidate only moves forward a round', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Asha', status: CandidateRecruitmentStatus.HR_ROUND });
+
+      await service.updateStatus('cand-1', { status: CandidateRecruitmentStatus.MR_ROUND } as any, 'hr-1');
+
+      expect(prisma.interview.updateMany).not.toHaveBeenCalled();
+      expect(prisma.interview.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [CandidateRecruitmentStatus.REJECTED_HR, /Ashish was already rejected in the HR round/],
+      [CandidateRecruitmentStatus.REJECTED_MR, /Ashish was already rejected in the MR round/],
+      [CandidateRecruitmentStatus.SELECTED, /Ashish was already selected/],
+    ])('refuses to book an interview for a candidate who is %s', async (status, message) => {
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Ashish', status, interviews: [] });
+
+      await expect(
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+      ).rejects.toThrow(message);
+      expect(prisma.interview.create).not.toHaveBeenCalled();
+    });
   });
 });
