@@ -417,8 +417,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
                 type="button"
                 onClick={() => setStatusFilter((prev) => (on ? prev.filter((x) => x !== s) : [...prev, s]))}
                 className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-                  on ? `${STATUS_META[s].chip} border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
-
+                  on ? `${metaFor(s).chip} border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <span className={`w-2 h-2 rounded-full ${metaFor(s).dot}`} /> {metaFor(s).label}
