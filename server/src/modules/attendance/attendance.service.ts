@@ -79,6 +79,37 @@ const USER_SUMMARY_SELECT = {
   employee: { select: { department: { select: { id: true, name: true } } } },
 } satisfies Prisma.UserSelect;
 
+/**
+ * Device enroll number -> user id. The device only knows people by number
+ * (e.g. 31), so it is matched against employee IDs:
+ *  1. an exact ID match ("31"),
+ *  2. a real employee whose MNA ID carries the number (MNA0031),
+ *  3. any other non-test ID carrying it (e.g. old CPTAMS placeholders).
+ * Test accounts (EMP-...) are never matched by number: they must not pick up
+ * a real person's punches (EMP-031 once took MNA0031's attendance).
+ */
+export function biometricCodeMap(users: Array<{ id: string; employeeId: string | null }>) {
+  const map = new Map<string, string>();
+  const rank = new Map<string, number>();
+  const offer = (key: string, userId: string, r: number) => {
+    if (!key) return;
+    const cur = rank.get(key);
+    if (cur === undefined || r < cur) {
+      map.set(key, userId);
+      rank.set(key, r);
+    }
+  };
+  for (const u of users) {
+    if (!u.employeeId) continue;
+    const id = u.employeeId.trim().toLowerCase();
+    offer(id, u.id, 0);
+    if (/^emp-/.test(id)) continue;
+    const numeric = id.replace(/\D/g, '').replace(/^0+/, '');
+    offer(numeric, u.id, /^mna\d+$/.test(id) ? 1 : 2);
+  }
+  return map;
+}
+
 @Injectable()
 export class AttendanceService {
   private readonly logger = new Logger(AttendanceService.name);
@@ -978,15 +1009,11 @@ export class AttendanceService {
       select: { id: true, employeeId: true, email: true, name: true },
     });
 
-    const byCode = new Map<string, string>();
+    // Same matching rules as the biometric node (real employees win, test accounts never match by number).
+    const byCode = biometricCodeMap(users);
     const byEmail = new Map<string, string>();
     const byName = new Map<string, string>();
     for (const u of users) {
-      if (u.employeeId) {
-        byCode.set(u.employeeId.trim().toLowerCase(), u.id);
-        const numeric = u.employeeId.replace(/\D/g, '').replace(/^0+/, '');
-        if (numeric) byCode.set(numeric, u.id);
-      }
       if (u.email) byEmail.set(u.email.trim().toLowerCase(), u.id);
       if (u.name) byName.set(u.name.trim().toLowerCase(), u.id);
     }
@@ -1075,17 +1102,12 @@ export class AttendanceService {
         employee: { select: { department: { select: { name: true } } } },
       },
     });
-    const byCode = new Map<string, string>();
+    const byCode = biometricCodeMap(users);
     const userById = new Map(users.map((u) => [u.id, u]));
     // Late cutoff per person: Sales and everyone else start at different times (late-policy.ts).
     const cutoffByUser = new Map<string, number>();
     for (const u of users) {
       cutoffByUser.set(u.id, latePolicyFor(u.employee?.department?.name, u.team?.name).cutoffMinutes);
-      if (!u.employeeId) continue;
-      const id = u.employeeId.trim().toLowerCase();
-      byCode.set(id, u.id);
-      const numeric = id.replace(/\D/g, '').replace(/^0+/, '');
-      if (numeric && !byCode.has(numeric)) byCode.set(numeric, u.id);
     }
 
     // Days HR corrected: their approved times win over the device's (see regularization.ts).
