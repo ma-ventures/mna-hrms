@@ -121,9 +121,12 @@ export function buildAssetReportHtml(asset: AssetAssignment): string {
     margin-left: 8px;
     font-weight: 600;
   }
+  @media screen and (max-width: 840px) {
+    body { padding: 8px 0; }
+  }
   @media print {
     body { background: #fff; padding: 0; }
-    .page { box-shadow: none; margin: 0; width: 100%; min-height: auto; }
+    .page { box-shadow: none; margin: 0; width: 100%; min-height: auto; zoom: 1 !important; }
   }
 </style>
 </head>
@@ -175,6 +178,20 @@ export function buildAssetReportHtml(asset: AssetAssignment): string {
       </div>
     </div>
   </div>
+<script>
+  // On a phone the A4 sheet is wider than the screen: shrink it to fit, keeping its layout.
+  // Printing ignores this (zoom is reset in the print styles).
+  (function () {
+    var page = document.querySelector('.page');
+    function fit() {
+      // 794px = the sheet's 8.27in width (a fixed number: a zoomed element reports a zoomed width).
+      var scale = Math.min(1, (window.innerWidth - 16) / 794);
+      page.style.zoom = scale < 1 ? String(scale) : '';
+    }
+    fit();
+    window.addEventListener('resize', fit);
+  })();
+</script>
 </body>
 </html>`;
 }

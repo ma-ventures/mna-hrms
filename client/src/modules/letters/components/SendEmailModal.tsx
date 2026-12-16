@@ -235,19 +235,19 @@ Mark Anthony Ventures`
   };
 
   return (
-    <div className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-0 sm:p-6 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="bg-white dark:bg-[#0f172a] sm:rounded-lg border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col h-dvh sm:h-auto sm:max-h-[92vh]">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0f172a]">
-          <div className="flex items-center gap-3">
-            <span className="p-2 rounded-lg bg-[#072b53]/10 dark:bg-amber-500/10 text-[#072b53] dark:text-amber-400">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-[#0f172a]">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="shrink-0 p-2 rounded-lg bg-[#072b53]/10 dark:bg-amber-500/10 text-[#072b53] dark:text-amber-400">
               <Mail className="w-5 h-5" />
             </span>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Email Offer Letter with PDF Attachment
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                Email Offer Letter<span className="hidden sm:inline"> with PDF Attachment</span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 Ref: <strong className="text-slate-800 dark:text-slate-200 font-mono">{letter.refNumber}</strong> &bull; {letter.recipientName}
               </p>
             </div>
@@ -255,14 +255,15 @@ Mark Anthony Ventures`
 
           <button
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Close"
+            className="shrink-0 p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {successResult ? (
             <div className="space-y-4 py-4 text-center">
               <div className="w-14 h-14 mx-auto rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-emerald-600">
@@ -272,11 +273,11 @@ Mark Anthony Ventures`
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Offer Letter PDF Dispatched!
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Sent to <strong className="text-slate-800 dark:text-slate-200">{successResult.sentTo}</strong> with attached PDF: <span className="font-mono text-emerald-600 font-bold">{pdfFileName}</span>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 break-words">
+                  Sent to <strong className="text-slate-800 dark:text-slate-200">{successResult.sentTo}</strong> with attached PDF: <span className="font-mono text-emerald-600 font-bold break-all">{pdfFileName}</span>
                 </p>
                 {successResult.messageId && (
-                  <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                  <p className="text-[11px] text-slate-400 font-mono mt-0.5 break-all">
                     Message-ID: {successResult.messageId}
                   </p>
                 )}
@@ -346,21 +347,22 @@ Mark Anthony Ventures`
               </div>
 
               {/* Attached PDF Indicator */}
-              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs flex items-center justify-between text-emerald-800 dark:text-emerald-300">
-                <div className="flex items-center gap-2">
+              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs flex items-center justify-between gap-2 text-emerald-800 dark:text-emerald-300">
+                <div className="flex items-center gap-2 min-w-0">
                   <Paperclip className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span>
-                    Attached Document: <strong className="font-mono">{pdfFileName}</strong>
+                  <span className="min-w-0 break-all">
+                    <span className="hidden sm:inline">Attached Document: </span>
+                    <strong className="font-mono">{pdfFileName}</strong>
                   </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded text-emerald-800 dark:text-emerald-200">
+                <span className="shrink-0 text-[10px] font-bold uppercase bg-emerald-100 dark:bg-emerald-900/60 px-2 py-0.5 rounded text-emerald-800 dark:text-emerald-200">
                   PDF Format
                 </span>
               </div>
 
               {/* Email Message Body */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1">
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
                     Email Message Content
                   </label>
@@ -407,7 +409,7 @@ Mark Anthony Ventures`
                 </div>
 
                 {previewExpanded && (
-                  <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 gap-2 text-xs">
+                  <div className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <div>
                       <span className="text-slate-400 text-[10px] uppercase font-bold">Role:</span>{' '}
                       <strong className="text-slate-800 dark:text-slate-200">{letter.designation}</strong>
@@ -445,7 +447,7 @@ Mark Anthony Ventures`
               </div>
 
               {/* Audit Notice */}
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between pt-1">
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1">
                 <span>
                   &bull; PDF generated, attached &amp; logged to <strong>SystemAuditLog</strong>
                 </span>
@@ -464,7 +466,7 @@ Mark Anthony Ventures`
 
         {/* Footer */}
         {!successResult && (
-          <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-[#0f172a] flex items-center justify-between shrink-0">
+          <div className="px-4 sm:px-6 py-3 sm:py-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-[#0f172a] flex items-center justify-between gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -479,7 +481,7 @@ Mark Anthony Ventures`
               type="submit"
               form="send-letter-email-form"
               disabled={sending}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-70 transition-all shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] disabled:opacity-70 transition-all shadow-sm cursor-pointer whitespace-nowrap"
             >
               {sending ? (
                 <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
@@ -493,7 +495,12 @@ Mark Anthony Ventures`
                     ? 'Sending email…'
                     : stage === 'verify'
                       ? 'Checking if it was sent…'
-                      : 'Send Official Email with PDF'}
+                      : (
+                        <>
+                          <span className="sm:hidden">Send Email</span>
+                          <span className="hidden sm:inline">Send Official Email with PDF</span>
+                        </>
+                      )}
               </span>
             </button>
           </div>

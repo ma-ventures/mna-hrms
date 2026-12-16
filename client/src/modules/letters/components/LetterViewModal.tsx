@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Mail, CheckCircle2, Download, Check, XCircle, Clock, UserPlus } from 'lucide-react';
 import { LetterDocument } from './LetterDocument';
+import { ScaledA4 } from './ScaledA4';
 import { SendEmailModal } from './SendEmailModal';
 import { lettersApi } from '../letters.api';
 import { notifyError, notifySuccess } from '../../../services/toast';
@@ -46,7 +47,8 @@ export function LetterViewModal({
     }
     const prefix = letter.letterType === 'EXPERIENCE_LETTER' ? 'Experience_Letter' : 'Offer_Letter';
     const filename = `${prefix}_${letter.recipientName.replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
-    await downloadElementAsPdf('printable-letterhead', filename);
+    // Capture the off-screen full-size copy: the on-screen one is scaled down on phones.
+    await downloadElementAsPdf('download-pdf-letterhead', filename);
   };
 
   const handleCandidateResponse = (response: 'ACCEPTED' | 'REJECTED') => {
@@ -71,18 +73,19 @@ export function LetterViewModal({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs">
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl h-[92vh] flex flex-col overflow-hidden">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-slate-900/70 backdrop-blur-xs">
+        <div className="bg-white dark:bg-[#0f172a] sm:rounded-lg border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-5xl h-dvh sm:h-[92vh] flex flex-col overflow-hidden">
           {/* Header bar (Hidden during print) */}
-          <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0f172a] print:hidden">
-            <div className="flex items-center gap-3">
-              <span className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
+          <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0 bg-white dark:bg-[#0f172a] print:hidden">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <span className="hidden sm:inline-flex p-2 rounded-lg bg-emerald-500/10 text-emerald-600 shrink-0">
                 <CheckCircle2 className="w-5 h-5" />
               </span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                    Official Letter: {letter.refNumber}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-all">
+                    <span className="hidden sm:inline">Official Letter: </span>
+                    {letter.refNumber}
                   </h2>
                   <span
                     className={`text-[9px] font-black px-2 py-0.5 rounded-full uppercase border ${
@@ -94,25 +97,34 @@ export function LetterViewModal({
                     {letter.status}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Issued to <strong>{letter.recipientName}</strong> &bull; {letter.recipientEmail}
+                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  Issued to <strong>{letter.recipientName}</strong>
+                  <span className="hidden sm:inline"> &bull; {letter.recipientEmail}</span>
                 </p>
               </div>
+              {/* Close sits beside the title on phones, with the actions on their own row below */}
+              <button
+                onClick={onClose}
+                aria-label="Close"
+                className="md:hidden shrink-0 -mr-1 p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {!isEmailSent && letter.status === 'ISSUED' ? (
                 <button
                   onClick={() => setEmailModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="flex-1 md:flex-none justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
                   title="Send official letter email with attached PDF via SMTP"
                 >
                   <Mail className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
                   <span>Email Candidate</span>
                 </button>
               ) : isEmailSent ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold">
-                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span className="flex-1 md:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold">
+                  <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                   <span>
                     {isAccepted
                       ? 'Accepted by Candidate'
@@ -125,7 +137,7 @@ export function LetterViewModal({
 
               <button
                 onClick={handleDownloadPdf}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-xs cursor-pointer"
+                className="flex-1 md:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-xs cursor-pointer whitespace-nowrap"
                 title="Directly download PDF letter"
               >
                 <Download className="w-4 h-4 text-amber-400" />
@@ -134,27 +146,28 @@ export function LetterViewModal({
 
               <button
                 onClick={onClose}
-                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="Close"
+                className="hidden md:inline-flex p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
           </div>
 
-          {/* Document Body */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-100 dark:bg-slate-950 flex justify-center">
-            <div className="w-full max-w-[820px]">
-              <LetterDocument letter={letter} showWatermark={true} />
-            </div>
+          {/* Document Body: the page keeps its A4 layout and shrinks to fit narrow screens */}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-8 bg-slate-100 dark:bg-slate-950">
+            <ScaledA4>
+              <LetterDocument id="view-letterhead" letter={letter} showWatermark={true} />
+            </ScaledA4>
           </div>
 
           {/* Footer (Hidden during print) */}
-          <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] flex items-center justify-between shrink-0 print:hidden text-xs text-slate-500">
-            <div>
+          <div className="px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0 print:hidden text-xs text-slate-500">
+            <div className="hidden sm:block">
               System Audit Trace: Logged under <strong>{letter.refNumber}</strong>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 w-full sm:w-auto">
               {canRespond && (
                 <>
                   <button
@@ -248,6 +261,15 @@ export function LetterViewModal({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Off-screen full-size A4 copy used for the PDF download, so the file is
+          identical on every screen size. */}
+      <div
+        aria-hidden="true"
+        style={{ position: 'fixed', left: '-9999px', top: 0, width: '794px', pointerEvents: 'none' }}
+      >
+        <LetterDocument id="download-pdf-letterhead" letter={letter} showWatermark={true} />
       </div>
 
       <SendEmailModal
