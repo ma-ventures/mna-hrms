@@ -223,6 +223,23 @@ describe('parseBatchDays', () => {
     expect(rejected).toHaveLength(7);
   });
 
+  it('keeps a cleaned, capped device name and ignores bad ones', () => {
+    const { days, rejected } = parseBatchDays(
+      [
+        { enroll: '475', date: '2026-12-07', times: ['09:35:00'], name: '  adarash\u0000 ' },
+        { enroll: '476', date: '2026-12-07', times: ['09:40:00'], name: 'x'.repeat(80) },
+        { enroll: '477', date: '2026-12-07', times: ['09:45:00'], name: 42 },
+        { enroll: '478', date: '2026-12-07', times: ['09:50:00'], name: '   ' },
+      ],
+      now,
+    );
+    expect(rejected).toEqual([]);
+    expect(days[0].name).toBe('adarash');
+    expect(days[1].name).toHaveLength(60);
+    expect(days[2]).not.toHaveProperty('name');
+    expect(days[3]).not.toHaveProperty('name');
+  });
+
   it('accepts back to the 1st of the previous month, across a year boundary', () => {
     expect(oldestAcceptedDate('2026-12-07')).toBe('2026-11-01');
     expect(oldestAcceptedDate('2027-01-15')).toBe('2026-12-01');

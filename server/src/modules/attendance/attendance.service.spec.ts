@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AttendanceStatus, PunchDirection, PunchSource } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
@@ -11,7 +11,19 @@ import { AttendanceService } from './attendance.service.js';
 describe('AttendanceService', () => {
   let service: AttendanceService;
   let prisma: {
-    user: { findUnique: ReturnType<typeof vi.fn>; findMany: ReturnType<typeof vi.fn> };
+    user: {
+      findUnique: ReturnType<typeof vi.fn>;
+      findMany: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
+    unmappedBiometricDay: {
+      findMany: ReturnType<typeof vi.fn>;
+      upsert: ReturnType<typeof vi.fn>;
+      deleteMany: ReturnType<typeof vi.fn>;
+    };
+    biometricDeviceUser: { findMany: ReturnType<typeof vi.fn>; upsert: ReturnType<typeof vi.fn> };
+    assetAssignment: { updateMany: ReturnType<typeof vi.fn> };
+    officialLetter: { updateMany: ReturnType<typeof vi.fn> };
     attendanceRawLog: {
       create: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
@@ -33,6 +45,7 @@ describe('AttendanceService', () => {
     $transaction: ReturnType<typeof vi.fn>;
   };
   let auditService: { log: ReturnType<typeof vi.fn> };
+  let notifications: { notifyUser: ReturnType<typeof vi.fn>; notifyRoles: ReturnType<typeof vi.fn> };
 
   const salesRep: AuthenticatedUser = {
     id: 'emp-5',
@@ -45,7 +58,15 @@ describe('AttendanceService', () => {
 
   beforeEach(() => {
     prisma = {
-      user: { findUnique: vi.fn(), findMany: vi.fn() },
+      user: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn((args) => args) },
+      unmappedBiometricDay: {
+        findMany: vi.fn().mockResolvedValue([]),
+        upsert: vi.fn((args) => args),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      biometricDeviceUser: { findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn((args) => args) },
+      assetAssignment: { updateMany: vi.fn((args) => args) },
+      officialLetter: { updateMany: vi.fn((args) => args) },
       attendanceRawLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
       attendanceMaster: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn(), update: vi.fn() },
       siteVisit: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
@@ -54,13 +75,14 @@ describe('AttendanceService', () => {
     };
     auditService = { log: vi.fn().mockResolvedValue({}) };
 
+    notifications = {
+      notifyUser: vi.fn().mockResolvedValue(undefined),
+      notifyRoles: vi.fn().mockResolvedValue([]),
+    };
     service = new AttendanceService(
       prisma as unknown as PrismaService,
       auditService as unknown as AuditService,
-      {
-        notifyUser: vi.fn().mockResolvedValue(undefined),
-        notifyRoles: vi.fn().mockResolvedValue([]),
-      } as unknown as NotificationsService,
+      notifications as unknown as NotificationsService,
     );
   });
 
@@ -408,6 +430,103 @@ describe('AttendanceService', () => {
       await expect(edit({ outTime: ist('2026-12-01', '09:00').toISOString() })).rejects.toThrow('after the in time');
       await expect(edit({ inTime: undefined })).rejects.toThrow('in time, an out time');
       await expect(edit({}, { ...hrAdmin, id: 'tl-1', role: AppRole.TEAM_LEADER })).rejects.toThrow('Only HR Admin');
+    });
+  });
+
+  describe('biometric numbers not in HRMS', () => {
+    const hr: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
+
+    beforeEach(() => {
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+    });
+
+    it('holds the punches of an unknown number and tells HR once', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      const res = await service.ingestBiometricDays([
+        { enroll: '475', date: '2026-12-15', times: ['09:20:00', '18:40:00'] },
+      ]);
+
+      expect(res.unmatchedEnrollNos).toEqual(['475']);
+      expect(prisma.attendanceMaster.upsert).not.toHaveBeenCalled();
+      expect(prisma.unmappedBiometricDay.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ create: { enroll: '475', date: '2026-12-15', times: ['09:20:00', '18:40:00'] } }),
+      );
+      expect(notifications.notifyRoles).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyRoles.mock.calls[0][1].title).toContain('475');
+
+      // Already known number: punches still held, no second notification.
+      notifications.notifyRoles.mockClear();
+      prisma.unmappedBiometricDay.findMany.mockResolvedValueOnce([{ enroll: '475' }]);
+      await service.ingestBiometricDays([{ enroll: '475', date: '2026-12-16', times: ['09:10:00'] }]);
+      expect(notifications.notifyRoles).not.toHaveBeenCalled();
+    });
+
+    it('mapping moves the employee to the device number and writes the held days', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ id: 'u-1', employeeId: 'MNA0469', name: 'Ravi', role: 'EMPLOYEE', isArchived: false })
+        .mockResolvedValueOnce(null); // MNA0475 is free
+      prisma.user.findMany
+        .mockResolvedValueOnce([{ id: 'u-1', employeeId: 'MNA0469', name: 'Ravi' }]) // who holds 475: nobody
+        .mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0475' }]); // after the rename
+      prisma.unmappedBiometricDay.findMany.mockResolvedValue([
+        { id: 'h-1', enroll: '475', date: '2026-12-15', times: ['09:20:00', '18:40:00'] },
+      ]);
+
+      const res = await service.mapBiometricToEmployee('475', 'u-1', hr, {});
+
+      expect(res).toMatchObject({ oldEmployeeId: 'MNA0469', employeeId: 'MNA0475', appliedDays: 1 });
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'u-1' }, data: { employeeId: 'MNA0475' } });
+      expect(prisma.assetAssignment.updateMany).toHaveBeenCalledWith({
+        where: { employeeCode: 'MNA0469' },
+        data: { employeeCode: 'MNA0475' },
+      });
+      expect(prisma.attendanceMaster.upsert).toHaveBeenCalledTimes(1);
+      expect(prisma.unmappedBiometricDay.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['h-1'] } } });
+    });
+
+    it('keeps the device name and shows it in the alert and the list', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      prisma.biometricDeviceUser.findMany
+        .mockResolvedValueOnce([]) // nothing stored yet
+        .mockResolvedValue([{ enroll: '475', name: 'adarash' }]);
+
+      await service.ingestBiometricDays([
+        { enroll: '475', date: '2026-12-15', times: ['09:35:00'], name: 'adarash' },
+      ]);
+
+      expect(prisma.biometricDeviceUser.upsert).toHaveBeenCalledWith({
+        where: { enroll: '475' },
+        update: { name: 'adarash' },
+        create: { enroll: '475', name: 'adarash' },
+      });
+      expect(notifications.notifyRoles.mock.calls[0][1].title).toBe('Employee no. MNA0475 (adarash) is not in HRMS');
+
+      prisma.unmappedBiometricDay.findMany
+        .mockResolvedValueOnce([]) // nothing to apply
+        .mockResolvedValueOnce([{ enroll: '475', date: '2026-12-15', times: ['09:35:00'], createdAt: new Date() }]);
+      const list = await service.listUnmappedBiometric();
+      expect(list[0]).toMatchObject({ enroll: '475', suggestedEmployeeId: 'MNA0475', deviceName: 'adarash' });
+    });
+
+    it('does not rewrite a device name that has not changed', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      prisma.biometricDeviceUser.findMany.mockResolvedValue([{ enroll: '469', name: 'mark' }]);
+      await service.ingestBiometricDays([{ enroll: '469', date: '2026-12-15', times: ['09:36:00'], name: 'mark' }]);
+      expect(prisma.biometricDeviceUser.upsert).not.toHaveBeenCalled();
+    });
+
+    it('refuses a number that already belongs to someone else', async () => {
+      prisma.user.findUnique.mockResolvedValueOnce({
+        id: 'u-1', employeeId: 'MNA0469', name: 'Ravi', role: 'EMPLOYEE', isArchived: false,
+      });
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'u-1', employeeId: 'MNA0469', name: 'Ravi' },
+        { id: 'u-2', employeeId: 'MNA0475', name: 'Asha' },
+      ]);
+
+      await expect(service.mapBiometricToEmployee('475', 'u-1', hr, {})).rejects.toThrow(ConflictException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -50,6 +50,16 @@ describe('SettingsService', () => {
     await expect(
       service.updateUserAccess('sa-1', { isArchived: true }, superAdmin, {}),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('should stop an HR Admin from deactivating a Super Admin', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'sa-2', role: AppRole.SUPER_ADMIN });
+    const hrAdmin = { ...superAdmin, id: 'hr-1', role: AppRole.HR_ADMIN };
+
+    await expect(
+      service.updateUserAccess('sa-2', { isArchived: true }, hrAdmin, {}),
+    ).rejects.toThrow(ForbiddenException);
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
   it('should prevent deleting a department that still has employees', async () => {

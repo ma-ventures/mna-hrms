@@ -277,7 +277,8 @@ export class LettersService {
       where: { id },
       include: {
         candidate: true,
-        employee: true,
+        // Only identifying fields: the full row holds salary, bank, PAN and Aadhaar.
+        employee: { select: { id: true, userId: true, jobTitle: true } },
         createdBy: {
           select: {
             id: true,
