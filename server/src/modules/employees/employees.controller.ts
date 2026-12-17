@@ -171,7 +171,7 @@ export class EmployeesController {
     @CurrentUser() actor: AuthenticatedUser,
     @Req() req: Request,
   ) {
-    return this.employeesService.archiveEmployee(id, actor.id, this.extractMeta(req));
+    return this.employeesService.archiveEmployee(id, actor.id, this.extractMeta(req), actor.role);
   }
 
   @Post(':id/documents')

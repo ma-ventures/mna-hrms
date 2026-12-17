@@ -15,6 +15,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import { isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import {
   ApproveOffboardingDto,
   CreateOffboardingDto,
@@ -64,6 +65,13 @@ export class OffboardingService {
 
   private isHrOrAdmin(role?: string) {
     return role === 'SUPER_ADMIN' || role === 'HR_ADMIN' || role === 'HR_COORDINATOR';
+  }
+
+  /** Only a Super Admin may offboard a Super Admin or HR Admin. */
+  private assertCanOffboardTarget(currentUser: AuthenticatedUser, targetRole?: string | null) {
+    if (currentUser.role !== 'SUPER_ADMIN' && isPrivilegedRole(targetRole)) {
+      throw new ForbiddenException('Only a Super Admin can offboard a Super Admin or HR Admin.');
+    }
   }
 
   private addDays(date: Date, days: number): Date {
@@ -235,6 +243,9 @@ export class OffboardingService {
     if (targetEmployee.user.role === Role.SUPER_ADMIN) {
       throw new BadRequestException('Offboarding does not apply to SuperAdmin.');
     }
+    if (targetEmployee.userId !== currentUser.id) {
+      this.assertCanOffboardTarget(currentUser, targetEmployee.user.role);
+    }
 
     const existingActive = await this.prisma.offboardingRequest.findFirst({
       where: {
@@ -368,6 +379,7 @@ Mark Anthony Ventures`,
     if (targetEmployee.userId === currentUser.id) {
       throw new BadRequestException('You cannot terminate your own account.');
     }
+    this.assertCanOffboardTarget(currentUser, targetEmployee.user.role);
 
     const effectiveDate = dto.effectiveDate ? new Date(dto.effectiveDate) : new Date();
     const now = new Date();
@@ -505,6 +517,7 @@ Mark Anthony Ventures`;
     if (!existing) {
       throw new NotFoundException('Offboarding request not found.');
     }
+    this.assertCanOffboardTarget(currentUser, existing.user.role);
     if (
       existing.status === OffboardingStatus.COMPLETED ||
       existing.status === OffboardingStatus.WITHDRAWN
@@ -594,6 +607,21 @@ Mark Anthony Ventures`,
     });
     if (!existing) {
       throw new NotFoundException('Offboarding request not found.');
+    }
+    if (currentUser.role === 'TEAM_LEADER') {
+      // Team leads may only verify returned assets, for their own team members, never for themselves.
+      if (dto.checkpoint !== NocCheckpointType.ASSETS || existing.userId === currentUser.id) {
+        throw new ForbiddenException('Team Leads can only clear asset returns for their team members.');
+      }
+      const [actor, target] = await Promise.all([
+        this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { teamId: true } }),
+        this.prisma.user.findUnique({ where: { id: existing.userId }, select: { teamId: true } }),
+      ]);
+      if (!actor?.teamId || actor.teamId !== target?.teamId) {
+        throw new ForbiddenException('Team Leads can only clear asset returns for their team members.');
+      }
+    } else {
+      this.assertCanOffboardTarget(currentUser, existing.user.role);
     }
     if (
       existing.status !== OffboardingStatus.IN_NOTICE &&
@@ -689,6 +717,7 @@ Mark Anthony Ventures`,
     if (!existing) {
       throw new NotFoundException('Offboarding request not found.');
     }
+    this.assertCanOffboardTarget(currentUser, existing.user.role);
     if (existing.status !== OffboardingStatus.IN_NOTICE) {
       throw new BadRequestException('Only active notice-period requests can be completed.');
     }

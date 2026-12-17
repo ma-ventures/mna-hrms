@@ -453,10 +453,11 @@ Mark Anthony Ventures`;
         dto.departmentId !== undefined ||
         dto.teamId !== undefined ||
         dto.jobTitle !== undefined ||
+        dto.employmentType !== undefined ||
         dto.photoUrl !== undefined)
     ) {
       throw new ForbiddenException(
-        'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, salary, or ID photo',
+        'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, employment type, salary, or ID photo',
       );
     }
 
@@ -588,7 +589,7 @@ Mark Anthony Ventures`;
     return this.sanitizeEmployee(updated, currentUser);
   }
 
-  async archiveEmployee(id: string, actorUserId: string, meta: RequestMeta) {
+  async archiveEmployee(id: string, actorUserId: string, meta: RequestMeta, actorRole?: string) {
     const employee = await this.prisma.employee.findFirst({
       where: { OR: [{ id }, { userId: id }] },
       include: { user: true },
@@ -600,6 +601,10 @@ Mark Anthony Ventures`;
 
     if (employee.userId === actorUserId) {
       throw new ForbiddenException('You cannot archive your own account');
+    }
+
+    if (actorRole !== AppRole.SUPER_ADMIN && isPrivilegedRole(employee.user.role)) {
+      throw new ForbiddenException('Only a Super Admin can archive a Super Admin or HR Admin');
     }
 
     await this.prisma.user.update({

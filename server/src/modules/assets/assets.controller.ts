@@ -14,6 +14,7 @@ import { AssetStatus } from '@prisma/client';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../core/decorators/permissions.decorator.js';
+import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { AssetsService } from './assets.service.js';
@@ -33,6 +34,7 @@ export class AssetsController {
     return this.assetsService.getMyAssets(user.id, user.employeeId);
   }
 
+  @Roles(AppRole.TEAM_LEADER)
   @Get('team')
   @ApiOperation({ summary: 'List assets assigned to members of the Team Lead’s team' })
   getTeamAssets(@CurrentUser() user: AuthenticatedUser) {

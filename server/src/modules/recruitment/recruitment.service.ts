@@ -348,7 +348,7 @@ export class RecruitmentService {
     return list;
   }
 
-  async getCandidateById(id: string, actor?: { role?: string }) {
+  async getCandidateById(id: string, actor?: { id?: string; role?: string; name?: string }) {
     const candidate = await this.prisma.candidate.findUnique({
       where: { id },
       include: {
@@ -361,6 +361,15 @@ export class RecruitmentService {
       throw new NotFoundException(`Candidate with ID ${id} not found.`);
     }
     if (actor?.role === 'TEAM_LEADER') {
+      // A Team Lead only reaches candidates allotted to them, the same rule as their list.
+      const allotted = actor.id
+        ? await this.prisma.candidate.count({
+            where: { id, ...this.allottedToTeamLead({ id: actor.id, name: actor.name }) },
+          })
+        : 0;
+      if (!allotted) {
+        throw new NotFoundException(`Candidate with ID ${id} not found.`);
+      }
       const { confidentialNotes: _hidden, ...rest } = candidate;
       return rest;
     }
@@ -734,7 +743,7 @@ export class RecruitmentService {
   async evaluateRound(
     candidateId: string,
     dto: EvaluateRoundDto,
-    currentActor: { id: string; role: string },
+    currentActor: { id: string; role: string; name?: string },
     meta?: RequestMeta,
   ) {
     if (dto.round === InterviewRoundType.HR_ROUND && currentActor.role === 'TEAM_LEADER') {
@@ -749,7 +758,7 @@ export class RecruitmentService {
     }
 
     const actorUserId = currentActor.id;
-    const candidate = await this.getCandidateById(candidateId);
+    const candidate = await this.getCandidateById(candidateId, currentActor);
 
     // 1. Guard against re-evaluating already finalized candidates
     if (
