@@ -240,6 +240,82 @@ const PANEL_H = usage ? usage.rows + 3 : 0; // + top border, status line, bottom
 let panelOn = false;
 let regionBottom = 0;
 
+// ---------------------------------------------------------------- title banner
+// "ATTENDANCE SYNC" in block letters, pinned above the scrolling logs: big
+// shadowed letters on wide windows (144+ columns), half-height letters on
+// normal ones, one plain line on narrow ones. Only shown with the usage box.
+const GLYPHS = {
+  A: ['.##.', '#..#', '####', '#..#', '#..#'],
+  C: ['.###', '#...', '#...', '#...', '.###'],
+  D: ['###.', '#..#', '#..#', '#..#', '###.'],
+  E: ['####', '#...', '###.', '#...', '####'],
+  N: ['#..#', '##.#', '#.##', '#..#', '#..#'],
+  S: ['.###', '#...', '.##.', '...#', '###.'],
+  T: ['###', '.#.', '.#.', '.#.', '.#.'],
+  Y: ['#.#', '#.#', '.#.', '.#.', '.#.'],
+  ' ': ['..', '..', '..', '..', '..'],
+};
+/** 5 rows of '#'/'.' pixels for the text, one blank pixel between letters. */
+function pixelRows(text) {
+  const rows = ['', '', '', '', ''];
+  [...text].forEach((ch, i) => {
+    const g = GLYPHS[ch] || GLYPHS[' '];
+    for (let r = 0; r < 5; r++) rows[r] += (i ? '.' : '') + g[r];
+  });
+  return rows;
+}
+const BANNER_TEXT = 'ATTENDANCE SYNC';
+const BANNER_PIXELS = pixelRows(BANNER_TEXT);
+const BANNER_PX_W = BANNER_PIXELS[0].length;
+const fg = (n) => `\x1b[38;5;${n}m`;
+
+/** Banner lines for a window `cols` wide (blue at the top fading to pale, like a retro CLI logo). */
+function bannerLines(cols) {
+  const R = '\x1b[0m';
+  const on = (r, c) => BANNER_PIXELS[r]?.[c] === '#';
+  let art;
+  if (cols >= BANNER_PX_W * 2 + 4) {
+    // Wide window: every pixel is two full blocks, with a dark shadow one step down-right.
+    const shades = [33, 39, 75, 111, 153];
+    art = [];
+    for (let r = 0; r < 6; r++) {
+      let line = '  ';
+      for (let x = 0; x < BANNER_PX_W * 2 + 1; x++) {
+        if (x < BANNER_PX_W * 2 && on(r, Math.floor(x / 2))) line += `${fg(shades[r])}█`;
+        else if (x >= 1 && on(r - 1, Math.floor((x - 1) / 2))) line += `${fg(24)}▒`;
+        else line += ' ';
+      }
+      art.push(line + R);
+    }
+  } else if (cols >= BANNER_PX_W + 4) {
+    // Normal window: half blocks, two pixel rows per line.
+    const shades = [39, 111, 189];
+    art = [0, 2, 4].map((r, i) => {
+      let line = `  ${fg(shades[i])}`;
+      for (let c = 0; c < BANNER_PX_W; c++) {
+        const top = on(r, c);
+        const bottom = on(r + 1, c);
+        line += top && bottom ? '█' : top ? '▀' : bottom ? '▄' : ' ';
+      }
+      return line + R;
+    });
+  } else {
+    art = [` \x1b[1m${fg(75)}${BANNER_TEXT}${R}`];
+  }
+  const sub = ` v${VERSION} · ${AGENT_ID} · ${os.hostname()} · biometric → HRMS`;
+  return [...art, `\x1b[90m${sub.slice(0, Math.max(0, cols - 1))}${R}`, `\x1b[90m${'─'.repeat(Math.max(0, cols - 1))}${R}`];
+}
+let bannerH = 0;
+function drawBanner() {
+  if (!bannerH) return;
+  const lines = bannerLines((process.stdout.columns || 100));
+  let seq = '\x1b7';
+  lines.forEach((l, i) => {
+    seq += `\x1b[${i + 1};1H\x1b[2K${l}`;
+  });
+  process.stdout.write(seq + '\x1b8');
+}
+
 /** Cuts a string with colour codes to `n` visible characters and pads it to exactly `n`. */
 function fitAnsi(text, n) {
   let out = '';
@@ -264,15 +340,20 @@ function setupPanel() {
   const wasOn = panelOn;
   panelOn = PANEL_ENABLED && rows >= PANEL_H + 8;
   if (!panelOn) {
+    bannerH = 0;
     if (wasOn) process.stdout.write(`\x1b[r\x1b[${rows};1H`);
     return;
   }
   regionBottom = rows - PANEL_H;
+  // Banner on top only if the logs still get at least 8 rows.
+  const wanted = bannerLines(process.stdout.columns || 100).length;
+  bannerH = regionBottom - wanted >= 8 ? wanted : 0;
   let seq = '';
   for (let r = regionBottom + 1; r <= rows; r++) seq += `\x1b[${r};1H\x1b[2K`;
-  seq += `\x1b[1;${regionBottom}r`; // logs scroll in rows 1..regionBottom
+  seq += `\x1b[${bannerH + 1};${regionBottom}r`; // logs scroll between the banner and the box
   process.stdout.write(seq);
   statusShown = false;
+  drawBanner();
   renderLogView();
 }
 
@@ -314,14 +395,15 @@ function renderLogView() {
   const all = [];
   for (const l of logBuffer) for (const r of wrapRows(l, logWidth())) all.push(r);
   const live = viewOffset === 0;
-  const height = live ? regionBottom - 1 : regionBottom; // live: keep the bottom row free for the next line
+  const logRows = regionBottom - bannerH;
+  const height = live ? logRows - 1 : logRows; // live: keep the bottom row free for the next line
   viewOffset = Math.min(viewOffset, Math.max(0, all.length - height));
   if (viewOffset === 0) unseen = 0;
   const end = all.length - viewOffset;
   const visible = all.slice(Math.max(0, end - height), end);
   let seq = '';
-  for (let i = 0; i < regionBottom; i++) seq += `\x1b[${i + 1};1H\x1b[2K${visible[i] ?? ''}`;
-  seq += `\x1b[${viewOffset === 0 ? visible.length + 1 : regionBottom};1H`;
+  for (let i = 0; i < logRows; i++) seq += `\x1b[${bannerH + i + 1};1H\x1b[2K${visible[i] ?? ''}`;
+  seq += `\x1b[${viewOffset === 0 ? bannerH + visible.length + 1 : regionBottom};1H`;
   process.stdout.write(seq);
   drawPanel();
 }
@@ -340,7 +422,7 @@ function handleScrollInput(raw) {
     else if (m[1] === '65') scrollBy(-3);
   }
   if (wheel) return true;
-  const page = Math.max(1, regionBottom - 2);
+  const page = Math.max(1, regionBottom - bannerH - 2);
   const keys = {
     '\x1b[A': 1, // up
     '\x1b[B': -1, // down
@@ -406,6 +488,7 @@ function preloadHistory() {
 function initPanel() {
   if (!PANEL_ENABLED) return;
   preloadHistory();
+  process.stdout.write('\x1b]0;Attendance Sync\x07'); // window title
   process.stdout.write('\x1b[?1000h\x1b[?1006h'); // report the mouse wheel to us instead of scrolling the window
   setupPanel();
   usage.start();
