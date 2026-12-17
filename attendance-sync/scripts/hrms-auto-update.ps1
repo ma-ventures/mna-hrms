@@ -1,10 +1,13 @@
 <#
-  Keeps the node's HRMS server on the latest `main`.
+  Keeps the node's HRMS server on the latest `main`, or on `saksham` when that
+  branch is ahead of main.
 
   Run by the "HRMS-Auto-Update" scheduled task (SYSTEM, every 30 min). Each run:
-    1. fetches origin/main (the repo is public, so no GitHub login is needed);
+    1. fetches origin/main and origin/saksham (the repo is public, so no GitHub
+       login is needed) and picks saksham only if it already contains all of
+       main; otherwise main, so an out-of-date saksham never rolls the node back;
     2. does nothing if the server is already built from that commit;
-    3. otherwise moves the local `main` branch to origin/main, reinstalls
+    3. otherwise moves the local branch to that commit, reinstalls
        packages if they changed, regenerates Prisma, and rebuilds `dist`;
     4. restarts only the HRMS server (the run-hrms-server.bat loop starts it
        again within 10 s) and waits until it answers on port 3000.
@@ -31,7 +34,8 @@ $LogDir    = 'C:\attendance-sync\logs'
 $Log       = Join-Path $LogDir 'hrms-auto-update.log'
 $StateFile = 'C:\attendance-sync\.hrms-auto-update.json'
 $LockFile  = 'C:\attendance-sync\.hrms-auto-update.lock'
-$Branch    = 'main'
+$MainBranch = 'main'
+$DevBranch  = 'saksham'   # used only when it contains everything in main
 $Port      = 3000
 $UpTimeoutMin = 10
 
@@ -89,9 +93,18 @@ Set-Content -Path $LockFile -Value $PID
 try {
   $state = Load-State
 
-  $f = Invoke-Git fetch --quiet origin $Branch
+  $f = Invoke-Git fetch --quiet origin $MainBranch
   if (-not $f.ok) { Log "Fetch failed, will retry next run: $(Tail $f.out 3)"; exit 0 }
-  $target = (Invoke-Git rev-parse "origin/$Branch").out
+  $Branch = $MainBranch
+  $target = (Invoke-Git rev-parse "origin/$MainBranch").out
+
+  # Prefer the dev branch when it is main plus extra commits (main is its ancestor).
+  $fd = Invoke-Git fetch --quiet origin "+refs/heads/$($DevBranch):refs/remotes/origin/$DevBranch"
+  if ($fd.ok) {
+    $dev = (Invoke-Git rev-parse "origin/$DevBranch").out
+    $contains = Invoke-Git merge-base --is-ancestor $target $dev
+    if ($contains.ok -and $dev -ne $target) { $Branch = $DevBranch; $target = $dev }
+  }
   $short  = $target.Substring(0, 7)
 
   if (-not $Force -and $state.deployed -eq $target) { exit 0 }           # already running this
@@ -101,7 +114,7 @@ try {
   if ($dirty) { Log "Skipped $short`: the repo has local changes:`n$dirty"; exit 0 }
 
   $subject = (Invoke-Git log -1 --format=%s $target).out
-  Log "=== Updating to $short ($subject) ==="
+  Log "=== Updating to $Branch $short ($subject) ==="
 
   # What changed since the build that is running now? Unknown (first run) = rebuild everything.
   $base = $state.deployed
