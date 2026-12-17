@@ -241,9 +241,8 @@ export function LetterViewModal({
               )}
 
               {letter.status === 'ISSUED' &&
-                !isAccepted &&
-                !letter.isEmployeeCreated &&
-                !letter.employeeId &&
+                (letter.letterType === 'EXPERIENCE_LETTER' ||
+                  (!isAccepted && !letter.isEmployeeCreated && !letter.employeeId)) &&
                 onRevoke && (
                   <button
                     onClick={() => onRevoke(letter.id)}
