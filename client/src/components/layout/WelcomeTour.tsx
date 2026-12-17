@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../../modules/auth';
-import { TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
+import { onStepPage, TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
 
 const CARD_WIDTH = 340;
 const CARD_HEIGHT = 220;
@@ -138,12 +138,12 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, f
   const pathRef = useRef(location.pathname);
   pathRef.current = location.pathname;
 
-  const allowed = TOUR_ROLES.includes(role);
+  const allowed = TOUR_ROLES.includes(role); // automatic first sign-in tour only
 
   const start = useCallback((pageOnly: boolean) => {
     const forRole = TOUR_STEPS.filter((s) => tourText(s, role) !== '');
     // Tour button: the steps of the page that is open.
-    const pageSteps = pageOnly ? forRole.filter((s) => s.path === pathRef.current) : [];
+    const pageSteps = pageOnly ? forRole.filter((s) => !!s.path && onStepPage(s.path, pathRef.current)) : [];
     // First sign-in, or a page with no steps: the general steps (no page of their own).
     const list = pageSteps.length > 0 ? pageSteps : forRole.filter((s) => !s.path && (!s.find || s.find()));
     setIsPageTour(pageSteps.length > 0);
@@ -173,7 +173,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, f
   }, [userId, allowed, firstLogin]);
 
   useEffect(() => {
-    if (startSignal > 0 && allowed) start(true);
+    if (startSignal > 0) start(true); // the Tour button works for every role
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startSignal]);
 
@@ -211,7 +211,8 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, f
     }
     let cancelled = false;
     let timer = 0;
-    const changesPage = !!step.path && pathRef.current !== step.path;
+    // A step on a page with a variable part (/employees/:id) is only shown while that page is open.
+    const changesPage = !!step.path && !step.path.includes(':') && !onStepPage(step.path, pathRef.current);
     if (changesPage) navigate(step.path!);
 
     const began = Date.now();
@@ -231,7 +232,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, f
     const look = () => {
       if (cancelled) return;
       if (!step.find) return show(null);
-      const onPage = !step.path || pathRef.current === step.path;
+      const onPage = !step.path || onStepPage(step.path, pathRef.current);
       const el = onPage ? step.find() : null;
       if (el) return show(el);
       if (Date.now() - began < (step.optional ? 2500 : FIND_TIMEOUT_MS)) {
