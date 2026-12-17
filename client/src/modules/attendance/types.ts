@@ -88,6 +88,18 @@ export interface BiometricSyncSummary {
   error?: string;
 }
 
+/** A device enroll number that punched but matches no HRMS employee; its days are held. */
+export interface UnmappedBiometric {
+  enroll: string;
+  /** HRMS ID it maps to: 475 -> MNA0475. */
+  suggestedEmployeeId: string;
+  days: number;
+  firstDate: string;
+  lastDate: string;
+  lastTimes: string[];
+  firstSeenAt: string;
+}
+
 export interface BiometricAgentStatus {
   online: boolean;
   agent: {

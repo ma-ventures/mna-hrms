@@ -6,6 +6,7 @@ import type {
   AttendanceStatus,
   BiometricAgentStatus,
   BiometricSyncSummary,
+  UnmappedBiometric,
   SiteVisitRecord,
 } from './types';
 
@@ -32,6 +33,17 @@ export const attendanceApi = {
     httpClient.post<{ summary: BiometricSyncSummary; status: BiometricAgentStatus }>(
       '/attendance/biometric/sync',
       force ? { force: true } : {},
+    ),
+
+  /** Device numbers not linked to any employee (HR roles). Applies any that now match. */
+  getUnmappedBiometric: () =>
+    httpClient.get<UnmappedBiometric[]>('/attendance/biometric/unmapped', { noCache: true }),
+
+  /** Link a device number to an employee; their HRMS ID becomes the device's. */
+  mapBiometric: (enroll: string, userId: string) =>
+    httpClient.post<{ name: string; oldEmployeeId: string; employeeId: string; appliedDays: number }>(
+      `/attendance/biometric/unmapped/${encodeURIComponent(enroll)}/map`,
+      { userId },
     ),
 
   getMaster: (params?: {

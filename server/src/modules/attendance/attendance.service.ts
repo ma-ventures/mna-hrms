@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -17,6 +18,7 @@ import {
   Role,
 } from '@prisma/client';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
+import { isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { calculateDistanceMeters } from '../../shared/utils/geo.util.js';
 import { currentTeamMemberWhere } from '../../shared/utils/team-member.where.js';
@@ -108,6 +110,16 @@ export function biometricCodeMap(users: Array<{ id: string; employeeId: string |
     offer(numeric, u.id, /^mna\d+$/.test(id) ? 1 : 2);
   }
   return map;
+}
+
+/** Device enroll numbers without leading zeros ("0475" -> "475"). */
+export function canonicalEnroll(enroll: string): string {
+  return String(enroll ?? '').trim().replace(/^0+(?=\d)/, '');
+}
+
+/** HRMS employee ID for a device enroll number: 475 -> MNA0475. */
+export function employeeIdForEnroll(enroll: string): string {
+  return `MNA${canonicalEnroll(enroll).padStart(4, '0')}`;
 }
 
 @Injectable()
@@ -1091,6 +1103,19 @@ export class AttendanceService {
    * reported back, not written.
    */
   async ingestBiometricDays(days: BiometricDay[]) {
+    const res = await this.writeBiometricDays(days);
+    await this.holdUnmappedDays(res.unmatchedDays);
+    // Numbers HR mapped (or employees added) since the last upload pick up their held days.
+    await this.applyHeldBiometricDays();
+    return {
+      upserted: res.upserted,
+      unmatchedEnrollNos: res.unmatchedEnrollNos,
+      people: res.people,
+    };
+  }
+
+  /** Writes the days whose enroll number matches an employee; returns the rest untouched. */
+  private async writeBiometricDays(days: BiometricDay[]) {
     const today = todayInAppTimezone();
     const users = await this.prisma.user.findMany({
       where: { isArchived: false },
@@ -1126,6 +1151,7 @@ export class AttendanceService {
     }
 
     const unmatched = new Set<string>();
+    const unmatchedDays: BiometricDay[] = [];
     const writes: Prisma.PrismaPromise<unknown>[] = [];
     // Who punched today, so the node's console can name them (past days stay anonymous).
     const people: BiometricPerson[] = [];
@@ -1133,6 +1159,7 @@ export class AttendanceService {
       const userId = byCode.get(day.enroll.replace(/^0+/, ''));
       if (!userId) {
         unmatched.add(day.enroll);
+        unmatchedDays.push(day);
         continue;
       }
       const rec = buildDayRecord(day, cutoffByUser.get(userId)!);
@@ -1191,8 +1218,174 @@ export class AttendanceService {
     return {
       upserted: writes.length,
       unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)),
+      unmatchedDays,
       people,
     };
+  }
+
+  /**
+   * Keeps device days nobody in HRMS matches, so nothing is lost: the node marks
+   * them as sent and would not upload them again. HR is told once per new number.
+   */
+  private async holdUnmappedDays(days: BiometricDay[]) {
+    if (!days.length) return;
+    const enrolls = [...new Set(days.map((d) => canonicalEnroll(d.enroll)))];
+    const known = await this.prisma.unmappedBiometricDay.findMany({
+      where: { enroll: { in: enrolls } },
+      select: { enroll: true },
+      distinct: ['enroll'],
+    });
+    const knownSet = new Set(known.map((k) => k.enroll));
+
+    await this.prisma.$transaction(
+      days.map((d) => {
+        const enroll = canonicalEnroll(d.enroll);
+        return this.prisma.unmappedBiometricDay.upsert({
+          where: { enroll_date: { enroll, date: d.date } },
+          update: { times: d.times },
+          create: { enroll, date: d.date, times: d.times },
+        });
+      }),
+    );
+
+    const fresh = enrolls.filter((e) => !knownSet.has(e)).sort((a, b) => Number(a) - Number(b));
+    if (fresh.length) {
+      const list = fresh.join(', ');
+      await this.notificationsService.notifyRoles([Role.SUPER_ADMIN, Role.HR_ADMIN, Role.HR_COORDINATOR], {
+        title: fresh.length === 1 ? `Biometric number ${list} is not in HRMS` : 'Biometric numbers not in HRMS',
+        message: `Device number${fresh.length === 1 ? '' : 's'} ${list} punched in but ${fresh.length === 1 ? 'is' : 'are'} not linked to any employee. Map ${fresh.length === 1 ? 'it' : 'them'} to an employee or add a new employee; the punches are kept until then.`,
+        type: 'BIOMETRIC_UNMAPPED',
+        link: '/attendance?biometric=unmapped',
+      });
+    }
+  }
+
+  /** Writes held days whose number now matches an employee, then forgets them. */
+  async applyHeldBiometricDays(): Promise<{ applied: number }> {
+    const rows = await this.prisma.unmappedBiometricDay.findMany({
+      select: { id: true, enroll: true, date: true, times: true },
+    });
+    if (!rows.length) return { applied: 0 };
+    const res = await this.writeBiometricDays(
+      rows.map((r) => ({ enroll: r.enroll, date: r.date, times: (r.times as string[]) ?? [] })),
+    );
+    const stillUnmatched = new Set(res.unmatchedEnrollNos);
+    const appliedIds = rows.filter((r) => !stillUnmatched.has(r.enroll)).map((r) => r.id);
+    if (appliedIds.length) {
+      await this.prisma.unmappedBiometricDay.deleteMany({ where: { id: { in: appliedIds } } });
+    }
+    return { applied: appliedIds.length };
+  }
+
+  /** Device numbers waiting for HR, with how many days and when they punched. */
+  async listUnmappedBiometric() {
+    await this.applyHeldBiometricDays();
+    const rows = await this.prisma.unmappedBiometricDay.findMany({
+      select: { enroll: true, date: true, times: true, createdAt: true },
+      orderBy: { date: 'asc' },
+    });
+    const byEnroll = new Map<
+      string,
+      { enroll: string; suggestedEmployeeId: string; days: number; firstDate: string; lastDate: string; lastTimes: string[]; firstSeenAt: Date }
+    >();
+    for (const r of rows) {
+      const cur = byEnroll.get(r.enroll);
+      if (!cur) {
+        byEnroll.set(r.enroll, {
+          enroll: r.enroll,
+          suggestedEmployeeId: employeeIdForEnroll(r.enroll),
+          days: 1,
+          firstDate: r.date,
+          lastDate: r.date,
+          lastTimes: (r.times as string[]) ?? [],
+          firstSeenAt: r.createdAt,
+        });
+      } else {
+        cur.days += 1;
+        cur.lastDate = r.date;
+        cur.lastTimes = (r.times as string[]) ?? [];
+        if (r.createdAt < cur.firstSeenAt) cur.firstSeenAt = r.createdAt;
+      }
+    }
+    return [...byEnroll.values()].sort((a, b) => Number(a.enroll) - Number(b.enroll));
+  }
+
+  /**
+   * The biometric number wins: the employee's HRMS ID becomes the one the device
+   * uses (enroll 475 -> MNA0475), copies of the old ID are updated, and the
+   * punches held for that number are written to their attendance.
+   */
+  async mapBiometricToEmployee(
+    enrollRaw: string,
+    targetUserId: string,
+    currentUser: AuthenticatedUser,
+    meta: RequestMeta,
+  ) {
+    const enroll = canonicalEnroll(enrollRaw);
+    if (!/^\d{1,9}$/.test(enroll)) {
+      throw new BadRequestException('Biometric number must be digits only.');
+    }
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, employeeId: true, name: true, role: true, isArchived: true },
+    });
+    if (!target || target.isArchived) {
+      throw new NotFoundException('Employee not found.');
+    }
+    if (currentUser.role !== AppRole.SUPER_ADMIN && isPrivilegedRole(target.role)) {
+      throw new ForbiddenException('Only a Super Admin can change the ID of a Super Admin or HR Admin.');
+    }
+
+    // Who the device number reaches today; it must be nobody, or this employee already.
+    const users = await this.prisma.user.findMany({
+      where: { isArchived: false },
+      select: { id: true, employeeId: true, name: true },
+    });
+    const holderId = biometricCodeMap(users).get(enroll);
+    if (holderId && holderId !== target.id) {
+      const holder = users.find((u) => u.id === holderId);
+      throw new ConflictException(
+        `Biometric number ${enroll} already belongs to ${holder?.name ?? 'another employee'} (${holder?.employeeId ?? ''}). Change their ID first.`,
+      );
+    }
+
+    const newEmployeeId = employeeIdForEnroll(enroll);
+    const oldEmployeeId = target.employeeId;
+    if (oldEmployeeId !== newEmployeeId && !holderId) {
+      const taken = await this.prisma.user.findUnique({
+        where: { employeeId: newEmployeeId },
+        select: { name: true },
+      });
+      if (taken) {
+        throw new ConflictException(`Employee ID ${newEmployeeId} is already used by ${taken.name}.`);
+      }
+      await this.prisma.$transaction([
+        this.prisma.user.update({ where: { id: target.id }, data: { employeeId: newEmployeeId } }),
+        // Plain-text copies of the old ID (asset and letter records match on them).
+        this.prisma.assetAssignment.updateMany({
+          where: { employeeCode: oldEmployeeId },
+          data: { employeeCode: newEmployeeId },
+        }),
+        this.prisma.officialLetter.updateMany({
+          where: { employeeCode: oldEmployeeId },
+          data: { employeeCode: newEmployeeId },
+        }),
+      ]);
+    }
+
+    const { applied } = await this.applyHeldBiometricDays();
+
+    await this.auditService.log({
+      actorUserId: currentUser.id,
+      targetUserId: target.id,
+      actionType: 'BIOMETRIC_NUMBER_MAPPED',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      oldValuePayload: { employeeId: oldEmployeeId },
+      newValuePayload: { employeeId: newEmployeeId, enroll, appliedDays: applied },
+    });
+
+    return { userId: target.id, name: target.name, oldEmployeeId, employeeId: newEmployeeId, appliedDays: applied };
   }
 
   /**

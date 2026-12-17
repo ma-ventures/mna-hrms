@@ -606,6 +606,22 @@ model AttendanceRawLog {
   @@map("attendance_raw_logs")
 }
 
+// Biometric device days whose enroll number matches no HRMS employee yet.
+// Held here until HR maps the number to an employee (or adds a new one),
+// then written to attendance_master and deleted.
+model UnmappedBiometricDay {
+  id        String   @id @default(uuid())
+  enroll    String   @db.VarChar(20)
+  date      String   @db.VarChar(10) // yyyy-MM-dd, device local day
+  times     Json // HH:mm:ss strings, sorted
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([enroll, date])
+  @@index([enroll])
+  @@map("unmapped_biometric_days")
+}
+
 // Field Sales Site Visits (<= 300m GPS geofence)
 model SiteVisit {
   id             String    @id @default(uuid())
