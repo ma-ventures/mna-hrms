@@ -786,10 +786,10 @@ Mark Anthony Ventures`,
     );
 
     await this.notificationsService.notifyUser(updated.userId, {
-      title: 'Notice Period / Last Working Day Updated',
-      message: `Your resignation notice has been updated. Last Working Day: ${this.formatDateDDMMYYYY(updated.lastWorkingDay)}.`,
-      type: 'OFFBOARDING_APPROVED',
-      link: '/offboarding',
+      title: 'Offboarding Completed — 7-Day Letter Access',
+      message: `Your offboarding is complete. You have 7 days to download your official letters from the Official Letters tab.`,
+      type: 'OFFBOARDING_COMPLETED',
+      link: '/official-letters',
     });
 
     return updated;
@@ -847,11 +847,14 @@ Mark Anthony Ventures`,
       },
     });
 
+    const withdrawnByOther = updated.userId !== currentUser.id;
     await this.notificationsService.notifyUser(updated.userId, {
-      title: 'Offboarding Completed — 7-Day Letter Access',
-      message: `Your offboarding is complete. You have 7 days to download your official letters from the Official Letters tab.`,
-      type: 'OFFBOARDING_COMPLETED',
-      link: '/official-letters',
+      title: 'Resignation Withdrawn',
+      message: withdrawnByOther
+        ? `Your resignation request has been withdrawn by HR (${currentUser.name}). You remain an active employee.`
+        : 'You have withdrawn your resignation request. You remain an active employee.',
+      type: 'OFFBOARDING_WITHDRAWN',
+      link: '/offboarding',
     });
 
     return updated;

@@ -297,6 +297,30 @@ export function PayrollManagement() {
     }
   };
 
+  // Shared by the phone cards and the desktop table.
+  const renderSlipActions = (slip: PayslipItem) => (
+    <>
+      <button
+        type="button"
+        onClick={() => setPreviewSlip(slip)}
+        className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+      >
+        Payslip
+      </button>
+      {activeRun?.status === 'DRAFT' && canEditSalaries && (
+        <button
+          type="button"
+          onClick={() => openEditModal(slip)}
+          className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 inline-flex items-center"
+          title="Edit adjustment"
+          aria-label="Edit adjustment"
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header & Controls */}
@@ -315,12 +339,12 @@ export function PayrollManagement() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-[1fr_auto_auto] sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             disabled={loading}
             onClick={() => void loadRuns(activeRun?.id)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="order-last col-span-3 sm:order-none sm:col-span-1 justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -328,7 +352,7 @@ export function PayrollManagement() {
           <SelectDropdown
             value={String(month)}
             onChange={(val) => void handleSelectMonthYear(Number(val), year)}
-            className="w-36"
+            className="w-full sm:w-36 min-w-0"
             options={MONTHS.map((label, idx) => ({ value: String(idx + 1), label }))}
           />
 
@@ -347,10 +371,11 @@ export function PayrollManagement() {
               type="button"
               disabled={busy}
               onClick={() => void handleGenerate()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs disabled:opacity-50"
+              className="whitespace-nowrap justify-center inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs disabled:opacity-50"
             >
               {activeRun ? <RefreshCw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {activeRun ? 'Recalculate Draft' : 'Generate Draft Run'}
+              <span className="sm:hidden">{activeRun ? 'Recalculate' : 'Generate'}</span>
+              <span className="hidden sm:inline">{activeRun ? 'Recalculate Draft' : 'Generate Draft Run'}</span>
             </button>
           )}
         </div>
@@ -371,7 +396,7 @@ export function PayrollManagement() {
       {/* Active Run State Bar & KPIs */}
       {loading ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {[
               'Employees',
               'Total Monthly Gross',
@@ -380,9 +405,9 @@ export function PayrollManagement() {
             ].map((label) => (
               <div
                 key={label}
-                className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs"
+                className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0"
               >
-                <div className="text-xs font-medium text-slate-500">{label}</div>
+                <div className="text-[11px] sm:text-xs font-medium text-slate-500">{label}</div>
                 <div className="mt-2 h-7 w-28 rounded skeleton-shimmer" />
               </div>
             ))}
@@ -410,8 +435,8 @@ export function PayrollManagement() {
       ) : (
         <>
           {/* State Machine & Workflow Actions */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-3">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
                 {MONTHS[activeRun.month - 1]} {activeRun.year} Cycle
               </span>
@@ -422,7 +447,7 @@ export function PayrollManagement() {
               >
                 {activeRun.status}
               </span>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                 <span className={activeRun.status === 'DRAFT' ? 'font-bold text-slate-900' : ''}>
                   1. Draft
                 </span>
@@ -437,7 +462,7 @@ export function PayrollManagement() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
               {activeRun.status === 'DRAFT' && isSuperAdmin && (
                 <button
                   type="button"
@@ -476,12 +501,14 @@ export function PayrollManagement() {
                   {activeRun.isPayslipVisible ? (
                     <>
                       <EyeOff className="w-3.5 h-3.5" />
-                      Hide from Employee Portal
+                      <span className="sm:hidden">Hide from Portal</span>
+                      <span className="hidden sm:inline">Hide from Employee Portal</span>
                     </>
                   ) : (
                     <>
                       <Eye className="w-3.5 h-3.5" />
-                      Release to Employee Portal
+                      <span className="sm:hidden">Release to Portal</span>
+                      <span className="hidden sm:inline">Release to Employee Portal</span>
                     </>
                   )}
                 </button>
@@ -495,50 +522,51 @@ export function PayrollManagement() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download Excel (.xlsx)
+                  <span className="sm:hidden">Excel</span>
+                  <span className="hidden sm:inline">Download Excel (.xlsx)</span>
                 </button>
               )}
             </div>
           </div>
 
           {/* KPI Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
                 <span>Employees</span>
                 <Users className="w-4 h-4 text-slate-400" />
               </div>
-              <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
+              <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 break-words">
                 {activeRun.totalEmployees}
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
                 <span>Total Monthly Gross</span>
                 <IndianRupee className="w-4 h-4 text-slate-400" />
               </div>
-              <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
+              <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 break-words">
                 {formatINR(activeRun.totalGross)}
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
                 <span>Total LOP &amp; Deductions</span>
                 <FileText className="w-4 h-4 text-rose-500" />
               </div>
-              <div className="text-2xl font-extrabold text-rose-600 mt-2">
+              <div className="text-lg sm:text-2xl font-extrabold text-rose-600 mt-1.5 sm:mt-2 break-words">
                 -{formatINR(activeRun.totalDeductions)}
               </div>
             </div>
 
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold">
+            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
                 <span>Total Net Payable</span>
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               </div>
-              <div className="text-2xl font-extrabold text-emerald-700 mt-2">
+              <div className="text-lg sm:text-2xl font-extrabold text-emerald-700 mt-1.5 sm:mt-2 break-words">
                 {formatINR(activeRun.totalNetPay)}
               </div>
             </div>
@@ -555,7 +583,7 @@ export function PayrollManagement() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleGenerate()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold disabled:opacity-50"
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold disabled:opacity-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Recalculate Draft
               </button>
@@ -564,8 +592,8 @@ export function PayrollManagement() {
 
           {/* Payslips Table */}
           <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-3">
-              <div className="relative">
+            <div className="px-3 sm:px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="relative w-full sm:w-auto">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="search"
@@ -576,7 +604,7 @@ export function PayrollManagement() {
                   }}
                   placeholder="Search name, employee ID or role"
                   aria-label="Search payslips"
-                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-64"
+                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-full sm:w-64"
                 />
               </div>
               {payslipQuery.trim() && (
@@ -585,7 +613,84 @@ export function PayrollManagement() {
                 </span>
               )}
             </div>
-            <div className="overflow-x-auto">
+            {/* Phone cards */}
+            <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
+              {filteredPayslips.length === 0 && (
+                <p className="py-8 text-center text-xs text-slate-500">
+                  No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.
+                </p>
+              )}
+              {filteredPayslips
+                .slice((payslipPage - 1) * PAYSLIP_PAGE_SIZE, payslipPage * PAYSLIP_PAGE_SIZE)
+                .map((slip) => (
+                  <div key={slip.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
+                    <div className="p-3 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-bold text-slate-900 dark:text-white">{slip.user.name}</span>
+                          <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                            {slip.user.employeeId}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate">
+                          {slip.user.employee?.jobTitle ?? slip.user.role}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-[10px] font-bold uppercase text-slate-400">Net Pay</div>
+                        <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          {formatINR(slip.netPay)}
+                        </div>
+                      </div>
+                    </div>
+                    <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
+                      <div>
+                        <dt className="text-slate-400">Monthly Gross</dt>
+                        <dd className="font-semibold text-slate-800 dark:text-slate-200">{formatINR(slip.monthlyGross)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">LOP Days</dt>
+                        <dd className="font-semibold text-slate-800 dark:text-slate-200">
+                          {slip.lopDays}d{' '}
+                          <span className="font-normal text-slate-400">
+                            (P:{slip.presentDays} H:{slip.halfDays})
+                          </span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">LOP Deduction</dt>
+                        <dd className="font-semibold text-rose-600 dark:text-rose-400">-{formatINR(slip.lopDeduction)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">Prof. Tax</dt>
+                        <dd className="text-rose-600 dark:text-rose-400">-{formatINR(slip.professionalTax)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">Bonus</dt>
+                        <dd className="font-semibold text-emerald-700 dark:text-emerald-400">+{formatINR(slip.bonus)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400">Other Ded.</dt>
+                        <dd className="text-rose-600 dark:text-rose-400">-{formatINR(slip.otherDeductions)}</dd>
+                      </div>
+                    </dl>
+                    <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-2">
+                      {activeRun.isPayslipVisible ? (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Released
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                          Hidden
+                        </span>
+                      )}
+                      <div className="flex items-center gap-1.5">{renderSlipActions(slip)}</div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
@@ -661,25 +766,7 @@ export function PayrollManagement() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewSlip(slip)}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                        >
-                          Payslip
-                        </button>
-                        {activeRun.status === 'DRAFT' && canEditSalaries && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(slip)}
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 inline-flex items-center"
-                            title="Edit adjustment"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </td>
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">{renderSlipActions(slip)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -697,22 +784,23 @@ export function PayrollManagement() {
 
       {/* Edit Adjustment Modal (DRAFT only) */}
       {editingSlip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200 shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white min-w-0 break-words">
                 Adjust Payslip &bull; {editingSlip.user.name}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditingSlip(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleSaveAdjustment(e)} className="p-6 space-y-4 text-xs">
+            <form onSubmit={(e) => void handleSaveAdjustment(e)} className="p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">LOP Days</label>
                 <input
@@ -754,7 +842,7 @@ export function PayrollManagement() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
                 <button
                   type="button"
                   onClick={() => setEditingSlip(null)}
@@ -777,23 +865,27 @@ export function PayrollManagement() {
 
       {/* Payslip Preview Modal */}
       {previewSlip && activeRun && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
-            <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
-              <div>
-                <h2 className="text-sm font-bold">Mark Anthony Ventures &mdash; Salary Slip</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white sm:rounded-lg border-0 sm:border border-slate-200 shadow-xl w-full max-w-4xl h-dvh sm:h-[90vh] flex flex-col overflow-hidden text-slate-900">
+            <div className="px-3 sm:px-6 py-3 sm:py-3.5 bg-[#072b53] text-white flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold truncate">
+                  <span className="sm:hidden">Salary Slip</span>
+                  <span className="hidden sm:inline">Mark Anthony Ventures &mdash; Salary Slip</span>
+                </h2>
                 <p className="text-[11px] text-slate-200">
                   {MONTHS[previewSlip.month - 1]} {previewSlip.year} &bull; {activeRun.status}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => void downloadPayslipFile(previewSlip)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold"
+                  aria-label="Download payslip"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-1 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download
+                  <span className="hidden sm:inline">Download</span>
                 </button>
                 <button
                   type="button"
@@ -801,15 +893,17 @@ export function PayrollManagement() {
                     const frame = document.getElementById('admin-payslip-frame') as HTMLIFrameElement | null;
                     frame?.contentWindow?.print();
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold"
+                  aria-label="Print payslip"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-1 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  Print
+                  <span className="hidden sm:inline">Print</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewSlip(null)}
-                  className="p-1 rounded hover:bg-white/15"
+                  aria-label="Close preview"
+                  className="p-1.5 rounded hover:bg-white/15"
                 >
                   <X className="w-4 h-4" />
                 </button>

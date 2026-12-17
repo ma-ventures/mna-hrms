@@ -346,7 +346,12 @@ export class LettersService {
   async revokeLetter(id: string, actorUserId?: string, meta?: RequestMeta) {
     const letter = await this.getLetterById(id);
 
-    if (letter.candidateResponse === 'ACCEPTED' || letter.isEmployeeCreated || letter.employeeId) {
+    // Only an offer is locked once accepted or onboarded. Experience letters are
+    // always issued to an employee, so HR can revoke one at any time (e.g. a mistake).
+    if (
+      letter.letterType !== LetterType.EXPERIENCE_LETTER &&
+      (letter.candidateResponse === 'ACCEPTED' || letter.isEmployeeCreated || letter.employeeId)
+    ) {
       throw new BadRequestException(
         'Cannot revoke a letter that has already been accepted or onboarded.',
       );
