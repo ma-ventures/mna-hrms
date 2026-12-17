@@ -103,8 +103,11 @@ export function UnmappedBiometricPanel({
   const pendingMessage = pending
     ? [
         pending.emp.user.employeeId === pending.row.suggestedEmployeeId
-          ? `Device number ${pending.row.enroll} will be linked to ${pending.emp.user.name}.`
-          : `${pending.emp.user.name}'s HRMS ID will change from ${pending.emp.user.employeeId} to ${pending.row.suggestedEmployeeId} to match the biometric device.`,
+          ? `Employee no. ${pending.row.suggestedEmployeeId}${pending.row.deviceName ? ` ("${pending.row.deviceName}" on the device)` : ''} will be linked to ${pending.emp.user.name}.`
+          : `${pending.emp.user.name}'s HRMS ID will change from ${pending.emp.user.employeeId} to ${pending.row.suggestedEmployeeId} to match the biometric device.` +
+            (pending.row.deviceName
+              ? ` The device has this number saved as "${pending.row.deviceName}". Check that this is the same person.`
+              : ''),
         `${pending.row.days} held day${pending.row.days === 1 ? '' : 's'} will be added to their attendance.`,
       ].join(' ')
     : '';
@@ -120,7 +123,7 @@ export function UnmappedBiometricPanel({
         <Fingerprint className="w-4 h-4 mt-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
         <div>
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {rows.length === 1 ? '1 biometric number is' : `${rows.length} biometric numbers are`} not linked to an employee
+            {rows.length === 1 ? '1 employee number from the biometric is' : `${rows.length} employee numbers from the biometric are`} not in HRMS
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
             These people punched on the device but nobody in HRMS has their number. Their punches are kept and are
@@ -134,7 +137,11 @@ export function UnmappedBiometricPanel({
           <div key={row.enroll} className="p-3 text-xs space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span className="font-bold text-slate-900 dark:text-slate-100">Device no. {row.enroll}</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100">Employee no. {row.suggestedEmployeeId}</span>
+                {row.deviceName && (
+                  <span className="font-semibold text-slate-800 dark:text-slate-200"> · {row.deviceName}</span>
+                )}
+                <span className="text-slate-500 dark:text-slate-400"> (biometric {row.enroll})</span>
                 <span className="text-slate-500 dark:text-slate-400">
                   {' '}
                   &bull; {row.days} day(s) &bull; {dayLabel(row.firstDate)}
@@ -195,7 +202,7 @@ export function UnmappedBiometricPanel({
 
       <ConfirmDialog
         isOpen={Boolean(pending)}
-        title={pending ? `Link device number ${pending.row.enroll}?` : ''}
+        title={pending ? `Link employee no. ${pending.row.suggestedEmployeeId}?` : ''}
         message={pendingMessage}
         confirmLabel={pending ? `Link and set ID to ${pending.row.suggestedEmployeeId}` : 'Link'}
         tone="primary"

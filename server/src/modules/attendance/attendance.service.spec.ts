@@ -21,6 +21,7 @@ describe('AttendanceService', () => {
       upsert: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
     };
+    biometricDeviceUser: { findMany: ReturnType<typeof vi.fn>; upsert: ReturnType<typeof vi.fn> };
     assetAssignment: { updateMany: ReturnType<typeof vi.fn> };
     officialLetter: { updateMany: ReturnType<typeof vi.fn> };
     attendanceRawLog: {
@@ -63,6 +64,7 @@ describe('AttendanceService', () => {
         upsert: vi.fn((args) => args),
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
+      biometricDeviceUser: { findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn((args) => args) },
       assetAssignment: { updateMany: vi.fn((args) => args) },
       officialLetter: { updateMany: vi.fn((args) => args) },
       attendanceRawLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
@@ -481,6 +483,37 @@ describe('AttendanceService', () => {
       });
       expect(prisma.attendanceMaster.upsert).toHaveBeenCalledTimes(1);
       expect(prisma.unmappedBiometricDay.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['h-1'] } } });
+    });
+
+    it('keeps the device name and shows it in the alert and the list', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      prisma.biometricDeviceUser.findMany
+        .mockResolvedValueOnce([]) // nothing stored yet
+        .mockResolvedValue([{ enroll: '475', name: 'adarash' }]);
+
+      await service.ingestBiometricDays([
+        { enroll: '475', date: '2026-12-15', times: ['09:35:00'], name: 'adarash' },
+      ]);
+
+      expect(prisma.biometricDeviceUser.upsert).toHaveBeenCalledWith({
+        where: { enroll: '475' },
+        update: { name: 'adarash' },
+        create: { enroll: '475', name: 'adarash' },
+      });
+      expect(notifications.notifyRoles.mock.calls[0][1].title).toBe('Employee no. MNA0475 (adarash) is not in HRMS');
+
+      prisma.unmappedBiometricDay.findMany
+        .mockResolvedValueOnce([]) // nothing to apply
+        .mockResolvedValueOnce([{ enroll: '475', date: '2026-12-15', times: ['09:35:00'], createdAt: new Date() }]);
+      const list = await service.listUnmappedBiometric();
+      expect(list[0]).toMatchObject({ enroll: '475', suggestedEmployeeId: 'MNA0475', deviceName: 'adarash' });
+    });
+
+    it('does not rewrite a device name that has not changed', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      prisma.biometricDeviceUser.findMany.mockResolvedValue([{ enroll: '469', name: 'mark' }]);
+      await service.ingestBiometricDays([{ enroll: '469', date: '2026-12-15', times: ['09:36:00'], name: 'mark' }]);
+      expect(prisma.biometricDeviceUser.upsert).not.toHaveBeenCalled();
     });
 
     it('refuses a number that already belongs to someone else', async () => {

@@ -27,7 +27,7 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import crypto from 'node:crypto';
 import { createUsageMonitor } from './usage-monitor.mjs';
-import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, LOOKBACK_DAYS, readDeviceLogCount, readPunchesFromDevice } from './sync-core.mjs';
+import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, LOOKBACK_DAYS, readDeviceLogCount, readDeviceNames, readPunchesFromDevice } from './sync-core.mjs';
 
 const VERSION = '2.0.0';
 const AGENT_WS_PATH = '/ws/attendance-agent';
@@ -626,13 +626,16 @@ async function doSync(trigger, force, requestedBy) {
         summary.upserted = 0;
         log('OK', 'No new punches - nothing sent to HRMS.');
       } else {
+        syncPhase = 'reading names';
+        await refreshDeviceNames(state, changed, force);
         syncPhase = `uploading ${changed.length} day(s)`;
         const res = await uploadDays(changed, state, records);
         summary.upserted = res.upserted;
         summary.unmatchedEnrollNos = res.unmatchedEnrollNos;
         log('OK', `HRMS saved ${res.upserted} attendance row(s).`);
         if (res.unmatchedEnrollNos.length) {
-          log('WARN', `No HRMS employee for device enroll no(s): ${res.unmatchedEnrollNos.join(', ')} (add them in HRMS, then Full resync).`);
+          const named = res.unmatchedEnrollNos.map((e) => (state.deviceNames?.[e] ? `${e} (${state.deviceNames[e]})` : e));
+          log('WARN', `No HRMS employee for device enroll no(s): ${named.join(', ')} (add them in HRMS, then Full resync).`);
         }
       }
       // Everything up to this count is now in HRMS; later syncs skip the download until it changes.
@@ -674,6 +677,26 @@ async function doSync(trigger, force, requestedBy) {
 }
 
 /**
+ * Keeps state.deviceNames ({ enroll: name } from the device) fresh: re-read
+ * once a day, on a Full resync, or (at most hourly) when a punch comes from a
+ * number we have no name for. Names of users later removed from the device
+ * are kept. Never fails the sync.
+ */
+async function refreshDeviceNames(state, days, force) {
+  const today = localDateDaysAgo(0);
+  const cache = state.deviceNames || {};
+  const missing = days.some((d) => !cache[d.enroll]);
+  const triedRecently = state.deviceNamesTriedAt && Date.now() - Date.parse(state.deviceNamesTriedAt) < 60 * 60 * 1000;
+  if (!force && state.deviceNamesDay === today && !(missing && !triedRecently)) return;
+  state.deviceNamesTriedAt = new Date().toISOString();
+  const names = await readDeviceNames((m) => log('WARN', m));
+  if (!names) return;
+  state.deviceNames = { ...cache, ...names };
+  state.deviceNamesDay = today;
+  log('INFO', `Read ${Object.keys(names).length} name(s) from the device.`);
+}
+
+/**
  * Sends the changed days to HRMS in batches and waits for each to be
  * confirmed. Every confirmed batch is saved to the state file straight away
  * (matched or not, so unchanged days are not re-sent every 15 min; unmatched
@@ -688,7 +711,8 @@ async function uploadDays(days, state, allDays = days) {
   const unmatched = new Set();
   for (let i = 0; i < days.length; i += DAYS_PER_BATCH) {
     const chunk = days.slice(i, i + DAYS_PER_BATCH);
-    const res = await sendBatch(chunk.map(({ enroll, date, times }) => ({ enroll, date, times })));
+    const names = state.deviceNames || {};
+    const res = await sendBatch(chunk.map(({ enroll, date, times }) => ({ enroll, date, times, ...(names[enroll] ? { name: names[enroll] } : {}) })));
     upserted += res.upserted;
     for (const e of res.unmatchedEnrollNos) unmatched.add(e);
     if (res.rejected.length) log('WARN', `HRMS rejected ${res.rejected.length} entr(ies): ${res.rejected.slice(0, 3).join('; ')}`);
@@ -729,7 +753,7 @@ function logPunches(chunk, res, state, allDays) {
     const p = byEnroll.get(d.enroll);
     const who = p
       ? `${p.name || 'Unnamed'} (${p.employeeId || 'enroll ' + d.enroll}${p.department ? ', ' + p.department : ''})`
-      : `Enroll ${d.enroll}${unmatched.has(d.enroll) ? ' (not in HRMS)' : ''}`;
+      : `Enroll ${d.enroll}${state.deviceNames?.[d.enroll] ? ' - ' + state.deviceNames[d.enroll] : ''}${unmatched.has(d.enroll) ? ' (not in HRMS)' : ''}`;
     const before = new Set(state.dayTimes?.[d.key] || []);
     d.times.forEach((t, i) => {
       if (before.has(t)) return;

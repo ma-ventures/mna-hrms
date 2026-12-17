@@ -13,6 +13,8 @@ export interface BiometricDay {
   enroll: string;
   date: string; // yyyy-MM-dd
   times: string[]; // HH:mm:ss, sorted
+  /** Name stored on the device for this number, when the node could read it. */
+  name?: string;
 }
 
 export interface BiometricDayRecord {
@@ -32,6 +34,8 @@ export const INGEST_LIMITS = {
   maxTimesPerDay: 100,
   /** Device enroll numbers are numeric. */
   enrollPattern: /^\d{1,9}$/,
+  /** Device names are short; longer ones are cut. */
+  maxNameLength: 60,
 } as const;
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -96,7 +100,7 @@ export function parseBatchDays(raw: unknown, now = new Date()): ParsedBatch {
       rejected.push('entry is not an object');
       continue;
     }
-    const { enroll, date, times } = item as Record<string, unknown>;
+    const { enroll, date, times, name } = item as Record<string, unknown>;
     const enrollStr = typeof enroll === 'string' ? enroll.trim() : '';
     if (!INGEST_LIMITS.enrollPattern.test(enrollStr)) {
       rejected.push(`bad enroll number "${String(enroll).slice(0, 20)}"`);
@@ -135,7 +139,12 @@ export function parseBatchDays(raw: unknown, now = new Date()): ParsedBatch {
     }
     normalized.sort();
     seen.add(key);
-    days.push({ enroll: enrollStr, date, times: normalized });
+    // Optional and only a label: control characters removed, length capped, bad values ignored.
+    const cleanName =
+      typeof name === 'string'
+        ? name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, INGEST_LIMITS.maxNameLength)
+        : '';
+    days.push({ enroll: enrollStr, date, times: normalized, ...(cleanName ? { name: cleanName } : {}) });
   }
   return { days, rejected };
 }

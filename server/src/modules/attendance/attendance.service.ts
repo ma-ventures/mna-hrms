@@ -1103,6 +1103,7 @@ export class AttendanceService {
    * reported back, not written.
    */
   async ingestBiometricDays(days: BiometricDay[]) {
+    await this.saveDeviceNames(days);
     const res = await this.writeBiometricDays(days);
     await this.holdUnmappedDays(res.unmatchedDays);
     // Numbers HR mapped (or employees added) since the last upload pick up their held days.
@@ -1112,6 +1113,43 @@ export class AttendanceService {
       unmatchedEnrollNos: res.unmatchedEnrollNos,
       people: res.people,
     };
+  }
+
+  /** Remembers the device's name for each number (labels only; never fails the upload). */
+  private async saveDeviceNames(days: BiometricDay[]) {
+    const names = new Map<string, string>();
+    for (const d of days) if (d.name) names.set(canonicalEnroll(d.enroll), d.name);
+    if (!names.size) return;
+    try {
+      const existing = await this.prisma.biometricDeviceUser.findMany({
+        where: { enroll: { in: [...names.keys()] } },
+        select: { enroll: true, name: true },
+      });
+      const same = new Map(existing.map((e) => [e.enroll, e.name]));
+      const changed = [...names].filter(([enroll, name]) => same.get(enroll) !== name);
+      if (!changed.length) return;
+      await this.prisma.$transaction(
+        changed.map(([enroll, name]) =>
+          this.prisma.biometricDeviceUser.upsert({ where: { enroll }, update: { name }, create: { enroll, name } }),
+        ),
+      );
+    } catch (err) {
+      this.logger.warn(`Could not save biometric device names: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
+  /** Device names for these numbers, as { enroll: name }. */
+  private async deviceNamesFor(enrolls: string[]): Promise<Map<string, string>> {
+    if (!enrolls.length) return new Map();
+    try {
+      const rows = await this.prisma.biometricDeviceUser.findMany({
+        where: { enroll: { in: enrolls } },
+        select: { enroll: true, name: true },
+      });
+      return new Map(rows.map((r) => [r.enroll, r.name]));
+    } catch {
+      return new Map();
+    }
   }
 
   /** Writes the days whose enroll number matches an employee; returns the rest untouched. */
@@ -1250,10 +1288,11 @@ export class AttendanceService {
 
     const fresh = enrolls.filter((e) => !knownSet.has(e)).sort((a, b) => Number(a) - Number(b));
     if (fresh.length) {
-      const list = fresh.join(', ');
+      const names = await this.deviceNamesFor(fresh);
+      const list = fresh.map((e) => (names.get(e) ? `${employeeIdForEnroll(e)} (${names.get(e)})` : employeeIdForEnroll(e))).join(', ');
       await this.notificationsService.notifyRoles([Role.SUPER_ADMIN, Role.HR_ADMIN, Role.HR_COORDINATOR], {
-        title: fresh.length === 1 ? `Biometric number ${list} is not in HRMS` : 'Biometric numbers not in HRMS',
-        message: `Device number${fresh.length === 1 ? '' : 's'} ${list} punched in but ${fresh.length === 1 ? 'is' : 'are'} not linked to any employee. Map ${fresh.length === 1 ? 'it' : 'them'} to an employee or add a new employee; the punches are kept until then.`,
+        title: fresh.length === 1 ? `Employee no. ${list} is not in HRMS` : 'Employee numbers not in HRMS',
+        message: `Employee no${fresh.length === 1 ? '.' : 's.'} ${list} punched on the biometric but ${fresh.length === 1 ? 'is' : 'are'} not in HRMS. Link ${fresh.length === 1 ? 'it' : 'them'} to an employee or add a new employee; the punches are kept until then.`,
         type: 'BIOMETRIC_UNMAPPED',
         link: '/attendance?biometric=unmapped',
       });
@@ -1286,7 +1325,7 @@ export class AttendanceService {
     });
     const byEnroll = new Map<
       string,
-      { enroll: string; suggestedEmployeeId: string; days: number; firstDate: string; lastDate: string; lastTimes: string[]; firstSeenAt: Date }
+      { enroll: string; suggestedEmployeeId: string; deviceName: string | null; days: number; firstDate: string; lastDate: string; lastTimes: string[]; firstSeenAt: Date }
     >();
     for (const r of rows) {
       const cur = byEnroll.get(r.enroll);
@@ -1294,6 +1333,7 @@ export class AttendanceService {
         byEnroll.set(r.enroll, {
           enroll: r.enroll,
           suggestedEmployeeId: employeeIdForEnroll(r.enroll),
+          deviceName: null,
           days: 1,
           firstDate: r.date,
           lastDate: r.date,
@@ -1307,6 +1347,8 @@ export class AttendanceService {
         if (r.createdAt < cur.firstSeenAt) cur.firstSeenAt = r.createdAt;
       }
     }
+    const names = await this.deviceNamesFor([...byEnroll.keys()]);
+    for (const row of byEnroll.values()) row.deviceName = names.get(row.enroll) ?? null;
     return [...byEnroll.values()].sort((a, b) => Number(a.enroll) - Number(b.enroll));
   }
 

@@ -622,6 +622,17 @@ model UnmappedBiometricDay {
   @@map("unmapped_biometric_days")
 }
 
+/// Name stored on the biometric device for each enroll number, as read by the
+/// Windows node. Only used to label numbers HR has to link; HRMS names stay
+/// the source of truth for employees.
+model BiometricDeviceUser {
+  enroll    String   @id @db.VarChar(20) // canonical: digits, no leading zeros
+  name      String   @db.VarChar(60)
+  updatedAt DateTime @updatedAt
+
+  @@map("biometric_device_users")
+}
+
 // Field Sales Site Visits (<= 300m GPS geofence)
 model SiteVisit {
   id             String    @id @default(uuid())
