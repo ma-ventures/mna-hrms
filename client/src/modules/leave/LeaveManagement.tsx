@@ -396,6 +396,24 @@ export function LeaveManagement() {
     return requests;
   }, [isEmployeePortalView, canActAsTeamLead, requests, user?.id, user?.role]);
 
+  // Approved salary-cut days this year (LOP + half days; WFH has no cut), the same
+  // rule the server uses for the LOP balance. Own balance in the employee view,
+  // summed over the requests in view for Team Lead / HR.
+  const approvedLopDays = useMemo(() => {
+    if (isEmployeePortalView) {
+      return balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0;
+    }
+    const year = new Date().getUTCFullYear();
+    return visibleRequests
+      .filter(
+        (r) =>
+          r.status === 'APPROVED' &&
+          r.leaveType !== 'WFH' &&
+          new Date(r.startDate).getUTCFullYear() === year,
+      )
+      .reduce((sum, r) => sum + Math.max(0, r.totalDays), 0);
+  }, [isEmployeePortalView, balances, visibleRequests]);
+
   const visibleCalendarItems = useMemo(() => {
     if (isEmployeePortalView) return calendarItems.filter((c) => c.userId === user?.id);
     if (canActAsTeamLead && user?.role === 'TEAM_LEADER') {
@@ -700,10 +718,14 @@ export function LeaveManagement() {
             </div>
             <div className="mt-4">
               <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                {balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  approvedLopDays
+                )}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Approved LOP Days (Salary Deducted)
+                {isEmployeePortalView ? 'Your approved LOP days' : 'Approved LOP days (all staff in view)'} · salary deducted
               </p>
             </div>
           </div>
