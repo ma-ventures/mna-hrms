@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
@@ -133,6 +134,7 @@ export function LeaveManagement() {
   const [calendarItems, setCalendarItems] = useState<LeaveRequest[]>([]);
   const [myProfile, setMyProfile] = useState<EmployeeRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => Promise.all([loadData(), loadHolidays()]));
   const [error, setError] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
@@ -675,11 +677,11 @@ export function LeaveManagement() {
         <div className="flex items-center gap-2.5 w-full sm:w-auto">
           <button
             type="button"
-            disabled={loading}
-            onClick={() => void loadData()}
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
             className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           {canApplyLeave && (

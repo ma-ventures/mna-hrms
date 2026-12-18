@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRefresh } from '../../../components/ui/useRefresh';
 import {
   CalendarClock,
   Calendar as CalendarIcon,
@@ -139,6 +140,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [loading, setLoading] = useState(false);
+  const { refreshing, refresh } = useRefresh(() => load());
   // Only show the loading animation if a fetch takes a moment, so quick
   // background refreshes don't make the calendar flicker.
   const [showLoader, setShowLoader] = useState(false);
@@ -398,8 +400,8 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             {viewBtn('day', Clock, 'Day')}
             {viewBtn('list', ListIcon, 'List')}
           </div>
-          <button type="button" onClick={() => void load()} className="h-9 w-9 shrink-0 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" title="Refresh">
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          <button type="button" disabled={refreshing || loading} onClick={() => void refresh()} className="h-9 w-9 shrink-0 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60" title="Refresh">
+            <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
           </button>
           {canManage && (
             <button type="button" onClick={() => openSchedule()} className="h-9 px-3 sm:px-4 shrink-0 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-2 ml-auto lg:ml-0" title="Schedule interview">

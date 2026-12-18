@@ -5,6 +5,7 @@ import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
 import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -64,6 +65,7 @@ export function EmployeeDirectory() {
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadDirectory());
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
@@ -475,11 +477,11 @@ export function EmployeeDirectory() {
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5">
           <button
             type="button"
-            disabled={loading}
-            onClick={() => void loadDirectory()}
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
             className="justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           {isHrAdminOrSuper && (

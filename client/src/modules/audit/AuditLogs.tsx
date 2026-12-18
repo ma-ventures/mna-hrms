@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { Eye, RefreshCw, ScrollText, Search } from 'lucide-react';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown, type SelectOption } from '../../components/ui/SelectDropdown';
@@ -53,6 +54,7 @@ export function AuditLogs() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AuditLogPage | null>(null);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => load());
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AuditLogItem | null>(null);
   // Only the newest request may update the table; slower, older ones are ignored.
@@ -137,11 +139,11 @@ export function AuditLogs() {
 
         <button
           type="button"
-          disabled={loading}
-          onClick={() => void load()}
+          disabled={refreshing || loading}
+          onClick={() => void refresh()}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
       </div>

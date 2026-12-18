@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -93,6 +94,7 @@ export function OffboardingManagement() {
 
   const [records, setRecords] = useState<OffboardingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadOffboardings());
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<OffboardingStatus | 'ALL'>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -462,12 +464,12 @@ export function OffboardingManagement() {
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           <button
             type="button"
-            disabled={loading}
-            onClick={() => void loadOffboardings()}
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
             title="Refresh Offboarding Records"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           {isHr && (
