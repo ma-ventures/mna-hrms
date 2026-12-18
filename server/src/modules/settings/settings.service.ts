@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import { isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import type { UpdateUserAccessDto } from './dto/update-user-access.dto.js';
 import type { UpsertDesignationDto } from './dto/upsert-designation.dto.js';
 import type { UpsertOrgUnitDto } from './dto/upsert-org-unit.dto.js';
@@ -62,6 +64,10 @@ export class SettingsService {
 
     if (targetUserId === actor.id && (dto.isArchived === true || dto.employmentStatus === 'ARCHIVED')) {
       throw new BadRequestException('You cannot archive your own active account');
+    }
+
+    if (actor.role !== 'SUPER_ADMIN' && isPrivilegedRole(target.role)) {
+      throw new ForbiddenException('Only a Super Admin can change access for a Super Admin or HR Admin');
     }
 
     const updated = await this.prisma.user.update({

@@ -208,6 +208,17 @@ export function EmployeeDirectory() {
     }
   }, [createOpen, form.password, fillUniquePassword]);
 
+  // Opened from Attendance for an unknown biometric number: the new employee's ID
+  // must be the device's (e.g. MNA0475) so their held punches attach to them.
+  useEffect(() => {
+    const employeeId = (location.state as { prefillEmployeeId?: string } | null)?.prefillEmployeeId;
+    if (!employeeId || prefillAppliedRef.current) return;
+    prefillAppliedRef.current = true;
+    setCreateError(null);
+    setForm((prev) => ({ ...prev, employeeId }));
+    setCreateOpen(true);
+  }, [location.state]);
+
   // Pre-fill Add Employee modal once when navigated from an Accepted Offer Letter
   useEffect(() => {
     const prefill = (location.state as any)?.prefillFromLetter;

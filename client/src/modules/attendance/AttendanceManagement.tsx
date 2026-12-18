@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
+import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
 import { Pagination } from '../../components/ui/Pagination';
@@ -126,6 +127,9 @@ export function AttendanceManagement() {
   // Same roles the /attendance/biometric API allows.
   const canBiometricSync =
     user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR';
+  // Linking a device number changes an employee's ID: same roles as editing employees.
+  const canMapBiometric = user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN';
+  const [biometricRefresh, setBiometricRefresh] = useState(0);
   const canReviewReg =
     isHrAdminOrSuper ||
     user?.role === 'HR_COORDINATOR' ||
@@ -379,6 +383,7 @@ export function AttendanceManagement() {
               onSynced={() => {
                 void loadData();
                 void loadDay();
+                setBiometricRefresh((n) => n + 1);
               }}
             />}
           {isHrAdminOrSuper && (
@@ -393,6 +398,18 @@ export function AttendanceManagement() {
           )}
         </div>
       </div>
+
+      {canBiometricSync && (
+        <UnmappedBiometricPanel
+          canMap={canMapBiometric}
+          refreshKey={biometricRefresh}
+          focus={searchParams.get('biometric') === 'unmapped'}
+          onMapped={() => {
+            void loadData();
+            void loadDay();
+          }}
+        />
+      )}
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">

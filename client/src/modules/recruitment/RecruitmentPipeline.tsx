@@ -160,8 +160,6 @@ export function RecruitmentPipeline() {
 
   const loadData = async (silent = false) => {
     try {
-      if (!silent) setLoading(true);
-      setLoadError(null);
       const dateParam = selectedDate === 'ALL' ? undefined : selectedDate;
       const tlParams = isTeamLeader && user
         ? { teamLeaderId: user.id, teamLeaderName: user.name }
@@ -171,17 +169,21 @@ export function RecruitmentPipeline() {
       // whole set at once — paginating to 10 would leave columns half-empty.
       // The List view keeps real pagination.
       const isKanban = viewMode === 'KANBAN';
+      const pageParams = {
+        visitDate: dateParam,
+        ...tlParams,
+        department: selectedDept === 'ALL' ? undefined : selectedDept,
+        status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+        search: searchQuery.trim() || undefined,
+        hideCancelled: true,
+        page: isKanban ? 1 : candidatePage,
+        limit: isKanban ? 100 : CANDIDATE_PAGE_SIZE,
+      };
+      if (!silent) setLoading(true);
+      setLoadError(null);
+
       const [candsRes, statsData] = await Promise.all([
-        recruitmentApi.getCandidatesPage({
-          visitDate: dateParam,
-          ...tlParams,
-          department: selectedDept === 'ALL' ? undefined : selectedDept,
-          status: selectedStatus === 'ALL' ? undefined : selectedStatus,
-          search: searchQuery.trim() || undefined,
-          hideCancelled: true,
-          page: isKanban ? 1 : candidatePage,
-          limit: isKanban ? 100 : CANDIDATE_PAGE_SIZE,
-        }),
+        recruitmentApi.getCandidatesPage(pageParams),
         recruitmentApi.getStats({ visitDate: dateParam, ...tlParams }),
       ]);
       setCandidates(candsRes.data || []);
@@ -378,11 +380,13 @@ export function RecruitmentPipeline() {
     );
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    // Desktop: the page fits the screen and only the board / table / calendar
+    // scrolls inside it. Phones keep normal page scrolling.
+    <div className="space-y-4 sm:space-y-6 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden">
       {/* ====================================================
           TOP EXECUTIVE HEADER & ACTIONS
           ==================================================== */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-4 lg:shrink-0">
         {/* Title on the left; section switch and page actions on the right */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
@@ -406,7 +410,7 @@ export function RecruitmentPipeline() {
           <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto shrink-0">
             {/* Section switch, inline with the page actions */}
             <nav
-              className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto h-10 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
+              className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
               aria-label="Recruitment sections"
             >
               {(
@@ -438,7 +442,7 @@ export function RecruitmentPipeline() {
                 <button
                   type="button"
                   onClick={() => setQrModalOpen(true)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-10 px-3.5 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-9 px-3.5 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   Walk-In QR
@@ -446,33 +450,39 @@ export function RecruitmentPipeline() {
                 <button
                   type="button"
                   onClick={() => setAddModalOpen(true)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-10 px-4 whitespace-nowrap rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-colors shadow-sm cursor-pointer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-9 px-4 whitespace-nowrap rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-colors shadow-sm cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-amber-400" />
                   Register Walk-In
                 </button>
               </>
             )}
+            {/* The tracker has its own refresh, so only show this one on the Candidates tab */}
+            {mainTab !== 'INTERVIEWS' && (
             <button
               type="button"
               disabled={refreshing || loading}
               onClick={() => void refresh()}
               className="h-10 w-10 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+
               title="Refresh recruitment data"
             >
               <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
             </button>
+            )}
           </div>
         </div>
       </div>
 
       {mainTab === 'INTERVIEWS' ? (
-        <InterviewTracker canManage={!isTeamLeader} />
+        <div className="lg:flex-1 lg:min-h-0">
+          <InterviewTracker canManage={!isTeamLeader} />
+        </div>
       ) : (
       <>
 
       {loadError && (
-        <div className="p-4 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div className="lg:shrink-0 p-4 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-xs flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span><strong>Database Connection Notice:</strong> {loadError}</span>
@@ -489,7 +499,7 @@ export function RecruitmentPipeline() {
       {/* ====================================================
           WALK-IN VISIT DATE SELECTOR & ANALYTICS
           ==================================================== */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5 shadow-2xs space-y-4">
+      <div className="lg:shrink-0 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
@@ -650,7 +660,7 @@ export function RecruitmentPipeline() {
       {/* ====================================================
           FILTERS: DEPARTMENT (DIGITAL / SALES), SEARCH & VIEW
           ==================================================== */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-2xs">
+      <div className="lg:shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-2xs">
         <div className="flex-1 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-3">
           {/* Search Box */}
           <div className="relative w-full sm:basis-full lg:basis-auto lg:flex-1 lg:max-w-md">
@@ -730,7 +740,7 @@ export function RecruitmentPipeline() {
       {viewMode === 'KANBAN' ? (
         <>
         {/* Desktop / tablet: horizontal board */}
-        <div className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none">
+        <div className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none lg:flex-1 lg:min-h-0">
           {PIPELINE_COLUMNS.map((colStatus) => {
             const colCands = filteredCandidates.filter((c) => c.status === colStatus);
             const statusConfig = STATUS_CONFIG[colStatus];
@@ -739,7 +749,7 @@ export function RecruitmentPipeline() {
               <div
                 key={colStatus}
                 data-stage={colStatus}
-                className={`w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border shadow-xs p-3 flex flex-col max-h-[75vh] transition-shadow duration-500 ${
+                className={`w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border shadow-xs p-3 flex flex-col max-h-[75vh] lg:max-h-none transition-shadow duration-500 ${
                   focusStage === colStatus
                     ? 'border-amber-400 ring-2 ring-amber-400/60'
                     : 'border-slate-300 dark:border-slate-600'
@@ -847,7 +857,7 @@ export function RecruitmentPipeline() {
         </>
       ) : (
         /* Tabular List View */
-        <div className="animate-fade-in bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
+        <div className="animate-fade-in bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
           {/* Phones: one card per candidate */}
           <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
             {filteredCandidates.length === 0 ? (
@@ -908,9 +918,9 @@ export function RecruitmentPipeline() {
               })
             )}
           </div>
-          <div className="hidden md:block overflow-x-auto">
+          <div className="hidden md:block overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+              <thead className="lg:sticky lg:top-0 lg:z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <tr>
                   <th className="px-5 py-3.5">Candidate</th>
                   <th className="px-5 py-3.5">Dept</th>

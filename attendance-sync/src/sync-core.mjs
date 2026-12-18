@@ -159,6 +159,41 @@ export async function readDeviceLogCount(log = () => {}) {
   }
 }
 
+/**
+ * Names stored on the device, as { enroll: name } (read-names.ps1, ~3 s for
+ * ~70 users). Only used to label punches; failures return null so a sync
+ * never fails because of names.
+ */
+export async function readDeviceNames(log = () => {}) {
+  try {
+    return await withDeviceLock(async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const { stdout } = await runReader(
+            ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'read-names.ps1')],
+            { maxBuffer: 4 * 1024 * 1024, timeout: 60_000, windowsHide: true },
+          );
+          const names = {};
+          for (const line of stdout.split(/\r?\n/)) {
+            const tab = line.indexOf('\t');
+            if (tab <= 0) continue;
+            const enroll = line.slice(0, tab).trim();
+            const name = line.slice(tab + 1).trim();
+            if (/^\d{1,9}$/.test(enroll) && name) names[enroll] = name.slice(0, 60);
+          }
+          return names;
+        } catch (err) {
+          if (err?.code !== EXIT_CONNECT_FAILED || attempt > BUSY_RETRIES) throw err;
+          await new Promise((r) => setTimeout(r, BUSY_RETRY_DELAY_MS));
+        }
+      }
+    });
+  } catch (err) {
+    log(`Could not read names from the device (${String(err?.message || err).split('\n')[0]}); sending punches without names.`);
+    return null;
+  }
+}
+
 async function readOnce(since, log) {
   const { stdout, stderr } = await runReader(
     ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'read-device.ps1'), '-Since', since],
@@ -166,10 +201,20 @@ async function readOnce(since, log) {
   );
   if (stderr.trim()) log(stderr.trim());
   const punches = [];
+  /** Whole-history summary per enroll number, from the STAT lines: { first, last, punches, days }. */
+  const enrollStats = {};
   for (const line of stdout.split(/\r?\n/)) {
-    const [enroll, time] = line.trim().split(',');
+    const parts = line.trim().split(',');
+    if (parts[0] === 'STAT') {
+      const [, enroll, first, last, n, days] = parts;
+      if (enroll) enrollStats[enroll] = { first, last, punches: Number(n) || 0, days: Number(days) || 0 };
+      continue;
+    }
+    const [enroll, time] = parts;
     if (enroll && time) punches.push({ enroll: enroll.trim(), time: time.trim() }); // local IST, no offset
   }
+  // Kept off the array's items so every existing `punches` user is unaffected.
+  punches.enrollStats = enrollStats;
   return punches;
 }
 

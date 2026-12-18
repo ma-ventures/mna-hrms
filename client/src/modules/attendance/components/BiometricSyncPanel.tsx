@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Fingerprint, RefreshCw } from 'lucide-react';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { notifyError, notifyInfo, notifySuccess } from '../../../services/toast';
 import { attendanceApi } from '../attendance.api';
 import type { BiometricAgentStatus, BiometricSyncSummary } from '../types';
@@ -29,6 +30,7 @@ function describe(s: BiometricSyncSummary): string {
 export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
   const [status, setStatus] = useState<BiometricAgentStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [confirmFull, setConfirmFull] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -47,7 +49,6 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
   }, [refresh]);
 
   const runSync = async (force: boolean) => {
-    if (force && !window.confirm('Re-upload all biometric attendance since the 1st of last month, even days that did not change?')) return;
     setSyncing(true);
     notifyInfo(force ? 'Full resync started on the Windows node…' : 'Fetching new punches from the biometric device…');
     try {
@@ -105,12 +106,25 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
       <button
         type="button"
         disabled={!online || busy}
-        onClick={() => void runSync(true)}
+        onClick={() => setConfirmFull(true)}
         title="Re-upload everything since the 1st of last month (use after adding a missing employee)"
         className="px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Full resync
       </button>
+
+      <ConfirmDialog
+        isOpen={confirmFull}
+        title="Full resync from the biometric device?"
+        message="This re-uploads all biometric attendance since the 1st of last month, including days that did not change. Use it after adding or linking a missing employee."
+        confirmLabel="Start full resync"
+        tone="primary"
+        onConfirm={() => {
+          setConfirmFull(false);
+          void runSync(true);
+        }}
+        onCancel={() => setConfirmFull(false)}
+      />
     </div>
   );
 }

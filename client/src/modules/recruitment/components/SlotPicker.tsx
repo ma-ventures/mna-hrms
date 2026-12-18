@@ -20,6 +20,10 @@ export function slotLabel(hhmm: string) {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${suffix}`;
 }
 
+/** Sunday is a holiday: no interviews are booked or moved onto it. */
+export const SUNDAY_MESSAGE = 'Sunday is a holiday. Pick another day for the interview.';
+export const isSunday = (d: Date) => d.getDay() === 0;
+
 /** Interviews that hold their slot (cancelled and no-show ones free it up). */
 const holdsSlot = (i: Interview) => i.status === 'SCHEDULED' || i.status === 'ARRIVED' || i.status === 'DONE';
 
@@ -88,6 +92,14 @@ export function SlotPicker({
   const customOut = custom && value && (toMinutes(value) < 9 * 60 || toMinutes(value) >= 19 * 60);
 
   if (!day) return null;
+
+  if (isSunday(day)) {
+    return (
+      <p className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-[11px] font-semibold text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-300">
+        {SUNDAY_MESSAGE}
+      </p>
+    );
+  }
 
   return (
     <div>

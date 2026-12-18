@@ -65,7 +65,17 @@ export function clampToOfficeHours(d: Date): Date {
   return new Date(d.getTime() + (target - m) * 60_000 - d.getUTCSeconds() * 1000 - d.getUTCMilliseconds());
 }
 
+/** Sunday in India time. The office is closed, so no interviews are booked. */
+export function isIstSunday(d: Date): boolean {
+  return new Date(d.getTime() + IST_OFFSET_MIN * 60_000).getUTCDay() === 0;
+}
+
+const SUNDAY_ERROR = 'Sunday is a holiday. Pick another day for the interview.';
+
 function assertOfficeHours(d: Date) {
+  if (isIstSunday(d)) {
+    throw new BadRequestException(SUNDAY_ERROR);
+  }
   if (!isWithinOfficeHours(d)) {
     throw new BadRequestException('Pick a time between 9:00 am and 7:00 pm.');
   }
@@ -348,7 +358,7 @@ export class RecruitmentService {
     return list;
   }
 
-  async getCandidateById(id: string, actor?: { role?: string }) {
+  async getCandidateById(id: string, actor?: { id?: string; role?: string; name?: string }) {
     const candidate = await this.prisma.candidate.findUnique({
       where: { id },
       include: {
@@ -361,6 +371,15 @@ export class RecruitmentService {
       throw new NotFoundException(`Candidate with ID ${id} not found.`);
     }
     if (actor?.role === 'TEAM_LEADER') {
+      // A Team Lead only reaches candidates allotted to them, the same rule as their list.
+      const allotted = actor.id
+        ? await this.prisma.candidate.count({
+            where: { id, ...this.allottedToTeamLead({ id: actor.id, name: actor.name }) },
+          })
+        : 0;
+      if (!allotted) {
+        throw new NotFoundException(`Candidate with ID ${id} not found.`);
+      }
       const { confidentialNotes: _hidden, ...rest } = candidate;
       return rest;
     }
@@ -450,6 +469,11 @@ export class RecruitmentService {
     }
 
     const visitDate = dto.visitDate ? new Date(dto.visitDate) : new Date();
+    // Someone standing at the desk on a Sunday is still registered; booking a
+    // later Sunday visit is not, because no interviews happen that day.
+    if (isIstSunday(visitDate) && !sameIstDay(visitDate, new Date())) {
+      throw new BadRequestException(SUNDAY_ERROR);
+    }
 
     let finalTeamLeaderId = dto.teamLeaderId;
     let finalTeamLeaderName = dto.teamLeaderName;
@@ -734,7 +758,7 @@ export class RecruitmentService {
   async evaluateRound(
     candidateId: string,
     dto: EvaluateRoundDto,
-    currentActor: { id: string; role: string },
+    currentActor: { id: string; role: string; name?: string },
     meta?: RequestMeta,
   ) {
     if (dto.round === InterviewRoundType.HR_ROUND && currentActor.role === 'TEAM_LEADER') {
@@ -749,7 +773,7 @@ export class RecruitmentService {
     }
 
     const actorUserId = currentActor.id;
-    const candidate = await this.getCandidateById(candidateId);
+    const candidate = await this.getCandidateById(candidateId, currentActor);
 
     // 1. Guard against re-evaluating already finalized candidates
     if (
