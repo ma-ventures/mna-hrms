@@ -31,6 +31,14 @@ export interface RequestMeta {
   userAgent?: string;
 }
 
+/**
+ * The induction is for people in an individual scope: employees and team leads. HR and
+ * Super Admin work at organisation scope, so they are never held on it or shown it.
+ */
+export function takesInduction(role: string): boolean {
+  return role === AppRole.EMPLOYEE || role === AppRole.TEAM_LEADER;
+}
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -191,7 +199,7 @@ export class AuthService {
     const firstLogin = user.lastLoginAt === null;
     // A new joiner starts with the induction: the portal opens only that until
     // the Grand Final Quiz is passed (see inductionPending).
-    if (firstLogin && user.role !== Role.SUPER_ADMIN && !completedOffboarding) {
+    if (firstLogin && takesInduction(user.role) && !completedOffboarding) {
       await this.startInduction(user.id);
     }
 
@@ -419,7 +427,7 @@ export class AuthService {
    * and neither is Super Admin.
    */
   private async loadInductionPending(userId: string, role: AppRole): Promise<boolean> {
-    if (role === AppRole.SUPER_ADMIN) return false;
+    if (!takesInduction(role)) return false;
     try {
       const record = await this.prisma.inductionLearningState.findUnique({
         where: { userId },

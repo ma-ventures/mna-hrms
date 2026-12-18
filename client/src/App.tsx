@@ -22,7 +22,14 @@ import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
 import { afterSignInPath } from './modules/auth/afterSignIn';
-import { startsInInduction } from './modules/onboarding/firstLogin';
+import { startsInInduction, takesInduction } from './modules/onboarding/firstLogin';
+/** The induction opens only for employees and team leads; HR and Super Admin go to the dashboard. */
+function InductionGate({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user && !takesInduction(user.role)) return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -129,7 +136,11 @@ function AppRoutes() {
         <Route
           key={path}
           path={path}
-          element={<ProtectedRoute withLayout={false}>{element}</ProtectedRoute>}
+          element={
+            <ProtectedRoute withLayout={false}>
+              <InductionGate>{element}</InductionGate>
+            </ProtectedRoute>
+          }
         />
       ))}
       <Route

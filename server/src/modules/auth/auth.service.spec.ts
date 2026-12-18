@@ -151,6 +151,23 @@ describe('AuthService', () => {
       expect(result.user.inductionPending).toBe(true);
     });
 
+    it('starts it for a team lead too, but never for HR or Super Admin', async () => {
+      prisma.user.update.mockResolvedValue({});
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { welcomeVideoCompleted: false } });
+      for (const role of [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN]) {
+        prisma.inductionLearningState.upsert.mockClear();
+        prisma.user.findUnique.mockResolvedValue({ ...(await userWith(null)), role });
+        const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+        expect(prisma.inductionLearningState.upsert).not.toHaveBeenCalled();
+        expect(result.user.inductionPending).toBeUndefined();
+      }
+      prisma.inductionLearningState.upsert.mockClear();
+      prisma.user.findUnique.mockResolvedValue({ ...(await userWith(null)), role: Role.TEAM_LEADER });
+      const lead = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(prisma.inductionLearningState.upsert).toHaveBeenCalled();
+      expect(lead.user.inductionPending).toBe(true);
+    });
+
     it('does not start an induction for someone who signed in before', async () => {
       prisma.user.findUnique.mockResolvedValue(await userWith(new Date('2026-12-01T09:00:00Z')));
       prisma.user.update.mockResolvedValue({});
@@ -184,6 +201,11 @@ describe('AuthService', () => {
     it('is cleared once the Grand Final Quiz is passed', async () => {
       prisma.inductionLearningState.findUnique.mockResolvedValue({ state: complete });
       expect((await service.getProfile(profileUser)).inductionPending).toBeUndefined();
+    });
+
+    it('is never set for HR, even with an unfinished induction on record', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { ...complete, chapters: {} } });
+      expect((await service.getProfile({ ...profileUser, role: AppRole.HR_ADMIN })).inductionPending).toBeUndefined();
     });
 
     it('is never set for employees who never started an induction', async () => {
