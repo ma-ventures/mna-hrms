@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AttendanceStatus, PunchDirection, PunchSource } from '@prisma/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -22,6 +22,7 @@ describe('AttendanceService', () => {
       deleteMany: ReturnType<typeof vi.fn>;
     };
     biometricDeviceUser: { findMany: ReturnType<typeof vi.fn>; upsert: ReturnType<typeof vi.fn> };
+    leaveRequest: { findMany: ReturnType<typeof vi.fn> };
     assetAssignment: { updateMany: ReturnType<typeof vi.fn> };
     officialLetter: { updateMany: ReturnType<typeof vi.fn> };
     attendanceRawLog: {
@@ -65,6 +66,7 @@ describe('AttendanceService', () => {
         deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
       },
       biometricDeviceUser: { findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn((args) => args) },
+      leaveRequest: { findMany: vi.fn().mockResolvedValue([]) },
       assetAssignment: { updateMany: vi.fn((args) => args) },
       officialLetter: { updateMany: vi.fn((args) => args) },
       attendanceRawLog: { create: vi.fn(), findMany: vi.fn(), count: vi.fn() },
@@ -437,8 +439,64 @@ describe('AttendanceService', () => {
     const hr: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
 
     beforeEach(() => {
+      // Dates below are December 2026; pin "today" so the 30-day stale rule stays put.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-18T12:00:00+05:30'));
       prisma.attendanceMaster.upsert.mockImplementation((args) => args);
       prisma.$transaction.mockImplementation(async (ops) => ops);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('does not hold or announce a number whose latest punch is over 30 days old', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      const res = await service.ingestBiometricDays([
+        { enroll: '434', date: '2026-11-05', times: ['09:20:00', '18:35:00'] },
+        { enroll: '434', date: '2026-10-01', times: ['09:10:00'] },
+      ]);
+      expect(res.unmatchedEnrollNos).toEqual(['434']);
+      expect(prisma.unmappedBiometricDay.upsert).not.toHaveBeenCalled();
+      expect(notifications.notifyRoles).not.toHaveBeenCalled();
+    });
+
+    it('still holds a number that punched within 30 days, old days included', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      await service.ingestBiometricDays([
+        { enroll: '475', date: '2026-10-01', times: ['09:10:00'] },
+        { enroll: '475', date: '2026-11-20', times: ['09:20:00'] },
+      ]);
+      expect(prisma.unmappedBiometricDay.upsert).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops held numbers with no punch in 30 days, keeps recent ones', async () => {
+      prisma.user.findMany.mockResolvedValue([{ id: 'u-1', employeeId: 'MNA0469' }]);
+      prisma.unmappedBiometricDay.findMany.mockResolvedValueOnce([
+        { id: 'h-1', enroll: '390', date: '2026-11-05', times: ['09:00:00'] },
+        { id: 'h-2', enroll: '415', date: '2026-11-05', times: ['09:00:00'] },
+        { id: 'h-3', enroll: '475', date: '2026-12-10', times: ['09:00:00'] },
+      ]);
+      const res = await service.applyHeldBiometricDays();
+      expect(res.purgedEnrolls).toEqual(['390', '415']);
+      expect(prisma.unmappedBiometricDay.deleteMany).toHaveBeenCalledWith({ where: { enroll: { in: ['390', '415'] } } });
+    });
+
+    it('keeps a stale number when the HRMS user with that ID has WFH', async () => {
+      // MNA0390 is archived (so the number shows as unknown) but has recent approved WFH.
+      prisma.user.findMany.mockImplementation(async (args?: { where?: unknown }) =>
+        args?.where ? [{ id: 'u-1', employeeId: 'MNA0469' }] : [{ id: 'u-1', employeeId: 'MNA0469' }, { id: 'u-9', employeeId: 'MNA0390' }],
+      );
+      prisma.leaveRequest.findMany.mockResolvedValueOnce([{ userId: 'u-9' }]);
+      prisma.unmappedBiometricDay.findMany.mockResolvedValueOnce([
+        { id: 'h-1', enroll: '390', date: '2026-11-05', times: ['09:00:00'] },
+        { id: 'h-2', enroll: '415', date: '2026-11-05', times: ['09:00:00'] },
+      ]);
+      const res = await service.applyHeldBiometricDays();
+      expect(res.purgedEnrolls).toEqual(['415']);
+      expect(prisma.leaveRequest.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ userId: { in: ['u-9'] }, leaveType: 'WFH' }) }),
+      );
     });
 
     it('holds the punches of an unknown number and tells HR once', async () => {
