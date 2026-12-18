@@ -323,6 +323,10 @@ model AttendanceMaster {
   status         AttendanceStatus @default(ABSENT)
   isLate         Boolean          @default(false)
   remarks        String?
+  /// How the biometric verified the first / last punch: FACE, FINGERPRINT, PASSWORD, CARD.
+  /// Null when unknown, entered by HR, or from before this was recorded (2026-12-18).
+  punchInMethod  String?          @db.VarChar(20)
+  punchOutMethod String?          @db.VarChar(20)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 

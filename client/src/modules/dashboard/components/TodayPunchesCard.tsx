@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
+import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
 
 const REFRESH_MS = 5 * 60_000; // the node syncs every 15 min, so this is plenty
 const TZ = 'Asia/Kolkata';
@@ -132,13 +133,19 @@ export function TodayPunchesCard({
                 <LogIn className="w-3 h-3" /> Punch In
               </div>
               <div className="text-lg font-bold text-emerald-900 dark:text-emerald-100">{timeLabel(mine.firstPunchIn)}</div>
-              {mine.isLate && <div className="text-[10px] font-bold text-rose-600 mt-0.5">Late</div>}
+              <div className="flex items-center gap-2 mt-0.5">
+                <PunchMethodBadge method={mine.punchInMethod} variant="label" className="text-emerald-700 dark:text-emerald-300" />
+                {mine.isLate && <span className="text-[10px] font-bold text-rose-600">Late</span>}
+              </div>
             </div>
             <div className="p-3 rounded-lg bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
               <div className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">
                 <LogOut className="w-3 h-3" /> Last Punch Out
               </div>
               <div className="text-lg font-bold text-sky-900 dark:text-sky-100">{timeLabel(mine.lastPunchOut)}</div>
+              {mine.lastPunchOut && (
+                <PunchMethodBadge method={mine.punchOutMethod} variant="label" className="mt-0.5 text-sky-700 dark:text-sky-300" />
+              )}
             </div>
             {total && (
               <div className="col-span-2 p-3 rounded-lg bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
@@ -179,10 +186,14 @@ export function TodayPunchesCard({
               </div>
               <div className="text-right shrink-0 font-mono text-[11px]">
                 <div className="text-emerald-700 dark:text-emerald-400">
+                  <PunchMethodBadge method={r.punchInMethod} className="mr-1" />
                   In {timeLabel(r.firstPunchIn)}
                   {r.isLate && <span className="ml-1 font-sans font-bold text-rose-600">Late</span>}
                 </div>
-                <div className="text-sky-700 dark:text-sky-400">Out {timeLabel(r.lastPunchOut)}</div>
+                <div className="text-sky-700 dark:text-sky-400">
+                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} className="mr-1" />}
+                  Out {timeLabel(r.lastPunchOut)}
+                </div>
               </div>
             </div>
           ))}

@@ -27,7 +27,12 @@ export interface AttendanceMasterRecord {
   status: AttendanceStatus;
   isLate: boolean;
   remarks?: string | null;
+  /** How the biometric verified the first / last punch; null when unknown or entered by HR. */
+  punchInMethod?: PunchMethod | null;
+  punchOutMethod?: PunchMethod | null;
 }
+
+export type PunchMethod = 'FACE' | 'FINGERPRINT' | 'PASSWORD' | 'CARD';
 
 export interface AttendanceRawLog {
   id: string;
