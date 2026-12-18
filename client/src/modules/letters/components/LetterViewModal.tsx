@@ -55,6 +55,17 @@ export function LetterViewModal({
     setResponseConfirm(response);
   };
 
+  /**
+   * Shows the letter as the server now has it, keeping this view open so the next
+   * step appears at once: Accept / Reject after the email, Add to Employee after
+   * an acceptance. The full letter is fetched because a plain update result lacks
+   * isEmployeeCreated and the linked records the view shows.
+   */
+  const refreshLetter = async (fallback: OfficialLetter) => {
+    const fresh = await lettersApi.getLetterById(letter.id).catch(() => null);
+    onUpdated?.(fresh ?? fallback);
+  };
+
   const confirmCandidateResponse = async (remarks?: string) => {
     if (!responseConfirm) return;
     const response = responseConfirm;
@@ -63,7 +74,7 @@ export function LetterViewModal({
       setUpdatingResponse(true);
       const updated = await lettersApi.recordResponse(letter.id, response, remarks);
       notifySuccess(`Letter marked as ${response}.`);
-      onUpdated?.(updated);
+      await refreshLetter({ ...letter, ...updated });
     } catch (err: any) {
       notifyError(err, 'Failed to record response.');
     } finally {
@@ -276,7 +287,9 @@ export function LetterViewModal({
         isOpen={emailModalOpen}
         onClose={() => setEmailModalOpen(false)}
         onSuccess={() => {
-          onUpdated?.();
+          // Passing no letter would close this view (and the email's success
+          // screen inside it); reload it instead so Accept / Reject show.
+          void refreshLetter(letter);
         }}
       />
       <ConfirmDialog

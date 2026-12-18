@@ -23,6 +23,44 @@ export class LettersService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  /**
+   * Highest numeric sequence already used under the prefix (e.g. 19 for
+   * MAV/HR/OL/2026/0019). References whose tail is not a plain number, such as
+   * seeded MAV/HR/OL/2026/DEMO-MNA0471, are ignored: sorting the text would put
+   * them last and restart the sequence at 0001.
+   */
+  private async lastRefSequence(refPrefix: string): Promise<number> {
+    const rows = await this.prisma.officialLetter.findMany({
+      where: { refNumber: { startsWith: refPrefix } },
+      select: { refNumber: true },
+    });
+    return rows.reduce((max, { refNumber }) => {
+      const tail = refNumber.slice(refPrefix.length);
+      return /^\d+$/.test(tail) ? Math.max(max, Number(tail)) : max;
+    }, 0);
+  }
+
+  /**
+   * Runs create with the next free reference number. If another letter took
+   * that number in the meantime (unique constraint), tries the following one.
+   */
+  private async withNextRefNumber<T>(
+    refPrefix: string,
+    create: (refNumber: string) => Promise<T>,
+  ): Promise<T> {
+    let seq = (await this.lastRefSequence(refPrefix)) + 1;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await create(`${refPrefix}${String(seq).padStart(4, '0')}`);
+      } catch (error) {
+        const refTaken =
+          error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+        if (!refTaken || attempt >= 5) throw error;
+        seq += 1;
+      }
+    }
+  }
+
   async createLetter(dto: CreateLetterDto, actorUserId?: string, meta?: RequestMeta) {
     const letterType = dto.letterType || LetterType.OFFER_LETTER;
     const year = new Date().getFullYear();
@@ -37,15 +75,6 @@ export class LettersService {
         ? 'RL'
         : 'IL';
     const refPrefix = `MAV/HR/${prefix}/${year}/`;
-    const latest = await this.prisma.officialLetter.findFirst({
-      where: { refNumber: { startsWith: refPrefix } },
-      orderBy: { refNumber: 'desc' },
-      select: { refNumber: true },
-    });
-    const lastSeq = latest?.refNumber
-      ? Number(latest.refNumber.slice(refPrefix.length)) || 0
-      : 0;
-    const refNumber = `${refPrefix}${String(lastSeq + 1).padStart(4, '0')}`;
 
     // Compute annual/monthly gross salary reciprocity
     let annualGross = dto.annualGrossCtc;
@@ -76,49 +105,51 @@ export class LettersService {
       }
     }
 
-    const letter = await this.prisma.officialLetter.create({
-      data: {
-        refNumber,
-        letterType,
-        status: LetterStatus.ISSUED,
-        recipientName: dto.recipientName.trim(),
-        recipientEmail: dto.recipientEmail.trim().toLowerCase(),
-        recipientPhone: dto.recipientPhone?.trim(),
-        designation: dto.designation.trim(),
-        department: dto.department.trim(),
-        annualGrossCtc: annualGross,
-        monthlyGross: monthlyGross,
-        joiningDate,
-        relievingDate,
-        employeeCode: dto.employeeCode?.trim(),
-        recipientGender: dto.recipientGender?.trim(),
-        workLocation: dto.workLocation || 'Bangalore, Karnataka',
-        reportingManager: dto.reportingManager?.trim() || null,
-        probationMonths: dto.probationMonths ?? 3,
-        noticePeriodProbation: dto.noticePeriodProbation?.trim() || '15 days',
-        noticePeriodConfirmed: dto.noticePeriodConfirmed?.trim() || '30 days',
-        salaryPayoutDate: dto.salaryPayoutDate?.trim() || '7th of every month',
-        validUntil,
-        ceoName: dto.ceoName || 'Mark Anthony Fegradoe',
-        ceoTitle: dto.ceoTitle || 'Founder & Chief Executive Officer',
-        headOfHrName: dto.headOfHrName || 'Shilpa Kumari P',
-        headOfHrTitle: dto.headOfHrTitle || 'Head of Finance and Human Resources',
-        customNotes: dto.customNotes,
-        candidateId: dto.candidateId,
-        employeeId: resolvedEmployeeId,
-        createdById: actorUserId,
-      },
-      include: {
-        candidate: {
-          select: {
-            id: true,
-            fullName: true,
-            appliedRole: true,
-            department: true,
+    const letter = await this.withNextRefNumber(refPrefix, (refNumber) =>
+      this.prisma.officialLetter.create({
+        data: {
+          refNumber,
+          letterType,
+          status: LetterStatus.ISSUED,
+          recipientName: dto.recipientName.trim(),
+          recipientEmail: dto.recipientEmail.trim().toLowerCase(),
+          recipientPhone: dto.recipientPhone?.trim(),
+          designation: dto.designation.trim(),
+          department: dto.department.trim(),
+          annualGrossCtc: annualGross,
+          monthlyGross: monthlyGross,
+          joiningDate,
+          relievingDate,
+          employeeCode: dto.employeeCode?.trim(),
+          recipientGender: dto.recipientGender?.trim(),
+          workLocation: dto.workLocation || 'Bangalore, Karnataka',
+          reportingManager: dto.reportingManager?.trim() || null,
+          probationMonths: dto.probationMonths ?? 3,
+          noticePeriodProbation: dto.noticePeriodProbation?.trim() || '15 days',
+          noticePeriodConfirmed: dto.noticePeriodConfirmed?.trim() || '30 days',
+          salaryPayoutDate: dto.salaryPayoutDate?.trim() || '7th of every month',
+          validUntil,
+          ceoName: dto.ceoName || 'Mark Anthony Fegradoe',
+          ceoTitle: dto.ceoTitle || 'Founder & Chief Executive Officer',
+          headOfHrName: dto.headOfHrName || 'Shilpa Kumari P',
+          headOfHrTitle: dto.headOfHrTitle || 'Head of Finance and Human Resources',
+          customNotes: dto.customNotes,
+          candidateId: dto.candidateId,
+          employeeId: resolvedEmployeeId,
+          createdById: actorUserId,
+        },
+        include: {
+          candidate: {
+            select: {
+              id: true,
+              fullName: true,
+              appliedRole: true,
+              department: true,
+            },
           },
         },
-      },
-    });
+      }),
+    );
 
     // Form System Audit Log (Strictly Append-Only)
     const actor = actorUserId || (await this.resolveFallbackActorId());
@@ -239,7 +270,7 @@ export class LettersService {
         this.prisma.officialLetter.count({ where }),
       ]);
       return {
-        data,
+        data: await this.withEmployeeCreated(data),
         total,
         page,
         limit,
@@ -253,6 +284,17 @@ export class LettersService {
       include,
     });
 
+    return this.withEmployeeCreated(letters);
+  }
+
+  /**
+   * Adds isEmployeeCreated: the letter is linked to an employee, or its
+   * recipient's email already belongs to an active employee. The Letters page
+   * uses it to show Onboarded instead of Add to Employee, in the paged list too.
+   */
+  private async withEmployeeCreated<L extends { employeeId: string | null; recipientEmail: string }>(
+    letters: L[],
+  ): Promise<(L & { isEmployeeCreated: boolean })[]> {
     const emails = Array.from(
       new Set(letters.map((l) => l.recipientEmail.toLowerCase()).filter(Boolean)),
     );

@@ -16,7 +16,8 @@ interface AuthContextValue {
   canSwitchToEmployeeMode: boolean;
   toggleEmployeeMode: () => void;
   hasPermission: (permission: string) => boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Resolves with the signed-in profile (firstLogin is set only on the very first sign-in). */
+  login: (email: string, password: string) => Promise<User>;
   logout: () => void;
   /** Set when the session ended on its own (expired, signed out elsewhere); drives the "session ended" screen. */
   sessionEnded: { reason: SessionEndReason; name?: string } | null;
@@ -141,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setEmployeeMode(false);
       sessionStorage.removeItem('mna_employee_mode');
       localStorage.setItem('mna_user', JSON.stringify(profile));
+      return profile;
     } finally {
       setLoading(false);
     }

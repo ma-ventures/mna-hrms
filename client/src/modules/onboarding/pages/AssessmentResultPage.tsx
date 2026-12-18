@@ -1,10 +1,15 @@
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ClipboardCheck, FileText } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, ClipboardCheck, FileText, PartyPopper } from 'lucide-react';
 import { useChapterLearning } from '../hooks/useInductionLearning';
 import { getNextLearningChapter } from '../data/chapterCatalog';
 import { AssessmentResult } from '../components/assessment/AssessmentResult';
 import { AccessDenied, EmptyState } from '../components/common/States';
 import { buttonStyles } from '../components/ui/Button';
+import { HOME_TOUR_STATE, isJustSubmitted } from '../firstLogin';
+
+/** Seconds the final result stays on screen before the dashboard opens by itself. */
+const AUTO_HOME_SECONDS = 8;
 
 export function AssessmentResultPage() {
   const params = useParams<{ chapterNumber: string }>();
@@ -12,6 +17,26 @@ export function AssessmentResultPage() {
   const navigate = useNavigate();
   const { chapter, assessment, learningChapters, finalAssessment } =
     useChapterLearning(chapterNumber);
+  const location = useLocation();
+
+  // Passing the Grand Final Quiz ends the induction: after a short look at the
+  // score, the dashboard opens and starts its welcome tour. Only right after
+  // submitting — reopening this result later does not move the person on.
+  const autoHome = Boolean(
+    chapter?.kind === 'final_assessment' &&
+      chapter.latestAttempt?.passed &&
+      isJustSubmitted(location.state),
+  );
+  const [secondsLeft, setSecondsLeft] = useState(AUTO_HOME_SECONDS);
+  useEffect(() => {
+    if (!autoHome) return;
+    if (secondsLeft <= 0) {
+      navigate('/dashboard', { replace: true, state: HOME_TOUR_STATE });
+      return;
+    }
+    const timer = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [autoHome, secondsLeft, navigate]);
 
   if (!Number.isFinite(chapterNumber) || !chapter) {
     return (
@@ -75,7 +100,7 @@ export function AssessmentResultPage() {
 
   const goToNext = () => {
     if (isFinal) {
-      navigate('/dashboard');
+      navigate('/dashboard', { replace: autoHome, state: HOME_TOUR_STATE });
       return;
     }
     if (!nextChapter) {
@@ -104,6 +129,25 @@ export function AssessmentResultPage() {
           {isFinal ? 'Final quiz result' : `Chapter ${chapter.chapterNumber} result`}
         </span>
       </div>
+
+      {autoHome && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mx-auto mb-4 flex max-w-3xl flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-100"
+        >
+          <div className="flex items-center gap-2.5">
+            <PartyPopper className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <p className="text-xs font-semibold">
+              Induction complete! Taking you to your dashboard in {secondsLeft}s for a quick tour.
+            </p>
+          </div>
+          <button type="button" onClick={goToNext} className={buttonStyles('primary', 'sm', 'w-fit')}>
+            Go now
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       <AssessmentResult
         attempt={chapter.latestAttempt}

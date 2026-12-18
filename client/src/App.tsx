@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -20,6 +20,8 @@ import { AssetsManagement } from './modules/assets';
 import { AuditLogs } from './modules/audit';
 import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
+import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
+import { afterSignInPath } from './modules/auth/afterSignIn';
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -33,6 +35,12 @@ function ProtectedRoute({
 }) {
   const { user, loading, hasPermission } = useAuth();
   const location = useLocation();
+
+  // A signed-in page has opened: the page saved by the "session ended" screen
+  // has served its purpose (see afterSignInPath).
+  useEffect(() => {
+    if (user) sessionStorage.removeItem(RETURN_TO_KEY);
+  }, [user]);
 
   if (loading) {
     return <LoadingScreen />;
@@ -76,7 +84,7 @@ function ProtectedRoute({
 
 /**
  * Pages only for signed-out people (the login page). Someone already signed in
- * goes to the dashboard instead; `replace` keeps /login out of the history, so
+ * goes where afterSignInPath says (usually the dashboard); `replace` keeps /login out of the history, so
  * Back doesn't bounce them there. They reach /login again only by logging out.
  */
 function GuestOnlyRoute({ children }: { children: ReactNode }) {
@@ -84,7 +92,8 @@ function GuestOnlyRoute({ children }: { children: ReactNode }) {
   if (loading) {
     return <LoadingScreen />;
   }
-  if (user) return <Navigate to="/dashboard" replace />;
+  // Must match the login form's own redirect: both run once the user is set.
+  if (user) return <Navigate to={afterSignInPath(user)} replace />;
   return children;
 }
 

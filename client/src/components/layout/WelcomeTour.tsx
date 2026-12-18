@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../../modules/auth';
 import { onStepPage, TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
+import { wantsHomeTour } from '../../modules/onboarding/firstLogin';
 
 const CARD_WIDTH = 340;
 const CARD_HEIGHT = 220;
@@ -14,6 +15,10 @@ const CLOSE_MS = 180; // matches .tour-closing in index.css
 const MOVE_MS = 340; // matches the spotlight glide in index.css
 
 const storageKey = (userId: string) => `mna_tour_done:${userId}`;
+/** Separate from storageKey: using the Tour button during induction must not use up this tour. */
+const homeTourKey = (userId: string) => `mna_home_tour_done:${userId}`;
+
+type TourMode = 'page' | 'home';
 
 interface Box {
   top: number;
@@ -109,8 +114,6 @@ interface WelcomeTourProps {
   roleTitle: string;
   /** Increase this number to start the tour from the top-bar button. */
   startSignal: number;
-  /** The login said this is the user's very first sign-in. */
-  firstLogin?: boolean;
 }
 
 /**
@@ -119,7 +122,7 @@ interface WelcomeTourProps {
  * button, sign out). After that only the Tour button opens it, and it then
  * explains the page that is open, in a few steps.
  */
-export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, firstLogin }: WelcomeTourProps) {
+export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }: WelcomeTourProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const [steps, setSteps] = useState<TourStep[] | null>(null);
@@ -138,14 +141,23 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, f
   const pathRef = useRef(location.pathname);
   pathRef.current = location.pathname;
 
-  const allowed = TOUR_ROLES.includes(role); // automatic first sign-in tour only
+  const allowed = TOUR_ROLES.includes(role); // automatic tour after the induction only
 
-  const start = useCallback((pageOnly: boolean) => {
+  const start = useCallback((mode: TourMode) => {
     const forRole = TOUR_STEPS.filter((s) => tourText(s, role) !== '');
+    const pageOnly = mode === 'page';
     // Tour button: the steps of the page that is open.
     const pageSteps = pageOnly ? forRole.filter((s) => !!s.path && onStepPage(s.path, pathRef.current)) : [];
     // First sign-in, or a page with no steps: the general steps (no page of their own).
-    const list = pageSteps.length > 0 ? pageSteps : forRole.filter((s) => !s.path && (!s.find || s.find()));
+    const general = (s: TourStep) => !s.path && (!s.find || s.find());
+    // After the induction: the general steps with the home page steps in between
+    // (welcome, menu, the dashboard's parts, then bell, Tour button, sign out).
+    const list =
+      mode === 'home'
+        ? forRole.filter((s) => (s.path ? s.path === '/dashboard' : general(s)))
+        : pageSteps.length > 0
+          ? pageSteps
+          : forRole.filter(general);
     setIsPageTour(pageSteps.length > 0);
     startPath.current = pathRef.current;
     direction.current = 1;
@@ -158,22 +170,32 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal, f
     setSteps(list);
   }, [role]);
 
+  // Opens by itself once, when a new joiner reaches the dashboard after passing
+  // the induction's Grand Final Quiz (the result page sends HOME_TOUR_STATE).
+  const homeTour = location.pathname === '/dashboard' && wantsHomeTour(location.state);
   useEffect(() => {
-    if (!firstLogin || !allowed || window.innerWidth < MIN_SCREEN_WIDTH) return;
-    if (localStorage.getItem(storageKey(userId))) return;
-    // Wait for the page to settle before pointing at things.
+    if (!homeTour) return;
+    const clearFlag = () =>
+      // Drop the flag from history so a reload or Back does not ask again.
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    if (!allowed || window.innerWidth < MIN_SCREEN_WIDTH || localStorage.getItem(homeTourKey(userId))) {
+      clearFlag();
+      return;
+    }
+    // Wait for the dashboard to load its cards before pointing at them.
     const timer = window.setTimeout(() => {
       // Mark it seen as soon as it opens: a reload or closed tab mid-tour
       // must not bring it back.
-      localStorage.setItem(storageKey(userId), '1');
-      start(false);
+      localStorage.setItem(homeTourKey(userId), '1');
+      clearFlag();
+      start('home');
     }, 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, allowed, firstLogin]);
+  }, [homeTour, userId, allowed]);
 
   useEffect(() => {
-    if (startSignal > 0) start(true); // the Tour button works for every role
+    if (startSignal > 0) start('page'); // the Tour button works for every role
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startSignal]);
 

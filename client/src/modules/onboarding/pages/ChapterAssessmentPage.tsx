@@ -5,6 +5,7 @@ import { useChapterLearning } from '../hooks/useInductionLearning';
 import { AssessmentRunner } from '../components/assessment/AssessmentRunner';
 import { AccessDenied, EmptyState } from '../components/common/States';
 import { buttonStyles } from '../components/ui/Button';
+import { JUST_SUBMITTED_STATE } from '../firstLogin';
 
 export function ChapterAssessmentPage() {
   const params = useParams<{ chapterNumber: string }>();
@@ -104,7 +105,7 @@ export function ChapterAssessmentPage() {
         isFinal={isFinal}
         onSubmit={async (answers) => {
           await submitAssessment(chapterNumber, answers);
-          navigate(`/induction/chapters/${chapterNumber}/result`, { replace: true });
+          navigate(`/induction/chapters/${chapterNumber}/result`, { replace: true, state: JUST_SUBMITTED_STATE });
         }}
         onReviewChapter={() =>
           navigate(
