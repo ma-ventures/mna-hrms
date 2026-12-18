@@ -2,6 +2,7 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import {
   CheckCircle2,
   CreditCard,
@@ -73,6 +74,7 @@ export function PayrollManagement() {
   const PAYSLIP_PAGE_SIZE = 10;
   const [payslipQuery, setPayslipQuery] = useState('');
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadRuns(activeRun?.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -342,11 +344,11 @@ export function PayrollManagement() {
         <div className="grid grid-cols-[1fr_auto_auto] sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
           <button
             type="button"
-            disabled={loading}
-            onClick={() => void loadRuns(activeRun?.id)}
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
             className="order-last col-span-3 sm:order-none sm:col-span-1 justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           <SelectDropdown

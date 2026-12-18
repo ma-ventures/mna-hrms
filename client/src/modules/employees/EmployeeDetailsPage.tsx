@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -72,6 +73,7 @@ export function EmployeeDetailsPage() {
   const [qrBadge, setQrBadge] = useState<EmployeeQrBadge | null>(null);
   const [assignedAssets, setAssignedAssets] = useState<AssetAssignment[]>([]);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadEmployee());
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'profile' | 'assets' | 'vault' | 'qr'>('profile');
@@ -335,10 +337,11 @@ export function EmployeeDetailsPage() {
         <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           <button
             type="button"
-            onClick={() => void loadEmployee()}
-            className="whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white dark:bg-[#0f172a] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
+            className="disabled:opacity-60 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white dark:bg-[#0f172a] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
 

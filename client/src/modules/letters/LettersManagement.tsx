@@ -2,6 +2,7 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -44,6 +45,7 @@ export function LettersManagement() {
 
   const [letters, setLetters] = useState<OfficialLetter[]>([]);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadLetters());
   const [searchInput, setSearchInput] = useState('');
   const searchQuery = useDebouncedValue(searchInput);
   const [selectedType, setSelectedType] = useState<LetterType | 'ALL'>('ALL');
@@ -362,11 +364,12 @@ export function LettersManagement() {
         <div className="flex items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => void loadLetters()}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
             title="Refresh Letters"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
 

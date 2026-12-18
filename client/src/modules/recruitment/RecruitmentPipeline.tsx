@@ -1,6 +1,7 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useSearchParams } from 'react-router-dom';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
@@ -124,6 +125,7 @@ export function RecruitmentPipeline() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { refreshing, refresh } = useRefresh(() => loadData());
   const [candidatePage, setCandidatePage] = useState(1);
   const [candidateTotal, setCandidateTotal] = useState(0);
   const CANDIDATE_PAGE_SIZE = 10;
@@ -459,12 +461,13 @@ export function RecruitmentPipeline() {
             {mainTab !== 'INTERVIEWS' && (
             <button
               type="button"
-              disabled={loading}
-              onClick={() => void loadData()}
-              className="h-9 w-9 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+              disabled={refreshing || loading}
+              onClick={() => void refresh()}
+              className="h-10 w-10 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+
               title="Refresh recruitment data"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
             </button>
             )}
           </div>

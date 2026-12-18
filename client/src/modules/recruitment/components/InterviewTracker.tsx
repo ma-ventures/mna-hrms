@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRefresh } from '../../../components/ui/useRefresh';
 import { createPortal } from 'react-dom';
 import {
   CalendarClock,
@@ -139,6 +140,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [interviews, setInterviews] = useState<Interview[]>([]);
   const [loading, setLoading] = useState(false);
+  const { refreshing, refresh } = useRefresh(() => load());
   // Only show the loading animation if a fetch takes a moment, so quick
   // background refreshes don't make the calendar flicker.
   const [showLoader, setShowLoader] = useState(false);
