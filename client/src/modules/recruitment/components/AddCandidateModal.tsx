@@ -2,6 +2,8 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { X, UserPlus, Users } from 'lucide-react';
 import type { CreateCandidatePayload, RecruitmentDepartment, TeamLeaderSummary } from '../types';
 import { recruitmentApi } from '../recruitment.api';
+import { notifyInfo } from '../../../services/toast';
+import { SUNDAY_MESSAGE } from './SlotPicker';
 
 interface AddCandidateModalProps {
   isOpen: boolean;
@@ -71,6 +73,13 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    // No interviews on Sundays. Someone already at the desk today still registers.
+    const [y, mo, d] = visitDate.split('-').map(Number);
+    const visit = new Date(y, mo - 1, d);
+    if (visit.getDay() === 0 && visit.toDateString() !== new Date().toDateString()) {
+      notifyInfo(SUNDAY_MESSAGE);
+      return;
+    }
     setSubmitting(true);
 
     const matchedTl = teamLeaders.find(

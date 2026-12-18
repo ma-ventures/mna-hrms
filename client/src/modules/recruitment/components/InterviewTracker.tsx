@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarClock,
   Calendar as CalendarIcon,
@@ -20,11 +21,10 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
-import { useHoverTip } from '../../../components/charts/Charts';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
-import { notifyError, notifySuccess } from '../../../services/toast';
+import { notifyError, notifyInfo, notifySuccess } from '../../../services/toast';
 import { recruitmentApi } from '../recruitment.api';
-import { SlotPicker, isUsableTime } from './SlotPicker';
+import { SUNDAY_MESSAGE, SlotPicker, isSunday, isUsableTime } from './SlotPicker';
 import type {
   Candidate,
   CandidateStatus,
@@ -200,7 +200,26 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     return { from: from.toISOString(), to: to.toISOString() };
   }, [view, currentDate]);
 
+  // The calendar is drawn only once the dates on screen have their data, so the
+  // day boxes and their interviews appear together; until then a skeleton shows.
+  const rangeKey = `${range.from}|${range.to}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const ready = loadedKey === rangeKey;
+  // Keep the skeleton over the freshly drawn calendar briefly while it fades out.
+  const [fadingSkeleton, setFadingSkeleton] = useState(false);
+  const wasReady = useRef(ready);
+  useEffect(() => {
+    if (ready && !wasReady.current) {
+      setFadingSkeleton(true);
+      const t = window.setTimeout(() => setFadingSkeleton(false), 320);
+      wasReady.current = ready;
+      return () => window.clearTimeout(t);
+    }
+    wasReady.current = ready;
+  }, [ready]);
+
   const load = useCallback(async () => {
+    const key = `${range.from}|${range.to}`;
     setLoading(true);
     try {
       const data = await recruitmentApi.getInterviews({ from: range.from, to: range.to });
@@ -209,6 +228,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       notifyError(err?.message || 'Failed to load interviews.');
       setInterviews([]);
     } finally {
+      setLoadedKey(key);
       setLoading(false);
     }
   }, [range.from, range.to]);
@@ -287,6 +307,10 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       const orig = new Date(dragged.scheduledAt);
       const moved = dragged;
       setDragged(null);
+      if (isSunday(day)) {
+        notifyInfo(SUNDAY_MESSAGE);
+        return;
+      }
       // Confirm before moving, with an optional new time. Left empty, only the
       // day changes and the original time stays. Dropping on an hour row (week /
       // day view) pre-fills that hour. Round and pipeline stage never change.
@@ -342,7 +366,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     <button
       type="button"
       onClick={() => setView(v)}
-      className={`h-8 px-1.5 sm:px-2.5 shrink-0 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+      className={`h-full sm:h-8 px-1.5 sm:px-3 shrink-0 rounded-md text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
         view === v ? 'bg-white dark:bg-slate-950 text-[#072b53] dark:text-amber-300 shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
       }`}
     >
@@ -352,72 +376,74 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
 
   const openSchedule = (day?: Date, hour?: number) => {
     if (!canManage) return;
+    // Clicking an empty Sunday slot: it's a holiday, so explain instead of opening the form.
+    if (day && isSunday(day)) {
+      notifyInfo(SUNDAY_MESSAGE);
+      return;
+    }
     const d = day ?? currentDate;
     setScheduleDefault({ day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, hour });
     setScheduleOpen(true);
   };
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col gap-3 items-start lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-wrap">
-          <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm shrink-0">
-            <CalendarClock className="w-5 h-5" />
-          </span>
-          <h2 className="text-base sm:text-xl font-black tracking-tight text-slate-900 dark:text-white truncate min-w-0">{title}</h2>
-          <div className="flex items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
-            <button type="button" onClick={() => navigate('prev')} className="h-8 w-8 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
+    <div className="space-y-4 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-4">
+      {/* Toolbar: period on the left, view + actions on the right. Every control is h-9. */}
+      <div className="lg:shrink-0 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="inline-flex h-9 min-w-0 items-stretch rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
+            <button type="button" onClick={() => navigate('prev')} aria-label="Previous" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <button type="button" onClick={() => setCurrentDate(new Date())} className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">
-              {view === 'month' ? 'This Month' : view === 'week' ? 'This Week' : 'Today'}
-            </button>
-            <button type="button" onClick={() => navigate('next')} className="h-8 w-8 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <h2 className="min-w-0 sm:min-w-[160px] px-3 flex items-center justify-center text-sm sm:text-base font-black tracking-tight text-slate-900 dark:text-white truncate">{title}</h2>
+            <button type="button" onClick={() => navigate('next')} aria-label="Next" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
               <ChevronRight className="w-4 h-4" />
             </button>
-            <input
-              type="date"
-              aria-label="Jump to date"
-              title="Jump to a date"
-              value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`}
-              onChange={(e) => {
-                if (!e.target.value) return;
-                const [y, m, d] = e.target.value.split('-').map(Number);
-                setCurrentDate(new Date(y, m - 1, d));
-              }}
-              className="h-8 min-w-0 flex-1 sm:flex-none px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
-            />
           </div>
+          <button type="button" onClick={() => setCurrentDate(new Date())} className="h-9 px-3 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">
+            {view === 'month' ? 'This Month' : view === 'week' ? 'This Week' : 'Today'}
+          </button>
+          <input
+            type="date"
+            aria-label="Jump to date"
+            title="Jump to a date"
+            value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              const [y, m, d] = e.target.value.split('-').map(Number);
+              setCurrentDate(new Date(y, m - 1, d));
+            }}
+            className="hidden sm:block h-9 shrink-0 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+          />
         </div>
 
-        <div className="flex items-center gap-2 w-full lg:w-auto">
-          <div className="grid grid-cols-4 sm:flex min-w-0 flex-1 sm:flex-none items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-1">
+        <div className="flex items-center gap-2">
+          <div className="grid grid-cols-4 sm:inline-flex h-9 min-w-0 flex-1 sm:flex-none items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5">
             {viewBtn('month', CalendarIcon, 'Month')}
             {viewBtn('week', Grid3x3, 'Week')}
             {viewBtn('day', Clock, 'Day')}
             {viewBtn('list', ListIcon, 'List')}
           </div>
-          <button type="button" onClick={() => void load()} className="h-9 w-9 shrink-0 grid place-items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" title="Refresh">
+          <button type="button" onClick={() => void load()} className="h-9 w-9 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" title="Refresh">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           {canManage && (
-            <button type="button" onClick={() => openSchedule()} className="h-9 px-3 sm:px-4 shrink-0 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-2 ml-auto lg:ml-0" title="Schedule interview">
+            <button type="button" onClick={() => openSchedule()} className="h-9 px-3 sm:px-4 shrink-0 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-1.5" title="Schedule interview">
               <Plus className="w-4 h-4 text-amber-400" /> <span className="hidden sm:inline">Schedule</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Search + filters */}
-      <div className="flex flex-col lg:flex-row lg:items-center gap-2">
-        <div className="relative flex-1 lg:max-w-sm">
+      {/* Search + filters — same h-9 baseline as the toolbar */}
+      <div className="lg:shrink-0 flex flex-col lg:flex-row lg:items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="relative w-full lg:w-72 shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search name, role, phone…"
-            className="w-full pl-9 pr-8 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]/30"
+            className="w-full h-9 pl-9 pr-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]/30"
           />
           {search && (
             <button type="button" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
@@ -425,7 +451,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
+        <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto -mx-1 px-1 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
@@ -433,7 +459,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
                 key={s}
                 type="button"
                 onClick={() => setStatusFilter((prev) => (on ? prev.filter((x) => x !== s) : [...prev, s]))}
-                className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-semibold border transition-colors ${
                   on ? `${metaFor(s).chip} border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
@@ -442,7 +468,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             );
           })}
         </div>
-        <div className="w-full lg:w-36 shrink-0">
+        <div className="w-full lg:w-36 shrink-0 [&>div>button]:h-9 [&>div>button]:py-0">
           <SelectDropdown
             value={deptFilter}
             onChange={(v) => setDeptFilter(v as 'ALL' | RecruitmentDepartment)}
@@ -452,7 +478,17 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
 
       {/* Views — re-keyed on view/date so the data gently fades in */}
-      <div className="relative" aria-busy={showLoader}>
+      <div className="relative lg:flex-1 lg:min-h-0" aria-busy={!ready || showLoader}>
+      {!ready ? (
+        <CalendarSkeleton view={view} currentDate={currentDate} />
+      ) : (
+      <>
+      {/* Crossfade: the skeleton stays on top for a moment and fades away. */}
+      {fadingSkeleton && (
+        <div className="cal-skeleton-out pointer-events-none absolute inset-0 z-10">
+          <CalendarSkeleton view={view} currentDate={currentDate} />
+        </div>
+      )}
       {showLoader && (
         <>
           <div className="pointer-events-none absolute top-0 inset-x-3 z-20 h-0.5 overflow-hidden rounded-full bg-[#072b53]/10 dark:bg-amber-400/10">
@@ -465,7 +501,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       )}
       <div
         key={`${view}-${currentDate.getFullYear()}-${currentDate.getMonth()}-${currentDate.getDate()}`}
-        className={`animate-fade-in transition-opacity duration-300 ${showLoader ? 'opacity-60' : ''}`}
+        className={`cal-content-in transition-opacity duration-300 lg:h-full ${view === 'list' ? 'lg:overflow-auto' : 'lg:overflow-hidden'} ${showLoader ? 'opacity-60' : ''}`}
       >
       {view === 'month' && (
         <MonthView
@@ -476,17 +512,20 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
           onDragStart={setDragged}
           onDragEnd={() => setDragged(null)}
           onDrop={handleDrop}
+          dragging={!!dragged}
           onDayClick={(day) => setDayAgenda(day)}
         />
       )}
       {view === 'week' && (
-        <WeekView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} onEmptyClick={openSchedule} />
+        <WeekView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} dragging={!!dragged} onEmptyClick={openSchedule} />
       )}
       {view === 'day' && (
-        <DayView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} onEmptyClick={openSchedule} />
+        <DayView currentDate={currentDate} events={events} canManage={canManage} onEventClick={setDetail} onDragStart={setDragged} onDragEnd={() => setDragged(null)} onDrop={handleDrop} dragging={!!dragged} onEmptyClick={openSchedule} />
       )}
       {view === 'list' && <ListView events={events} onEventClick={setDetail} />}
       </div>
+      </>
+      )}
       </div>
 
       {scheduleOpen && scheduleDefault && (
@@ -755,26 +794,29 @@ function EventChip({
   onDragStart,
   onDragEnd,
   compact,
+  tight,
 }: {
   ev: Ev;
   canManage: boolean;
   onClick: (i: Interview) => void;
   onDragStart: (i: Interview) => void;
   onDragEnd: () => void;
+  /** Month view on desktop: shorter line so 3 interviews + "+N more" fit a day. */
+  tight?: boolean;
+
   compact?: boolean;
 }) {
   const m = displayMeta(ev);
   const early = /^arrived early/i.test(ev.notes ?? '');
   const canDrag = canManage && canReschedule(ev);
-  const tip = useHoverTip({ light: true });
-  const showTip = (e: React.MouseEvent) => tip.show(e, <InterviewHoverCard ev={ev} canManage={canManage} />);
+  const tip = useSideCard();
+  const showTip = (e: React.MouseEvent<HTMLElement>) => tip.show(e.currentTarget, <InterviewHoverCard ev={ev} canManage={canManage} />);
   return (
     <>
-    {tip.tooltip}
+    {tip.card}
     <div
       draggable={canDrag}
       onMouseEnter={showTip}
-      onMouseMove={showTip}
       onMouseLeave={tip.hide}
       onDragStart={() => {
         tip.hide();
@@ -788,7 +830,7 @@ function EventChip({
       }}
       // Empty title keeps the day box's own tooltip from showing over the card.
       title=""
-      className={`group/chip ${canDrag ? 'cursor-grab active:cursor-grabbing active:opacity-70' : 'cursor-pointer'} flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${m.bar} ${m.fg} hover:brightness-95 dark:hover:brightness-125 transition`}
+      className={`group/chip ${canDrag ? 'cursor-grab active:cursor-grabbing active:opacity-70' : 'cursor-pointer'} flex items-center gap-1 rounded px-1.5 py-0.5 ${tight ? 'lg:py-0 lg:leading-[18px]' : ''} text-[11px] font-semibold ${m.bar} ${m.fg} hover:brightness-95 dark:hover:brightness-125 transition`}
     >
       <span className="truncate min-w-0 flex-1">
         {early && <span title="Arrived early">⏱ </span>}
@@ -807,6 +849,155 @@ function EventChip({
 // Month view
 // ---------------------------------------------------------------------------
 
+/**
+ * Interview details card that opens beside the hovered chip, never on top of
+ * it or the chips above and below. It waits a moment so moving the mouse
+ * across a busy day doesn't flash cards, and stays put while the mouse rests.
+ */
+const SIDE_CARD_DELAY_MS = 450;
+const SIDE_CARD_WIDTH = 280;
+function useSideCard() {
+  const [card, setCard] = useState<{ rect: DOMRect; content: React.ReactNode } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setCard(null);
+  };
+  const show = (el: HTMLElement, content: React.ReactNode) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCard({ rect: el.getBoundingClientRect(), content }), SIDE_CARD_DELAY_MS);
+  };
+  let node: React.ReactNode = null;
+  if (card && typeof document !== 'undefined') {
+    const gap = 10;
+    const { rect } = card;
+    // Right of the chip; on the left when there isn't room on the right.
+    const onRight = rect.right + gap + SIDE_CARD_WIDTH <= window.innerWidth - 8;
+    // Anchored by its near edge, so a narrow card still sits right next to the chip.
+    const side = onRight ? { left: rect.right + gap } : { right: Math.max(8, window.innerWidth - rect.left + gap) };
+    // Level with the chip, kept inside the window.
+    const top = Math.min(Math.max(8, rect.top - 4), window.innerHeight - 220);
+    node = createPortal(
+      <div
+        className="viz-tooltip viz-tooltip-light animate-fade-in"
+        style={{ position: 'fixed', ...side, top, maxWidth: SIDE_CARD_WIDTH, whiteSpace: 'normal', zIndex: 60 }}
+        role="tooltip"
+      >
+        {card.content}
+      </div>,
+      document.body,
+    );
+  }
+  return { show, hide, card: node };
+}
+
+/**
+ * Placeholder in the calendar's shape while the dates on screen load, so the
+ * real day boxes and interviews can appear together.
+ */
+function CalendarSkeleton({ view, currentDate }: { view: CalView; currentDate: Date }) {
+  const bar = 'rounded bg-slate-200/80 dark:bg-slate-800 animate-pulse';
+  if (view === 'month') {
+    const first = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+    const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+    const weeks = Math.ceil((first.getDay() + daysInMonth) / 7);
+    return (
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col" aria-label="Loading interviews">
+        <div className="lg:shrink-0 px-1 pb-1.5"><div className={`h-3 w-64 ${bar}`} /></div>
+        <div className="lg:shrink-0 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
+          {WEEKDAYS.map((d) => (
+            <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-300 dark:text-slate-600">{d}</div>
+          ))}
+        </div>
+        <div className={`grid grid-cols-7 gap-1 sm:gap-1.5 lg:flex-1 lg:min-h-0 ${weeks === 4 ? 'lg:grid-rows-4' : weeks === 5 ? 'lg:grid-rows-5' : 'lg:grid-rows-6'}`}>
+          {Array.from({ length: weeks * 7 }, (_, i) => (
+            <div key={i} className="min-h-[56px] sm:min-h-[104px] lg:min-h-0 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 space-y-1.5">
+              <div className={`h-5 w-5 rounded-full ${bar}`} />
+              {i % 3 !== 2 && <div className={`hidden sm:block h-3.5 w-11/12 ${bar}`} />}
+              {i % 4 === 0 && <div className={`hidden sm:block h-3.5 w-3/4 ${bar}`} />}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  // Week / day / list: rows of placeholder lines.
+  return (
+    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-3 space-y-3 lg:h-full lg:overflow-hidden" aria-label="Loading interviews">
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <div className={`h-3 w-12 shrink-0 ${bar}`} />
+          <div className={`h-8 flex-1 rounded-lg ${bar}`} style={{ maxWidth: `${60 + ((i * 17) % 35)}%` }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Desktop: a day opened with "+N more". It sits over that day's box (and grows
+ * past it if needed) as one card with the date, every interview and a close
+ * button, so the calendar rows keep their size.
+ */
+function ExpandedDayCard({
+  day,
+  events,
+  opensUp,
+  onClose,
+  renderChip,
+}: {
+  day: Date;
+  events: Ev[];
+  opensUp: boolean;
+  onClose: () => void;
+  renderChip: (ev: Ev, n: number) => React.ReactNode;
+}) {
+  return (
+    <div
+      data-expanded-day
+      onClick={(e) => e.stopPropagation()}
+      className={`hidden lg:flex flex-col absolute inset-x-0 ${opensUp ? 'bottom-0' : 'top-0'} z-30 min-h-full max-h-[22rem] rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 shadow-2xl ring-1 ring-black/5 animate-fade-in`}
+    >
+      <div className="flex items-center justify-between gap-2 px-2.5 pt-2 pb-1.5 border-b border-slate-100 dark:border-slate-800">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+            {day.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+          </div>
+          <div className="text-[10px] text-slate-400">{events.length} interviews</div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close this day"
+          className="shrink-0 grid place-items-center h-6 w-6 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <div className="flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1">{events.map((ev, n) => renderChip(ev, n))}</div>
+    </div>
+  );
+}
+
+/** Diagonal lines that mark Sunday (the weekly holiday) on the calendar. */
+const SUNDAY_HATCH =
+  'bg-[repeating-linear-gradient(135deg,transparent_0_7px,rgb(148_163_184/0.18)_7px_8px)] dark:bg-[repeating-linear-gradient(135deg,transparent_0_7px,rgb(148_163_184/0.10)_7px_8px)]';
+
+/** A Sunday while an interview is dragged: greyed out, red-tinted, drop refused. */
+const CLOSED_CELL =
+  'bg-slate-50 dark:bg-slate-900/60 bg-[repeating-linear-gradient(135deg,transparent_0_7px,rgb(148_163_184/0.14)_7px_8px)] border-slate-200 dark:border-slate-700 cursor-not-allowed hover:shadow-none motion-safe:hover:translate-y-0 motion-safe:hover:scale-100 [&>*:not(.closed-label)]:opacity-35';
+
+function ClosedLabel() {
+  return (
+    <span className="closed-label pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-1">
+      <span className="rounded-full border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shadow-xs">
+        Holiday
+      </span>
+    </span>
+  );
+}
+
 function MonthView({
   currentDate,
   events,
@@ -815,6 +1006,7 @@ function MonthView({
   onDragStart,
   onDragEnd,
   onDrop,
+  dragging,
   onDayClick,
 }: {
   currentDate: Date;
@@ -824,19 +1016,39 @@ function MonthView({
   onDragStart: (i: Interview) => void;
   onDragEnd: () => void;
   onDrop: (day: Date) => void;
+  /** An interview is being dragged: Sundays are shown as closed. */
+  dragging: boolean;
   onDayClick: (day: Date) => void;
 }) {
   const first = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
   const start = addDays(first, -first.getDay());
-  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  // Only the weeks this month touches (usually 5), so each row gets more height.
+  const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+  const weeks = Math.ceil((first.getDay() + daysInMonth) / 7);
+  const days = Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i));
   const today = new Date();
-  const MAX = 3;
   // Day whose box is opened to show every interview (so the 4th, 5th… can be dragged).
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  // Each day shows 3 interviews; more than that adds a "+N more" line.
+  const MAX = 3;
+  // An opened day closes on Escape or a click anywhere outside its card.
+  useEffect(() => {
+    if (!expandedDay) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setExpandedDay(null);
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest?.('[data-expanded-day]')) setExpandedDay(null);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [expandedDay]);
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2">
-      <p className="px-1 pb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col">
+      <p className="lg:shrink-0 px-1 pb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
         {/* One line: shorter wording, no wrapping; scrolls sideways on narrow screens. */}
         <span className="hidden sm:flex flex-nowrap items-center gap-x-3 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <span>Click a day to open it · &ldquo;+ more&rdquo; expands it</span>
@@ -857,13 +1069,13 @@ function MonthView({
         </span>
         <span className="sm:hidden">Tap a day to see its interviews.</span>
       </p>
-      <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
+      <div className="lg:shrink-0 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
         ))}
       </div>
       {/* rounded day tiles separated by a small gap */}
-      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+      <div className={`grid grid-cols-7 gap-1 sm:gap-1.5 lg:flex-1 lg:min-h-0 ${weeks === 4 ? 'lg:grid-rows-4' : weeks === 5 ? 'lg:grid-rows-5' : 'lg:grid-rows-6'}`}>
         {days.map((day, i) => {
           const dayEvents = events.filter((e) => sameDay(e.start, day));
           const inMonth = day.getMonth() === currentDate.getMonth();
@@ -873,15 +1085,20 @@ function MonthView({
           const isExpanded = expandedDay === dayKey;
           const extra = dayEvents.length - MAX;
           const visible = isExpanded ? dayEvents : dayEvents.slice(0, MAX);
+          // Bottom two weeks open their expanded list upwards so it stays on screen.
+          const opensUp = i >= days.length - 14;
+          const closed = dragging && isSunday(day);
           return (
             <div
               key={i}
-              onDragOver={(e) => e.preventDefault()}
+              // Not calling preventDefault refuses the drop (no-entry cursor).
+              onDragOver={(e) => !closed && e.preventDefault()}
               onDrop={() => onDrop(day)}
               onClick={() => onDayClick(day)}
-              title={dayEvents.length ? `${dayEvents.length} interview${dayEvents.length > 1 ? 's' : ''} · click to open this day` : 'Click to open this day'}
-              className={`group relative min-h-[56px] sm:min-h-[104px] p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color] duration-200 ease-out hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03] ${
-                isToday
+              className={`group relative min-h-[56px] sm:min-h-[104px] lg:min-h-0 lg:flex lg:flex-col ${isExpanded ? 'z-30 lg:overflow-visible' : `lg:overflow-hidden ${extra > 0 ? 'lg:pb-7' : ''} hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03]`} p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color,opacity] duration-200 ease-out ${isSunday(day) && !closed && inMonth && !isToday ? SUNDAY_HATCH : ''} ${
+                closed
+                  ? `${CLOSED_CELL}`
+                  : isToday
                   ? 'bg-amber-50 dark:bg-amber-400/10 border-[#072b53] dark:border-amber-400 ring-1 ring-inset ring-[#072b53] dark:ring-amber-400 shadow-xs'
                   : inMonth
                     ? 'bg-white dark:bg-slate-900 shadow-xs border-slate-300 dark:border-slate-600 hover:bg-[#f4f7fb] dark:hover:bg-slate-800 hover:border-[#072b53]/60 dark:hover:border-amber-400/60'
@@ -890,6 +1107,18 @@ function MonthView({
                       'bg-slate-100 dark:bg-slate-950/70 border-slate-200 dark:border-slate-800 hover:border-[#072b53]/40 dark:hover:border-amber-400/40'
               }`}
             >
+              {closed && <ClosedLabel />}
+              {isExpanded && (
+                <ExpandedDayCard
+                  day={day}
+                  events={dayEvents}
+                  opensUp={opensUp}
+                  onClose={() => setExpandedDay(null)}
+                  renderChip={(ev) => (
+                    <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact tight />
+                  )}
+                />
+              )}
               {/* Month break: a short line before the 1st of each month. */}
               {day.getDate() === 1 && (
                 <span
@@ -941,9 +1170,14 @@ function MonthView({
                 </span>
               )}
               {/* Full text chips on sm+ screens */}
-              <div className={`hidden sm:block space-y-1.5 ${inMonth ? '' : 'opacity-50 group-hover:opacity-100 transition-opacity'}`}>
+              <div
+                className={`hidden sm:block space-y-1.5 lg:space-y-1 ${
+                  // Expanded on desktop: the day card below shows everything instead.
+                  isExpanded ? 'lg:hidden' : 'lg:min-h-0 lg:overflow-hidden'
+                } ${inMonth ? '' : 'opacity-50 group-hover:opacity-100 transition-opacity'}`}
+              >
                 {visible.map((ev) => (
-                  <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact />
+                  <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact tight />
                 ))}
                 {extra > 0 && (
                   <button
@@ -953,7 +1187,10 @@ function MonthView({
                       setExpandedDay(isExpanded ? null : dayKey);
                     }}
                     title={isExpanded ? 'Collapse this day' : `Click to expand and see all ${dayEvents.length} interviews`}
-                    className={`w-full inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold shadow-sm transition-colors ${
+                    className={`${isExpanded ? '' : 'more-hint relative'} w-full inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 lg:py-0 lg:leading-[18px] text-[10px] font-bold shadow-sm transition-colors ${
+                      // Collapsed on desktop: pinned to the bottom of the day box so it is never cut off.
+                      isExpanded ? '' : 'lg:absolute lg:bottom-1.5 lg:left-1.5 lg:right-1.5 lg:w-auto'
+                    } ${
                       isExpanded
                         ? 'bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600'
                         : 'bg-[#072b53] dark:bg-amber-400 text-white dark:text-slate-900 hover:bg-[#0a3869] dark:hover:bg-amber-300'
@@ -965,7 +1202,7 @@ function MonthView({
                       </>
                     ) : (
                       <>
-                        +{extra} more <ChevronDown className="w-3 h-3" />
+                        +{extra} more <ChevronDown className="more-hint-arrow w-3 h-3" />
                       </>
                     )}
                   </button>
@@ -1007,6 +1244,7 @@ function WeekView({
   onDragStart,
   onDragEnd,
   onDrop,
+  dragging,
   onEmptyClick,
 }: {
   currentDate: Date;
@@ -1016,20 +1254,23 @@ function WeekView({
   onDragStart: (i: Interview) => void;
   onDragEnd: () => void;
   onDrop: (day: Date, hour: number) => void;
+  dragging: boolean;
   onEmptyClick: (day: Date, hour: number) => void;
 }) {
   const start = startOfDay(addDays(currentDate, -currentDate.getDay()));
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const today = new Date();
   return (
-    <div className="rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px]">
+    <div className="rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px] lg:max-h-full">
       <div className="min-w-[640px] sm:min-w-0">
       <div className="grid grid-cols-8 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
         <div className="p-2 text-center text-[11px] font-bold text-slate-400">Time</div>
         {weekDays.map((d) => (
-          <div key={d.toISOString()} className="p-2 text-center">
+          <div key={d.toISOString()} className={`p-2 text-center ${isSunday(d) ? (dragging ? 'bg-slate-50 dark:bg-slate-900/60' : SUNDAY_HATCH) : ''}`}>
+
             <div className={`text-xs font-bold ${sameDay(d, today) ? 'text-[#072b53] dark:text-amber-300' : 'text-slate-700 dark:text-slate-300'}`}>{d.toLocaleDateString('en-IN', { weekday: 'short' })}</div>
             <div className="text-[10px] text-slate-400">{d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>
+            {dragging && isSunday(d) && <div className="closed-label mt-0.5 text-[10px] font-semibold text-slate-400 dark:text-slate-500">Holiday</div>}
           </div>
         ))}
       </div>
@@ -1039,13 +1280,14 @@ function WeekView({
             <div className="border-b border-r border-slate-100 dark:border-slate-800 p-1 text-[10px] text-slate-400 text-right pr-2">{String(hour).padStart(2, '0')}:00</div>
             {weekDays.map((day) => {
               const cellEvents = events.filter((e) => sameDay(e.start, day) && e.start.getHours() === hour);
+              const closed = dragging && isSunday(day);
               return (
                 <div
                   key={`${day.toISOString()}-${hour}`}
-                  onDragOver={(e) => e.preventDefault()}
+                  onDragOver={(e) => !closed && e.preventDefault()}
                   onDrop={() => onDrop(day, hour)}
                   onClick={() => canManage && onEmptyClick(day, hour)}
-                  className={`min-h-[44px] border-b border-r border-slate-100 dark:border-slate-800 p-0.5 space-y-0.5 ${canManage ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer' : ''}`}
+                  className={`min-h-[44px] border-b border-r border-slate-100 dark:border-slate-800 p-0.5 space-y-0.5 transition-[background-color,opacity] ${closed ? CLOSED_CELL : `${isSunday(day) ? SUNDAY_HATCH : ''} ${canManage ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer' : ''}`}`}
                 >
                   {cellEvents.map((ev) => (
                     <EventChip key={ev.id} ev={ev} canManage={canManage} onClick={onEventClick} onDragStart={onDragStart} onDragEnd={onDragEnd} compact />
@@ -1073,6 +1315,7 @@ function DayView({
   onDragStart,
   onDragEnd,
   onDrop,
+  dragging,
   onEmptyClick,
 }: {
   currentDate: Date;
@@ -1082,17 +1325,24 @@ function DayView({
   onDragStart: (i: Interview) => void;
   onDragEnd: () => void;
   onDrop: (day: Date, hour: number) => void;
+  dragging: boolean;
   onEmptyClick: (day: Date, hour: number) => void;
 }) {
+  const closed = dragging && isSunday(currentDate);
   return (
-    <div className="rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px]">
+    <div className="relative rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px] lg:max-h-full">
+      {closed && (
+        <div className="closed-label sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-700 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          {SUNDAY_MESSAGE}
+        </div>
+      )}
       {HOURS.map((hour) => {
         const hourEvents = events.filter((e) => sameDay(e.start, currentDate) && e.start.getHours() === hour);
         return (
           <div
             key={hour}
-            className="flex border-b border-slate-100 dark:border-slate-800 last:border-b-0"
-            onDragOver={(e) => e.preventDefault()}
+            className={`flex border-b border-slate-100 dark:border-slate-800 last:border-b-0 transition-[background-color,opacity] ${closed ? CLOSED_CELL : isSunday(currentDate) ? SUNDAY_HATCH : ''}`}
+            onDragOver={(e) => !closed && e.preventDefault()}
             onDrop={() => onDrop(currentDate, hour)}
             onClick={() => canManage && onEmptyClick(currentDate, hour)}
           >
@@ -1195,6 +1445,8 @@ function DayAgendaModal({
   onSchedule: () => void;
 }) {
   const title = day.toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  // Sunday is the weekly holiday: nothing can be booked, so no Schedule button.
+  const holiday = isSunday(day);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-sm animate-overlay-in" onClick={onClose}>
       <div className="bg-white dark:bg-[#0f172a] rounded-t-2xl sm:rounded-2xl ring-1 ring-black/5 dark:ring-white/10 shadow-2xl w-full max-w-lg overflow-hidden max-h-[90dvh] sm:max-h-[85vh] flex flex-col animate-modal-in" onClick={(e) => e.stopPropagation()}>
@@ -1203,13 +1455,23 @@ function DayAgendaModal({
             <h3 className="text-sm font-bold text-white inline-flex items-center gap-2">
               <CalendarIcon className="w-4 h-4 text-amber-400" /> {title}
             </h3>
-            <p className="text-[11px] text-white/70 mt-0.5">{events.length} interview{events.length === 1 ? '' : 's'}</p>
+            <p className="text-[11px] text-white/70 mt-0.5">
+              {holiday && <span className="mr-1.5 rounded-full bg-white/15 px-1.5 py-px text-[10px] font-semibold text-white">Holiday</span>}
+              {events.length} interview{events.length === 1 ? '' : 's'}
+            </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="shrink-0 p-1.5 rounded-lg text-white/70 hover:bg-white/10"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-3 space-y-2 overflow-y-auto">
           {events.length === 0 ? (
-            <p className="text-sm text-slate-500 py-8 text-center">No interviews on this day.</p>
+            holiday ? (
+              <div className={`rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 ${SUNDAY_HATCH} py-8 px-4 text-center`}>
+                <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Sunday is a holiday</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Interviews can't be scheduled on Sundays. Pick another day.</p>
+              </div>
+            ) : (
+              <p className="text-sm text-slate-500 py-8 text-center">No interviews on this day.</p>
+            )
           ) : (
             events.map((ev) => {
               const m = displayMeta(ev);
@@ -1246,7 +1508,7 @@ function DayAgendaModal({
             })
           )}
         </div>
-        {canManage && (
+        {canManage && !holiday && (
           <div className="px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
             <button type="button" onClick={onSchedule} className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869]">
               <Plus className="w-4 h-4 text-amber-400" /> Schedule on this day

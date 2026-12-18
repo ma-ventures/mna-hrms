@@ -65,7 +65,17 @@ export function clampToOfficeHours(d: Date): Date {
   return new Date(d.getTime() + (target - m) * 60_000 - d.getUTCSeconds() * 1000 - d.getUTCMilliseconds());
 }
 
+/** Sunday in India time. The office is closed, so no interviews are booked. */
+export function isIstSunday(d: Date): boolean {
+  return new Date(d.getTime() + IST_OFFSET_MIN * 60_000).getUTCDay() === 0;
+}
+
+const SUNDAY_ERROR = 'Sunday is a holiday. Pick another day for the interview.';
+
 function assertOfficeHours(d: Date) {
+  if (isIstSunday(d)) {
+    throw new BadRequestException(SUNDAY_ERROR);
+  }
   if (!isWithinOfficeHours(d)) {
     throw new BadRequestException('Pick a time between 9:00 am and 7:00 pm.');
   }
@@ -459,6 +469,11 @@ export class RecruitmentService {
     }
 
     const visitDate = dto.visitDate ? new Date(dto.visitDate) : new Date();
+    // Someone standing at the desk on a Sunday is still registered; booking a
+    // later Sunday visit is not, because no interviews happen that day.
+    if (isIstSunday(visitDate) && !sameIstDay(visitDate, new Date())) {
+      throw new BadRequestException(SUNDAY_ERROR);
+    }
 
     let finalTeamLeaderId = dto.teamLeaderId;
     let finalTeamLeaderName = dto.teamLeaderName;
