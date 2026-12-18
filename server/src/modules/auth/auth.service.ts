@@ -32,11 +32,12 @@ export interface RequestMeta {
 }
 
 /**
- * The induction is for people in an individual scope: employees and team leads. HR and
- * Super Admin work at organisation scope, so they are never held on it or shown it.
+ * Everyone but Super Admin takes the induction. Whether it is shown depends on the view:
+ * the client holds HR and team leads on it only in their Employee View (individual scope),
+ * never in their admin view; employees always.
  */
 export function takesInduction(role: string): boolean {
-  return role === AppRole.EMPLOYEE || role === AppRole.TEAM_LEADER;
+  return role !== AppRole.SUPER_ADMIN;
 }
 
 @Injectable()
