@@ -11,6 +11,11 @@ export interface AttendanceUserSummary {
   role: string;
   team?: { id: string; name: string } | null;
   employee?: { department?: { id: string; name: string } | null } | null;
+  /**
+   * Face photo from the biometric device (not the profile / ID-card photo). Not served yet
+   * (no object storage); the UI shows initials until it is.
+   */
+  biometricPhotoUrl?: string | null;
 }
 
 export interface AttendanceMasterRecord {

@@ -28,6 +28,8 @@ import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
 import { employeesApi } from './employees.api';
 import { EmployeeIdCardStudio } from './EmployeeIdCardStudio';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 import type {
   DepartmentOption,
   EmployeeQrBadge,
@@ -313,13 +315,6 @@ export function EmployeeDetailsPage() {
     );
   }
 
-  const initials = employee.user.name
-    .split(' ')
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Top Breadcrumb & Actions */}
@@ -427,17 +422,13 @@ export function EmployeeDetailsPage() {
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
-            {employee.photoUrl ? (
-              <img
-                src={employee.photoUrl}
-                alt={employee.user.name}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover border-2 border-amber-400 shadow-sm shrink-0"
-              />
-            ) : (
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-[#072b53] text-white flex items-center justify-center font-bold text-lg sm:text-xl shadow-sm shrink-0">
-                {initials}
-              </div>
-            )}
+            {/* ID-card photo (set by the employee or HR), else the biometric device photo, else initials. */}
+            <PersonPhoto
+              name={employee.user.name}
+              sources={[employee.photoUrl, biometricPhotoFor(employee.user)]}
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg border-2 border-amber-400 shadow-sm shrink-0 text-lg sm:text-xl"
+              initialsClassName="bg-[#072b53] text-white"
+            />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg sm:text-xl font-bold break-words text-slate-900 dark:text-white tracking-tight">
