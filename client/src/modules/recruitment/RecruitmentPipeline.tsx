@@ -78,11 +78,10 @@ export function RecruitmentPipeline() {
   // interviews first, then switch to Candidates. Deep links that target a
   // candidate stage (?status=... / ?date=...) still open the Candidates tab,
   // and ?tab=candidates forces it explicitly.
-  // Team Leads get the Interview Tracker too, read-only and limited to the
-  // candidates allotted to them (the server filters it).
+  // Team Leads see only the Candidates section (no Interview Tracker).
   const tabParam = searchParams.get('tab');
   const mainTab: 'PIPELINE' | 'INTERVIEWS' =
-    tabParam === 'candidates' || tabParam === 'pipeline'
+    isTeamLeader || tabParam === 'candidates' || tabParam === 'pipeline'
       ? 'PIPELINE'
       : tabParam === 'interviews'
         ? 'INTERVIEWS'
@@ -380,9 +379,15 @@ export function RecruitmentPipeline() {
     );
 
   return (
-    // Desktop: the page fits the screen and only the board / table / calendar
-    // scrolls inside it. Phones keep normal page scrolling.
-    <div className="space-y-4 sm:space-y-6 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden">
+    // Desktop: the Interview Tracker fits the screen and only its calendar
+    // scrolls. The Candidates tab scrolls as a normal page, so every Kanban
+    // column shows its cards (up to 75% of the screen tall). Phones always
+    // scroll normally.
+    <div
+      className={`space-y-4 sm:space-y-6 ${
+        mainTab === 'INTERVIEWS' ? 'lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden' : ''
+      }`}
+    >
       {/* ====================================================
           TOP EXECUTIVE HEADER & ACTIONS
           ==================================================== */}
@@ -408,35 +413,37 @@ export function RecruitmentPipeline() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto shrink-0">
-            {/* Section switch, inline with the page actions */}
-            <nav
-              className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
-              aria-label="Recruitment sections"
-            >
-              {(
-                [
-                  { key: 'INTERVIEWS', label: 'Interview Tracker', Icon: Calendar },
-                  { key: 'PIPELINE', label: 'Candidates', Icon: Users },
-                ] as const
-              ).map(({ key, label, Icon }) => {
-                const active = mainTab === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setMainTab(key)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`inline-flex h-full items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 whitespace-nowrap transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#072b53] text-white shadow-sm dark:bg-amber-400 dark:text-slate-900'
-                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" /> {label}
-                  </button>
-                );
-              })}
-            </nav>
+            {/* Section switch, inline with the page actions. Team Leads have only Candidates. */}
+            {!isTeamLeader && (
+              <nav
+                className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
+                aria-label="Recruitment sections"
+              >
+                {(
+                  [
+                    { key: 'INTERVIEWS', label: 'Interview Tracker', Icon: Calendar },
+                    { key: 'PIPELINE', label: 'Candidates', Icon: Users },
+                  ] as const
+                ).map(({ key, label, Icon }) => {
+                  const active = mainTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setMainTab(key)}
+                      aria-current={active ? 'page' : undefined}
+                      className={`inline-flex h-full items-center justify-center gap-1.5 rounded-md px-2 sm:px-3 whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#072b53] text-white shadow-sm dark:bg-amber-400 dark:text-slate-900'
+                          : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" /> {label}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
             {!isTeamLeader && (
               <>
                 <button
@@ -740,7 +747,7 @@ export function RecruitmentPipeline() {
       {viewMode === 'KANBAN' ? (
         <>
         {/* Desktop / tablet: horizontal board */}
-        <div className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none lg:flex-1 lg:min-h-0">
+        <div className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none">
           {PIPELINE_COLUMNS.map((colStatus) => {
             const colCands = filteredCandidates.filter((c) => c.status === colStatus);
             const statusConfig = STATUS_CONFIG[colStatus];
@@ -749,7 +756,7 @@ export function RecruitmentPipeline() {
               <div
                 key={colStatus}
                 data-stage={colStatus}
-                className={`w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border shadow-xs p-3 flex flex-col max-h-[75vh] lg:max-h-none transition-shadow duration-500 ${
+                className={`w-80 shrink-0 rounded-lg bg-slate-100/70 dark:bg-slate-900/40 border shadow-xs p-3 flex flex-col max-h-[75vh] transition-shadow duration-500 ${
                   focusStage === colStatus
                     ? 'border-amber-400 ring-2 ring-amber-400/60'
                     : 'border-slate-300 dark:border-slate-600'
