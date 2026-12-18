@@ -16,7 +16,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $root 'logs'
 $wlog = Join-Path $logDir 'watchdog.log'
 $hb = Join-Path $root '.agent-heartbeat'
-$bat = Join-Path $root 'run-agent.bat'
+$bat = Join-Path $root 'open-agent-window.bat'
 
 function Write-Log([string]$msg) {
   $line = "[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
@@ -54,11 +54,12 @@ if ($agents.Count -gt 0) {
   Write-Log 'agent not running - starting it.'
 }
 
-# Open run-agent.bat in the interactive desktop session (SYSTEM can't show windows itself).
+# Open the agent window (open-agent-window.bat -> Windows Terminal if installed, else the console)
+# in the interactive desktop session (SYSTEM can't show windows itself).
 $user = (Get-CimInstance Win32_ComputerSystem).UserName
 if (-not $user) { Write-Log 'nobody logged in; agent will start at the next login.'; exit 0 }
 $task = 'Attendance-Agent-Relaunch'
-$act = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c start `"Attendance Agent`" `"$bat`"" -WorkingDirectory $root
+$act = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c `"$bat`"" -WorkingDirectory $root
 $pr = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive
 Register-ScheduledTask -TaskName $task -Action $act -Principal $pr -Force | Out-Null
 Start-ScheduledTask -TaskName $task

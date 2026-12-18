@@ -1,5 +1,5 @@
 # Opens the agent window in the logged-in user's desktop session (from SSH/session 0).
-$a = New-ScheduledTaskAction -Execute "cmd.exe" -Argument '/c start "Attendance Agent" "C:\attendance-sync\run-agent.bat"' -WorkingDirectory "C:\attendance-sync"
+$a = New-ScheduledTaskAction -Execute "cmd.exe" -Argument '/c "C:\attendance-sync\open-agent-window.bat"' -WorkingDirectory "C:\attendance-sync"
 $p = New-ScheduledTaskPrincipal -UserId "admin" -LogonType Interactive
 Register-ScheduledTask -TaskName "Attendance-Agent-Start" -Action $a -Principal $p -Force | Out-Null
 Start-ScheduledTask -TaskName "Attendance-Agent-Start"

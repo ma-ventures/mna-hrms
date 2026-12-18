@@ -210,8 +210,12 @@ async function readOnce(since, log) {
       if (enroll) enrollStats[enroll] = { first, last, punches: Number(n) || 0, days: Number(days) || 0 };
       continue;
     }
-    const [enroll, time] = parts;
-    if (enroll && time) punches.push({ enroll: enroll.trim(), time: time.trim() }); // local IST, no offset
+    const [enroll, time, verify] = parts;
+    if (enroll && time) {
+      const p = { enroll: enroll.trim(), time: time.trim() }; // local IST, no offset
+      if (verify) p.verify = Number(verify);
+      punches.push(p);
+    }
   }
   // Kept off the array's items so every existing `punches` user is unaffected.
   punches.enrollStats = enrollStats;
@@ -224,19 +228,41 @@ async function readOnce(since, log) {
  * attendance maths any more; the HRMS server turns these into rows.
  * `fingerprint` changes whenever that day's punches change.
  */
+/**
+ * Verify-mode codes from FK_GetGeneralLogData (docs/manuals/FKAttend-SDK-Users-Manual-v2.5x.pdf,
+ * 2.3.7). 20 = face is not in that 2009 manual; it is what this CP Plus face terminal records
+ * (checked 2026-12-18: only 1 and 20 occur).
+ */
+export const VERIFY_MODES = {
+  1: 'Fingerprint', 2: 'Password', 3: 'Card', 4: 'Fingerprint+Password', 5: 'Fingerprint+Card',
+  6: 'Password+Fingerprint', 7: 'Card+Fingerprint', 20: 'Face',
+};
+export function verifyLabel(code) {
+  if (code === undefined || code === null) return '';
+  return VERIFY_MODES[code] || `verify ${code}`;
+}
+
 export function groupIntoDays(punches) {
   const groups = new Map();
   for (const p of punches) {
     const date = p.time.slice(0, 10);
     const key = `${p.enroll}|${date}`;
-    const g = groups.get(key) || { key, enroll: p.enroll, date, times: [] };
-    g.times.push(p.time.slice(11, 19));
+    const g = groups.get(key) || { key, enroll: p.enroll, date, times: [], verifyByTime: {} };
+    const t = p.time.slice(11, 19);
+    g.times.push(t);
+    // How each punch was verified (face/fingerprint...).
+    if (p.verify !== undefined) g.verifyByTime[t] = p.verify;
     groups.set(key, g);
   }
   const days = [...groups.values()];
   for (const d of days) {
     d.times.sort();
-    d.fingerprint = crypto.createHash('sha1').update(d.times.join(',')).digest('hex').slice(0, 16);
+    // Verify code per time (same order), sent to HRMS so it can show face/fingerprint.
+    const codes = d.times.map((t) => d.verifyByTime[t]);
+    if (codes.every((c) => c !== undefined)) d.verify = codes;
+    // Includes the codes, so days uploaded before HRMS stored methods are sent once more.
+    const basis = d.verify ? `${d.times.join(',')}|v:${d.verify.join(',')}` : d.times.join(',');
+    d.fingerprint = crypto.createHash('sha1').update(basis).digest('hex').slice(0, 16);
   }
   return days;
 }
