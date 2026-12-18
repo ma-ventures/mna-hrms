@@ -6,7 +6,7 @@ import type { AuditService } from '../audit/audit.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
 import type { WhatsAppService } from '../notifications/whatsapp.service.js';
-import { RecruitmentService, clampToOfficeHours } from './recruitment.service.js';
+import { RecruitmentService, clampToOfficeHours, isIstSunday } from './recruitment.service.js';
 
 describe('RecruitmentService — interview tracker', () => {
   let service: RecruitmentService;
@@ -46,7 +46,7 @@ describe('RecruitmentService — interview tracker', () => {
         update: vi.fn((args) =>
           Promise.resolve({
             id: args.where.id,
-            scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+            scheduledAt: new Date('2026-12-22T05:00:00.000Z'),
             status: InterviewStatus.SCHEDULED,
             ...args.data,
           }),
@@ -92,7 +92,7 @@ describe('RecruitmentService — interview tracker', () => {
     prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [] });
 
     const result = await service.scheduleInterview(
-      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' },
+      { candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z' },
       'hr-1',
     );
 
@@ -107,7 +107,7 @@ describe('RecruitmentService — interview tracker', () => {
     prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [], status: CandidateRecruitmentStatus.HR_ROUND });
 
     await service.scheduleInterview(
-      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'MR_ROUND', advanceStage: true },
+      { candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z', round: 'MR_ROUND', advanceStage: true },
       'hr-1',
     );
 
@@ -128,7 +128,7 @@ describe('RecruitmentService — interview tracker', () => {
 
     await expect(
       service.scheduleInterview(
-        { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'HR_ROUND', advanceStage: true },
+        { candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z', round: 'HR_ROUND', advanceStage: true },
         'hr-1',
       ),
     ).rejects.toThrow(/already selected/);
@@ -141,7 +141,7 @@ describe('RecruitmentService — interview tracker', () => {
     prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [], status: CandidateRecruitmentStatus.REGISTERED });
 
     await service.scheduleInterview(
-      { candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z', round: 'MR_ROUND' },
+      { candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z', round: 'MR_ROUND' },
       'hr-1',
     );
 
@@ -151,7 +151,7 @@ describe('RecruitmentService — interview tracker', () => {
 
   it('rejects scheduling with neither a candidate id nor enough details to create one', async () => {
     await expect(
-      service.scheduleInterview({ scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+      service.scheduleInterview({ scheduledAt: '2026-12-22T05:00:00.000Z' }, 'hr-1'),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -159,7 +159,7 @@ describe('RecruitmentService — interview tracker', () => {
     prisma.candidate.findUnique.mockResolvedValue(null);
     await expect(
       service.scheduleInterview(
-        { candidateId: 'nope', scheduledAt: '2026-12-20T05:00:00.000Z' },
+        { candidateId: 'nope', scheduledAt: '2026-12-22T05:00:00.000Z' },
         'hr-1',
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -170,7 +170,7 @@ describe('RecruitmentService — interview tracker', () => {
       id: 'iv-1',
       round: 'HR_ROUND',
       status: InterviewStatus.SCHEDULED,
-      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      scheduledAt: new Date('2026-12-22T05:00:00.000Z'),
       candidate: { id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED },
     });
 
@@ -194,7 +194,7 @@ describe('RecruitmentService — interview tracker', () => {
       id: 'iv-2',
       round: 'HR_ROUND',
       status: InterviewStatus.SCHEDULED,
-      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      scheduledAt: new Date('2026-12-22T05:00:00.000Z'),
       candidate: { id: 'cand-2', status: CandidateRecruitmentStatus.REGISTERED },
     });
 
@@ -215,7 +215,7 @@ describe('RecruitmentService — interview tracker', () => {
     prisma.interview.findUnique.mockResolvedValue({
       id: 'iv-3',
       status: InterviewStatus.SCHEDULED,
-      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      scheduledAt: new Date('2026-12-22T05:00:00.000Z'),
     });
 
     await service.updateInterview('iv-3', { status: InterviewStatus.NO_SHOW }, 'hr-1');
@@ -290,7 +290,7 @@ describe('RecruitmentService — interview tracker', () => {
       id: 'iv-4',
       candidateId: 'cand-1',
       status: InterviewStatus.SCHEDULED,
-      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      scheduledAt: new Date('2026-12-22T05:00:00.000Z'),
       round: 'HR_ROUND',
       mode: 'WALK_IN',
       interviewer: null,
@@ -324,7 +324,7 @@ describe('RecruitmentService — interview tracker', () => {
       id: 'iv-5',
       round: 'HR_ROUND',
       status: InterviewStatus.SCHEDULED,
-      scheduledAt: new Date('2026-12-20T05:00:00.000Z'),
+      scheduledAt: new Date('2026-12-22T05:00:00.000Z'),
       candidate: { id: 'cand-1', status: CandidateRecruitmentStatus.REGISTERED },
     });
 
@@ -389,6 +389,25 @@ describe('RecruitmentService — interview tracker', () => {
     await service.updateInterview('iv-n', { scheduledAt: '2026-12-16T05:00:00.000Z' }, 'hr-1');
 
     expect(prisma.interview.update.mock.calls[0][0].data.status).toBe(InterviewStatus.SCHEDULED);
+  });
+
+  it('refuses a walk-in booked for a later Sunday, but registers someone at the desk on a Sunday', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // Today is Thu 17 Dec 2026; Sun 20 Dec is a holiday.
+      vi.setSystemTime(new Date('2026-12-17T06:00:00.000Z'));
+      await expect(
+        service.createCandidate({ fullName: 'Sun Day', email: 'sun@example.com', phone: '+91 9000000009', department: 'SALES' as any, visitDate: '2026-12-20' } as any),
+      ).rejects.toThrow(/Sunday is a holiday/);
+      expect(prisma.candidate.create).not.toHaveBeenCalled();
+
+      // Today is Sun 20 Dec: whoever is standing at the desk is still registered.
+      vi.setSystemTime(new Date('2026-12-20T06:00:00.000Z'));
+      await service.createCandidate({ fullName: 'Sun Day', email: 'sun@example.com', phone: '+91 9000000009', department: 'SALES' as any, visitDate: '2026-12-20' } as any);
+      expect(prisma.candidate.create).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('creates a same-day WALK_IN calendar slot for a manually-registered walk-in', async () => {
@@ -471,7 +490,7 @@ describe('RecruitmentService — interview tracker', () => {
         fullName: 'New Person',
         phone: '+91 9000000002',
         department: 'SALES' as any,
-        scheduledAt: '2026-12-20T05:00:00.000Z',
+        scheduledAt: '2026-12-22T05:00:00.000Z',
       },
       'hr-1',
     );
@@ -491,7 +510,7 @@ describe('RecruitmentService — interview tracker', () => {
         Promise.resolve({ id: args.where.id, candidateId: 'cand-1', ...args.data }),
       );
 
-      await service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1');
+      await service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z' }, 'hr-1');
 
       expect(prisma.interview.create).not.toHaveBeenCalled();
       const upd = prisma.interview.update.mock.calls[0][0];
@@ -507,7 +526,7 @@ describe('RecruitmentService — interview tracker', () => {
       });
 
       await expect(
-        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z' }, 'hr-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -535,7 +554,7 @@ describe('RecruitmentService — interview tracker', () => {
       prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [] });
       await expect(
         // 14:30 UTC = 8:00 pm IST
-        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T14:30:00.000Z' }, 'hr-1'),
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-22T14:30:00.000Z' }, 'hr-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -550,6 +569,30 @@ describe('RecruitmentService — interview tracker', () => {
         // 02:30 UTC = 8:00 am IST
         service.updateInterview('iv-1', { scheduledAt: '2026-12-16T02:30:00.000Z' }, 'hr-1'),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('refuses to book or move an interview onto a Sunday (India time)', async () => {
+      prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Test', interviews: [] });
+      // Sun 20 Dec 2026, 10:30 am IST
+      await expect(
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+      ).rejects.toThrow(/Sunday is a holiday/);
+      prisma.interview.findUnique.mockResolvedValue({
+        id: 'iv-1',
+        candidateId: 'cand-1',
+        status: InterviewStatus.SCHEDULED,
+        scheduledAt: new Date('2026-12-15T05:00:00.000Z'),
+      });
+      await expect(
+        service.updateInterview('iv-1', { scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+      ).rejects.toThrow(/Sunday is a holiday/);
+    });
+
+    it('treats Sunday by India time, not UTC', () => {
+      // Sat 19 Dec, 23:00 UTC is already Sun 20 Dec, 4:30 am in India
+      expect(isIstSunday(new Date('2026-12-19T23:00:00.000Z'))).toBe(true);
+      // Sun 20 Dec, 20:00 UTC is Mon 21 Dec, 1:30 am in India
+      expect(isIstSunday(new Date('2026-12-20T20:00:00.000Z'))).toBe(false);
     });
 
     it('pulls times outside office hours back to 9 am / 6:30 pm the same day', () => {
@@ -666,7 +709,7 @@ describe('RecruitmentService — interview tracker', () => {
       prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-1', fullName: 'Ashish', status, interviews: [] });
 
       await expect(
-        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-20T05:00:00.000Z' }, 'hr-1'),
+        service.scheduleInterview({ candidateId: 'cand-1', scheduledAt: '2026-12-22T05:00:00.000Z' }, 'hr-1'),
       ).rejects.toThrow(message);
       expect(prisma.interview.create).not.toHaveBeenCalled();
     });

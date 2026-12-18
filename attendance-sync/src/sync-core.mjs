@@ -201,10 +201,20 @@ async function readOnce(since, log) {
   );
   if (stderr.trim()) log(stderr.trim());
   const punches = [];
+  /** Whole-history summary per enroll number, from the STAT lines: { first, last, punches, days }. */
+  const enrollStats = {};
   for (const line of stdout.split(/\r?\n/)) {
-    const [enroll, time] = line.trim().split(',');
+    const parts = line.trim().split(',');
+    if (parts[0] === 'STAT') {
+      const [, enroll, first, last, n, days] = parts;
+      if (enroll) enrollStats[enroll] = { first, last, punches: Number(n) || 0, days: Number(days) || 0 };
+      continue;
+    }
+    const [enroll, time] = parts;
     if (enroll && time) punches.push({ enroll: enroll.trim(), time: time.trim() }); // local IST, no offset
   }
+  // Kept off the array's items so every existing `punches` user is unaffected.
+  punches.enrollStats = enrollStats;
   return punches;
 }
 
