@@ -436,14 +436,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
               onClick={() => {
                 const enteringEmployeeMode = !employeeMode;
                 toggleEmployeeMode();
-                if (
-                  enteringEmployeeMode &&
-                  !['/dashboard', '/attendance', '/leave', '/official-letters'].includes(
-                    location.pathname,
-                  )
-                ) {
-                  navigate('/dashboard');
-                }
+                // Pages like /official-letters look different (or don't exist) in
+                // each view, so always land on the matching dashboard and say so.
+                navigate('/dashboard');
+                notifyInfo(
+                  enteringEmployeeMode
+                    ? 'Switched to Employee view: your employee dashboard.'
+                    : `Switched to ${roleConfig.title} view: your ${roleConfig.title} dashboard.`,
+                );
                 setMobileOpen(false);
               }}
               title={
@@ -690,7 +690,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 min-w-0 max-w-full">
-          <div key={location.pathname} className="animate-page-enter">
+          <div key={location.pathname} className="animate-page-enter h-full">
             {children}
           </div>
         </main>
