@@ -127,6 +127,15 @@ export function canonicalEnroll(enroll: string): string {
  */
 export const UNMAPPED_STALE_DAYS = 30;
 
+/**
+ * Time allowed for writing a batch of biometric days in one transaction. Each row is a
+ * round trip to the remote database (about 0.4 s from the office), so a 50-day full-read
+ * batch overran the default 20 s. Kept under the node's 60 s wait for the server's reply.
+ */
+export function biometricBatchTimeoutMs(rows: number): number {
+  return Math.min(50_000, Math.max(20_000, rows * 800));
+}
+
 /** Oldest day (yyyy-MM-dd, IST) that still counts as a recent punch for an unknown number. */
 export function unmappedStaleCutoff(now: Date = new Date()): string {
   const today = todayInAppTimezone(now);
@@ -1301,7 +1310,9 @@ export class AttendanceService {
       );
     }
     // All-or-nothing, so the node never records a half-written batch as done.
-    if (writes.length) await this.prisma.$transaction(writes);
+    if (writes.length) {
+      await this.prisma.$transaction(writes, { timeout: biometricBatchTimeoutMs(writes.length), maxWait: 10_000 });
+    }
     await this.clearLateFlagsForOnTimePunches(today, cutoffByUser);
     return {
       upserted: writes.length,
@@ -1341,6 +1352,7 @@ export class AttendanceService {
           create: { enroll, date: d.date, times: d.times },
         });
       }),
+      { timeout: biometricBatchTimeoutMs(days.length), maxWait: 10_000 },
     );
 
     const fresh = enrolls.filter((e) => !knownSet.has(e)).sort((a, b) => Number(a) - Number(b));
