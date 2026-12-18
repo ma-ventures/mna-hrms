@@ -468,21 +468,38 @@ function drawPanel() {
   process.stdout.write(seq + '\x1b8'); // back to where the logs continue
 }
 
-/** Puts the last lines of today's log file into the scroll history, so a restart doesn't wipe what you can scroll back to. */
+/**
+ * Puts the last log lines into the scroll history, so a restart doesn't wipe what you can scroll
+ * back to. Reads today's file and, when that is short (just after midnight, or after the clock
+ * was corrected), the previous days' files too, up to PRELOAD_LINES lines in total.
+ */
+const PRELOAD_LINES = 1000;
+const PRELOAD_DAYS = 3;
 function preloadHistory() {
-  const d = new Date();
-  const file = path.join(LOG_DIR, `agent-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.log`);
-  let lines = [];
-  try {
-    lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-1000);
-  } catch {
-    return;
+  const days = [];
+  let total = 0;
+  for (let back = 0; back < PRELOAD_DAYS && total < PRELOAD_LINES; back++) {
+    const d = new Date();
+    d.setDate(d.getDate() - back);
+    const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let lines;
+    try {
+      lines = fs.readFileSync(path.join(LOG_DIR, `agent-${stamp}.log`), 'utf8').split(/\r?\n/).filter(Boolean);
+    } catch {
+      continue;
+    }
+    lines = lines.slice(-(PRELOAD_LINES - total));
+    total += lines.length;
+    days.unshift({ stamp, lines, today: back === 0 });
   }
-  for (const l of lines) {
-    const level = /^\[[^\]]+\] \[(\w+)\]/.exec(l)?.[1];
-    logBuffer.push(`${COLORS[level] || ''}${l}\x1b[0m`);
+  for (const { stamp, lines, today } of days) {
+    logBuffer.push(`\x1b[90m---------------- ${today ? 'earlier today' : stamp} (from the log file) ----------------\x1b[0m`);
+    for (const l of lines) {
+      const level = /^\[[^\]]+\] \[(\w+)\]/.exec(l)?.[1];
+      logBuffer.push(`${COLORS[level] || ''}${l}\x1b[0m`);
+    }
   }
-  if (lines.length) logBuffer.push('\x1b[90m---------------- earlier today (from the log file) ^ | this run v ----------------\x1b[0m');
+  if (total) logBuffer.push('\x1b[90m---------------- this run v ----------------\x1b[0m');
 }
 
 function initPanel() {
@@ -552,6 +569,24 @@ let lastManualAt = 0;
 let lastSummary = null;
 let retryOnReconnect = false; // last upload failed because the HRMS link was down
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-12-10T09:58:12' -> '10 Dec 2026 09:58' */
+function fmtDeviceTime(t) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(t || '');
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]} ${m[4]}:${m[5]}` : t || '?';
+}
+/** "478 yesu revanth - first punch 10 Dec 2026 09:58, last 18 Dec 2026 09:21 - 23 punches on 9 days" */
+function describeUnmatched(enroll, state) {
+  const name = state.deviceNames?.[enroll];
+  const st = state.enrollStats?.[enroll];
+  let s = name ? `${enroll} ${name}` : `${enroll} (no name on device)`;
+  if (st) {
+    s += ` - first punch ${fmtDeviceTime(st.first)}, last ${fmtDeviceTime(st.last)}`;
+    s += ` - ${st.punches} punch${st.punches === 1 ? '' : 'es'} on ${st.days} day${st.days === 1 ? '' : 's'}`;
+  }
+  return s;
+}
+
 function runSync(trigger, { force = false, requestedBy = null } = {}) {
   if (running) {
     log('INFO', `Sync already running; ${trigger} request will get its result.`);
@@ -603,6 +638,7 @@ async function doSync(trigger, force, requestedBy) {
       syncPhase = 'reading device';
       log('INFO', `Reading punches from device (since ${since})...`);
       const punches = await readPunchesFromDevice(since, (m) => log('INFO', m));
+      if (punches.enrollStats && Object.keys(punches.enrollStats).length) state.enrollStats = punches.enrollStats;
       const records = groupIntoDays(punches);
       summary.punchesRead = punches.length;
       summary.latestPunchAt = punches.length ? punches.map((p) => p.time).sort().at(-1) : null;
@@ -634,8 +670,8 @@ async function doSync(trigger, force, requestedBy) {
         summary.unmatchedEnrollNos = res.unmatchedEnrollNos;
         log('OK', `HRMS saved ${res.upserted} attendance row(s).`);
         if (res.unmatchedEnrollNos.length) {
-          const named = res.unmatchedEnrollNos.map((e) => (state.deviceNames?.[e] ? `${e} (${state.deviceNames[e]})` : e));
-          log('WARN', `No HRMS employee for device enroll no(s): ${named.join(', ')} (add them in HRMS, then Full resync).`);
+          log('WARN', `No HRMS employee for ${res.unmatchedEnrollNos.length} device number(s) - add them in HRMS, then Full resync:`);
+          for (const e of res.unmatchedEnrollNos) log('WARN', `  ${describeUnmatched(e, state)}`);
         }
       }
       // Everything up to this count is now in HRMS; later syncs skip the download until it changes.

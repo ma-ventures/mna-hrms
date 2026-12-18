@@ -47,7 +47,7 @@ try {
   }
   $sb = New-Object System.Text.StringBuilder
   foreach ($id in $ids) {
-    $n = ''
+    $n = New-Object string ([char]' '), 256   # buffer the DLL writes into
     if ([FKNames]::FK_GetUserName($h, $id, [ref]$n) -eq 1 -and $n) {
       $clean = ($n -replace '[\x00-\x1F\x7F]', ' ').Trim()
       if ($clean) { [void]$sb.Append($id).Append("`t").Append($clean).Append("`n") }

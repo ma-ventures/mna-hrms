@@ -6,7 +6,7 @@
 #
 # Uses readMark = 0 ("read all"), so punches are NOT marked as downloaded on the
 # device; this is safe to run alongside CP TAMs. The connection is held only
-# for the download (~25-35 s) and always closed, so CP TAMs can use the device
+# for the download (~20 s) and always closed, so CP TAMs can use the device
 # between syncs.
 #
 # -CountOnly: print only "COUNT,<n>" (how many punches the device stores) and
@@ -48,6 +48,28 @@ public static class FKDevice {
   [DllImport(@"$dll")] public static extern int FK_LoadGeneralLogData(int h, int readMark);
   [DllImport(@"$dll")] public static extern int FK_GetGeneralLogData(int h, ref int enrollNo, ref int verifyMode, ref int inOutMode, ref DateTime dt);
   [DllImport(@"$dll")] public static extern int FK_GetDeviceStatus(int h, int statusIndex, ref int value);
+
+  // Walks the downloaded logs in C#: the same loop in PowerShell took ~12 s for 35k logs, this ~20 ms.
+  // Appends "enroll,yyyy-MM-ddTHH:mm:ss" for punches on/after `since`, then one
+  // "STAT,enroll,first,last,punches,days" line per enroll number over the whole history.
+  public static int Drain(int h, DateTime since, System.Text.StringBuilder sb) {
+    var stats = new System.Collections.Generic.Dictionary<int, Stat>();
+    int count = 0, e = 0, v = 0, io = 0; DateTime dt = DateTime.MinValue;
+    while (FK_GetGeneralLogData(h, ref e, ref v, ref io, ref dt) == 1) {   // anything else (-7) = no more data
+      Stat st;
+      if (!stats.TryGetValue(e, out st)) { st = new Stat { First = dt, Last = dt }; stats[e] = st; }
+      if (dt < st.First) st.First = dt;
+      if (dt > st.Last) st.Last = dt;
+      st.N++;
+      st.Days.Add(dt.Date);
+      if (dt >= since) { sb.Append(e).Append(',').Append(dt.ToString("yyyy-MM-ddTHH:mm:ss")).Append('\n'); count++; }
+    }
+    foreach (var kv in stats)
+      sb.Append("STAT,").Append(kv.Key).Append(',').Append(kv.Value.First.ToString("yyyy-MM-ddTHH:mm:ss")).Append(',')
+        .Append(kv.Value.Last.ToString("yyyy-MM-ddTHH:mm:ss")).Append(',').Append(kv.Value.N).Append(',').Append(kv.Value.Days.Count).Append('\n');
+    return count;
+  }
+  public class Stat { public DateTime First, Last; public int N; public System.Collections.Generic.HashSet<DateTime> Days = new System.Collections.Generic.HashSet<DateTime>(); }
 }
 "@
 
@@ -81,16 +103,7 @@ try {
   }
 
   $out = New-Object System.Text.StringBuilder
-  $count = 0
-  while ($true) {
-    $enroll = 0; $verify = 0; $io = 0; $dt = [DateTime]::MinValue
-    $g = [FKDevice]::FK_GetGeneralLogData($h, [ref]$enroll, [ref]$verify, [ref]$io, [ref]$dt)
-    if ($g -ne 1) { break }   # -7 = no more data
-    if ($dt -ge $sinceDate) {
-      [void]$out.Append($enroll).Append(',').Append($dt.ToString('yyyy-MM-ddTHH:mm:ss')).Append("`n")
-      $count++
-    }
-  }
+  $count = [FKDevice]::Drain($h, $sinceDate, $out)
   [Console]::Out.Write($out.ToString())
   [Console]::Error.WriteLine("read-device: $count punches since $Since")
 } finally {
