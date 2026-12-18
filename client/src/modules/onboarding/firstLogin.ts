@@ -6,8 +6,16 @@ import type { User } from '../auth/types';
  * inductionPending (from the first sign-in on, never for Super Admin);
  * offboarded people on grace access may only see their letters.
  */
-export function startsInInduction(user: Pick<User, 'inductionPending' | 'isOffboardedGraceAccess'>): boolean {
-  return Boolean(user.inductionPending) && !user.isOffboardedGraceAccess;
+export function startsInInduction(user: Pick<User, 'role' | 'inductionPending' | 'isOffboardedGraceAccess'>): boolean {
+  return takesInduction(user.role) && Boolean(user.inductionPending) && !user.isOffboardedGraceAccess;
+}
+
+/**
+ * The induction is for individual scope only: employees and team leads. HR and Super Admin
+ * (organisation scope) never see it; the server never marks them as pending either.
+ */
+export function takesInduction(role: User['role'] | undefined): boolean {
+  return role === 'EMPLOYEE' || role === 'TEAM_LEADER';
 }
 
 /**

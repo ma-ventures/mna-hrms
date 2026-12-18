@@ -285,12 +285,21 @@ const PANEL_H = usage ? usage.rows + 3 : 0; // + top border, status line, bottom
 // Punch-card stack (face photo + name + details) under the usage box. A tall window shows several,
 // newest on top; the scrolling log is unchanged. AGENT_PUNCH_CARDS=off hides it.
 const PUNCH_CARDS = PANEL_ENABLED && process.env.AGENT_PUNCH_CARDS !== 'off';
-const PHOTO_W = Number(process.env.AGENT_CARD_WIDTH) || 16; // must match render-photo-thumbs.ps1 -Width
+const PHOTO_W = Number(process.env.AGENT_CARD_WIDTH) || 10; // must match render-photo-thumbs.ps1 -Width
 const CARD_PHOTO_ROWS = Math.round((PHOTO_W * 320) / (2 * 240)); // half-block rows for a 240x320 photo
 const CARD_H = CARD_PHOTO_ROWS + 1; // one blank row between cards
-const CARDS_CAP = Math.max(1, Number(process.env.AGENT_CARDS_MAX) || 5);
+const CARD_MIN_W = PHOTO_W + 34; // photo + gap + room for a name and "Punch Out 18:40 [Face]"
+// Most cards on screen at once (the rest are reached by scrolling the card area).
+const CARDS_CAP = Math.max(1, Number(process.env.AGENT_CARDS_MAX) || 60);
 const MIN_LOG_ROWS = 12; // the log keeps at least this many rows; cards take only what is left
-let maxCards = 0;
+// Share of the window kept for the logs (banner included) so a tall window doesn't give it all to
+// the cards; the cards scroll instead. AGENT_LOG_SHARE=0.5 gives the logs half, etc.
+const LOG_SHARE = Math.min(0.8, Math.max(0, Number(process.env.AGENT_LOG_SHARE) || 0.35));
+let maxCards = 0; // cards on screen at once = cardCols x card rows
+let cardCols = 1; // cards side by side (wide windows show 2-3)
+let cardOffset = 0; // index of the first card shown; scrolled with the wheel over the cards or [ ]
+let cardScrolledAt = 0; // when the cards were last scrolled; they go back to the newest a minute later
+const CARD_SCROLL_RESET_MS = 60_000;
 let cardsH = 0;
 let cardsShown = ''; // what the card area currently shows; '' = must redraw
 const recentPunches = [];
@@ -405,9 +414,13 @@ function setupPanel() {
   maxCards = 0;
   cardsH = 0;
   if (PUNCH_CARDS) {
-    const spare = rows - PANEL_H - MIN_LOG_ROWS - 1; // keep MIN_LOG_ROWS for the log, 1 for the header
-    maxCards = Math.max(0, Math.min(CARDS_CAP, Math.floor(spare / CARD_H)));
-    if (maxCards > 0) cardsH = 1 + maxCards * CARD_H;
+    const logRows = Math.max(MIN_LOG_ROWS, Math.round(rows * LOG_SHARE));
+    const spare = rows - PANEL_H - logRows - 1; // keep logRows for the log, 1 for the header
+    cardCols = Math.max(1, Math.min(3, Math.floor((process.stdout.columns || 100) / CARD_MIN_W)));
+    const cardRows = Math.max(0, Math.min(Math.ceil(CARDS_CAP / cardCols), Math.floor(spare / CARD_H)));
+    maxCards = cardRows * cardCols;
+    if (cardRows > 0) cardsH = 1 + cardRows * CARD_H;
+    clampCardOffset();
   }
   regionBottom = rows - PANEL_H - cardsH;
   // Banner on top only if the logs still get at least 8 rows.
@@ -482,12 +495,18 @@ function scrollBy(rows) {
 /** Arrow keys, PgUp/PgDn, Home/End and the mouse wheel scroll the log area. Returns true if handled. */
 function handleScrollInput(raw) {
   let wheel = false;
-  for (const m of raw.matchAll(/\x1b\[<(\d+);\d+;\d+[Mm]/g)) {
+  const cardsTop = regionBottom + PANEL_H + 1;
+  for (const m of raw.matchAll(/\x1b\[<(\d+);\d+;(\d+)[Mm]/g)) {
     wheel = true;
-    if (m[1] === '64') scrollBy(3);
-    else if (m[1] === '65') scrollBy(-3);
+    const overCards = cardsH > 0 && Number(m[2]) >= cardsTop; // the wheel over the cards scrolls the cards
+    if (m[1] === '64') overCards ? scrollCards(-1) : scrollBy(3);
+    else if (m[1] === '65') overCards ? scrollCards(1) : scrollBy(-3);
   }
   if (wheel) return true;
+  if (raw === '[' || raw === ']') {
+    scrollCards(raw === '[' ? -1 : 1); // one row of cards up / down
+    return true;
+  }
   const page = Math.max(1, regionBottom - bannerH - 2);
   const keys = {
     '\x1b[A': 1, // up
@@ -573,19 +592,42 @@ function rebuildTodayCards(records, state) {
   state.recentDate = today;
   state.recentCards = cards.map(({ sortKey, ...c }) => c);
 }
-/** The text column of one card (name, id/dept, direction + time + method, note), by row index. */
+/** The text column of one card (name, id/dept, direction + time + method, note), by row index, centred beside the photo. */
 function cardTextLines(c, width) {
   const R = '\x1b[0m';
-  const out = [];
-  out[2] = fitAnsi(`\x1b[1m${c.name}${R}`, width);
+  const lines = [fitAnsi(`\x1b[1m${c.name}${R}`, width)];
   const sub = [c.id, c.dept].filter(Boolean).join('   ');
-  if (sub) out[3] = fitAnsi(`\x1b[90m${sub}${R}`, width);
+  lines.push(sub ? fitAnsi(`\x1b[90m${sub}${R}`, width) : '');
   const dirC = c.dir === 'IN' ? '\x1b[32m' : '\x1b[36m';
   const method = c.method ? `  \x1b[90m[${c.method}]${R}` : '';
-  out[5] = fitAnsi(`${dirC}\u25cf ${c.dir === 'IN' ? 'Punch In ' : 'Punch Out'}  \x1b[1m${c.time}${R}${method}`, width);
-  if (c.note) out[6] = fitAnsi(`${c.note === 'LATE' ? '\x1b[31m' : '\x1b[90m'}${c.note}${R}`, width);
+  lines.push(fitAnsi(`${dirC}\u25cf ${c.dir === 'IN' ? 'Punch In ' : 'Punch Out'}  \x1b[1m${c.time}${R}${method}`, width));
+  if (c.note) lines.push(fitAnsi(`${c.note === 'LATE' ? '\x1b[31m' : '\x1b[90m'}${c.note}${R}`, width));
+  const top = Math.max(0, Math.floor((CARD_PHOTO_ROWS - lines.length) / 2));
+  const out = [];
+  lines.forEach((l, i) => {
+    if (top + i < CARD_PHOTO_ROWS) out[top + i] = l;
+  });
   return out;
 }
+
+/** Keeps the card scroll on a whole row and inside the list (the last row of cards at the bottom at most). */
+function clampCardOffset() {
+  const rowsTotal = Math.ceil(recentPunches.length / cardCols);
+  const rowsShown = maxCards / cardCols || 0;
+  const maxRow = Math.max(0, rowsTotal - rowsShown);
+  cardOffset = Math.min(Math.max(0, Math.floor(cardOffset / cardCols)), maxRow) * cardCols;
+}
+
+/** Scrolls the card area by whole rows of cards (negative = towards the newest). */
+function scrollCards(rows) {
+  if (!cardsH) return;
+  const before = cardOffset;
+  cardScrolledAt = Date.now();
+  cardOffset += rows * cardCols;
+  clampCardOffset();
+  if (cardOffset !== before) drawCards();
+}
+
 /**
  * Draws the card stack in the reserved rows under the usage box. Screen-only. Called every second
  * with the usage box, but only redraws when the cards or the window changed (a Sixel photo is
@@ -594,32 +636,41 @@ function cardTextLines(c, width) {
 function drawCards() {
   if (!panelOn || !cardsH || !PUNCH_CARDS) return;
   const cols = process.stdout.columns || 100;
-  const textX = PHOTO_W + 3;
-  const textW = Math.max(10, cols - textX - 1);
+  const colW = Math.floor(cols / cardCols);
+  const textW = Math.max(10, colW - PHOTO_W - 4);
   const headRow = regionBottom + PANEL_H + 1;
-  const shown = recentPunches.slice(0, maxCards);
+  // An unattended screen should show the latest punches: back to the top a minute after scrolling.
+  if (cardOffset > 0 && Date.now() - cardScrolledAt > CARD_SCROLL_RESET_MS) cardOffset = 0;
+  clampCardOffset();
+  const shown = recentPunches.slice(cardOffset, cardOffset + maxCards);
   const refresh = Math.floor(Date.now() / (SIXEL ? 300_000 : 30_000));
-  const key = JSON.stringify([cols, process.stdout.rows, headRow, maxCards, refresh, shown]);
+  const key = JSON.stringify([cols, process.stdout.rows, headRow, maxCards, cardCols, cardOffset, refresh, shown]);
   if (key === cardsShown) return;
   cardsShown = key;
-  let seq = '\x1b7' + `\x1b[${headRow};1H\x1b[2K\x1b[90m\u2500\u2500 Recent punches \u2500\u2500\x1b[0m`;
-  for (let k = 0; k < maxCards; k++) {
-    const base = headRow + 1 + k * CARD_H;
+  const total = recentPunches.length;
+  const range = total > maxCards ? ` \u00b7 ${cardOffset + 1}-${cardOffset + shown.length} \u00b7 wheel here or [ ] to scroll` : '';
+  let seq = '\x1b7' + `\x1b[${headRow};1H\x1b[2K\x1b[90m\u2500\u2500 Recent punches (${total})${range} \u2500\u2500\x1b[0m`;
+  const cardRows = maxCards / cardCols;
+  for (let r = 0; r < cardRows; r++) {
+    const base = headRow + 1 + r * CARD_H;
     for (let i = 0; i < CARD_H; i++) seq += `\x1b[${base + i};1H\x1b[2K`;
-    const c = shown[k];
-    if (!c) continue;
+  }
+  shown.forEach((c, k) => {
+    const base = headRow + 1 + Math.floor(k / cardCols) * CARD_H;
+    const x0 = 1 + (k % cardCols) * colW;
+    const textX = x0 + PHOTO_W + 2;
     const six = SIXEL ? photoSixel(c.enroll) : null;
     // The Sixel image fills the same PHOTO_W x CARD_PHOTO_ROWS cells as the block thumbnail.
     // Windows Terminal draws nothing while a scroll region is set (tested 1.25), so lift the log's
     // region for the image and put it back straight after; images stay as the log scrolls.
-    if (six) seq += `\x1b[r\x1b[${base};1H${six}\x1b[${bannerH + 1};${regionBottom}r`;
+    if (six) seq += `\x1b[r\x1b[${base};${x0}H${six}\x1b[${bannerH + 1};${regionBottom}r`;
     const photo = six ? [] : photoThumb(c.enroll) || [];
     const tl = cardTextLines(c, textW);
     for (let i = 0; i < CARD_PHOTO_ROWS; i++) {
-      if (photo[i]) seq += `\x1b[${base + i};1H${photo[i]}`;
+      if (photo[i]) seq += `\x1b[${base + i};${x0}H${photo[i]}`;
       if (tl[i]) seq += `\x1b[${base + i};${textX}H${tl[i]}`;
     }
-  }
+  });
   process.stdout.write(seq + '\x1b8');
 }
 
@@ -1291,7 +1342,7 @@ acquireInstanceLock();
 initPanel();
 pruneOldLogs();
 log('INFO', `Attendance agent v${VERSION} on ${os.hostname()} | every ${EVERY_MIN} min on the clock | checks ${LOOKBACK_DAYS ? 'yesterday + today' : 'today'} | full resync from ${fullResyncSince()}`);
-log('INFO', 'Keys: [S] sync now   [F] full resync   [Q] quit');
+log('INFO', 'Keys: [S] sync now   [F] full resync   [Q] quit   [ ] scroll punch cards');
 if (BAD_HOURS.length) log('ERROR', `Ignoring invalid ${BAD_HOURS.join(', ')} - use HH:MM (24 h), e.g. 08:00. Syncing around the clock.`);
 log('INFO', HAS_WINDOW
   ? `Sync hours ${fmtMinutes(ACTIVE_FROM)}-${fmtMinutes(ACTIVE_UNTIL)}; paused outside them (dashboard and [S]/[F] still work).`

@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
-import { AttendanceService } from './attendance.service.js';
+import { AttendanceService, biometricBatchTimeoutMs } from './attendance.service.js';
 
 describe('AttendanceService', () => {
   let service: AttendanceService;
@@ -448,6 +448,12 @@ describe('AttendanceService', () => {
 
     afterEach(() => {
       vi.useRealTimers();
+    });
+
+    it('gives big biometric batches more time, within the node\'s 60 s wait', () => {
+      expect(biometricBatchTimeoutMs(1)).toBe(20_000);
+      expect(biometricBatchTimeoutMs(50)).toBe(40_000);
+      expect(biometricBatchTimeoutMs(500)).toBe(50_000);
     });
 
     it('does not hold or announce a number whose latest punch is over 30 days old', async () => {
