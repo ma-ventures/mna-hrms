@@ -24,6 +24,7 @@ import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterUserDto } from './dto/register-user.dto.js';
 import type { AuthenticatedUser, JwtPayload } from './types/jwt-payload.type.js';
+import { isInductionComplete } from '../onboarding/induction-completion.js';
 
 export interface RequestMeta {
   ipAddress?: string;
@@ -187,6 +188,13 @@ export class AuthService {
       userAgent: meta.userAgent,
     });
 
+    const firstLogin = user.lastLoginAt === null;
+    // A new joiner starts with the induction: the portal opens only that until
+    // the Grand Final Quiz is passed (see inductionPending).
+    if (firstLogin && user.role !== Role.SUPER_ADMIN && !completedOffboarding) {
+      await this.startInduction(user.id);
+    }
+
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -199,7 +207,8 @@ export class AuthService {
         permissions,
         isOffboardedGraceAccess: Boolean(completedOffboarding),
         // Never signed in before this: the client opens the welcome tour once.
-        firstLogin: user.lastLoginAt === null,
+        firstLogin,
+        inductionPending: await this.loadInductionPending(user.id, user.role as unknown as AppRole),
         photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
@@ -343,6 +352,7 @@ export class AuthService {
           completedOffboarding?.completedAt &&
             Date.now() <= completedOffboarding.completedAt.getTime() + 7 * 24 * 60 * 60 * 1000,
         ),
+        inductionPending: await this.loadInductionPending(user.id, user.role as unknown as AppRole),
         photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
@@ -369,8 +379,57 @@ export class AuthService {
     return { message: 'Logged out successfully' };
   }
 
-  getProfile(user: AuthenticatedUser): AuthUserViewDto {
-    return this.toUserView(user);
+  async getProfile(user: AuthenticatedUser): Promise<AuthUserViewDto> {
+    return this.toUserView({
+      ...user,
+      inductionPending: await this.loadInductionPending(user.id, user.role),
+    });
+  }
+
+  /**
+   * Opens a new joiner's induction record, so inductionPending holds from the
+   * first sign-in on, even before any progress is saved. Never overwrites saved
+   * progress, and never blocks the sign-in.
+   */
+  private async startInduction(userId: string): Promise<void> {
+    try {
+      await this.prisma.inductionLearningState.upsert({
+        where: { userId },
+        update: {},
+        create: {
+          userId,
+          state: {
+            version: 1,
+            chapters: {},
+            attempts: [],
+            notificationsRead: [],
+            welcomeVideoCompleted: false,
+            welcomeVideoWatchedSeconds: 0,
+          },
+        },
+      });
+    } catch (error) {
+      this.logger.warn(`Could not start the induction for user ${userId}: ${(error as Error).message}`);
+    }
+  }
+
+  /**
+   * True while the user has an induction record that is not complete. Employees
+   * who never started one (everyone from before this rule) are not held back,
+   * and neither is Super Admin.
+   */
+  private async loadInductionPending(userId: string, role: AppRole): Promise<boolean> {
+    if (role === AppRole.SUPER_ADMIN) return false;
+    try {
+      const record = await this.prisma.inductionLearningState.findUnique({
+        where: { userId },
+        select: { state: true },
+      });
+      return Boolean(record) && !isInductionComplete(record?.state);
+    } catch (error) {
+      this.logger.warn(`Could not read the induction status of user ${userId}: ${(error as Error).message}`);
+      return false;
+    }
   }
 
   async changePassword(
@@ -719,6 +778,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     permissions?: string[];
     isOffboardedGraceAccess?: boolean;
     firstLogin?: boolean;
+    inductionPending?: boolean;
     photoUrl?: string | null;
   }): AuthUserViewDto {
     return {
@@ -730,6 +790,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
       permissions: user.permissions ?? [],
       isOffboardedGraceAccess: user.isOffboardedGraceAccess,
       ...(user.firstLogin ? { firstLogin: true } : {}),
+      ...(user.inductionPending ? { inductionPending: true } : {}),
       photoUrl: user.photoUrl ?? null,
     };
   }

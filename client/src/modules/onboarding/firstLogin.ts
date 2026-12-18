@@ -1,12 +1,13 @@
 import type { User } from '../auth/types';
 
 /**
- * A new joiner's very first sign-in opens the induction instead of the dashboard.
- * Super Admin is left out (not a new joiner), and so are offboarded people on
- * grace access, who may only see their letters.
+ * A new joiner is held on the induction until the Grand Final Quiz is passed:
+ * signing in opens it, and every other page leads back to it. The server sets
+ * inductionPending (from the first sign-in on, never for Super Admin);
+ * offboarded people on grace access may only see their letters.
  */
-export function startsInInduction(user: Pick<User, 'role' | 'firstLogin' | 'isOffboardedGraceAccess'>): boolean {
-  return Boolean(user.firstLogin) && !user.isOffboardedGraceAccess && user.role !== 'SUPER_ADMIN';
+export function startsInInduction(user: Pick<User, 'inductionPending' | 'isOffboardedGraceAccess'>): boolean {
+  return Boolean(user.inductionPending) && !user.isOffboardedGraceAccess;
 }
 
 /**
@@ -17,11 +18,4 @@ export const HOME_TOUR_STATE = { homeTour: true } as const;
 
 export function wantsHomeTour(state: unknown): boolean {
   return Boolean(state && typeof state === 'object' && (state as { homeTour?: unknown }).homeTour === true);
-}
-
-/** Router state set by the quiz page, so only a fresh pass moves the person on by itself. */
-export const JUST_SUBMITTED_STATE = { justSubmitted: true } as const;
-
-export function isJustSubmitted(state: unknown): boolean {
-  return Boolean(state && typeof state === 'object' && (state as { justSubmitted?: unknown }).justSubmitted === true);
 }

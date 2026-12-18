@@ -26,6 +26,12 @@ export class AuthUserViewDto {
   @ApiProperty({ required: false, description: 'True only in the login response of the very first sign-in' })
   firstLogin?: boolean;
 
+  @ApiProperty({
+    required: false,
+    description: 'True while the user has an induction under way and not finished; the portal then opens only the induction',
+  })
+  inductionPending?: boolean;
+
   @ApiProperty({ required: false, nullable: true, description: 'Profile photo (https URL or small data URL)' })
   photoUrl?: string | null;
 }

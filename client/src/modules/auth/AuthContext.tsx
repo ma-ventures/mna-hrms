@@ -22,6 +22,8 @@ interface AuthContextValue {
   /** Set when the session ended on its own (expired, signed out elsewhere); drives the "session ended" screen. */
   sessionEnded: { reason: SessionEndReason; name?: string } | null;
   dismissSessionEnded: () => void;
+  /** Called when the Grand Final Quiz is passed: lifts the induction-only lock right away. */
+  completeInduction: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -160,6 +162,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('mna_refresh_token');
   };
 
+  const completeInduction = () => {
+    setUser((prev) => {
+      if (!prev?.inductionPending) return prev;
+      const next = { ...prev, inductionPending: false };
+      localStorage.setItem('mna_user', JSON.stringify(next));
+      return next;
+    });
+  };
+
   const canSwitchToEmployeeMode =
     user?.role === 'HR_ADMIN' ||
     user?.role === 'HR_COORDINATOR' ||
@@ -199,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         sessionEnded,
         dismissSessionEnded: () => setSessionEnded(null),
+        completeInduction,
       }}
     >
       {children}

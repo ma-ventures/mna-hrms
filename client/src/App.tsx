@@ -22,6 +22,7 @@ import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
 import { afterSignInPath } from './modules/auth/afterSignIn';
+import { startsInInduction } from './modules/onboarding/firstLogin';
 function ProtectedRoute({
   children,
   withLayout = true,
@@ -52,6 +53,11 @@ function ProtectedRoute({
 
   if (user.isOffboardedGraceAccess && location.pathname !== '/official-letters') {
     return <Navigate to="/official-letters" replace />;
+  }
+
+  // A new joiner sees only the induction until its Grand Final Quiz is passed.
+  if (startsInInduction(user) && !location.pathname.startsWith('/induction')) {
+    return <Navigate to="/induction" replace />;
   }
 
   if (allowedRoles || requiredPermissions) {

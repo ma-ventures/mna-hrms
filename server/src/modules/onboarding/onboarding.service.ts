@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { isInductionComplete } from './induction-completion.js';
 
 const LEARNING_CHAPTER_NUMBERS = Array.from(
   { length: 18 },
@@ -174,24 +175,6 @@ function mergeLearningState(
 
 function isWelcomeVideoComplete(state: unknown): boolean {
   return isRecord(state) && state.welcomeVideoCompleted === true;
-}
-
-function isInductionComplete(state: unknown): boolean {
-  if (!isRecord(state) || state.welcomeVideoCompleted !== true) {
-    return false;
-  }
-
-  const chapters = state.chapters;
-  if (!isRecord(chapters)) return false;
-
-  const isChapterComplete = (chapterNumber: number) => {
-    const chapter = chapters[String(chapterNumber)];
-    return isRecord(chapter) && chapter.completed === true;
-  };
-
-  return (
-    LEARNING_CHAPTER_NUMBERS.every(isChapterComplete) && isChapterComplete(21)
-  );
 }
 
 @Injectable()

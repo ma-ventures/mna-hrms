@@ -21,6 +21,8 @@ export interface User {
   isOffboardedGraceAccess?: boolean;
   /** Set only by the login of the user's very first sign-in. */
   firstLogin?: boolean;
+  /** A new joiner's induction is under way and not finished: the portal opens only /induction until it is. */
+  inductionPending?: boolean;
 }
 
 export interface RoleConfig {
