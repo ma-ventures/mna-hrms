@@ -12,6 +12,8 @@ import {
   ApprovalDecision,
   AttendanceStatus,
   EmploymentStatus,
+  LeaveStatus,
+  LeaveType,
   Prisma,
   PunchDirection,
   PunchSource,
@@ -115,6 +117,30 @@ export function biometricCodeMap(users: Array<{ id: string; employeeId: string |
 /** Device enroll numbers without leading zeros ("0475" -> "475"). */
 export function canonicalEnroll(enroll: string): string {
   return String(enroll ?? '').trim().replace(/^0+(?=\d)/, '');
+}
+
+/**
+ * A device number not in HRMS that has not punched for this many days is dropped from
+ * the "not in HRMS" list with its held punches: it belongs to someone who has left
+ * (removed from the device and HRMS, but still in the device's punch log). A full
+ * device read re-sends that old log, so such numbers are also not held again.
+ */
+export const UNMAPPED_STALE_DAYS = 30;
+
+/** Oldest day (yyyy-MM-dd, IST) that still counts as a recent punch for an unknown number. */
+export function unmappedStaleCutoff(now: Date = new Date()): string {
+  const today = todayInAppTimezone(now);
+  return new Date(today.getTime() - UNMAPPED_STALE_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Enroll numbers whose latest day is before the cutoff. */
+function staleEnrolls(days: Array<{ enroll: string; date: string }>, cutoff: string): Set<string> {
+  const latest = new Map<string, string>();
+  for (const d of days) {
+    const cur = latest.get(d.enroll);
+    if (!cur || d.date > cur) latest.set(d.enroll, d.date);
+  }
+  return new Set([...latest].filter(([, date]) => date < cutoff).map(([enroll]) => enroll));
 }
 
 /** HRMS employee ID for a device enroll number: 475 -> MNA0475. */
@@ -1289,7 +1315,14 @@ export class AttendanceService {
    * Keeps device days nobody in HRMS matches, so nothing is lost: the node marks
    * them as sent and would not upload them again. HR is told once per new number.
    */
-  private async holdUnmappedDays(days: BiometricDay[]) {
+  private async holdUnmappedDays(unmatched: BiometricDay[]) {
+    // Numbers with no recent punch are people who have left: don't hold or announce them.
+    const cutoff = unmappedStaleCutoff();
+    const stale = await this.withoutWfh(
+      staleEnrolls(unmatched.map((d) => ({ enroll: canonicalEnroll(d.enroll), date: d.date })), cutoff),
+      cutoff,
+    );
+    const days = unmatched.filter((d) => !stale.has(canonicalEnroll(d.enroll)));
     if (!days.length) return;
     const enrolls = [...new Set(days.map((d) => canonicalEnroll(d.enroll)))];
     const known = await this.prisma.unmappedBiometricDay.findMany({
@@ -1323,12 +1356,15 @@ export class AttendanceService {
     }
   }
 
-  /** Writes held days whose number now matches an employee, then forgets them. */
-  async applyHeldBiometricDays(): Promise<{ applied: number }> {
+  /**
+   * Writes held days whose number now matches an employee, then forgets them. Numbers
+   * still unknown with no punch in UNMAPPED_STALE_DAYS are dropped (people who left).
+   */
+  async applyHeldBiometricDays(): Promise<{ applied: number; purgedEnrolls: string[] }> {
     const rows = await this.prisma.unmappedBiometricDay.findMany({
       select: { id: true, enroll: true, date: true, times: true },
     });
-    if (!rows.length) return { applied: 0 };
+    if (!rows.length) return { applied: 0, purgedEnrolls: [] };
     const res = await this.writeBiometricDays(
       rows.map((r) => ({ enroll: r.enroll, date: r.date, times: (r.times as string[]) ?? [] })),
     );
@@ -1337,7 +1373,54 @@ export class AttendanceService {
     if (appliedIds.length) {
       await this.prisma.unmappedBiometricDay.deleteMany({ where: { id: { in: appliedIds } } });
     }
-    return { applied: appliedIds.length };
+
+    const cutoff = unmappedStaleCutoff();
+    const purgedEnrolls = [
+      ...(await this.withoutWfh(staleEnrolls(rows.filter((r) => stillUnmatched.has(r.enroll)), cutoff), cutoff)),
+    ].sort((a, b) => Number(a) - Number(b));
+    if (purgedEnrolls.length) {
+      await this.prisma.unmappedBiometricDay.deleteMany({ where: { enroll: { in: purgedEnrolls } } });
+      this.logger.log(
+        `Dropped biometric numbers not in HRMS with no punch in ${UNMAPPED_STALE_DAYS} days: ${purgedEnrolls.join(', ')}`,
+      );
+    }
+    return { applied: appliedIds.length, purgedEnrolls };
+  }
+
+  /**
+   * Of these unknown numbers, the ones that are safe to drop: a number is kept when an HRMS
+   * user with that ID (active or archived) has WFH since the cutoff or coming up, a WFH
+   * request (pending or approved) or a day marked WFH, as they are away, not gone.
+   */
+  private async withoutWfh(stale: Set<string>, cutoff: string): Promise<Set<string>> {
+    if (!stale.size) return stale;
+    const byCode = biometricCodeMap(await this.prisma.user.findMany({ select: { id: true, employeeId: true } }));
+    const userByEnroll = new Map<string, string>();
+    for (const e of stale) {
+      const userId = byCode.get(e);
+      if (userId) userByEnroll.set(e, userId);
+    }
+    if (!userByEnroll.size) return stale;
+
+    const userIds = [...new Set(userByEnroll.values())];
+    const since = new Date(`${cutoff}T00:00:00.000Z`);
+    const [requests, days] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        where: {
+          userId: { in: userIds },
+          leaveType: LeaveType.WFH,
+          status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] },
+          endDate: { gte: since },
+        },
+        select: { userId: true },
+      }),
+      this.prisma.attendanceMaster.findMany({
+        where: { userId: { in: userIds }, status: AttendanceStatus.WFH, attendanceDate: { gte: since } },
+        select: { userId: true },
+      }),
+    ]);
+    const onWfh = new Set([...requests, ...days].map((r) => r.userId));
+    return new Set([...stale].filter((e) => !onWfh.has(userByEnroll.get(e) ?? '')));
   }
 
   /** Device numbers waiting for HR, with how many days and when they punched. */

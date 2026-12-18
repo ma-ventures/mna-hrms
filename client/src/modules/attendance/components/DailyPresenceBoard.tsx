@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 import type { AttendanceMasterRecord, AttendanceStatus } from '../types';
 import { PunchMethodBadge } from './PunchMethodBadge';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useIdCardPhotos } from './BiometricAvatar';
 
 const TZ = 'Asia/Kolkata';
 const PRESENT_STATUSES: AttendanceStatus[] = ['PRESENT', 'HALF_DAY', 'WFH'];
@@ -269,9 +270,17 @@ function Row({
   children: React.ReactNode;
   onEdit?: () => void;
 }) {
+  const idPhotos = useIdCardPhotos();
   return (
     <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-      <div className="min-w-0">
+      <div className="min-w-0 flex items-center gap-2">
+        <BiometricAvatar
+          name={r.user?.name}
+          idPhotoUrl={idPhotos.get(r.userId)}
+          photoUrl={biometricPhotoFor(r.user)}
+          tone={punchTone(r)}
+        />
+        <div className="min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           {departmentOf(r) && (
             <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
@@ -283,6 +292,7 @@ function Row({
         <div className="text-[10px] font-mono text-slate-500 truncate">
           {r.user?.employeeId}
           {r.user?.team?.name ? ` · ${r.user.team.name}` : ''}
+        </div>
         </div>
       </div>
       <div className="shrink-0 flex items-center gap-2">

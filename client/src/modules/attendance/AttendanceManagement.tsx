@@ -124,11 +124,12 @@ export function AttendanceManagement() {
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'HR_ADMIN' ||
     hasPermission('attendance:latecomer_control');
-  // Same roles the /attendance/biometric API allows.
+  // Same roles the /attendance/biometric API allows; hidden in Employee View (sync, unknown device numbers).
   const canBiometricSync =
-    user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR';
+    !employeeMode &&
+    (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR');
   // Linking a device number changes an employee's ID: same roles as editing employees.
-  const canMapBiometric = user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN';
+  const canMapBiometric = !employeeMode && (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN');
   const [biometricRefresh, setBiometricRefresh] = useState(0);
   const canReviewReg =
     isHrAdminOrSuper ||
@@ -386,7 +387,7 @@ export function AttendanceManagement() {
                 setBiometricRefresh((n) => n + 1);
               }}
             />}
-          {isHrAdminOrSuper && (
+          {isHrAdminOrSuper && !employeeMode && (
             <button
               type="button"
               disabled={busy}

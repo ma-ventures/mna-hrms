@@ -119,6 +119,7 @@ export function DonutChart({
   const [boxRef, box] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<string | null>(null);
   const [tip, setTip] = useState<Tip | null>(null);
+  const maskId = `donut-sweep-${useId().replace(/:/g, '')}`;
   const total = segments.reduce((s, x) => s + x.value, 0);
   // Leave the legend at least ~150px so labels like "Not in yet" fit.
   const size = Math.max(0, Math.min(box.height, box.width - 150, 180));
@@ -158,10 +159,29 @@ export function DonutChart({
     <div ref={boxRef} className="relative flex-1 min-h-0 flex items-center gap-3">
       {size > 40 && (
         <svg width={size} height={size} className="shrink-0" role="img" aria-label={`${centerLabel}: ${centerValue}`}>
+          {total > 0 && (
+            // Sweeps the ring in clockwise once data arrives (keyed so it replays when data first loads).
+            <defs key="sweep">
+              <mask id={maskId}>
+                <circle
+                  cx={c}
+                  cy={c}
+                  r={(r0 + r1) / 2}
+                  fill="none"
+                  stroke="#fff"
+                  strokeWidth={r1 - r0 + 6}
+                  pathLength={1}
+                  transform={`rotate(-90 ${c} ${c})`}
+                  className="viz-sweep"
+                />
+              </mask>
+            </defs>
+          )}
           {total === 0 ? (
             <path d={arcPath(c, c, r0, r1, 0, Math.PI * 2)} fill="var(--viz-track)" />
           ) : (
-            arcs.map((s) => (
+            <g mask={`url(#${maskId})`}>
+            {arcs.map((s) => (
               <path
                 key={s.key}
                 d={arcPath(c, c, r0, r1, s.a0, s.a1)}
@@ -173,7 +193,8 @@ export function DonutChart({
                 onMouseLeave={clear}
                 className="transition-opacity"
               />
-            ))
+            ))}
+            </g>
           )}
           <text x={c} y={c - 2} textAnchor="middle" className="viz-center-value" style={{ fontSize: Math.max(14, size * 0.15) }}>
             {centerValue}
@@ -228,7 +249,7 @@ export function BarList({ rows, track = false, empty }: { rows: BarRow[]; track?
   return (
     <div ref={boxRef} className="relative flex-1 min-h-0 flex flex-col">
       <div className="fit-list gap-2.5">
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const max = r.max ?? maxAll;
           const w = max > 0 ? Math.min(100, (r.value / max) * 100) : 0;
           return (
@@ -250,8 +271,13 @@ export function BarList({ rows, track = false, empty }: { rows: BarRow[]; track?
               </div>
               <div className={`h-2.5 w-full ${track ? 'bg-[var(--viz-track)] rounded-r' : ''}`}>
                 <div
-                  className="h-full rounded-r-[4px] transition-[width] duration-500"
-                  style={{ width: `${w}%`, minWidth: r.value > 0 ? 3 : 0, background: r.color ?? 'var(--viz-blue)' }}
+                  className="viz-grow-x h-full rounded-r-[4px] transition-[width] duration-500"
+                  style={{
+                    width: `${w}%`,
+                    minWidth: r.value > 0 ? 3 : 0,
+                    background: r.color ?? 'var(--viz-blue)',
+                    animationDelay: `${Math.min(i, 12) * 50}ms`,
+                  }}
                 />
               </div>
             </div>
@@ -373,6 +399,8 @@ export function LineChart({
               <stop offset="100%" stopColor={color} stopOpacity={0.02} />
             </linearGradient>
           </defs>
+          {/* Drawn in left to right once there is data; keyed so it plays when data first loads. */}
+          <g key={pts.length ? 'data' : 'empty'} className="viz-reveal-x">
           {cmp?.segments.map((sg, k) => (
             <path
               key={`c${k}`}
@@ -410,6 +438,7 @@ export function LineChart({
               </text>
             </>
           )}
+          </g>
           {hp && hoverIdx !== null && (
             <g pointerEvents="none">
               <line x1={x(hoverIdx)} x2={x(hoverIdx)} y1={pad.t} y2={pad.t + h} stroke="var(--viz-text-2)" strokeWidth={1} strokeDasharray="3 3" />
@@ -508,6 +537,10 @@ export function ColumnChart({
             let acc = 0;
             return (
               <g key={col.key} opacity={hoverIdx !== null && hoverIdx !== i ? 0.45 : 1} className="transition-opacity">
+                <g
+                  className="viz-grow-y"
+                  style={{ transformOrigin: `0 ${y(0)}px`, animationDelay: `${Math.min(i, 31) * 25}ms` }}
+                >
                 {nonZero.map((s, k) => {
                   const y0 = y(acc);
                   acc += s.value;
@@ -530,6 +563,7 @@ export function ColumnChart({
                   }
                   return <rect key={s.key} x={cx - barW / 2} y={yTop} width={barW} height={hgt} fill={s.color} />;
                 })}
+                </g>
                 {col.capLabel && (
                   <text x={cx} y={y(acc) - 4} textAnchor="middle" className="viz-cap-label">
                     {col.capLabel}

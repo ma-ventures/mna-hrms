@@ -4,6 +4,7 @@ import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
 import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
 
 const REFRESH_MS = 5 * 60_000; // the node syncs every 15 min, so this is plenty
 const TZ = 'Asia/Kolkata';
@@ -79,6 +80,7 @@ export function TodayPunchesCard({
   const navigate = useNavigate();
   const [rows, setRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [sync, setSync] = useState<BiometricAgentStatus | null>(null);
+  const idPhotos = useIdCardPhotos();
 
   const load = useCallback(async () => {
     const today = istToday();
@@ -106,6 +108,7 @@ export function TodayPunchesCard({
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
   const total = useTotalToday(mine);
+  const myPhotos = useMyPhotos();
 
   return (
     <div className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0">
@@ -127,8 +130,21 @@ export function TodayPunchesCard({
         <p className="text-xs text-slate-500 py-4 text-center">Loading…</p>
       ) : personal ? (
         mine ? (
+          <div className="flex flex-col gap-2.5">
+          <div className="punch-row-enter flex items-center gap-1">
+            <BiometricAvatar
+              name={mine.user?.name}
+              idPhotoUrl={myPhotos.idPhotoUrl}
+              photoUrl={myPhotos.biometricPhotoUrl ?? biometricPhotoFor(mine.user)}
+              tone={punchTone(mine)}
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{mine.user?.name}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{mine.user?.employeeId}</div>
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="p-3 rounded-lg bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
+            <div className="punch-row-enter p-3 rounded-lg bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
               <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold inline-flex items-center gap-1">
                 <LogIn className="w-3 h-3" /> Punch In
               </div>
@@ -138,7 +154,7 @@ export function TodayPunchesCard({
                 {mine.isLate && <span className="text-[10px] font-bold text-rose-600">Late</span>}
               </div>
             </div>
-            <div className="p-3 rounded-lg bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
+            <div style={{ animationDelay: '80ms' }} className="punch-row-enter p-3 rounded-lg bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
               <div className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">
                 <LogOut className="w-3 h-3" /> Last Punch Out
               </div>
@@ -148,7 +164,7 @@ export function TodayPunchesCard({
               )}
             </div>
             {total && (
-              <div className="col-span-2 p-3 rounded-lg bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
+              <div style={{ animationDelay: '160ms' }} className="punch-row-enter col-span-2 p-3 rounded-lg bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
                 <div>
                   <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold inline-flex items-center gap-1">
                     <Timer className="w-3 h-3" /> Total time today
@@ -164,16 +180,28 @@ export function TodayPunchesCard({
               </div>
             )}
           </div>
+          </div>
         ) : (
           <p className="text-xs text-slate-500 py-4 text-center">No punch recorded today yet.</p>
         )
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : (
-        <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
-          {sorted.slice(0, 25).map((r) => (
-            <div key={r.id} className="py-2 flex items-center justify-between gap-3 text-xs">
-              <div className="min-w-0">
+        // Its own scroll, so everyone who punched is reachable while the dashboard stays one screen tall.
+        <div className="flex-1 min-h-0 max-h-[480px] xl:max-h-none overflow-y-auto -mr-2 pr-2 divide-y divide-slate-100 dark:divide-slate-800">
+          {sorted.map((r, i) => (
+            <div
+              key={r.id}
+              className="punch-row-enter py-2 flex items-center justify-between gap-3 text-xs"
+              style={{ animationDelay: `${Math.min(i, 15) * 35}ms` }}
+            >
+              <BiometricAvatar
+                name={r.user?.name}
+                idPhotoUrl={idPhotos.get(r.userId)}
+                photoUrl={biometricPhotoFor(r.user)}
+                tone={punchTone(r)}
+              />
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
                   {(r.user?.employee?.department?.name ?? r.user?.team?.name) && (
                     <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">

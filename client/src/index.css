@@ -877,3 +877,52 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 .dark :is([class~="text-lime-600"]):not([class*="dark:text-"]):not(.keep-light, .keep-light *, .induction-shell, .induction-shell *):not([class*="bg-amber-3"], [class*="bg-amber-4"], [class*="bg-yellow-3"], [class*="bg-yellow-4"], [class*="bg-lime-3"], [class*="bg-lime-4"]) { color: #a3e635; }
 .dark :is([class~="text-lime-700"], [class~="text-lime-800"], [class~="text-lime-900"]):not([class*="dark:text-"]):not(.keep-light, .keep-light *, .induction-shell, .induction-shell *):not([class*="bg-amber-3"], [class*="bg-amber-4"], [class*="bg-yellow-3"], [class*="bg-yellow-4"], [class*="bg-lime-3"], [class*="bg-lime-4"]) { color: #bef264; }
 .dark :is([class~="border-lime-100"], [class^="border-lime-100/"], [class*=" border-lime-100/"], [class~="border-lime-200"], [class^="border-lime-200/"], [class*=" border-lime-200/"], [class~="border-lime-300"], [class^="border-lime-300/"], [class*=" border-lime-300/"]):not([class*="dark:border-"]):not(.keep-light, .keep-light *, .induction-shell, .induction-shell *) { border-color: rgb(132 204 22 / 0.35); }
+
+/* ---------- Chart load animations (components/charts) ----------
+   Played once, when a chart's data first appears: columns grow up from the
+   baseline, bars grow from the left, donuts sweep round, lines draw in. */
+@keyframes vizGrowY {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes vizGrowX {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes vizSweep {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes vizRevealX {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+.viz-grow-y {
+  animation: vizGrowY 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.viz-grow-x {
+  transform-origin: left center;
+  animation: vizGrowX 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.viz-sweep {
+  stroke-dasharray: 1;
+  animation: vizSweep 0.8s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.viz-reveal-x {
+  animation: vizRevealX 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x { animation: none; }
+}
+
+/* Today's Punches (dashboard): each person's row slides in as it first appears. */
+@keyframes punchRowEnter {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.punch-row-enter {
+  animation: punchRowEnter 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .punch-row-enter { animation: none; }
+}

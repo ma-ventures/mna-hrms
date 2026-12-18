@@ -160,7 +160,11 @@ export function UnmappedBiometricPanel({
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/employees', { state: { prefillEmployeeId: row.suggestedEmployeeId } })}
+                    onClick={() =>
+                      navigate('/employees', {
+                        state: { prefillEmployeeId: row.suggestedEmployeeId, prefillName: row.deviceName ?? undefined },
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white font-bold cursor-pointer"
                   >
                     <UserPlus size={13} /> New employee ({row.suggestedEmployeeId})

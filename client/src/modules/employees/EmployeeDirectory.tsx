@@ -29,6 +29,8 @@ import type {
   EmployeeRecord,
   TeamOption,
 } from './types';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 
 /**
  * Turns a hire date from an import sheet into YYYY-MM-DD.
@@ -53,6 +55,14 @@ function toIsoDate(value: unknown): string | undefined {
 
 const FILTER_LABEL =
   'block mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
+
+/** A name as saved on the biometric device, tidied for the form: "  SAKSHAM  TALWAR " -> "Saksham Talwar". */
+function tidyDeviceName(raw?: string | null) {
+  const name = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) return '';
+  // Devices usually store names in capitals; mixed-case names are kept as typed.
+  return name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s.'-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase()) : name;
+}
 
 export function EmployeeDirectory() {
   const navigate = useNavigate();
@@ -209,13 +219,16 @@ export function EmployeeDirectory() {
   }, [createOpen, form.password, fillUniquePassword]);
 
   // Opened from Attendance for an unknown biometric number: the new employee's ID
-  // must be the device's (e.g. MNA0475) so their held punches attach to them.
+  // must be the device's (e.g. MNA0475) so their held punches attach to them. The
+  // name saved on the device (when the node could read it) fills the name; HR checks it.
   useEffect(() => {
-    const employeeId = (location.state as { prefillEmployeeId?: string } | null)?.prefillEmployeeId;
+    const state = location.state as { prefillEmployeeId?: string; prefillName?: string } | null;
+    const employeeId = state?.prefillEmployeeId;
     if (!employeeId || prefillAppliedRef.current) return;
     prefillAppliedRef.current = true;
+    const name = tidyDeviceName(state?.prefillName);
     setCreateError(null);
-    setForm((prev) => ({ ...prev, employeeId }));
+    setForm((prev) => ({ ...prev, employeeId, ...(name ? { name } : {}) }));
     setCreateOpen(true);
   }, [location.state]);
 
@@ -357,13 +370,6 @@ export function EmployeeDirectory() {
     if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
     navigate(`/employees/${empId}`);
   };
-
-  const employeeInitials = (emp: (typeof displayedEmployees)[number]) =>
-    emp.user.name
-      .split(' ')
-      .map((p) => p[0])
-      .slice(0, 2)
-      .join('');
 
   const renderStatusTags = (emp: (typeof displayedEmployees)[number]) => (
     <>
@@ -695,9 +701,12 @@ export function EmployeeDirectory() {
                 className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors"
               >
                 <div className="p-3 flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-full bg-[#072b53] text-white shadow-xs flex items-center justify-center font-bold text-xs shrink-0">
-                    {employeeInitials(emp)}
-                  </div>
+                  <PersonPhoto
+                    name={emp.user.name}
+                    sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+                    className="w-10 h-10 rounded-full shadow-xs text-xs shrink-0"
+                    initialsClassName="bg-[#072b53] text-white"
+                  />
                   <div className="flex-1 min-w-0">
                     <button
                       type="button"
@@ -772,9 +781,13 @@ export function EmployeeDirectory() {
                     >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs flex items-center justify-center font-bold text-[11px]">
-                            {employeeInitials(emp)}
-                          </div>
+                          {/* ID-card photo, else the biometric device photo, else initials. */}
+                          <PersonPhoto
+                            name={emp.user.name}
+                            sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+                            className="w-8 h-8 rounded-full shadow-xs text-[11px] shrink-0"
+                            initialsClassName="bg-[#072b53] text-white"
+                          />
                           <div>
                             <div className="font-bold text-slate-900">
                               <button

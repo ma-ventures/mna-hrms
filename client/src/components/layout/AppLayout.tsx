@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { httpClient } from '../../services/httpClient';
+import { PersonPhoto } from '../ui/PersonPhoto';
+import { useMyPhotos } from '../../modules/attendance/components/BiometricAvatar';
 import {
   LayoutDashboard,
   Users,
@@ -285,14 +287,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     };
   }, [user.id]);
 
-  const userInitials = user.name
-    ? user.name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
-    : 'MA';
+  const myPhotos = useMyPhotos();
 
   return (
     <div className="h-dvh w-full overflow-hidden bg-[#f4f6fa] dark:bg-[#091020] text-slate-800 dark:text-slate-100 flex font-sans antialiased">
@@ -476,11 +471,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
             className={`sidebar-profile rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center ${collapsed ? 'justify-center' : 'gap-3'
               }`}
           >
-            <div
-              className="w-9 h-9 rounded-lg bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-white flex items-center justify-center text-xs font-black shrink-0 shadow-2xs ring-1 ring-slate-200 dark:ring-slate-700"
-              title={user.name}
-            >
-              {userInitials}
+            <div title={user.name} className="shrink-0">
+              <PersonPhoto
+                name={user.name || 'MA'}
+                sources={[myPhotos.idPhotoUrl, myPhotos.biometricPhotoUrl]}
+                className="w-9 h-9 rounded-lg text-xs font-black shadow-2xs ring-1 ring-slate-200 dark:ring-slate-700"
+                initialsClassName="bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-white"
+              />
             </div>
 
             {!collapsed && (
