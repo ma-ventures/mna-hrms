@@ -22,6 +22,10 @@ describe('AuthService', () => {
     offboardingRequest: {
       findFirst: ReturnType<typeof vi.fn>;
     };
+    inductionLearningState: {
+      findUnique: ReturnType<typeof vi.fn>;
+      upsert: ReturnType<typeof vi.fn>;
+    };
   };
   let jwtService: {
     signAsync: ReturnType<typeof vi.fn>;
@@ -46,6 +50,10 @@ describe('AuthService', () => {
       },
       offboardingRequest: {
         findFirst: vi.fn().mockResolvedValue(null),
+      },
+      inductionLearningState: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockResolvedValue({}),
       },
     };
     jwtService = {
@@ -130,6 +138,56 @@ describe('AuthService', () => {
       prisma.user.update.mockResolvedValue({});
       const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
       expect(result.user.firstLogin).toBeUndefined();
+    });
+
+    it('starts the induction on the first sign-in and holds the user on it', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(null));
+      prisma.user.update.mockResolvedValue({});
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { welcomeVideoCompleted: false } });
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(prisma.inductionLearningState.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 'user-1' }, update: {} }),
+      );
+      expect(result.user.inductionPending).toBe(true);
+    });
+
+    it('does not start an induction for someone who signed in before', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(new Date('2026-12-01T09:00:00Z')));
+      prisma.user.update.mockResolvedValue({});
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(prisma.inductionLearningState.upsert).not.toHaveBeenCalled();
+      expect(result.user.inductionPending).toBeUndefined();
+    });
+  });
+
+  describe('inductionPending on the profile', () => {
+    const profileUser = {
+      id: 'user-1',
+      email: 'new@markanthony.in',
+      employeeId: 'EMP-001',
+      name: 'New Joiner',
+      role: AppRole.EMPLOYEE,
+      permissions: [],
+    };
+    const complete = {
+      welcomeVideoCompleted: true,
+      chapters: Object.fromEntries(
+        [...Array.from({ length: 18 }, (_, i) => i + 1), 21].map((n) => [String(n), { completed: true }]),
+      ),
+    };
+
+    it('is set while the induction is not finished', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { ...complete, chapters: {} } });
+      expect((await service.getProfile(profileUser)).inductionPending).toBe(true);
+    });
+
+    it('is cleared once the Grand Final Quiz is passed', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: complete });
+      expect((await service.getProfile(profileUser)).inductionPending).toBeUndefined();
+    });
+
+    it('is never set for employees who never started an induction', async () => {
+      expect((await service.getProfile(profileUser)).inductionPending).toBeUndefined();
     });
   });
 

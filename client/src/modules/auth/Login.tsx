@@ -11,8 +11,8 @@ import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
 import { TypingText } from '../../components/ui/TypingText';
 import { FloatingInput } from '../../components/ui/FloatingInput';
-import { RETURN_TO_KEY } from '../../components/auth/SessionEndedScreen';
 import { InstallAppButton } from '../../components/pwa/InstallApp';
+import { afterSignInPath } from './afterSignIn';
 
 
 /**
@@ -121,15 +121,12 @@ export function Login() {
     }
 
     try {
-      await login(email, password);
+      const profile = await login(email, password);
       notifySuccess('Signed in successfully.');
-      // After a "session ended" screen, go back to the page they were on.
-      const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
-      sessionStorage.removeItem(RETURN_TO_KEY);
+      // Same destination as GuestOnlyRoute, which also redirects once the user
+      // is set (induction on a first sign-in, the saved page, or the dashboard).
       // replace: the login page leaves the history, so Back can't return to it.
-      navigate(returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard', {
-        replace: true,
-      });
+      navigate(afterSignInPath(profile), { replace: true });
     } catch (err: any) {
       const msg = err?.message || 'Authentication failed. Please verify credentials.';
       setError(msg);

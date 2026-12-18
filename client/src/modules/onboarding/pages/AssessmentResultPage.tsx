@@ -1,10 +1,13 @@
+import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ClipboardCheck, FileText } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ClipboardCheck, FileText, PartyPopper } from 'lucide-react';
 import { useChapterLearning } from '../hooks/useInductionLearning';
 import { getNextLearningChapter } from '../data/chapterCatalog';
 import { AssessmentResult } from '../components/assessment/AssessmentResult';
 import { AccessDenied, EmptyState } from '../components/common/States';
 import { buttonStyles } from '../components/ui/Button';
+import { HOME_TOUR_STATE } from '../firstLogin';
+import { useAuth } from '../../auth';
 
 export function AssessmentResultPage() {
   const params = useParams<{ chapterNumber: string }>();
@@ -12,6 +15,14 @@ export function AssessmentResultPage() {
   const navigate = useNavigate();
   const { chapter, assessment, learningChapters, finalAssessment } =
     useChapterLearning(chapterNumber);
+  const { completeInduction } = useAuth();
+  const finalPassed = Boolean(chapter?.kind === 'final_assessment' && chapter.latestAttempt?.passed);
+
+  // Passing the Grand Final Quiz finishes the induction: the rest of the portal opens.
+  useEffect(() => {
+    if (finalPassed) completeInduction();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalPassed]);
 
   if (!Number.isFinite(chapterNumber) || !chapter) {
     return (
@@ -73,9 +84,12 @@ export function AssessmentResultPage() {
       ? finalAssessment
       : null;
 
+  // The dashboard opens its welcome tour on arrival from here (once).
+  const goToDashboard = () => navigate('/dashboard', { state: HOME_TOUR_STATE });
+
   const goToNext = () => {
     if (isFinal) {
-      navigate('/dashboard');
+      goToDashboard();
       return;
     }
     if (!nextChapter) {
@@ -104,6 +118,32 @@ export function AssessmentResultPage() {
           {isFinal ? 'Final quiz result' : `Chapter ${chapter.chapterNumber} result`}
         </span>
       </div>
+
+      {finalPassed && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mx-auto mb-4 flex max-w-3xl flex-col gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-100"
+        >
+          <div className="flex items-start gap-3">
+            <PartyPopper className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div>
+              <p className="text-sm font-bold">You have successfully completed your induction!</p>
+              <p className="mt-0.5 text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                Welcome to MA Ventures. Your dashboard is now open, with a quick tour to get you started.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={goToDashboard}
+            className={buttonStyles('primary', 'md', 'w-full shrink-0 sm:w-auto')}
+          >
+            Go to my dashboard
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       <AssessmentResult
         attempt={chapter.latestAttempt}

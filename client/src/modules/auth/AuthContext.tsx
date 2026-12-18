@@ -16,11 +16,14 @@ interface AuthContextValue {
   canSwitchToEmployeeMode: boolean;
   toggleEmployeeMode: () => void;
   hasPermission: (permission: string) => boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Resolves with the signed-in profile (firstLogin is set only on the very first sign-in). */
+  login: (email: string, password: string) => Promise<User>;
   logout: () => void;
   /** Set when the session ended on its own (expired, signed out elsewhere); drives the "session ended" screen. */
   sessionEnded: { reason: SessionEndReason; name?: string } | null;
   dismissSessionEnded: () => void;
+  /** Called when the Grand Final Quiz is passed: lifts the induction-only lock right away. */
+  completeInduction: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -141,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setEmployeeMode(false);
       sessionStorage.removeItem('mna_employee_mode');
       localStorage.setItem('mna_user', JSON.stringify(profile));
+      return profile;
     } finally {
       setLoading(false);
     }
@@ -156,6 +160,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('mna_user');
     localStorage.removeItem('mna_token');
     localStorage.removeItem('mna_refresh_token');
+  };
+
+  const completeInduction = () => {
+    setUser((prev) => {
+      if (!prev?.inductionPending) return prev;
+      const next = { ...prev, inductionPending: false };
+      localStorage.setItem('mna_user', JSON.stringify(next));
+      return next;
+    });
   };
 
   const canSwitchToEmployeeMode =
@@ -197,6 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         logout,
         sessionEnded,
         dismissSessionEnded: () => setSessionEnded(null),
+        completeInduction,
       }}
     >
       {children}

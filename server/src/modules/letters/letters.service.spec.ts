@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { LetterStatus, LetterType } from '@prisma/client';
+import { LetterStatus, LetterType, Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
@@ -93,5 +93,112 @@ describe('LettersService.revokeLetter', () => {
     const result = await service.revokeLetter('letter-1', 'hr-1');
 
     expect(result.status).toBe(LetterStatus.REVOKED);
+  });
+});
+
+describe('LettersService reference numbers', () => {
+  const prefix = 'MAV/HR/OL/2026/';
+  let findMany: ReturnType<typeof vi.fn>;
+  let service: LettersService;
+  // The helper is private; reach it the way createLetter does.
+  const withNextRefNumber = <T>(create: (ref: string) => Promise<T>) =>
+    (
+      service as unknown as {
+        withNextRefNumber: (
+          p: string,
+          c: (ref: string) => Promise<T>,
+        ) => Promise<T>;
+      }
+    ).withNextRefNumber(prefix, create);
+
+  beforeEach(() => {
+    findMany = vi.fn();
+    service = new LettersService(
+      { officialLetter: { findMany } } as unknown as PrismaService,
+      {} as AuditService,
+      {} as MailService,
+      {} as NotificationsService,
+    );
+  });
+
+  it('continues after the highest number, ignoring seeded non-numeric references', async () => {
+    findMany.mockResolvedValue([
+      { refNumber: `${prefix}0001` },
+      { refNumber: `${prefix}0019` },
+      { refNumber: `${prefix}DEMO-MNA0471` },
+    ]);
+    const create = vi.fn().mockImplementation(async (ref: string) => ref);
+
+    await expect(withNextRefNumber(create)).resolves.toBe(`${prefix}0020`);
+  });
+
+  it('starts at 0001 when the year has no letters yet', async () => {
+    findMany.mockResolvedValue([]);
+    await expect(withNextRefNumber(async (ref) => ref)).resolves.toBe(
+      `${prefix}0001`,
+    );
+  });
+
+  it('moves to the next number when the reference was taken meanwhile', async () => {
+    findMany.mockResolvedValue([{ refNumber: `${prefix}0004` }]);
+    const taken = new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed',
+      {
+        code: 'P2002',
+        clientVersion: 'test',
+      },
+    );
+    const create = vi
+      .fn()
+      .mockRejectedValueOnce(taken)
+      .mockImplementation(async (ref: string) => ref);
+
+    await expect(withNextRefNumber(create)).resolves.toBe(`${prefix}0006`);
+    expect(create).toHaveBeenNthCalledWith(1, `${prefix}0005`);
+  });
+
+  it('does not retry other errors', async () => {
+    findMany.mockResolvedValue([]);
+    const create = vi.fn().mockRejectedValue(new Error('db down'));
+
+    await expect(withNextRefNumber(create)).rejects.toThrow('db down');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LettersService.getLetters (paged)', () => {
+  it('marks letters whose recipient is already an employee, so the page shows Onboarded', async () => {
+    const rows = [
+      { id: 'a', employeeId: 'emp-1', recipientEmail: 'linked@example.invalid' },
+      { id: 'b', employeeId: null, recipientEmail: 'Joined@Example.invalid' },
+      { id: 'c', employeeId: null, recipientEmail: 'pending@example.invalid' },
+    ];
+    const prisma = {
+      officialLetter: {
+        findMany: vi.fn().mockResolvedValue(rows),
+        count: vi.fn().mockResolvedValue(rows.length),
+      },
+      user: {
+        findMany: vi.fn().mockResolvedValue([
+          { email: 'joined@example.invalid', employee: { id: 'emp-2' } },
+        ]),
+      },
+    };
+    const service = new LettersService(
+      prisma as unknown as PrismaService,
+      {} as AuditService,
+      {} as MailService,
+      {} as NotificationsService,
+    );
+
+    const result = (await service.getLetters({ page: 1, limit: 10 } as never)) as {
+      data: { id: string; isEmployeeCreated: boolean }[];
+    };
+
+    expect(result.data.map((l) => [l.id, l.isEmployeeCreated])).toEqual([
+      ['a', true],
+      ['b', true],
+      ['c', false],
+    ]);
   });
 });

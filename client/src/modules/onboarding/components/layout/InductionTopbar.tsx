@@ -2,7 +2,6 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   BookOpen,
   ChevronRight,
-  LayoutDashboard,
   Menu,
   Moon,
   Sun,
@@ -109,15 +108,6 @@ export function InductionTopbar({
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
-
-          <Link
-            to="/dashboard"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            title="Back to HRMS dashboard"
-          >
-            <LayoutDashboard className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Dashboard</span>
-          </Link>
         </div>
       </div>
 

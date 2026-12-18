@@ -107,7 +107,7 @@ export class AuthController {
   @Get('me')
   @ApiOperation({ summary: 'Get current authenticated user profile & permissions' })
   @ApiResponse({ status: 200, type: AuthUserViewDto })
-  getProfile(@CurrentUser() user: AuthenticatedUser): AuthUserViewDto {
+  getProfile(@CurrentUser() user: AuthenticatedUser): Promise<AuthUserViewDto> {
     return this.authService.getProfile(user);
   }
 
