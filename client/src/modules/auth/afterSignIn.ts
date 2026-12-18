@@ -17,7 +17,8 @@ import type { User } from './types';
  * signed-in page has opened.
  */
 export function afterSignInPath(user: User): string {
-  if (startsInInduction(user)) return '/induction';
+  // Everyone signs in to their own default view (admins to the admin view), so only employees start in the induction.
+  if (startsInInduction(user, false)) return '/induction';
   const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
   return returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard';
 }

@@ -1,5 +1,6 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeftRight,
   BookOpen,
   ChevronRight,
   Menu,
@@ -7,6 +8,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useTheme } from '../../../../services/theme';
+import { ROLES, useAuth } from '../../../auth';
 import type { ChapterView, InductionSummary } from '../../types/learning.types';
 
 interface InductionTopbarProps {
@@ -60,6 +62,10 @@ export function InductionTopbar({
 }: InductionTopbarProps) {
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, employeeMode, canSwitchToEmployeeMode, toggleEmployeeMode } = useAuth();
+  // HR and team leads see the induction in their Employee View; this takes them back to their admin view.
+  const adminTitle = user && employeeMode && canSwitchToEmployeeMode ? ROLES[user.role]?.title ?? 'admin' : null;
   const heading = getHeading(location.pathname, chapters, welcomeComplete);
 
   return (
@@ -94,6 +100,20 @@ export function InductionTopbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
+          {adminTitle && (
+            <button
+              type="button"
+              onClick={() => {
+                toggleEmployeeMode();
+                navigate('/dashboard');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+              title={`Switch back to your ${adminTitle} view`}
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Back to {adminTitle}</span>
+            </button>
+          )}
           <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[10.5px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 sm:inline-flex">
             <BookOpen className="h-3 w-3 text-amber-500" />
             {summary.completedChapters}/{summary.totalLearningChapters}

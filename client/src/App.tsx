@@ -22,11 +22,11 @@ import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
 import { afterSignInPath } from './modules/auth/afterSignIn';
-import { startsInInduction, takesInduction } from './modules/onboarding/firstLogin';
-/** The induction opens only for employees and team leads; HR and Super Admin go to the dashboard. */
+import { inIndividualScope, startsInInduction } from './modules/onboarding/firstLogin';
+/** The induction opens only in individual scope (employees, or HR / team leads in Employee View); admin views go to the dashboard. */
 function InductionGate({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  if (user && !takesInduction(user.role)) return <Navigate to="/dashboard" replace />;
+  const { user, employeeMode } = useAuth();
+  if (user && !inIndividualScope(user.role, employeeMode)) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -41,7 +41,7 @@ function ProtectedRoute({
   allowedRoles?: UserRole[];
   requiredPermissions?: string[];
 }) {
-  const { user, loading, hasPermission } = useAuth();
+  const { user, loading, hasPermission, employeeMode } = useAuth();
   const location = useLocation();
 
   // A signed-in page has opened: the page saved by the "session ended" screen
@@ -62,8 +62,8 @@ function ProtectedRoute({
     return <Navigate to="/official-letters" replace />;
   }
 
-  // A new joiner sees only the induction until its Grand Final Quiz is passed.
-  if (startsInInduction(user) && !location.pathname.startsWith('/induction')) {
+  // A new joiner sees only the induction until its Grand Final Quiz is passed (in Employee View for HR / team leads).
+  if (startsInInduction(user, employeeMode) && !location.pathname.startsWith('/induction')) {
     return <Navigate to="/induction" replace />;
   }
 
