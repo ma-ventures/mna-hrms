@@ -1,6 +1,6 @@
 # Installs the attendance agent on the Windows node (run as Administrator; setup.bat does this).
 #
-#  - "Attendance Agent" shortcut in the All Users Startup folder -> run-agent.bat opens in a
+#  - "Attendance Agent" shortcut in the All Users Startup folder -> open-agent-window.bat opens run-agent.bat in a
 #    visible window at every login (auto-login is enabled on the node), so every log line is
 #    on screen. The window restarts the agent if it ever crashes.
 #  - "Attendance Agent" shortcut on the Public desktop (reopens the window if closed).
@@ -8,8 +8,8 @@
 #    old "Sync Attendance Now" desktop shortcut.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$bat = Join-Path $root "run-agent.bat"
-if (-not (Test-Path $bat)) { throw "run-agent.bat not found in $root" }
+$bat = Join-Path $root "open-agent-window.bat"  # opens run-agent.bat in Windows Terminal if present
+if (-not (Test-Path $bat)) { throw "open-agent-window.bat not found in $root" }
 
 # 1. Remove the superseded hidden scheduled task (it would double-sync).
 if (Get-ScheduledTask -TaskName "Biometric-HRMS-Sync" -ErrorAction SilentlyContinue) {

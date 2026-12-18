@@ -1,5 +1,6 @@
 # Reads attendance punches directly from the CP Plus biometric terminal (FK SDK)
-# and prints them to stdout as CSV lines: enrollNo,yyyy-MM-ddTHH:mm:ss
+# and prints them to stdout as CSV lines: enrollNo,yyyy-MM-ddTHH:mm:ss,verifyMode
+# (verifyMode: 1 fingerprint, 20 face on this device; see docs/manuals)
 #
 # MUST run under 32-bit PowerShell (the FK SDK DLLs are 32-bit):
 #   C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -File read-device.ps1 -Since 2026-12-01
@@ -50,7 +51,7 @@ public static class FKDevice {
   [DllImport(@"$dll")] public static extern int FK_GetDeviceStatus(int h, int statusIndex, ref int value);
 
   // Walks the downloaded logs in C#: the same loop in PowerShell took ~12 s for 35k logs, this ~20 ms.
-  // Appends "enroll,yyyy-MM-ddTHH:mm:ss" for punches on/after `since`, then one
+  // Appends "enroll,yyyy-MM-ddTHH:mm:ss,verifyMode" for punches on/after `since`, then one
   // "STAT,enroll,first,last,punches,days" line per enroll number over the whole history.
   public static int Drain(int h, DateTime since, System.Text.StringBuilder sb) {
     var stats = new System.Collections.Generic.Dictionary<int, Stat>();
@@ -62,7 +63,7 @@ public static class FKDevice {
       if (dt > st.Last) st.Last = dt;
       st.N++;
       st.Days.Add(dt.Date);
-      if (dt >= since) { sb.Append(e).Append(',').Append(dt.ToString("yyyy-MM-ddTHH:mm:ss")).Append('\n'); count++; }
+      if (dt >= since) { sb.Append(e).Append(',').Append(dt.ToString("yyyy-MM-ddTHH:mm:ss")).Append(',').Append(v).Append('\n'); count++; }
     }
     foreach (var kv in stats)
       sb.Append("STAT,").Append(kv.Key).Append(',').Append(kv.Value.First.ToString("yyyy-MM-ddTHH:mm:ss")).Append(',')

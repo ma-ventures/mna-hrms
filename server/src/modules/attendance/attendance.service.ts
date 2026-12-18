@@ -759,16 +759,29 @@ export class AttendanceService {
     const where = { userId_attendanceDate: { userId, attendanceDate: day } };
     const before = await tx.attendanceMaster.findUnique({
       where,
-      select: { firstPunchIn: true, lastPunchOut: true, totalWorkHours: true, status: true, isLate: true, remarks: true },
+      select: {
+        firstPunchIn: true,
+        lastPunchOut: true,
+        totalWorkHours: true,
+        status: true,
+        isLate: true,
+        remarks: true,
+        punchInMethod: true,
+        punchOutMethod: true,
+      },
     });
     const merged = mergeTimes(approved, {
       firstPunchIn: before?.firstPunchIn ?? null,
       lastPunchOut: before?.lastPunchOut ?? null,
       isLate: before?.isLate ?? false,
     });
+    // Keep how the device verified a punch only where HR kept the device's time.
+    const same = (a: Date | null | undefined, b: Date | null | undefined) => !!a && !!b && a.getTime() === b.getTime();
     const values = {
       firstPunchIn: merged.firstPunchIn,
       lastPunchOut: merged.lastPunchOut,
+      punchInMethod: same(merged.firstPunchIn, before?.firstPunchIn) ? (before?.punchInMethod ?? null) : null,
+      punchOutMethod: same(merged.lastPunchOut, before?.lastPunchOut) ? (before?.punchOutMethod ?? null) : null,
       totalWorkHours: merged.totalWorkHours,
       officeHours: merged.totalWorkHours,
       status: this.regularizedStatus(day, merged),
@@ -932,6 +945,9 @@ export class AttendanceService {
       update: {
         firstPunchIn,
         lastPunchOut,
+        // App/GPS punches aren't biometric, so no face/fingerprint label.
+        punchInMethod: null,
+        punchOutMethod: null,
         officeHours,
         siteVisitHours,
         totalWorkHours,
@@ -1071,6 +1087,8 @@ export class AttendanceService {
         update: {
           firstPunchIn,
           lastPunchOut,
+          punchInMethod: null, // CP TAMs doesn't say how the punch was verified
+          punchOutMethod: null,
           officeHours: totalWorkHours,
           totalWorkHours,
           status,
@@ -1205,9 +1223,13 @@ export class AttendanceService {
       let values;
       if (approved) {
         const merged = mergeTimes(approved, rec);
+        // A method only describes a device punch: blank it where HR's time replaced the device's.
+        const same = (a: Date | null, b: Date | null) => !!a && !!b && a.getTime() === b.getTime();
         values = {
           firstPunchIn: merged.firstPunchIn,
           lastPunchOut: merged.lastPunchOut,
+          punchInMethod: same(merged.firstPunchIn, rec.firstPunchIn) ? rec.punchInMethod : null,
+          punchOutMethod: same(merged.lastPunchOut, rec.lastPunchOut) ? rec.punchOutMethod : null,
           officeHours: merged.totalWorkHours,
           totalWorkHours: merged.totalWorkHours,
           status: this.regularizedStatus(rec.attendanceDate, merged),
@@ -1224,6 +1246,8 @@ export class AttendanceService {
         values = {
           firstPunchIn: rec.firstPunchIn,
           lastPunchOut: rec.lastPunchOut,
+          punchInMethod: rec.punchInMethod,
+          punchOutMethod: rec.punchOutMethod,
           officeHours: rec.totalWorkHours,
           totalWorkHours: rec.totalWorkHours,
           status,

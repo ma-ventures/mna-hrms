@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 import type { AttendanceMasterRecord, AttendanceStatus } from '../types';
+import { PunchMethodBadge } from './PunchMethodBadge';
 
 const TZ = 'Asia/Kolkata';
 const PRESENT_STATUSES: AttendanceStatus[] = ['PRESENT', 'HALF_DAY', 'WFH'];
@@ -149,7 +150,9 @@ export function DailyPresenceBoard({
           {present.map((r) => (
             <Row key={r.id} r={r} onEdit={editFor(r)}>
               <div className="text-right font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                <PunchMethodBadge method={r.punchInMethod} className="mr-1" />
                 {time(r.firstPunchIn)} &rarr; {time(r.lastPunchOut)}
+                {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} className="ml-1" />}
                 <div className="font-sans">
                   {r.totalWorkHours > 0 && <span className="text-slate-400">{r.totalWorkHours}h</span>}
                   {r.status !== 'PRESENT' && (

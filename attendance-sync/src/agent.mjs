@@ -27,7 +27,7 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import crypto from 'node:crypto';
 import { createUsageMonitor } from './usage-monitor.mjs';
-import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, LOOKBACK_DAYS, readDeviceLogCount, readDeviceNames, readPunchesFromDevice } from './sync-core.mjs';
+import { ROOT, fullResyncSince, groupIntoDays, localDateDaysAgo, verifyLabel, LOOKBACK_DAYS, readDeviceLogCount, readDeviceNames, readPunchesFromDevice } from './sync-core.mjs';
 
 const VERSION = '2.0.0';
 const AGENT_WS_PATH = '/ws/attendance-agent';
@@ -96,7 +96,7 @@ if (OFF_DAYS.size === 7) OFF_DAYS.clear(); // never switch syncing off completel
 /** Longest catch-up read after off days or downtime; older punches need a Full resync. */
 const MAX_CATCHUP_DAYS = 7;
 const MAX_FRAME = 64 * 1024; // largest frame accepted FROM the server (batch results carry names)
-const DAYS_PER_BATCH = 200; // employee-days per upload frame (server caps at 500)
+const DAYS_PER_BATCH = 50; // employee-days per upload frame (server caps at 500; each batch is one DB transaction with a 20 s limit, ~100 ms per row to the remote DB)
 const BATCH_ACK_TIMEOUT_MS = 60_000;
 const STATE_FILE = path.join(ROOT, '.agent-state.json');
 const LOG_DIR = path.join(ROOT, 'logs');
@@ -120,9 +120,7 @@ const SCREEN_KEEP_LINES = 3000;
 const logBuffer = [];
 let viewOffset = 0; // rows scrolled back from the newest line; 0 = live
 let unseen = 0; // lines logged while scrolled back
-function log(level, msg) {
-  const line = `[${stamp()}] [${level}] ${msg}`;
-  const shown = `${COLORS[level] || ''}${line}\x1b[0m`;
+function emitLine(shown) {
   logBuffer.push(shown);
   if (logBuffer.length > SCREEN_KEEP_LINES) logBuffer.splice(0, logBuffer.length - SCREEN_KEEP_LINES);
   if (panelOn && viewOffset > 0) {
@@ -135,6 +133,53 @@ function log(level, msg) {
     console.log(shown);
     renderStatus();
   }
+}
+
+/**
+ * Prints a punching user's small face thumbnail to the console. The images come from the device
+ * (photos/enroll-<id>.ans, rendered by scripts/render-photo-thumbs.ps1) and are screen-only -
+ * never written to the daily log file. AGENT_PHOTO_THUMBS=off turns it off.
+ */
+const PHOTO_DIR = path.join(ROOT, 'photos');
+const thumbCache = new Map();
+/** The pre-rendered face thumbnail rows for a user (photos/enroll-<id>.ans), or null. Cached per run. */
+function photoThumb(enroll) {
+  let rows = thumbCache.get(enroll);
+  if (rows === undefined) {
+    try {
+      rows = fs.readFileSync(path.join(PHOTO_DIR, `enroll-${enroll}.ans`), 'utf8').split('\n').filter(Boolean);
+    } catch {
+      rows = null;
+    }
+    thumbCache.set(enroll, rows);
+  }
+  return rows;
+}
+/**
+ * Real-pixel face photos (Sixel, photos/enroll-<id>.six) when the agent runs inside Windows
+ * Terminal, which draws Sixel; the classic console can't, so it keeps the block thumbnails.
+ * AGENT_SIXEL=off forces the blocks, AGENT_SIXEL=on forces Sixel in another Sixel terminal.
+ */
+const SIXEL = process.env.AGENT_SIXEL === 'on' || (process.env.AGENT_SIXEL !== 'off' && !!process.env.WT_SESSION);
+const sixelCache = new Map();
+/** The pre-rendered Sixel image for a user, or null. Cached per run. */
+function photoSixel(enroll) {
+  let six = sixelCache.get(enroll);
+  if (six === undefined) {
+    try {
+      six = fs.readFileSync(path.join(PHOTO_DIR, `enroll-${enroll}.six`), 'latin1');
+      if (!six.startsWith('\x1bP') || !six.endsWith('\x1b\\')) six = null;
+    } catch {
+      six = null;
+    }
+    sixelCache.set(enroll, six);
+  }
+  return six;
+}
+
+function log(level, msg) {
+  const line = `[${stamp()}] [${level}] ${msg}`;
+  emitLine(`${COLORS[level] || ''}${line}\x1b[0m`);
   const d = new Date();
   const file = path.join(LOG_DIR, `agent-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.log`);
   try {
@@ -237,6 +282,18 @@ const usage = PANEL_ENABLED
     })
   : null;
 const PANEL_H = usage ? usage.rows + 3 : 0; // + top border, status line, bottom border
+// Punch-card stack (face photo + name + details) under the usage box. A tall window shows several,
+// newest on top; the scrolling log is unchanged. AGENT_PUNCH_CARDS=off hides it.
+const PUNCH_CARDS = PANEL_ENABLED && process.env.AGENT_PUNCH_CARDS !== 'off';
+const PHOTO_W = Number(process.env.AGENT_CARD_WIDTH) || 16; // must match render-photo-thumbs.ps1 -Width
+const CARD_PHOTO_ROWS = Math.round((PHOTO_W * 320) / (2 * 240)); // half-block rows for a 240x320 photo
+const CARD_H = CARD_PHOTO_ROWS + 1; // one blank row between cards
+const CARDS_CAP = Math.max(1, Number(process.env.AGENT_CARDS_MAX) || 5);
+const MIN_LOG_ROWS = 12; // the log keeps at least this many rows; cards take only what is left
+let maxCards = 0;
+let cardsH = 0;
+let cardsShown = ''; // what the card area currently shows; '' = must redraw
+const recentPunches = [];
 let panelOn = false;
 let regionBottom = 0;
 
@@ -344,10 +401,19 @@ function setupPanel() {
     if (wasOn) process.stdout.write(`\x1b[r\x1b[${rows};1H`);
     return;
   }
-  regionBottom = rows - PANEL_H;
+  // Reserve space for the punch cards too, but never at the cost of the log (keep >= 8 rows).
+  maxCards = 0;
+  cardsH = 0;
+  if (PUNCH_CARDS) {
+    const spare = rows - PANEL_H - MIN_LOG_ROWS - 1; // keep MIN_LOG_ROWS for the log, 1 for the header
+    maxCards = Math.max(0, Math.min(CARDS_CAP, Math.floor(spare / CARD_H)));
+    if (maxCards > 0) cardsH = 1 + maxCards * CARD_H;
+  }
+  regionBottom = rows - PANEL_H - cardsH;
   // Banner on top only if the logs still get at least 8 rows.
   const wanted = bannerLines(process.stdout.columns || 100).length;
   bannerH = regionBottom - wanted >= 8 ? wanted : 0;
+  cardsShown = ''; // the rows below are cleared next, so the cards must be drawn again
   let seq = '';
   for (let r = regionBottom + 1; r <= rows; r++) seq += `\x1b[${r};1H\x1b[2K`;
   seq += `\x1b[${bannerH + 1};${regionBottom}r`; // logs scroll between the banner and the box
@@ -466,6 +532,95 @@ function drawPanel() {
     seq += `\x1b[${regionBottom + 1 + i};1H\x1b[2K${l}`;
   });
   process.stdout.write(seq + '\x1b8'); // back to where the logs continue
+  drawCards();
+}
+
+/** Minutes between two HH:mm(:ss) times, as "Hh MMm". */
+function cardSpan(a, b) {
+  const m = Math.max(0, (Number(b.slice(0, 2)) * 60 + Number(b.slice(3, 5))) - (Number(a.slice(0, 2)) * 60 + Number(a.slice(3, 5))));
+  return `${Math.floor(m / 60)}h ${pad(m % 60)}m`;
+}
+/**
+ * Rebuilds the card stack from every person who punched today (newest punch on top), so the stack
+ * reflects the whole day, not only the punch that just changed. Persisted to state so a restart
+ * shows it straight away. People's names/depts come from state.todayPeople (filled on upload).
+ */
+function rebuildTodayCards(records, state) {
+  if (!PUNCH_CARDS) return;
+  const today = localDateDaysAgo(0);
+  const ppl = state.todayPeople || {};
+  const cards = records
+    .filter((d) => d.date === today && d.times.length)
+    .map((d) => {
+      const t = d.times[d.times.length - 1];
+      const dir = d.times.length > 1 ? 'OUT' : 'IN';
+      const person = ppl[d.enroll] || {};
+      return {
+        enroll: d.enroll,
+        dir,
+        time: t.slice(0, 5),
+        method: verifyLabel(d.verifyByTime?.[t]),
+        name: person.name || state.deviceNames?.[d.enroll] || `Enroll ${d.enroll}`,
+        id: person.id || '',
+        dept: person.dept || '',
+        note: dir === 'OUT' ? `${cardSpan(d.times[0], t)} in office` : person.late ? 'LATE' : '',
+        sortKey: t,
+      };
+    })
+    .sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+  recentPunches.length = 0;
+  for (const c of cards) recentPunches.push(c);
+  state.recentDate = today;
+  state.recentCards = cards.map(({ sortKey, ...c }) => c);
+}
+/** The text column of one card (name, id/dept, direction + time + method, note), by row index. */
+function cardTextLines(c, width) {
+  const R = '\x1b[0m';
+  const out = [];
+  out[2] = fitAnsi(`\x1b[1m${c.name}${R}`, width);
+  const sub = [c.id, c.dept].filter(Boolean).join('   ');
+  if (sub) out[3] = fitAnsi(`\x1b[90m${sub}${R}`, width);
+  const dirC = c.dir === 'IN' ? '\x1b[32m' : '\x1b[36m';
+  const method = c.method ? `  \x1b[90m[${c.method}]${R}` : '';
+  out[5] = fitAnsi(`${dirC}\u25cf ${c.dir === 'IN' ? 'Punch In ' : 'Punch Out'}  \x1b[1m${c.time}${R}${method}`, width);
+  if (c.note) out[6] = fitAnsi(`${c.note === 'LATE' ? '\x1b[31m' : '\x1b[90m'}${c.note}${R}`, width);
+  return out;
+}
+/**
+ * Draws the card stack in the reserved rows under the usage box. Screen-only. Called every second
+ * with the usage box, but only redraws when the cards or the window changed (a Sixel photo is
+ * ~60 KB, and clearing its rows erases it), plus a periodic refresh in case anything overwrote them.
+ */
+function drawCards() {
+  if (!panelOn || !cardsH || !PUNCH_CARDS) return;
+  const cols = process.stdout.columns || 100;
+  const textX = PHOTO_W + 3;
+  const textW = Math.max(10, cols - textX - 1);
+  const headRow = regionBottom + PANEL_H + 1;
+  const shown = recentPunches.slice(0, maxCards);
+  const refresh = Math.floor(Date.now() / (SIXEL ? 300_000 : 30_000));
+  const key = JSON.stringify([cols, process.stdout.rows, headRow, maxCards, refresh, shown]);
+  if (key === cardsShown) return;
+  cardsShown = key;
+  let seq = '\x1b7' + `\x1b[${headRow};1H\x1b[2K\x1b[90m\u2500\u2500 Recent punches \u2500\u2500\x1b[0m`;
+  for (let k = 0; k < maxCards; k++) {
+    const base = headRow + 1 + k * CARD_H;
+    for (let i = 0; i < CARD_H; i++) seq += `\x1b[${base + i};1H\x1b[2K`;
+    const c = shown[k];
+    if (!c) continue;
+    const six = SIXEL ? photoSixel(c.enroll) : null;
+    // The Sixel image fills the same PHOTO_W x CARD_PHOTO_ROWS cells as the block thumbnail.
+    // Windows Terminal draws nothing while a scroll region is set (tested 1.25), so lift the log's
+    // region for the image and put it back straight after; images stay as the log scrolls.
+    if (six) seq += `\x1b[r\x1b[${base};1H${six}\x1b[${bannerH + 1};${regionBottom}r`;
+    const photo = six ? [] : photoThumb(c.enroll) || [];
+    const tl = cardTextLines(c, textW);
+    for (let i = 0; i < CARD_PHOTO_ROWS; i++) {
+      if (photo[i]) seq += `\x1b[${base + i};1H${photo[i]}`;
+      if (tl[i]) seq += `\x1b[${base + i};${textX}H${tl[i]}`;
+    }
+  }
+  process.stdout.write(seq + '\x1b8');
 }
 
 /**
@@ -674,6 +829,8 @@ async function doSync(trigger, force, requestedBy) {
           for (const e of res.unmatchedEnrollNos) log('WARN', `  ${describeUnmatched(e, state)}`);
         }
       }
+      // Refresh the card stack to show everyone who punched today, newest first.
+      rebuildTodayCards(records, state);
       // Everything up to this count is now in HRMS; later syncs skip the download until it changes.
       if (deviceCount !== null) state.lastLogCount = deviceCount;
       else delete state.lastLogCount;
@@ -748,11 +905,15 @@ async function uploadDays(days, state, allDays = days) {
   for (let i = 0; i < days.length; i += DAYS_PER_BATCH) {
     const chunk = days.slice(i, i + DAYS_PER_BATCH);
     const names = state.deviceNames || {};
-    const res = await sendBatch(chunk.map(({ enroll, date, times }) => ({ enroll, date, times, ...(names[enroll] ? { name: names[enroll] } : {}) })));
+    const res = await sendBatch(chunk.map(({ enroll, date, times, verify }) => ({ enroll, date, times, ...(verify ? { verify } : {}), ...(names[enroll] ? { name: names[enroll] } : {}) })));
     upserted += res.upserted;
     for (const e of res.unmatchedEnrollNos) unmatched.add(e);
     if (res.rejected.length) log('WARN', `HRMS rejected ${res.rejected.length} entr(ies): ${res.rejected.slice(0, 3).join('; ')}`);
     logPunches(chunk, res, state, allDays);
+    const today0 = localDateDaysAgo(0);
+    if (state.todayPeopleDate !== today0) { state.todayPeople = {}; state.todayPeopleDate = today0; }
+    state.todayPeople ??= {};
+    for (const pp of res.people || []) state.todayPeople[pp.enroll] = { name: pp.name, id: pp.employeeId, dept: pp.department, late: pp.late };
     state.dayTimes ??= {};
     for (const d of chunk) {
       state.dayFingerprints[d.key] = d.fingerprint;
@@ -793,6 +954,8 @@ function logPunches(chunk, res, state, allDays) {
     const before = new Set(state.dayTimes?.[d.key] || []);
     d.times.forEach((t, i) => {
       if (before.has(t)) return;
+      const via = verifyLabel(d.verifyByTime?.[t]);
+      const how = via ? ` [${via}]` : '';
       if (i === 0) {
         const last = allDays
           .filter((x) => x.enroll === d.enroll && x.date < today)
@@ -803,11 +966,11 @@ function logPunches(chunk, res, state, allDays) {
             ? `last visit ${dayName(last.date)}: in ${hm(last.times[0])}, out ${hm(last.times.at(-1))}`
             : `last visit ${dayName(last.date)}: in ${hm(last.times[0])}, NO punch-out`;
         const hr = p?.regularized ? '; day corrected by HR, HR\'s times kept' : '';
-        log('PUNCH', `IN  ${hm(t)}  ${who}${p?.late ? '  LATE' : ''} - first punch today; ${lastVisit}${hr}`);
+        log('PUNCH', `IN  ${hm(t)}${how}  ${who}${p?.late ? '  LATE' : ''} - first punch today; ${lastVisit}${hr}`);
       } else {
         const earlierOut = i >= 2 ? `earlier punch-out ${hm(d.times[i - 1])}` : 'no earlier punch-out today';
         const hr = p?.regularized ? '; day corrected by HR, HR\'s times kept' : '';
-        log('PUNCH', `OUT ${hm(t)}  ${who} - punch #${i + 1}; in since ${hm(d.times[0])} (${span(d.times[0], t)}); ${earlierOut}${hr}`);
+        log('PUNCH', `OUT ${hm(t)}${how}  ${who} - punch #${i + 1}; in since ${hm(d.times[0])} (${span(d.times[0], t)}); ${earlierOut}${hr}`);
       }
     });
   }
@@ -1149,6 +1312,10 @@ log('INFO', OFF_DAYS.size
   }
   const saved = await loadState();
   lastSummary = saved.lastSummary;
+  // Show today's punch cards straight away, before the first sync.
+  if (PUNCH_CARDS && saved.recentDate === localDateDaysAgo(0) && Array.isArray(saved.recentCards)) {
+    for (const c of saved.recentCards) recentPunches.push(c);
+  }
   const at = (iso) => (iso ? hhmm(Date.parse(iso)) : '?');
   let why = null;
   if (saved.syncInProgress) {
