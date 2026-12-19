@@ -32,6 +32,12 @@ export class AuthUserViewDto {
   })
   inductionPending?: boolean;
 
+  @ApiProperty({
+    required: false,
+    description: "True once a Super Admin completed the user's induction for them, until they have seen the completion screen",
+  })
+  inductionCompletionUnseen?: boolean;
+
   @ApiProperty({ required: false, nullable: true, description: 'Profile photo (https URL or small data URL)' })
   photoUrl?: string | null;
 }
