@@ -79,13 +79,34 @@ describe('RecruitmentService — interview tracker', () => {
   it("counts only a Team Lead's assigned candidates in today's interviews", async () => {
     await service.getTodayInterviews({ id: 'tl-1', name: 'Sneha', role: 'TEAM_LEADER' });
     const where = prisma.interview.findMany.mock.calls[0][0].where;
-    expect(where.candidate.OR).toContainEqual({ teamLeaderId: 'tl-1' });
-    expect(where.candidate.OR).toContainEqual({ teamLeaderName: { contains: 'Sneha' } });
+    const [allotted] = where.candidate.AND;
+    expect(allotted.OR).toContainEqual({ teamLeaderId: 'tl-1' });
+    expect(allotted.OR).toContainEqual({ teamLeaderName: { contains: 'Sneha' } });
   });
 
-  it("keeps every interview in today's count for HR", async () => {
+  it("keeps every team's interviews in today's count for HR", async () => {
     await service.getTodayInterviews({ id: 'hr-1', name: 'HR', role: 'HR_ADMIN' });
-    expect(prisma.interview.findMany.mock.calls[0][0].where.candidate).toBeUndefined();
+    const where = prisma.interview.findMany.mock.calls[0][0].where;
+    expect(where.candidate.OR).toBeUndefined();
+    expect(where.candidate.AND).toBeUndefined();
+  });
+
+  it("leaves held interviews and decided candidates out of today's count", async () => {
+    for (const actor of [
+      { id: 'hr-1', name: 'HR', role: 'HR_ADMIN' },
+      { id: 'tl-1', name: 'Sneha', role: 'TEAM_LEADER' },
+    ]) {
+      prisma.interview.findMany.mockClear();
+      await service.getTodayInterviews(actor);
+      const where = prisma.interview.findMany.mock.calls[0][0].where;
+      expect(where.status).toEqual({ in: [InterviewStatus.SCHEDULED, InterviewStatus.ARRIVED] });
+      const undecided = where.candidate.AND ? where.candidate.AND[1] : where.candidate;
+      expect(undecided.status.notIn).toEqual([
+        CandidateRecruitmentStatus.SELECTED,
+        CandidateRecruitmentStatus.REJECTED_HR,
+        CandidateRecruitmentStatus.REJECTED_MR,
+      ]);
+    }
   });
 
   it('schedules an interview for an existing candidate', async () => {

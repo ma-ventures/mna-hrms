@@ -1481,8 +1481,17 @@ Mark Anthony Ventures`;
     const start = new Date(Date.UTC(y, m, d, 0, 0, 0) - istOffsetMs);
     const end = new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - istOffsetMs);
 
-    const where: any = { scheduledAt: { gte: start, lte: end } };
-    if (actor?.role === 'TEAM_LEADER') where.candidate = this.allottedToTeamLead(actor);
+    // Only interviews still to be held: once a candidate is selected or rejected
+    // (or the slot is done, cancelled or a no-show) it is no longer a to-do.
+    const undecided = { status: { notIn: DECIDED_STATUSES } };
+    const where: any = {
+      scheduledAt: { gte: start, lte: end },
+      status: { in: [InterviewStatus.SCHEDULED, InterviewStatus.ARRIVED] },
+      candidate:
+        actor?.role === 'TEAM_LEADER'
+          ? { AND: [this.allottedToTeamLead(actor), undecided] }
+          : undecided,
+    };
 
     const items = await this.prisma.interview.findMany({
       where,
