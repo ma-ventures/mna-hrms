@@ -11,6 +11,23 @@ export function startsInInduction(user: Pick<User, 'role' | 'inductionPending' |
 }
 
 /**
+ * The Grand Final Quiz result page, with its "induction completed" message and
+ * "Go to my dashboard" button. Also shown once after a Super Admin override.
+ */
+export const INDUCTION_COMPLETED_PATH = '/induction/chapters/21/result';
+
+/**
+ * A Super Admin completed this person's induction for them and they have not seen
+ * the "induction completed" message yet: the final quiz result page opens once, then
+ * the dashboard.
+ */
+export function showsInductionCompletion(
+  user: Pick<User, 'inductionCompletionUnseen' | 'isOffboardedGraceAccess'>,
+): boolean {
+  return Boolean(user.inductionCompletionUnseen) && !user.isOffboardedGraceAccess;
+}
+
+/**
  * The induction is for individual scope only: employees and team leads. HR and Super Admin
  * (organisation scope) never see it; the server never marks them as pending either.
  */

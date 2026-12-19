@@ -22,7 +22,12 @@ import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
 import { afterSignInPath } from './modules/auth/afterSignIn';
-import { startsInInduction, takesInduction } from './modules/onboarding/firstLogin';
+import {
+  INDUCTION_COMPLETED_PATH,
+  showsInductionCompletion,
+  startsInInduction,
+  takesInduction,
+} from './modules/onboarding/firstLogin';
 /** The induction opens only for employees and team leads; HR and Super Admin go to the dashboard. */
 function InductionGate({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -65,6 +70,12 @@ function ProtectedRoute({
   // A new joiner sees only the induction until its Grand Final Quiz is passed.
   if (startsInInduction(user) && !location.pathname.startsWith('/induction')) {
     return <Navigate to="/induction" replace />;
+  }
+
+  // A Super Admin completed the induction for them: show the Grand Final Quiz result
+  // page, with its "induction completed" message, once.
+  if (showsInductionCompletion(user) && location.pathname !== INDUCTION_COMPLETED_PATH) {
+    return <Navigate to={INDUCTION_COMPLETED_PATH} replace />;
   }
 
   if (allowedRoles || requiredPermissions) {

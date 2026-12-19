@@ -7,6 +7,7 @@ import {
   Building2,
   Calendar,
   Edit3,
+  GraduationCap,
   Landmark,
   Laptop,
   Mail,
@@ -27,6 +28,7 @@ import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
 import { employeesApi } from './employees.api';
+import { inductionLearningApi, type InductionStatus } from '../onboarding/inductionLearning.api';
 import { EmployeeIdCardStudio } from './EmployeeIdCardStudio';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
@@ -109,6 +111,24 @@ export function EmployeeDetailsPage() {
 
   const [kycConfirmOpen, setKycConfirmOpen] = useState(false);
   const [kycBusy, setKycBusy] = useState(false);
+
+  // Super Admin emergency override: complete someone's induction for them.
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const [inductionStatus, setInductionStatus] = useState<InductionStatus | null>(null);
+  const [inductionConfirmOpen, setInductionConfirmOpen] = useState(false);
+  const [inductionBusy, setInductionBusy] = useState(false);
+  const targetUserId = employee?.userId;
+  useEffect(() => {
+    if (!isSuperAdmin || !targetUserId) return;
+    let cancelled = false;
+    inductionLearningApi
+      .getStatusFor(targetUserId)
+      .then((res) => !cancelled && setInductionStatus(res.status))
+      .catch(() => !cancelled && setInductionStatus(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [isSuperAdmin, targetUserId]);
 
   const isHrAdminOrSuper =
     user?.role === 'SUPER_ADMIN' ||
@@ -289,6 +309,21 @@ export function EmployeeDetailsPage() {
     }
   };
 
+  const handleForceCompleteInduction = async () => {
+    if (!employee) return;
+    setInductionBusy(true);
+    try {
+      const res = await inductionLearningApi.forceCompleteFor(employee.userId);
+      setInductionStatus(res.status);
+      setInductionConfirmOpen(false);
+      notifySuccess(`Induction marked complete for ${employee.user.name}.`);
+    } catch (err) {
+      notifyError(err, 'Failed to complete the induction');
+    } finally {
+      setInductionBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="max-w-6xl mx-auto py-16 text-center text-xs text-slate-500">
@@ -391,6 +426,19 @@ export function EmployeeDetailsPage() {
                 <span className="hidden sm:inline">Reject PPO &amp; Issue Certificate</span>
               </button>
             </>
+          )}
+
+          {isSuperAdmin && inductionStatus === 'IN_PROGRESS' && employee.user.role !== 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              disabled={inductionBusy}
+              onClick={() => setInductionConfirmOpen(true)}
+              title="Emergency override: mark this person's whole induction as passed"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              Complete Induction
+            </button>
           )}
 
           {isHrAdminOrSuper && employee.userId !== user?.id && !employee.user.isArchived && (
@@ -1207,6 +1255,20 @@ export function EmployeeDetailsPage() {
           onPhotoUpdated={(updated) => setEmployee(updated)}
         />
       )}
+      <ConfirmDialog
+        isOpen={inductionConfirmOpen}
+        title="Complete Induction"
+        message={
+          employee
+            ? `Mark the whole induction as passed for ${employee.user.name} (${employee.user.employeeId})? They will go straight to the dashboard from now on. This is recorded in the audit log.`
+            : 'Mark the induction as passed?'
+        }
+        confirmLabel="Yes, Complete Induction"
+        tone="danger"
+        onConfirm={handleForceCompleteInduction}
+        onCancel={() => setInductionConfirmOpen(false)}
+      />
+
       <ConfirmDialog
         isOpen={kycConfirmOpen}
         title="Verify Employee KYC"

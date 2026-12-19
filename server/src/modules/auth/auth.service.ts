@@ -24,7 +24,7 @@ import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterUserDto } from './dto/register-user.dto.js';
 import type { AuthenticatedUser, JwtPayload } from './types/jwt-payload.type.js';
-import { isInductionComplete } from '../onboarding/induction-completion.js';
+import { hasUnseenManualCompletion, isInductionComplete } from '../onboarding/induction-completion.js';
 
 export interface RequestMeta {
   ipAddress?: string;
@@ -216,7 +216,7 @@ export class AuthService {
         isOffboardedGraceAccess: Boolean(completedOffboarding),
         // Never signed in before this: the client opens the welcome tour once.
         firstLogin,
-        inductionPending: await this.loadInductionPending(user.id, user.role as unknown as AppRole),
+        ...(await this.loadInductionFlags(user.id, user.role as unknown as AppRole)),
         photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
@@ -360,7 +360,7 @@ export class AuthService {
           completedOffboarding?.completedAt &&
             Date.now() <= completedOffboarding.completedAt.getTime() + 7 * 24 * 60 * 60 * 1000,
         ),
-        inductionPending: await this.loadInductionPending(user.id, user.role as unknown as AppRole),
+        ...(await this.loadInductionFlags(user.id, user.role as unknown as AppRole)),
         photoUrl: await this.loadPhotoUrl(user.id),
       }),
     };
@@ -390,7 +390,7 @@ export class AuthService {
   async getProfile(user: AuthenticatedUser): Promise<AuthUserViewDto> {
     return this.toUserView({
       ...user,
-      inductionPending: await this.loadInductionPending(user.id, user.role),
+      ...(await this.loadInductionFlags(user.id, user.role)),
     });
   }
 
@@ -422,21 +422,32 @@ export class AuthService {
   }
 
   /**
-   * True while the user has an induction record that is not complete. Employees
-   * who never started one (everyone from before this rule) are not held back,
+   * inductionPending: true while the user has an induction record that is not complete.
+   * Employees who never started one (everyone from before this rule) are not held back,
    * and neither is Super Admin.
+   * inductionCompletionUnseen: true once a Super Admin completed the induction for them,
+   * until they have seen the "induction completed" screen.
    */
-  private async loadInductionPending(userId: string, role: AppRole): Promise<boolean> {
-    if (!takesInduction(role)) return false;
+  private async loadInductionFlags(
+    userId: string,
+    role: AppRole,
+  ): Promise<{ inductionPending: boolean; inductionCompletionUnseen: boolean }> {
+    const none = { inductionPending: false, inductionCompletionUnseen: false };
+    if (!takesInduction(role)) return none;
     try {
       const record = await this.prisma.inductionLearningState.findUnique({
         where: { userId },
         select: { state: true },
       });
-      return Boolean(record) && !isInductionComplete(record?.state);
+      if (!record) return none;
+      const complete = isInductionComplete(record.state);
+      return {
+        inductionPending: !complete,
+        inductionCompletionUnseen: complete && hasUnseenManualCompletion(record.state),
+      };
     } catch (error) {
       this.logger.warn(`Could not read the induction status of user ${userId}: ${(error as Error).message}`);
-      return false;
+      return none;
     }
   }
 
@@ -507,7 +518,7 @@ export class AuthService {
         const subject = 'Mark Anthony Ventures — Password Reset OTP (Valid 45 Seconds)';
         const text = `Dear ${user.name},
 
-We received a request to reset your password for your Mark Anthony Ventures CRM & HRMS account.
+We received a request to reset your password for your Mark Anthony Ventures HRMS account.
 
 Your 6-digit password reset OTP is: ${code}
 
@@ -787,6 +798,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     isOffboardedGraceAccess?: boolean;
     firstLogin?: boolean;
     inductionPending?: boolean;
+    inductionCompletionUnseen?: boolean;
     photoUrl?: string | null;
   }): AuthUserViewDto {
     return {
@@ -799,6 +811,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
       isOffboardedGraceAccess: user.isOffboardedGraceAccess,
       ...(user.firstLogin ? { firstLogin: true } : {}),
       ...(user.inductionPending ? { inductionPending: true } : {}),
+      ...(user.inductionCompletionUnseen ? { inductionCompletionUnseen: true } : {}),
       photoUrl: user.photoUrl ?? null,
     };
   }

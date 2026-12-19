@@ -200,7 +200,26 @@ describe('AuthService', () => {
 
     it('is cleared once the Grand Final Quiz is passed', async () => {
       prisma.inductionLearningState.findUnique.mockResolvedValue({ state: complete });
-      expect((await service.getProfile(profileUser)).inductionPending).toBeUndefined();
+      const profile = await service.getProfile(profileUser);
+      expect(profile.inductionPending).toBeUndefined();
+      expect(profile.inductionCompletionUnseen).toBeUndefined();
+    });
+
+    it('flags a Super Admin completion until its completion screen has been seen', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({
+        state: { ...complete, manualCompletion: { byUserId: 'admin-1', at: '2026-12-19T10:00:00.000Z' } },
+      });
+      const unseen = await service.getProfile(profileUser);
+      expect(unseen.inductionPending).toBeUndefined();
+      expect(unseen.inductionCompletionUnseen).toBe(true);
+
+      prisma.inductionLearningState.findUnique.mockResolvedValue({
+        state: {
+          ...complete,
+          manualCompletion: { byUserId: 'admin-1', at: '2026-12-19T10:00:00.000Z', seenAt: '2026-12-19T11:00:00.000Z' },
+        },
+      });
+      expect((await service.getProfile(profileUser)).inductionCompletionUnseen).toBeUndefined();
     });
 
     it('is never set for HR, even with an unfinished induction on record', async () => {
