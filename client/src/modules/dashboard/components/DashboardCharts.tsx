@@ -23,6 +23,7 @@ import {
   DAY_KIND_ORDER,
   LEAVE_TYPE_COLOR,
   classifyMonthDay,
+  joiningDayOf,
   hoursOf,
   weekOffDayFor,
   type DayKind,
@@ -366,6 +367,7 @@ export function TeamWeekCard({
     .sort((a, b) => (a.user?.name || '').localeCompare(b.user?.name || ''))
     .map((emp) => {
       const weekOffDay = weekOffDayFor(emp.department?.name, emp.user?.team?.name);
+      const joiningDate = joiningDayOf(emp.hireDate, emp.user?.dateOfJoining);
       const days = dates.map((date) => {
         const leave = leaves.find((l) => l.userId === emp.userId && leaveCovers(l, date));
         const info = classifyMonthDay({
@@ -375,6 +377,7 @@ export function TeamWeekCard({
           leave,
           holiday: holidayByDate.get(date),
           weekOffDay,
+          joiningDate,
         });
         if (info.kind) totals[info.kind] += 1;
         return { date, ...info };
@@ -713,6 +716,7 @@ export function MyMonthCard({
   today,
   userId,
   department,
+  joiningDate,
   action,
 }: {
   rows: AttendanceMasterRecord[];
@@ -722,6 +726,8 @@ export function MyMonthCard({
   userId: string;
   /** The signed-in user's department; Sales has Monday off, everyone else Sunday. */
   department?: string;
+  /** yyyy-MM-dd the signed-in user joined: days before it are not counted (never absent). */
+  joiningDate?: string | null;
   action?: ReactNode;
 }) {
   const [y, m] = today.split('-').map(Number);
@@ -740,7 +746,7 @@ export function MyMonthCard({
     const pretty = dayName(date, { weekday: 'long', day: 'numeric', month: 'short' });
     const rec = recByDate.get(date);
     const leave = leaves.find((l) => l.userId === userId && leaveCovers(l, date));
-    const info = classifyMonthDay({ date, today, rec, leave, holiday: holidayByDate.get(date), weekOffDay });
+    const info = classifyMonthDay({ date, today, rec, leave, holiday: holidayByDate.get(date), weekOffDay, joiningDate });
     const hrs = rec ? hoursOf(rec) : 0;
     const tooltip = (
       <>
@@ -750,7 +756,7 @@ export function MyMonthCard({
       </>
     );
     const base = { date, day: i + 1, tooltip, marker: info.marker };
-    if (!info.kind) return { ...base, color: null, outlined: true, muted: info.upcoming };
+    if (!info.kind) return { ...base, color: null, outlined: true, muted: info.upcoming || info.beforeJoining };
     counts[info.kind] += 1;
     return { ...base, color: DAY_KIND[info.kind].color, darkText: DAY_KIND[info.kind].darkText };
   });

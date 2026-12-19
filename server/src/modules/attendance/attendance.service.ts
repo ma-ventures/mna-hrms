@@ -604,8 +604,9 @@ export class AttendanceService {
       select: {
         id: true,
         employeeId: true,
+        dateOfJoining: true,
         team: { select: { name: true } },
-        employee: { select: { department: { select: { name: true } } } },
+        employee: { select: { hireDate: true, department: { select: { name: true } } } },
       },
     });
 
@@ -614,6 +615,9 @@ export class AttendanceService {
     let flaggedCount = 0;
 
     for (const u of activeUsers) {
+      // Attendance counts from the joining date: no absent mark before someone has joined.
+      const joining = joiningDayOf(u.employee?.hireDate, u.dateOfJoining);
+      if (joining && joining > today) continue;
       const deptName = u.employee?.department?.name;
       const teamName = u.team?.name;
       const weekOffDay = isSalesStaff(deptName, teamName) ? 1 : 0;
@@ -1600,6 +1604,19 @@ function minutesNowInAppTimezone(now: Date = new Date()): number {
   }).formatToParts(now);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   return get('hour') * 60 + get('minute');
+}
+
+/**
+ * Someone's joining day (the employee record's hire date, else the account's date
+ * of joining) as an office-calendar date at midnight UTC, the form attendance dates
+ * use. Null when neither is set.
+ */
+export function joiningDayOf(
+  hireDate: Date | null | undefined,
+  dateOfJoining: Date | null | undefined,
+): Date | null {
+  const date = hireDate ?? dateOfJoining;
+  return date ? todayInAppTimezone(date) : null;
 }
 
 /** yyyy-MM-dd of a moment on the office clock (APP_TIMEZONE). */

@@ -167,6 +167,16 @@ export function countAttendanceDays(
   return { presentDays, halfDays, lopDays };
 }
 
+/**
+ * The attendance rows on or after the joining day (the hire date's calendar day, as the
+ * salary proration reads it). All rows when no hire date is set.
+ */
+export function rowsFromJoining<T extends { attendanceDate: Date }>(rows: T[], hireDate: Date | null): T[] {
+  if (!hireDate) return rows;
+  const joiningKey = hireDate.toISOString().slice(0, 10);
+  return rows.filter((row) => row.attendanceDate.toISOString().slice(0, 10) >= joiningKey);
+}
+
 @Injectable()
 export class PayrollService {
   constructor(
@@ -416,9 +426,15 @@ export class PayrollService {
     const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
 
     const preparedPayslips = employees.map((emp) => {
-      const rows = attendanceByUser.get(emp.id) ?? [];
+      const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
       const weekOffDay = weekOffDayFor(emp);
-      const attendance = countAttendanceDays(rows, weekOffDay, holidaySet);
+      // Attendance counts from the joining day: days before it are never LOP (the
+      // salary is already prorated from the hire date below).
+      const attendance = countAttendanceDays(
+        rowsFromJoining(attendanceByUser.get(emp.id) ?? [], hireDate),
+        weekOffDay,
+        holidaySet,
+      );
       const { presentDays, halfDays } = attendance;
 
       const prev = existingPayslipByUser.get(emp.id);
@@ -429,7 +445,6 @@ export class PayrollService {
       const otherDeductions = prev?.otherDeductions ?? 0;
       const rawMonthlyGross = emp.employee?.salary ?? 0;
       let monthlyGross = new Decimal(rawMonthlyGross || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-      const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
       if (hireDate && hireDate > monthStart && workingDaysInMonth > 0) {
         if (hireDate > monthEnd) {
           monthlyGross = new Decimal(0);

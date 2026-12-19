@@ -321,6 +321,31 @@ describe('AttendanceService', () => {
         }
       });
 
+      it('does not mark anyone absent before their joining date', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+          (prisma as any).companyHoliday = { findUnique: vi.fn().mockResolvedValue(null) };
+          vi.setSystemTime(new Date('2026-12-02T10:30:00+05:30'));
+          prisma.user.findMany.mockResolvedValue([
+            // Joins tomorrow (hire date stored as IST midnight).
+            { ...users[0], employee: { ...users[0].employee, hireDate: new Date('2026-12-02T18:30:00Z') } },
+            // Joins tomorrow (only the account's date of joining set).
+            { ...users[1], dateOfJoining: new Date('2026-12-03T00:00:00Z'), employee: { department: { name: 'Sales' } } },
+            // Joined today: counted from today.
+            { id: 'u-new', employeeId: 'MNA0003', team: null, employee: { hireDate: new Date('2026-12-02T00:00:00Z'), department: { name: 'Digital' } } },
+          ]);
+          prisma.attendanceRawLog.count.mockResolvedValue(0);
+          prisma.attendanceMaster.findUnique.mockResolvedValue(null);
+          prisma.attendanceMaster.upsert.mockClear();
+          await service.runLatecomerScan();
+          expect(prisma.attendanceMaster.upsert.mock.calls.map(([a]) => a.where.userId_attendanceDate.userId)).toEqual([
+            'u-new',
+          ]);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it('does not re-flag someone an earlier run already flagged', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         try {
