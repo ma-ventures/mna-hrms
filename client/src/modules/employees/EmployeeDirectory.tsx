@@ -259,7 +259,15 @@ export function EmployeeDirectory() {
         salary: prefill.salary || prev.salary,
         departmentId: matchedDept?.id || prev.departmentId,
       }));
+      setCreateError(null);
       setCreateOpen(true);
+      // Same next MNA number the Add Employee button fills in.
+      employeesApi
+        .getNextId()
+        .then((res) =>
+          setForm((prev) => ({ ...prev, employeeId: prev.employeeId || res.employeeId })),
+        )
+        .catch(() => {});
     } else if (matchedDept?.id) {
       setForm((prev) => (prev.departmentId ? prev : { ...prev, departmentId: matchedDept.id }));
     }
