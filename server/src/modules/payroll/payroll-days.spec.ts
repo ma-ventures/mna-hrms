@@ -1,6 +1,6 @@
 import { AttendanceStatus } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
-import { countAttendanceDays } from './payroll.service.js';
+import { countAttendanceDays, rowsFromJoining } from './payroll.service.js';
 
 const day = (date: string, status: AttendanceStatus) => ({ attendanceDate: new Date(`${date}T00:00:00Z`), status });
 
@@ -24,5 +24,24 @@ describe('countAttendanceDays', () => {
     expect(countAttendanceDays(rows, 0, new Set(['2026-12-07']))).toEqual({ presentDays: 0, halfDays: 0, lopDays: 0 });
     // For Sales (Monday off) the Sunday absence counts.
     expect(countAttendanceDays(rows, 1, new Set()).lopDays).toBe(1);
+  });
+});
+
+describe('rowsFromJoining', () => {
+  it('drops attendance before the joining day, so it is never counted as LOP', () => {
+    const rows = [
+      day('2026-12-08', AttendanceStatus.ABSENT), // before joining
+      day('2026-12-09', AttendanceStatus.ABSENT), // before joining
+      day('2026-12-10', AttendanceStatus.PRESENT), // joining day
+      day('2026-12-11', AttendanceStatus.ABSENT),
+    ];
+    const kept = rowsFromJoining(rows, new Date('2026-12-10T00:00:00Z'));
+    expect(kept.map((r) => r.attendanceDate.toISOString().slice(0, 10))).toEqual(['2026-12-10', '2026-12-11']);
+    expect(countAttendanceDays(kept, 0, new Set()).lopDays).toBe(1);
+  });
+
+  it('keeps every row when there is no hire date', () => {
+    const rows = [day('2026-12-08', AttendanceStatus.ABSENT)];
+    expect(rowsFromJoining(rows, null)).toEqual(rows);
   });
 });

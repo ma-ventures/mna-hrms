@@ -61,6 +61,19 @@ function workedKind(rec: AttendanceMasterRecord, isToday: boolean): DayKind | nu
   return 'ABSENT';
 }
 
+/**
+ * yyyy-MM-dd of someone's joining date on the office (IST) calendar, from the
+ * employee's hire date or the account's date of joining; null when neither is set.
+ * Matches the server, which also stops marking anyone absent before this day.
+ */
+export function joiningDayOf(...dates: Array<string | null | undefined>): string | null {
+  const value = dates.find(Boolean);
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(parsed);
+}
+
 export interface DayInfo {
   /** null: nothing to count yet (an upcoming day, or today still open). */
   kind: DayKind | null;
@@ -70,6 +83,8 @@ export interface DayInfo {
   marker?: string;
   /** An upcoming day. */
   upcoming?: boolean;
+  /** A day before the person joined: not counted, shown faded. */
+  beforeJoining?: boolean;
 }
 
 export function classifyMonthDay({
@@ -79,9 +94,12 @@ export function classifyMonthDay({
   leave,
   holiday,
   weekOffDay,
+  joiningDate,
 }: {
   date: string;
   today: string;
+  /** yyyy-MM-dd the person joined: attendance only counts from this day. */
+  joiningDate?: string | null;
   rec?: AttendanceMasterRecord;
   /** The person's approved leave covering this date, if any. */
   leave?: LeaveRequest;
@@ -90,6 +108,9 @@ export function classifyMonthDay({
 }): DayInfo {
   const isWeekOff = new Date(`${date}T00:00:00Z`).getUTCDay() === weekOffDay;
   const weekOffName = weekOffDay === 1 ? 'Monday' : 'Sunday';
+
+  // Before the joining date nothing counts: no absent (red) day for a new joiner.
+  if (joiningDate && date < joiningDate) return { kind: null, label: 'Before joining date', beforeJoining: true };
 
   // Holidays and week offs are known in advance, so they show for the whole month.
   if (date > today) {

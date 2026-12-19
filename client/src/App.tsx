@@ -28,10 +28,19 @@ import {
   startsInInduction,
   takesInduction,
 } from './modules/onboarding/firstLogin';
-/** The induction opens only for employees and team leads; HR and Super Admin go to the dashboard. */
+/**
+ * The induction opens only for employees and team leads who still have it to do (or who
+ * have yet to see its "completed" message after a Super Admin override). Everyone else,
+ * including anyone who has finished it, goes to the dashboard: so the browser's Back
+ * button cannot reopen the induction once it is done.
+ */
 function InductionGate({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  if (user && !takesInduction(user.role)) return <Navigate to="/dashboard" replace />;
+  const open =
+    user &&
+    takesInduction(user.role) &&
+    (Boolean(user.inductionPending) || showsInductionCompletion(user));
+  if (user && !open) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 

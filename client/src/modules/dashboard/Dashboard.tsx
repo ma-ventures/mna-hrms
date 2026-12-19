@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth, ROLES } from '../auth';
 import { employeesApi } from '../employees/employees.api';
+import { joiningDayOf } from '../attendance/dayKind';
 import type { EmployeeRecord } from '../employees/types';
 import { leaveApi } from '../leave/leave.api';
 import type { LeaveRequest } from '../leave/types';
@@ -61,6 +62,7 @@ export function Dashboard() {
   const [assets, setAssets] = useState<AssetAssignment[]>([]);
   const [letters, setLetters] = useState<OfficialLetter[]>([]);
   const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
+  const [myJoiningDate, setMyJoiningDate] = useState<string | null>(null);
   const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
   const [todoCount, setTodoCount] = useState(0);
   // Chart data: today's attendance, a range for trends, candidates.
@@ -104,6 +106,11 @@ export function Dashboard() {
         .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
         .catch(() => {});
       assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
+      // Attendance only counts from the joining date: earlier days are never shown absent.
+      employeesApi
+        .getMyProfile()
+        .then((me) => setMyJoiningDate(joiningDayOf(me?.hireDate, me?.user?.dateOfJoining)))
+        .catch(() => {});
       lettersApi
         .getLetters()
         .then((lt) => {
@@ -792,7 +799,7 @@ export function Dashboard() {
       default:
         return [
           [
-            <MyMonthCard key="month" rows={myAttendance} leaves={leaves} holidays={holidays} today={todayStr} userId={user.id} department={user.department} action={openLink('Open', '/attendance')} />,
+            <MyMonthCard key="month" rows={myAttendance} leaves={leaves} holidays={holidays} today={todayStr} userId={user.id} department={user.department} joiningDate={myJoiningDate} action={openLink('Open', '/attendance')} />,
             <MyWeekHoursCard key="hours" rows={myAttendance} today={todayStr} userId={user.id} />,
             <BarCard key="bal" title="Leave Taken" subtitle={`${new Date(`${monthPrefix}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} · days this month`} rows={leaveBalanceRows({ rows: myAttendance, leaves, holidays, today: todayStr, userId: user.id, department: user.department })} track empty="No leave taken this month." action={openLink('Apply', '/leave?tab=calendar')} />,
           ],

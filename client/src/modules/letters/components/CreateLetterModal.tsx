@@ -42,6 +42,11 @@ interface CreateLetterModalProps {
   onSuccess: (letter: OfficialLetter) => void;
 }
 
+/** The team lead chosen when the candidate was verified at the interview, if any. */
+function verifiedTeamLead(candidate: Candidate): string {
+  return candidate.teamLeaderName?.trim() || '';
+}
+
 export function CreateLetterModal({
   isOpen,
   preSelectedCandidate,
@@ -129,7 +134,39 @@ export function CreateLetterModal({
     return new Date().toISOString().split('T')[0];
   });
   const [workLocation, setWorkLocation] = useState('Bangalore, Karnataka');
-  const [reportingManager, setReportingManager] = useState('');
+  const [reportingManager, setReportingManager] = useState(
+    preSelectedCandidate ? verifiedTeamLead(preSelectedCandidate) : '',
+  );
+  // The team lead chosen when the candidate was verified at the interview: filled in as
+  // the reporting manager by default, and still changeable to any other team lead.
+  const [interviewTeamLead, setInterviewTeamLead] = useState(
+    preSelectedCandidate ? verifiedTeamLead(preSelectedCandidate) : '',
+  );
+  const applyInterviewTeamLead = (cand: Candidate) => {
+    const lead = verifiedTeamLead(cand);
+    setInterviewTeamLead(lead);
+    if (lead) setReportingManager(lead);
+  };
+  // Keeps the interview's team lead selectable even if they are no longer in the team lead list.
+  const reportingManagerMissing =
+    Boolean(reportingManager) && !teamLeads.some((tl) => tl.user?.name === reportingManager);
+  const teamLeadOptions = (
+    <>
+      <option value="">Department Head / Team Lead</option>
+      {reportingManagerMissing && (
+        <option value={reportingManager}>
+          {reportingManager}
+          {reportingManager === interviewTeamLead ? ' · selected at interview' : ''}
+        </option>
+      )}
+      {teamLeads.map((tl) => (
+        <option key={tl.id} value={tl.user?.name || ''}>
+          {tl.user?.name} ({tl.department?.name || 'Team Lead'})
+          {tl.user?.name && tl.user.name === interviewTeamLead ? ' · selected at interview' : ''}
+        </option>
+      ))}
+    </>
+  );
   const [probationMonths, setProbationMonths] = useState(3);
   const [internDuration, setInternDuration] = useState('3');
 
@@ -300,6 +337,7 @@ export function CreateLetterModal({
       setRecipientPhone(preSelectedCandidate.phone);
       setDesignation(preSelectedCandidate.appliedRole);
       setDepartment(preSelectedCandidate.department);
+      applyInterviewTeamLead(preSelectedCandidate);
       if (preSelectedCandidate.expectedSalary) {
         const num = Number(preSelectedCandidate.expectedSalary.replace(/[^0-9]/g, ''));
         if (num > 0) {
@@ -337,6 +375,7 @@ export function CreateLetterModal({
     setRecipientPhone(cand.phone);
     setDesignation(cand.appliedRole);
     setDepartment(cand.department);
+    applyInterviewTeamLead(cand);
     if (cand.expectedSalary) {
       const num = Number(cand.expectedSalary.replace(/[^0-9]/g, ''));
       if (num > 0) {
@@ -872,12 +911,7 @@ export function CreateLetterModal({
                         onChange={(e) => setReportingManager(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
                       >
-                        <option value="">Department Head / Team Lead</option>
-                        {teamLeads.map((tl) => (
-                          <option key={tl.id} value={tl.user?.name || ''}>
-                            {tl.user?.name} ({tl.department?.name || 'Team Lead'})
-                          </option>
-                        ))}
+                        {teamLeadOptions}
                       </select>
                     </div>
                   </div>
@@ -1126,12 +1160,7 @@ export function CreateLetterModal({
                           onChange={(e) => setReportingManager(e.target.value)}
                           className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]"
                         >
-                          <option value="">Department Head / Team Lead</option>
-                          {teamLeads.map((tl) => (
-                            <option key={tl.id} value={tl.user?.name || ''}>
-                              {tl.user?.name} ({tl.department?.name || 'Team Lead'})
-                            </option>
-                          ))}
+                          {teamLeadOptions}
                         </select>
                       </div>
                       <div>
