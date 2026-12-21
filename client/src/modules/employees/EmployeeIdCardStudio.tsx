@@ -452,6 +452,31 @@ export function EmployeeIdCardStudio({
         </div>
       </div>
 
+      {photoSource === 'biometric' && (
+        <div
+          role="status"
+          className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <Fingerprint className="hidden sm:block w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <p className="flex-1 min-w-0">
+            <span className="font-semibold">Please upload a photo.</span> This card is currently using the biometric
+            photo from the attendance device.
+            {!canEditPhoto && ' Contact HR to have a proper photo uploaded.'}
+          </p>
+          {canEditPhoto && (
+            <button
+              type="button"
+              disabled={uploadingPhoto}
+              onClick={() => fileInputRef.current?.click()}
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              {uploadingPhoto ? 'Uploading...' : 'Upload Photo'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Live Digital ID Card View */}
       {cardMode === 'DIGITAL' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
