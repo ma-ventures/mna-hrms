@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../../../../components/ui/BrandLogo';
-import { useAuth } from '../../../auth';
+import { LogoutConfirmDialog } from '../../../../components/ui/LogoutConfirmDialog';
 import { MODULE_GROUPS } from '../../data/chapterCatalog';
 import type {
   ChapterView,
@@ -38,20 +38,16 @@ export function InductionSidebar({
   mobileOpen,
   onCloseMobile,
 }: InductionSidebarProps) {
-  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
+  // Same "Confirm Logout" step as the HRMS sidebar.
+  const [logoutOpen, setLogoutOpen] = useState(false);
 
   useEffect(() => {
     const activeItem = navRef.current?.querySelector<HTMLElement>('[data-active="true"]');
     activeItem?.scrollIntoView({ block: 'nearest' });
   }, [location.pathname, mobileOpen]);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
 
   const openChapter = (chapterNumber: number) => {
     navigate(`/induction/chapters/${chapterNumber}`);
@@ -150,7 +146,7 @@ export function InductionSidebar({
               aria-current={welcomeActive ? 'page' : undefined}
               className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                 welcomeActive
-                  ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                  ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400'
                   : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
               }`}
             >
@@ -239,7 +235,7 @@ export function InductionSidebar({
                       }
                       className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                         active
-                          ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                          ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400'
                           : locked
                             ? 'cursor-not-allowed opacity-55'
                             : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
@@ -305,7 +301,7 @@ export function InductionSidebar({
               aria-current={finalActive ? 'page' : undefined}
               className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                 finalActive
-                  ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                  ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400'
                   : !finalLocked
                     ? 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
                     : 'cursor-not-allowed opacity-55'
@@ -376,7 +372,7 @@ export function InductionSidebar({
             </div>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => setLogoutOpen(true)}
               title="Sign out"
               aria-label="Sign out"
               className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
@@ -386,6 +382,7 @@ export function InductionSidebar({
           </div>
         </div>
       </aside>
+      <LogoutConfirmDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </>
   );
 }
