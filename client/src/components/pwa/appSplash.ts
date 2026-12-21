@@ -1,5 +1,10 @@
 /** Longest the launch screen may stay, even if something keeps the app loading. */
 const MAX_SPLASH_MS = 8000;
+/**
+ * Shortest time (from app start) the launch screen stays, so a fast sign-in check doesn't
+ * make it flash for a split second after the phone's own launch screen.
+ */
+const MIN_SPLASH_MS = 2200; // long enough to read the welcome after the logo fades
 
 let hidden = false;
 const waiting: Array<() => void> = [];
@@ -47,7 +52,7 @@ if (previewParam !== null) {
  */
 export function hideAppSplash() {
   if (hidden || preview) return;
-  const wait = previewUntil - performance.now();
+  const wait = Math.max(previewUntil, MIN_SPLASH_MS) - performance.now();
   if (wait > 0) {
     window.setTimeout(hideAppSplash, wait);
     return;
