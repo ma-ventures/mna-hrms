@@ -34,6 +34,7 @@ import {
 import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
 import { useSidebarSwipe } from '../../hooks/useSidebarSwipe';
 import { PullToRefreshIndicator } from './PullToRefreshIndicator';
+import { checkForAppUpdate } from '../pwa/appUpdate';
 import { RefreshGlow } from './RefreshGlow';
 import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
@@ -282,6 +283,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const refreshCurrentPage = () => {
     invalidateHttpCache();
+    checkForAppUpdate();
     setRefreshKey((k) => k + 1);
     return waitForPageData();
   };

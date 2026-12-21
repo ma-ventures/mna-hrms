@@ -59,7 +59,9 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'any',
         theme_color: '#072b53',
-        background_color: '#ffffff',
+        // Android builds the launch screen from this and the icon: the same navy as the
+        // icon's background, so the gold logo sits on one solid colour (no white edges).
+        background_color: '#072b53',
         icons: [
           { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png' },

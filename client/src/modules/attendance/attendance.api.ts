@@ -49,7 +49,7 @@ export const attendanceApi = {
 
   /** People with no record for a day (on leave, WFH, week off, not in yet, absent): live, read-only. */
   getMissing: (params: { startDate: string; team?: boolean }) =>
-    httpClient.get<DayMissing>('/attendance/missing', { params, noCache: true }),
+    httpClient.get<DayMissing>('/attendance/missing', { params, noCache: true, optional: true }),
   getMaster: (params?: {
     startDate?: string;
     endDate?: string;

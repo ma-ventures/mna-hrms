@@ -40,6 +40,27 @@ interface RequestOptions extends RequestInit {
   _retry?: boolean;
   /** Skip the short-lived GET cache, for endpoints that return a new value on every call. */
   noCache?: boolean;
+  /** Extra data the page can do without: a failure doesn't make pull-to-refresh say "Couldn't refresh". */
+  optional?: boolean;
+}
+
+/** An error response from the API, with its HTTP status. */
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+/**
+ * Whether a failure means "the refresh didn't work": network errors, server errors and an
+ * ended session do. "Not found" (e.g. a server without a newer endpoint yet) and "no
+ * permission" don't: retrying won't change them and the rest of the page loaded fine.
+ */
+function countsAsRefreshFailure(error: unknown): boolean {
+  return !(error instanceof HttpError && (error.status === 403 || error.status === 404));
 }
 
 /** Why the session ended, as reported by the server (or 'network' when it couldn't be reached). */
@@ -99,12 +120,12 @@ export function whenRequestsIdle(): Promise<void> {
   return new Promise((resolve) => idleWaiters.add(resolve));
 }
 
-async function tracked<T>(run: () => Promise<T>): Promise<T> {
+async function tracked<T>(run: () => Promise<T>, optional = false): Promise<T> {
   pendingRequests += 1;
   try {
     return await run();
   } catch (error) {
-    failedRequests += 1;
+    if (!optional && countsAsRefreshFailure(error)) failedRequests += 1;
     throw error;
   } finally {
     pendingRequests -= 1;
@@ -234,12 +255,12 @@ async function refreshAccessToken(): Promise<RefreshResult> {
 }
 
 function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  return tracked(() => sendRequest<T>(endpoint, options));
+  return tracked(() => sendRequest<T>(endpoint, options), options.optional);
 }
 
 async function sendRequest<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = inMemoryAccessToken;
-  const { params, _retry, noCache: _noCache, ...customConfig } = options;
+  const { params, _retry, noCache: _noCache, optional: _optional, ...customConfig } = options;
 
   let qs = '';
   if (params) {
@@ -291,7 +312,7 @@ async function sendRequest<T>(endpoint: string, options: RequestOptions = {}): P
   if (!response.ok) {
     const errorMsg =
       data?.message || data?.error || `Request failed with status ${response.status}`;
-    throw new Error(Array.isArray(errorMsg) ? errorMsg[0] : errorMsg);
+    throw new HttpError(Array.isArray(errorMsg) ? errorMsg[0] : errorMsg, response.status);
   }
 
   return data;

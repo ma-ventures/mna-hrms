@@ -1,5 +1,6 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { RefreshCw, X } from 'lucide-react';
+import { checkForAppUpdate, setAppRegistration } from './appUpdate';
 
 /** Re-check for a new version every hour while the app stays open. */
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
@@ -15,9 +16,8 @@ export function PwaUpdatePrompt() {
   } = useRegisterSW({
     onRegisteredSW(_url, registration) {
       if (!registration) return;
-      window.setInterval(() => {
-        if (navigator.onLine) registration.update().catch(() => {});
-      }, UPDATE_CHECK_MS);
+      setAppRegistration(registration);
+      window.setInterval(checkForAppUpdate, UPDATE_CHECK_MS);
     },
   });
 
