@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 import type { AttendanceMasterRecord, AttendanceStatus } from '../types';
 import { PunchMethodBadge } from './PunchMethodBadge';
-import { BiometricAvatar, biometricPhotoFor, punchTone, useIdCardPhotos } from './BiometricAvatar';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 
 const TZ = 'Asia/Kolkata';
 const PRESENT_STATUSES: AttendanceStatus[] = ['PRESENT', 'HALF_DAY', 'WFH'];
@@ -90,13 +90,15 @@ export function DailyPresenceBoard({
   const lateCount = present.filter((r) => r.isLate).length;
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+    <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
+      {/* Phones: date stepper full width, search full width under it. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex items-center gap-2">
+        <div className="flex flex-1 sm:flex-none h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
           <button
             type="button"
             onClick={() => onDateChange(shiftDay(date, -1))}
-            className="px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+            className="h-full px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
             aria-label="Previous day"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -106,13 +108,13 @@ export function DailyPresenceBoard({
             value={date}
             max={today}
             onChange={(e) => e.target.value && onDateChange(e.target.value)}
-            className="px-2 py-1 text-xs font-semibold bg-transparent border-x border-slate-200 dark:border-slate-700 outline-none"
+            className="h-full flex-1 sm:flex-none min-w-0 px-2 text-xs font-semibold text-center bg-transparent border-x border-slate-200 dark:border-slate-700 outline-none"
           />
           <button
             type="button"
             onClick={() => onDateChange(shiftDay(date, 1))}
             disabled={date >= today}
-            className="px-2 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            className="h-full px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             aria-label="Next day"
           >
             <ChevronRight className="w-4 h-4" />
@@ -127,13 +129,14 @@ export function DailyPresenceBoard({
             Today
           </button>
         )}
-        <div className="ml-auto relative">
+        </div>
+        <div className="relative sm:ml-auto">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name or ID"
-            className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none w-48"
+            className="h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none w-full sm:w-48"
           />
         </div>
       </div>
@@ -271,27 +274,36 @@ function Row({
   onEdit?: () => void;
 }) {
   const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   return (
-    <div className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+    <div className="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
       <div className="min-w-0 flex items-center gap-2">
         <BiometricAvatar
           name={r.user?.name}
           idPhotoUrl={idPhotos.get(r.userId)}
-          photoUrl={biometricPhotoFor(r.user)}
+          photoUrl={bioPhotos.get(r.userId) ?? biometricPhotoFor(r.user)}
           tone={punchTone(r)}
         />
         <div className="min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
+          {/* Wider screens: department in front of the name. Phones: under it, so the name has room. */}
           {departmentOf(r) && (
-            <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+            <span className="hidden sm:inline shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
               {departmentOf(r)}
             </span>
           )}
-          <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name}</span>
+          <span className="font-semibold text-slate-900 dark:text-white line-clamp-2 break-words sm:line-clamp-none sm:truncate">{r.user?.name}</span>
         </div>
-        <div className="text-[10px] font-mono text-slate-500 truncate">
-          {r.user?.employeeId}
-          {r.user?.team?.name ? ` · ${r.user.team.name}` : ''}
+        <div className="flex items-center gap-1.5 min-w-0 text-[10px] text-slate-500">
+          {departmentOf(r) && (
+            <span className="sm:hidden shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 font-semibold text-slate-600 dark:text-slate-300">
+              {departmentOf(r)}
+            </span>
+          )}
+          <span className="font-mono truncate">
+            {r.user?.employeeId}
+            {r.user?.team?.name ? ` · ${r.user.team.name}` : ''}
+          </span>
         </div>
         </div>
       </div>

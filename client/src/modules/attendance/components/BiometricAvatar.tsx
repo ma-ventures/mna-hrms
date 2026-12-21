@@ -19,37 +19,56 @@ export function biometricPhotoFor(user?: { employeeId?: string | null; biometric
   return id && TEST_PHOTOS.has(id) ? `/biometric-photos/${id}.jpg` : null;
 }
 
-// ID-card photos (set by the employee or HR) by user id, loaded once per signed-in account from
-// the employee list (which only returns people the viewer may see) and shared by every list.
+// Photos by user id, loaded once per signed-in account from the employee list (which only
+// returns people the viewer may see) and shared by every list: `id` holds ID-card photos set by
+// the employee or HR, `bio` the biometric device photos the server signs from S3.
 // Keyed by the viewer so switching accounts without a page reload never shows the last one's data.
-let idPhotos: { viewer: string; promise: Promise<Map<string, string>> } | null = null;
-function loadIdCardPhotos(viewer: string) {
-  if (idPhotos?.viewer !== viewer) {
+type PhotoMaps = { id: Map<string, string>; bio: Map<string, string> };
+const emptyMaps = (): PhotoMaps => ({ id: new Map(), bio: new Map() });
+let listPhotos: { viewer: string; promise: Promise<PhotoMaps> } | null = null;
+function loadListPhotos(viewer: string) {
+  if (listPhotos?.viewer !== viewer) {
     const promise = employeesApi
       .getAll()
-      .then((rows) => new Map((rows || []).filter((e) => e.photoUrl).map((e) => [e.user.id, e.photoUrl as string])))
+      .then((rows) => {
+        const maps = emptyMaps();
+        for (const e of rows || []) {
+          if (e.photoUrl) maps.id.set(e.user.id, e.photoUrl);
+          if (e.user.biometricPhotoUrl) maps.bio.set(e.user.id, e.user.biometricPhotoUrl);
+        }
+        return maps;
+      })
       .catch(() => {
-        if (idPhotos?.promise === promise) idPhotos = null; // try again next time
-        return new Map<string, string>();
+        if (listPhotos?.promise === promise) listPhotos = null; // try again next time
+        return emptyMaps();
       });
-    idPhotos = { viewer, promise };
+    listPhotos = { viewer, promise };
   }
-  return idPhotos.promise;
+  return listPhotos.promise;
 }
 
-/** ID-card photos by user id (empty until loaded, or when the viewer may not list employees). */
-export function useIdCardPhotos() {
+function useListPhotos(kind: keyof PhotoMaps) {
   const viewer = useAuth().user?.id ?? '';
   const [map, setMap] = useState<Map<string, string>>(new Map());
   useEffect(() => {
     let live = true;
     setMap(new Map());
-    if (viewer) void loadIdCardPhotos(viewer).then((m) => live && setMap(m));
+    if (viewer) void loadListPhotos(viewer).then((m) => live && setMap(m[kind]));
     return () => {
       live = false;
     };
-  }, [viewer]);
+  }, [viewer, kind]);
   return map;
+}
+
+/** ID-card photos by user id (empty until loaded, or when the viewer may not list employees). */
+export function useIdCardPhotos() {
+  return useListPhotos('id');
+}
+
+/** Biometric device photos (signed S3 links) by user id, same loading rules as useIdCardPhotos. */
+export function useBiometricPhotos() {
+  return useListPhotos('bio');
 }
 
 // The signed-in person's own photos, from /employees/me (works for every role, unlike the

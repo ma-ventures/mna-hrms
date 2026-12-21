@@ -59,6 +59,7 @@ describe('EmployeesService', () => {
         notifyRoles: vi.fn().mockResolvedValue([]),
       } as any,
       {} as any,
+      { ensureFresh: vi.fn().mockResolvedValue(undefined), urlFor: vi.fn().mockReturnValue(null) } as any,
     );
   });
 

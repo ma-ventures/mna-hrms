@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
 export class S3StorageService {
@@ -31,6 +32,44 @@ export class S3StorageService {
       });
     }
     return this.client;
+  }
+
+  /** Full object key for a path inside HRMS's folder (S3_KEY_PREFIX). */
+  keyFor(path: string): string {
+    return [this.keyBase, path]
+      .map((part) => part.replace(/^\/+|\/+$/g, ''))
+      .filter(Boolean)
+      .join('/');
+  }
+
+  /** Every object under a folder (`path` is inside S3_KEY_PREFIX), following pagination. */
+  async listObjects(path: string): Promise<Array<{ key: string; lastModified: number }>> {
+    const prefix = `${this.keyFor(path)}/`;
+    const objects: Array<{ key: string; lastModified: number }> = [];
+    let token: string | undefined;
+    do {
+      const page = await this.getClient().send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }),
+      );
+      for (const item of page.Contents ?? []) {
+        if (item.Key) objects.push({ key: item.Key, lastModified: item.LastModified?.getTime() ?? 0 });
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return objects;
+  }
+
+  /** An object's user metadata (x-amz-meta-*), with lower-case names. */
+  async getMetadata(key: string): Promise<Record<string, string>> {
+    const head = await this.getClient().send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    return head.Metadata ?? {};
+  }
+
+  /** A temporary link to a private object (signed locally, no request to S3). */
+  presignGet(key: string, expiresInSeconds: number): Promise<string> {
+    return getSignedUrl(this.getClient(), new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+      expiresIn: expiresInSeconds,
+    });
   }
 
   async uploadDataUrl(keyPrefix: string, dataUrl: string): Promise<string> {

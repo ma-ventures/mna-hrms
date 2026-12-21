@@ -856,7 +856,8 @@ export function Dashboard() {
           </p>
         </div>
 
-        <div className="flex flex-wrap xl:flex-nowrap xl:shrink-0 items-center gap-2">
+        {/* Phones: three equal tiles (icon over label). Wider: one row of buttons (no wrapping on xl). */}
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap xl:flex-nowrap xl:shrink-0 sm:items-center">
           {quickActions.map((act) => {
             const Icon = act.icon;
             return (
@@ -864,9 +865,9 @@ export function Dashboard() {
                 key={act.label}
                 type="button"
                 onClick={() => navigate(act.path)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 whitespace-nowrap rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold shadow-xs cursor-pointer transition-colors"
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 h-full min-h-14 sm:min-h-0 px-2 sm:px-3.5 py-2 sm:whitespace-nowrap rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] sm:text-xs leading-tight text-center font-semibold shadow-xs cursor-pointer transition-colors"
               >
-                <Icon className="w-3.5 h-3.5 text-amber-400" />
+                <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 text-amber-400" />
                 {act.label}
               </button>
             );

@@ -82,6 +82,39 @@ export function invalidateHttpCache() {
   getCache.clear();
 }
 
+// Requests in flight and failures so far, so pull-to-refresh can tell when a page
+// has finished loading and whether anything went wrong.
+let pendingRequests = 0;
+let failedRequests = 0;
+const idleWaiters = new Set<() => void>();
+
+/** Number of requests that have failed since the app started. */
+export function getFailedRequestCount(): number {
+  return failedRequests;
+}
+
+/** Resolves once no request is in flight. */
+export function whenRequestsIdle(): Promise<void> {
+  if (pendingRequests === 0) return Promise.resolve();
+  return new Promise((resolve) => idleWaiters.add(resolve));
+}
+
+async function tracked<T>(run: () => Promise<T>): Promise<T> {
+  pendingRequests += 1;
+  try {
+    return await run();
+  } catch (error) {
+    failedRequests += 1;
+    throw error;
+  } finally {
+    pendingRequests -= 1;
+    if (pendingRequests === 0) {
+      idleWaiters.forEach((resolve) => resolve());
+      idleWaiters.clear();
+    }
+  }
+}
+
 async function fetchWithTunnelFallback(
   endpoint: string,
   qs: string,
@@ -200,7 +233,11 @@ async function refreshAccessToken(): Promise<RefreshResult> {
   return refreshPromise;
 }
 
-async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  return tracked(() => sendRequest<T>(endpoint, options));
+}
+
+async function sendRequest<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = inMemoryAccessToken;
   const { params, _retry, noCache: _noCache, ...customConfig } = options;
 

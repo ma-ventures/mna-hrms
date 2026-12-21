@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import {
   BadgeCheck,
   Camera,
+  Fingerprint,
+  Info,
   Copy,
   CreditCard,
   Mail,
@@ -14,6 +16,8 @@ import {
 import { notifyError, notifySuccess } from '../../services/toast';
 import { employeesApi } from './employees.api';
 import type { EmployeeQrBadge, EmployeeRecord } from './types';
+import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
+import { ID_CARD_PRINT_ZOOM, IdCardBack, IdCardFront, type IdCardData } from './IdCardFaces';
 
 /** Makes a value safe to place inside hand-built HTML (text or a quoted attribute). */
 function escapeHtml(value: unknown): string {
@@ -99,6 +103,15 @@ export function EmployeeIdCardStudio({
     setPhotoUrl(employee.photoUrl ?? '');
   }, [employee.photoUrl]);
 
+  // The card uses an uploaded photo when one is set, else the biometric device photo.
+  const biometricPhoto = biometricPhotoFor(employee.user);
+  const shownPhoto = photoUrl || biometricPhoto || '';
+  const photoSource: 'uploaded' | 'biometric' | 'none' = photoUrl
+    ? 'uploaded'
+    : biometricPhoto
+      ? 'biometric'
+      : 'none';
+
   const vCardText = `${window.location.origin}/verify-id/${encodeURIComponent(
     employee.user.employeeId,
   )}`;
@@ -156,6 +169,21 @@ export function EmployeeIdCardStudio({
       notifySuccess('Employee ID card photo updated.');
     } catch (err) {
       notifyError(err, 'Failed to upload employee photo');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  /** Drop the uploaded photo, so the card goes back to the biometric device photo. */
+  const switchToBiometricPhoto = async () => {
+    setUploadingPhoto(true);
+    try {
+      const updated = await employeesApi.update(employee.id, { photoUrl: '' });
+      setPhotoUrl('');
+      onPhotoUpdated?.(updated);
+      notifySuccess('The card now uses the biometric photo.');
+    } catch (err) {
+      notifyError(err, 'Could not switch to the biometric photo');
     } finally {
       setUploadingPhoto(false);
     }
@@ -226,7 +254,7 @@ export function EmployeeIdCardStudio({
     <div class="mid">
       <div class="info">
         <div class="id-row">
-          <div class="avatar">${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
+          <div class="avatar">${shownPhoto ? `<img src="${escapeHtml(shownPhoto)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
           <div>
             <div class="name">${escapeHtml(employee.user.name)}</div>
             <div class="role">${escapeHtml(employee.jobTitle)}</div>
@@ -256,134 +284,39 @@ export function EmployeeIdCardStudio({
       .catch(() => {});
   };
 
+  // Prints the very cards shown in the preview: the app's styles are copied into
+  // the print window and the cards are scaled to the real 54 × 85.6 mm.
   const handlePrintPhysical = async () => {
+    const cards = physicalCardsRef.current;
+    if (!cards) return;
     const win = window.open('', '_blank', 'width=900,height=650');
     if (!win) {
       notifyError('Please allow pop-ups to print the Physical ID Card.');
       return;
     }
-
-    const initials = getInitials(employee.user.name);
-    const dept = employee.department?.name || 'General';
-    const roleTitle = employee.jobTitle || employee.user.role;
-    const joined = formatDate(employee.hireDate ?? employee.user.dateOfJoining);
+    const styles = Array.from(document.querySelectorAll('style, link[rel="stylesheet"]'))
+      .map((node) => node.outerHTML)
+      .join('\n');
 
     win.document.write(`<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
+  <base href="${escapeHtml(window.location.origin)}/" />
   <title>Physical ID Card — ${escapeHtml(employee.user.employeeId)}</title>
+  ${styles}
   <style>
-    * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #f8fafc;
-      color: #0f172a;
-    }
-    * {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    .sheet { display: flex; gap: 28px; justify-content: center; flex-wrap: wrap; }
-    .card {
-      width: 54mm;
-      height: 85.6mm;
-      border-radius: 8px;
-      overflow: hidden;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-      page-break-inside: avoid;
-    }
-    .front-header {
-      background: #072b53;
-      color: #ffffff;
-      padding: 10px 10px 12px;
-      text-align: center;
-      border-bottom: 3px solid #f59e0b;
-    }
-    .brand { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fbbf24; }
-    .subbrand { font-size: 7px; color: #cbd5e1; margin-top: 2px; }
-    .front-body { padding: 10px; text-align: center; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    .avatar {
-      width: 76px; height: 76px; border-radius: 999px; background: #072b53; color: #fbbf24;
-      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px;
-      border: 2px solid #f59e0b; margin-bottom: 8px; overflow: hidden;
-    }
-    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .name { font-size: 12px; font-weight: 800; color: #0f172a; }
-    .title { font-size: 9px; color: #475569; margin-top: 2px; font-weight: 600; }
-    .dept { font-size: 8.5px; color: #64748b; margin-top: 2px; }
-    .emp-pill {
-      margin-top: 8px; font-family: monospace; font-size: 9.5px; font-weight: 800;
-      background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 2px 8px; border-radius: 999px;
-    }
-    .front-footer {
-      padding: 6px 10px; background: #f1f5f9; border-top: 1px solid #e2e8f0;
-      display: flex; justify-content: center; font-size: 7.5px; color: #475569;
-    }
-    .back-body { padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 100%; }
-    .qr-wrap { text-align: center; }
-    .qr-wrap img { width: 92px; height: 92px; border: 1px solid #e2e8f0; padding: 3px; border-radius: 6px; }
-    .meta-table { width: 100%; font-size: 8px; border-top: 1px dashed #cbd5e1; padding-top: 6px; }
-    .meta-row { display: flex; justify-content: space-between; margin-bottom: 3px; gap: 6px; }
-    .meta-label { color: #64748b; font-weight: 700; }
-    .meta-val { color: #0f172a; font-weight: 600; text-align: right; }
-    .policy { font-size: 7px; color: #64748b; text-align: center; line-height: 1.35; border-top: 1px solid #e2e8f0; padding-top: 6px; }
-    @media print {
-      body { margin: 0; background: #ffffff; }
-      .card { box-shadow: none; }
-    }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    html, body { background: #ffffff !important; }
+    body { margin: 0; padding: 12mm; display: flex; justify-content: center; }
+    .idc-sheet { display: flex; flex-wrap: wrap; justify-content: center; gap: 10mm; }
+    .idc-card { zoom: ${ID_CARD_PRINT_ZOOM.toFixed(4)}; box-shadow: none !important; break-inside: avoid; }
+    @page { margin: 10mm; }
   </style>
 </head>
 <body>
-  <div class="sheet">
-    <div class="card">
-      <div class="front-header">
-        <div class="brand">Mark Anthony Ventures</div>
-        <div class="subbrand">Official Employee Identity Card</div>
-      </div>
-      <div class="front-body">
-        <div class="avatar">${photoUrl ? `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(employee.user.name)}" />` : escapeHtml(initials)}</div>
-        <div class="name">${escapeHtml(employee.user.name)}</div>
-        <div class="title">${escapeHtml(roleTitle)}</div>
-        <div class="dept">${escapeHtml(dept)}</div>
-        <div class="emp-pill">${escapeHtml(employee.user.employeeId)}</div>
-      </div>
-      <div class="front-footer">
-        <span>Joined: ${escapeHtml(joined)}</span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="front-header">
-        <div class="brand">Mark Anthony Ventures</div>
-        <div class="subbrand">Verification &amp; Emergency Details</div>
-      </div>
-      <div class="back-body">
-        <div class="qr-wrap">
-          ${qrDataUrl ? `<img src="${escapeHtml(qrDataUrl)}" alt="Employee QR" />` : ''}
-          <div style="font-size: 7.5px; color: #475569; margin-top: 3px;">Scan to Verify ID</div>
-        </div>
-        <div class="meta-table">
-          <div class="meta-row"><span class="meta-label">Phone:</span><span class="meta-val">${escapeHtml(employee.user.phone || '—')}</span></div>
-          <div class="meta-row"><span class="meta-label">Blood Group:</span><span class="meta-val">${escapeHtml(employee.bloodGroup || '—')}</span></div>
-          <div class="meta-row"><span class="meta-label">Emergency:</span><span class="meta-val">${escapeHtml(employee.emergencyContactPhone || employee.emergencyContactName || '—')}</span></div>
-        </div>
-        <div class="policy">
-          This card is the property of Mark Anthony Ventures. If found, please return to HR Administration.
-        </div>
-      </div>
-    </div>
-  </div>
-  <script>window.onload = () => { window.print(); };</script>
+  <div class="idc-sheet">${cards.innerHTML}</div>
+  <script>window.onload = () => { setTimeout(() => window.print(), 300); };</script>
 </body>
 </html>`);
     win.document.close();
@@ -395,6 +328,19 @@ export function EmployeeIdCardStudio({
   };
 
   const initials = getInitials(employee.user.name);
+  const cardData: IdCardData = {
+    name: employee.user.name,
+    employeeId: employee.user.employeeId,
+    jobTitle: employee.jobTitle || employee.user.role,
+    department: employee.department?.name || 'General',
+    joined: formatDate(employee.hireDate ?? employee.user.dateOfJoining),
+    bloodGroup: employee.bloodGroup,
+    phone: employee.user.phone,
+    emergencyName: employee.emergencyContactName,
+    emergencyPhone: employee.emergencyContactPhone,
+    photoUrl: shownPhoto,
+    qrDataUrl,
+  };
   const statusColor =
     employee.user.employmentStatus === 'ACTIVE'
       ? 'bg-emerald-500 text-white'
@@ -458,6 +404,17 @@ export function EmployeeIdCardStudio({
                     ? 'Change Photo'
                     : 'Upload Photo'}
               </button>
+              {photoSource === 'uploaded' && biometricPhoto && (
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => void switchToBiometricPhoto()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                >
+                  <Fingerprint className="w-3.5 h-3.5" />
+                  Use biometric photo
+                </button>
+              )}
             </>
           )}
           {cardMode === 'DIGITAL' ? (
@@ -495,6 +452,31 @@ export function EmployeeIdCardStudio({
         </div>
       </div>
 
+      {photoSource === 'biometric' && (
+        <div
+          role="status"
+          className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <Fingerprint className="hidden sm:block w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <p className="flex-1 min-w-0">
+            <span className="font-semibold">Please upload a photo.</span> This card is currently using the biometric
+            photo from the attendance device.
+            {!canEditPhoto && ' Contact HR to have a proper photo uploaded.'}
+          </p>
+          {canEditPhoto && (
+            <button
+              type="button"
+              disabled={uploadingPhoto}
+              onClick={() => fileInputRef.current?.click()}
+              className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              {uploadingPhoto ? 'Uploading...' : 'Upload Photo'}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Live Digital ID Card View */}
       {cardMode === 'DIGITAL' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
@@ -521,9 +503,9 @@ export function EmployeeIdCardStudio({
               <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="space-y-3 min-w-0 flex-1">
                   <div className="flex items-center gap-3">
-                    {photoUrl ? (
+                    {shownPhoto ? (
                       <img
-                        src={photoUrl}
+                        src={shownPhoto}
                         alt={employee.user.name}
                         className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover border-2 border-amber-400 shrink-0 shadow-md"
                       />
@@ -605,95 +587,47 @@ export function EmployeeIdCardStudio({
           </p>
           <div
             ref={physicalCardsRef}
-            className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 p-3 sm:p-6 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
+            className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 p-4 sm:p-8 rounded-lg bg-slate-50 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.3)_1px,transparent_0)] bg-[length:14px_14px] dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
           >
-            {/* Front Side */}
-            <div className="keep-light w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
-              <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
-                <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-                  Mark Anthony Ventures
-                </div>
-                <div className="text-[9px] text-slate-300 mt-0.5">
-                  Official Employee Identity Card
-                </div>
-              </div>
-              <div className="p-4 flex-1 flex flex-col items-center justify-center text-center">
-                {photoUrl ? (
-                  <img
-                    src={photoUrl}
-                    alt={employee.user.name}
-                    className="w-24 h-24 rounded-full object-cover border-2 border-amber-400 mb-3 shadow-xs"
-                  />
-                ) : (
-                  <div className="w-24 h-24 rounded-full bg-[#072b53] text-amber-400 border-2 border-amber-400 font-black text-2xl flex items-center justify-center mb-3 shadow-xs">
-                    {initials}
-                  </div>
-                )}
-                <div className="text-sm font-extrabold text-slate-900">{employee.user.name}</div>
-                <div className="text-[11px] font-semibold text-slate-600 mt-0.5">
-                  {employee.jobTitle || employee.user.role}
-                </div>
-                <div className="text-[10px] text-slate-500 mt-0.5">
-                  {employee.department?.name || 'General'}
-                </div>
-                <span className="mt-3 font-mono text-[11px] font-extrabold px-3 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300">
-                  {employee.user.employeeId}
-                </span>
-              </div>
-
-              <div className="px-4 py-2 bg-slate-100 border-t border-slate-200 flex items-center justify-center text-[9px] font-semibold text-slate-600">
-
-               <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
-              </div>
-            </div>
-
-            {/* Back Side */}
-            <div className="keep-light w-[230px] h-[365px] shrink-0 rounded-lg overflow-hidden bg-white border border-slate-300 shadow-md flex flex-col justify-between">
-              <div className="bg-[#072b53] text-white px-4 py-3 text-center border-b-4 border-amber-400">
-                <div className="text-[11px] font-black uppercase tracking-widest text-amber-400">
-                  Mark Anthony Ventures
-                </div>
-                <div className="text-[9px] text-slate-300 mt-0.5">
-                  Verification &amp; Emergency Details
-                </div>
-              </div>
-              <div className="p-4 flex-1 flex flex-col items-center justify-between">
-                <div className="text-center">
-                  {qrDataUrl ? (
-                    <img
-                      src={qrDataUrl}
-                      alt="Physical Card QR"
-                      className="w-28 h-28 border border-slate-200 rounded-lg p-1 mx-auto"
-                    />
-                  ) : (
-                    <QrCode className="w-28 h-28 text-[#072b53] mx-auto" />
-                  )}
-                  <div className="text-[9px] text-slate-500 mt-1">Scan to Verify ID</div>
-                </div>
-                <div className="w-full space-y-1.5 text-[10px] border-t border-dashed border-slate-300 pt-2.5">
-                  <div className="flex justify-between gap-2">
-                    <span className="font-bold text-slate-500">Phone:</span>
-                    <span className="font-semibold text-slate-900">{employee.user.phone || '—'}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="font-bold text-slate-500">Blood Group:</span>
-                    <span className="font-semibold text-slate-900">{employee.bloodGroup || '—'}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="font-bold text-slate-500">Emergency:</span>
-                    <span className="font-semibold text-slate-900 text-right truncate">
-                      {employee.emergencyContactPhone || employee.emergencyContactName || '—'}
-                    </span>
-                  </div>
-                </div>
-                <div className="text-[8.5px] text-slate-500 text-center leading-relaxed border-t border-slate-200 pt-2">
-                  This card is the property of Mark Anthony Ventures.
-                </div>
-              </div>
-            </div>
+            <IdCardFront data={cardData} />
+            <IdCardBack data={cardData} />
           </div>
         </div>
       )}
+
+      {/* Where the photo comes from, and how to change it (not printed). */}
+      <div className="flex gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs text-slate-600 dark:text-slate-300">
+        <Info className="w-4 h-4 shrink-0 mt-0.5 text-slate-400" />
+        <div className="space-y-1.5 min-w-0">
+          <p>
+            <span className="font-semibold text-slate-800 dark:text-slate-100">About the photo:</span> the ID card
+            photo is taken from the biometric attendance device by default.{' '}
+            {photoSource === 'uploaded'
+              ? 'This card is using a photo uploaded in HRMS instead.'
+              : photoSource === 'biometric'
+                ? 'This card is using the biometric photo.'
+                : 'No photo is available yet, so the initials are shown.'}
+          </p>
+          {canEditPhoto ? (
+            <ul className="list-disc pl-4 space-y-0.5">
+              <li>
+                To change it, click <span className="font-semibold">{photoUrl ? 'Change Photo' : 'Upload Photo'}</span>{' '}
+                above and choose a clear, front-facing photo (JPG, PNG or WEBP). It replaces the biometric photo on
+                both cards and on the employee&apos;s profile.
+              </li>
+              {biometricPhoto && (
+                <li>
+                  To go back to the biometric photo, click{' '}
+                  <span className="font-semibold">Use biometric photo</span> (shown once a photo has been uploaded).
+                </li>
+              )}
+              <li>Print the physical card again after changing the photo.</li>
+            </ul>
+          ) : (
+            <p>Want a different photo? Contact HR and they can update it for you.</p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

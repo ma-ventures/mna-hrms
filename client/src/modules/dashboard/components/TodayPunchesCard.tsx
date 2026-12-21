@@ -4,7 +4,7 @@ import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
 import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
-import { BiometricAvatar, biometricPhotoFor, punchTone, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
 
 const REFRESH_MS = 5 * 60_000; // the node syncs every 15 min, so this is plenty
 const TZ = 'Asia/Kolkata';
@@ -81,6 +81,7 @@ export function TodayPunchesCard({
   const [rows, setRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [sync, setSync] = useState<BiometricAgentStatus | null>(null);
   const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
 
   const load = useCallback(async () => {
     const today = istToday();
@@ -198,7 +199,7 @@ export function TodayPunchesCard({
               <BiometricAvatar
                 name={r.user?.name}
                 idPhotoUrl={idPhotos.get(r.userId)}
-                photoUrl={biometricPhotoFor(r.user)}
+                photoUrl={bioPhotos.get(r.userId) ?? biometricPhotoFor(r.user)}
                 tone={punchTone(r)}
               />
               <div className="min-w-0 flex-1">
