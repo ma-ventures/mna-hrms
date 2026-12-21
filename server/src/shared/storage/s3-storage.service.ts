@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
@@ -42,19 +42,27 @@ export class S3StorageService {
       .join('/');
   }
 
-  /** Every object key under a folder (`path` is inside S3_KEY_PREFIX), following pagination. */
-  async listKeys(path: string): Promise<string[]> {
+  /** Every object under a folder (`path` is inside S3_KEY_PREFIX), following pagination. */
+  async listObjects(path: string): Promise<Array<{ key: string; lastModified: number }>> {
     const prefix = `${this.keyFor(path)}/`;
-    const keys: string[] = [];
+    const objects: Array<{ key: string; lastModified: number }> = [];
     let token: string | undefined;
     do {
       const page = await this.getClient().send(
         new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }),
       );
-      for (const item of page.Contents ?? []) if (item.Key) keys.push(item.Key);
+      for (const item of page.Contents ?? []) {
+        if (item.Key) objects.push({ key: item.Key, lastModified: item.LastModified?.getTime() ?? 0 });
+      }
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token);
-    return keys;
+    return objects;
+  }
+
+  /** An object's user metadata (x-amz-meta-*), with lower-case names. */
+  async getMetadata(key: string): Promise<Record<string, string>> {
+    const head = await this.getClient().send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    return head.Metadata ?? {};
   }
 
   /** A temporary link to a private object (signed locally, no request to S3). */

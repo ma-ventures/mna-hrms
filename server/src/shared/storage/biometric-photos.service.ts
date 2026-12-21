@@ -4,13 +4,16 @@ import { S3StorageService } from './s3-storage.service.js';
 /**
  * Biometric device photos, read from S3.
  *
- * Layout: <S3_KEY_PREFIX>/biometric/photos/<EMPLOYEE_ID>.<jpg|jpeg|png|webp>
- * e.g. hrms/biometric/photos/MNA0427.jpg
+ * Layout: <S3_KEY_PREFIX>/biometric/photos/<random-uuid>.<jpg|jpeg|png|webp>, with the
+ * owner's employee ID in the object's metadata (x-amz-meta-employee-id), e.g.
+ * hrms/biometric/photos/0b6f…e1.jpg  employee-id: MNA0427
+ * scripts/upload-biometric-photos.mjs uploads them that way.
  *
- * The objects stay private (they are people's faces). The folder is listed at most
- * every 10 minutes, and each photo gets a temporary signed link, so an <img> (or the
- * print window) can load it without a sign-in header, and nobody gets a link to a
- * photo that does not exist. Without S3 settings this does nothing.
+ * The bucket is shared and publicly readable, so names must not be guessable: only UUID
+ * names count, and the public can't list the folder. Links are signed anyway, so they keep
+ * working if the bucket is made private. The folder is listed at most every 10 minutes;
+ * each new file's owner is read once (file names are never reused). When someone has more
+ * than one photo, the newest wins. Without S3 settings this does nothing.
  */
 const FOLDER = 'biometric/photos';
 const LIST_EVERY_MS = 10 * 60_000;
@@ -18,7 +21,8 @@ const RETRY_AFTER_ERROR_MS = 60_000;
 /** Links last 12 h and are re-signed after 6 h, so a link handed out is always good for 6 h or more. */
 const LINK_LIFETIME_S = 12 * 60 * 60;
 const RESIGN_AFTER_MS = 6 * 60 * 60_000;
-const PHOTO_FILE = /\/([^/]+)\.(jpe?g|png|webp)$/i;
+const PHOTO_FILE = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|webp)$/i;
+export const OWNER_METADATA = 'employee-id';
 
 interface PhotoLink {
   key: string;
@@ -31,6 +35,8 @@ export class BiometricPhotosService {
   private readonly logger = new Logger(BiometricPhotosService.name);
   /** Upper-case employee ID -> signed link. */
   private links = new Map<string, PhotoLink>();
+  /** Object key -> upper-case employee ID from its metadata (null = none). */
+  private owners = new Map<string, string | null>();
   private nextListAt = 0;
   private loadedOnce = false;
   private refreshing: Promise<void> | null = null;
@@ -57,15 +63,34 @@ export class BiometricPhotosService {
     return this.links.get(employeeId.trim().toUpperCase())?.url ?? null;
   }
 
+  private async ownerOf(key: string): Promise<string | null | undefined> {
+    if (this.owners.has(key)) return this.owners.get(key);
+    try {
+      const id = (await this.s3.getMetadata(key))[OWNER_METADATA]?.trim().toUpperCase() || null;
+      this.owners.set(key, id);
+      return id;
+    } catch (error) {
+      this.logger.warn(`Could not read the owner of ${key}: ${(error as Error).message}`);
+      return undefined; // try again on the next list
+    }
+  }
+
   private async refresh(): Promise<void> {
     try {
-      const keys = await this.s3.listKeys(FOLDER);
+      const objects = (await this.s3.listObjects(FOLDER))
+        .filter((o) => PHOTO_FILE.test(o.key))
+        .sort((a, b) => a.lastModified - b.lastModified);
+      const newest = new Map<string, string>();
+      for (const { key } of objects) {
+        const id = await this.ownerOf(key);
+        if (id) newest.set(id, key); // sorted oldest first, so the newest stays
+      }
+      const listed = new Set(objects.map((o) => o.key));
+      for (const key of this.owners.keys()) if (!listed.has(key)) this.owners.delete(key);
+
       const now = Date.now();
       const next = new Map<string, PhotoLink>();
-      for (const key of keys) {
-        const match = PHOTO_FILE.exec(key);
-        if (!match) continue;
-        const id = match[1].toUpperCase();
+      for (const [id, key] of newest) {
         const current = this.links.get(id);
         if (current && current.key === key && now - current.signedAt < RESIGN_AFTER_MS) {
           next.set(id, current); // keep the same link, so browsers can keep it cached
