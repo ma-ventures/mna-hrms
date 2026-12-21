@@ -26,3 +26,4 @@ attendance-sync/device-sync.log
 .agents/
 .claude/
 skills-lock.json
+attendance-sync/docs/manuals/*.chm
