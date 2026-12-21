@@ -67,6 +67,12 @@ function ProtectedRoute({
     return <Navigate to="/induction" replace />;
   }
 
+  // A Super Admin completed the induction for them: show the Grand Final Quiz result
+  // page, with its "induction completed" message, once.
+  if (showsInductionCompletion(user) && location.pathname !== INDUCTION_COMPLETED_PATH) {
+    return <Navigate to={INDUCTION_COMPLETED_PATH} replace />;
+  }
+
   if (allowedRoles || requiredPermissions) {
     const roleAllowed =
       user.role === 'SUPER_ADMIN' || Boolean(allowedRoles?.includes(user.role));

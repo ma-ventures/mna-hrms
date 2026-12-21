@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ClipboardCheck, FileText, PartyPopper } from 'lucide-react';
 import { useChapterLearning } from '../hooks/useInductionLearning';
@@ -8,6 +7,7 @@ import { AccessDenied, EmptyState } from '../components/common/States';
 import { buttonStyles } from '../components/ui/Button';
 import { HOME_TOUR_STATE } from '../firstLogin';
 import { useAuth } from '../../auth';
+import { inductionLearningApi } from '../inductionLearning.api';
 
 export function AssessmentResultPage() {
   const params = useParams<{ chapterNumber: string }>();
@@ -15,14 +15,8 @@ export function AssessmentResultPage() {
   const navigate = useNavigate();
   const { chapter, assessment, learningChapters, finalAssessment } =
     useChapterLearning(chapterNumber);
-  const { completeInduction } = useAuth();
+  const { user, completeInduction, acknowledgeInductionCompletion } = useAuth();
   const finalPassed = Boolean(chapter?.kind === 'final_assessment' && chapter.latestAttempt?.passed);
-
-  // Passing the Grand Final Quiz finishes the induction: the rest of the portal opens.
-  useEffect(() => {
-    if (finalPassed) completeInduction();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finalPassed]);
 
   if (!Number.isFinite(chapterNumber) || !chapter) {
     return (
@@ -84,12 +78,24 @@ export function AssessmentResultPage() {
       ? finalAssessment
       : null;
 
-  // The dashboard opens its welcome tour on arrival from here (once).
-  const goToDashboard = () => navigate('/dashboard', { state: HOME_TOUR_STATE });
+  // Leaving this page finishes the induction: the rest of the portal opens, the
+  // induction closes (Back cannot reopen it), and the dashboard opens its welcome
+  // tour on arrival from here (once). Until then the person stays on the induction,
+  // whatever address they type.
+  const goToDashboard = async () => {
+    // After a Super Admin override this page is shown once: note that it has been seen.
+    // If that call fails, the page simply appears once more next time.
+    if (user?.inductionCompletionUnseen) {
+      await inductionLearningApi.markCompletionSeen().catch(() => undefined);
+      acknowledgeInductionCompletion();
+    }
+    if (finalPassed) completeInduction();
+    navigate('/dashboard', { replace: true, state: HOME_TOUR_STATE });
+  };
 
   const goToNext = () => {
     if (isFinal) {
-      goToDashboard();
+      void goToDashboard();
       return;
     }
     if (!nextChapter) {

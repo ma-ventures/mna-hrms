@@ -23,6 +23,8 @@ export interface User {
   firstLogin?: boolean;
   /** A new joiner's induction is under way and not finished: the portal opens only /induction until it is. */
   inductionPending?: boolean;
+  /** A Super Admin completed the induction for them: show the "induction completed" screen once. */
+  inductionCompletionUnseen?: boolean;
 }
 
 export interface RoleConfig {

@@ -24,6 +24,8 @@ interface AuthContextValue {
   dismissSessionEnded: () => void;
   /** Called when the Grand Final Quiz is passed: lifts the induction-only lock right away. */
   completeInduction: () => void;
+  /** Called when the "induction completed" screen after a Super Admin override has been seen. */
+  acknowledgeInductionCompletion: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -171,6 +173,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const acknowledgeInductionCompletion = () => {
+    setUser((prev) => {
+      if (!prev?.inductionCompletionUnseen) return prev;
+      const next = { ...prev, inductionCompletionUnseen: false };
+      localStorage.setItem('mna_user', JSON.stringify(next));
+      return next;
+    });
+  };
+
   const canSwitchToEmployeeMode =
     user?.role === 'HR_ADMIN' ||
     user?.role === 'HR_COORDINATOR' ||
@@ -211,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sessionEnded,
         dismissSessionEnded: () => setSessionEnded(null),
         completeInduction,
+        acknowledgeInductionCompletion,
       }}
     >
       {children}

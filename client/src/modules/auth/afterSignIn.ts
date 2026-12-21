@@ -1,5 +1,5 @@
 import { RETURN_TO_KEY } from '../../components/auth/SessionEndedScreen';
-import { startsInInduction } from '../onboarding/firstLogin';
+import { INDUCTION_COMPLETED_PATH, showsInductionCompletion, startsInInduction } from '../onboarding/firstLogin';
 import type { User } from './types';
 
 /**
@@ -18,7 +18,8 @@ import type { User } from './types';
  */
 export function afterSignInPath(user: User): string {
   // Everyone signs in to their own default view (admins to the admin view), so only employees start in the induction.
-  if (startsInInduction(user, false)) return '/induction';
+  if (startsInInduction(user, false)) return '/induction';S
+  if (showsInductionCompletion(user)) return INDUCTION_COMPLETED_PATH;
   const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
   return returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard';
 }
