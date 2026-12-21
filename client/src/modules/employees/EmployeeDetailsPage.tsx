@@ -338,9 +338,11 @@ export function EmployeeDetailsPage() {
         <button
           type="button"
           onClick={() => navigate('/employees')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+          className="group inline-flex items-center gap-1.5 w-fit h-7 pl-0.5 pr-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <span className="grid place-items-center w-5.5 h-5.5 rounded-full bg-[#072b53] text-white dark:bg-slate-700">
+            <ArrowLeft className="w-3 h-3 transition-transform group-hover:-translate-x-0.5" />
+          </span>
           Back to Employee Directory
         </button>
         <div className="p-6 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
@@ -357,9 +359,11 @@ export function EmployeeDetailsPage() {
         <button
           type="button"
           onClick={() => navigate('/employees')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white w-fit"
+          className="group inline-flex items-center gap-1.5 w-fit h-7 pl-0.5 pr-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <span className="grid place-items-center w-5.5 h-5.5 rounded-full bg-[#072b53] text-white dark:bg-slate-700">
+            <ArrowLeft className="w-3 h-3 transition-transform group-hover:-translate-x-0.5" />
+          </span>
           <span className="sm:hidden">Back to Directory</span>
           <span className="hidden sm:inline">Back to Employee Directory</span>
         </button>
