@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { hideAppSplash } from '../../components/pwa/appSplash';
 import type { User, LoginPayload } from './types';
 import { authApi } from './auth.api';
 import {
@@ -34,6 +35,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // Installed app: drop the launch screen once the first sign-in check is done.
+  useEffect(() => {
+    if (!loading) hideAppSplash();
+  }, [loading]);
   const [employeeMode, setEmployeeMode] = useState<boolean>(
     () => sessionStorage.getItem('mna_employee_mode') === '1',
   );

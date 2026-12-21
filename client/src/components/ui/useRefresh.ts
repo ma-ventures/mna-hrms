@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { requestAnimatedRefresh } from '../../hooks/usePullToRefresh';
+import { invalidateHttpCache } from '../../services/httpClient';
+import { checkForAppUpdate } from '../pwa/appUpdate';
 
 /** One turn of Tailwind's `animate-spin` (1s linear infinite). */
 const SPIN_MS = 1000;
@@ -12,6 +14,7 @@ const PHONE_QUERY = '(max-width: 639px)';
  * - `refreshing` stays true until the reload settles AND the icon has finished
  *   a whole turn, so a fast API never makes the spin flash or stop mid-rotation.
  * - Clicks while a refresh is running are ignored.
+ * - Always fetches fresh data (clears the short GET cache) and checks for a new app version.
  * - Errors are swallowed here: the page's own loader already reports them.
  * - On phones it plays the pull-to-refresh animation (page slides down, "Refreshing…",
  *   blur and glow, then "Updated") around the same reload.
@@ -38,6 +41,10 @@ export function useRefresh(reload: () => unknown) {
     if (busy.current) return;
     busy.current = true;
     setRefreshing(true);
+    // A refresh always fetches fresh data (not the short-lived GET cache) and checks
+    // whether a new version of the app has been deployed.
+    invalidateHttpCache();
+    checkForAppUpdate();
     const started = Date.now();
     try {
       const animated = window.matchMedia(PHONE_QUERY).matches

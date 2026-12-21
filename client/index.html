@@ -13,6 +13,111 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="MA HRMS" />
     <title>Mark Anthony Ventures | HRMS Portal</title>
+    <!-- Installed app only: a branded screen that continues the phone's launch screen
+         (same navy, gold logo) until the app has checked the sign-in, then fades out.
+         Removed by hideAppSplash() (src/components/pwa/appSplash.ts). -->
+    <style>
+      #app-splash {
+        position: fixed; inset: 0; z-index: 2147483647; /* above everything, pop-ups included */
+        display: none; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+        background:
+          radial-gradient(120% 90% at 50% 46%, transparent 55%, rgb(2 10 24 / 0.55) 100%),
+          radial-gradient(70% 50% at 50% 46%, #0f4380 0%, #072b53 60%, #041a33 100%);
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (display-mode: standalone), (display-mode: fullscreen) {
+        #app-splash { display: flex; }
+      }
+      /* Logo: rises in from a soft blur; a warm halo breathes behind it; a sheen of light
+         glides across the gold every few seconds (masked to the logo's shape). */
+      #app-splash .mark { position: relative; width: 112px; aspect-ratio: 255 / 186; animation: splashMarkIn 1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      #app-splash .mark::before {
+        content: ''; position: absolute; inset: -70% -60%; border-radius: 50%;
+        background: radial-gradient(closest-side, rgb(251 191 36 / 0.22), rgb(251 191 36 / 0.06) 55%, transparent);
+        animation: splashHalo 3.6s ease-in-out 0.4s infinite;
+      }
+      #app-splash .mark img {
+        position: relative; display: block; width: 100%; height: auto;
+        filter: drop-shadow(0 10px 14px rgb(0 0 0 / 0.45)) drop-shadow(0 0 18px rgb(251 191 36 / 0.28));
+      }
+      #app-splash .float { animation: splashFloat 5s ease-in-out 1s infinite; }
+      /* Out-of-focus gold specks in front: bigger, blurred, slower, for depth. */
+      #app-splash .bokeh {
+        position: absolute; inset: 0; pointer-events: none; filter: blur(2.5px);
+        background-image:
+          radial-gradient(circle at 40px 60px, rgb(251 191 36 / 0.45) 0 4px, transparent 7px),
+          radial-gradient(circle at 300px 210px, rgb(253 230 138 / 0.35) 0 6px, transparent 10px),
+          radial-gradient(circle at 150px 380px, rgb(251 191 36 / 0.3) 0 3px, transparent 6px),
+          radial-gradient(circle at 330px 520px, rgb(255 255 255 / 0.18) 0 5px, transparent 9px);
+        background-size: 360px 430px, 410px 470px, 380px 520px, 430px 610px;
+        -webkit-mask: radial-gradient(ellipse 60% 52% at 50% 48%, transparent 50%, #000 95%);
+        mask: radial-gradient(ellipse 60% 52% at 50% 48%, transparent 50%, #000 95%);
+        animation: splashBokeh 30s linear infinite;
+      }
+      #app-splash .mark::after {
+        content: ''; position: absolute; inset: 0;
+        background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.75) 50%, transparent 65%) no-repeat;
+        background-size: 250% 100%; background-position: 160% 0;
+        -webkit-mask: url(/malogo.png) center / contain no-repeat; mask: url(/malogo.png) center / contain no-repeat;
+        animation: splashSheen 3.2s ease-in-out 0.9s infinite;
+      }
+      #app-splash .name {
+        position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; text-align: center;
+        animation: splashNameIn 1.1s 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      #app-splash .name .company { text-shadow: 0 2px 8px rgb(0 0 0 / 0.5), 0 0 18px rgb(251 191 36 / 0.3); color: #fcd34d; font-size: 13px; font-weight: 800; letter-spacing: 0.24em; padding-left: 0.24em; }
+      #app-splash .name .product { color: rgb(255 255 255 / 0.62); font-size: 10.5px; font-weight: 600; letter-spacing: 0.5em; padding-left: 0.5em; }
+      /* Edges: soft gold / blue glows that slowly breathe, with fine gold dust drifting up
+         through them (kept to the edges by a mask, so the centre stays clean). */
+      #app-splash .dust { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+      #app-splash .dust::before {
+        content: ''; position: absolute; inset: -6%;
+        background:
+          radial-gradient(55% 34% at 0% 0%, rgb(251 191 36 / 0.32), rgb(251 191 36 / 0.08) 45%, transparent 72%),
+          radial-gradient(60% 36% at 100% 100%, rgb(251 191 36 / 0.28), rgb(251 191 36 / 0.06) 45%, transparent 72%),
+          radial-gradient(55% 34% at 100% 0%, rgb(56 189 248 / 0.22), transparent 70%),
+          radial-gradient(60% 36% at 0% 100%, rgb(129 140 248 / 0.24), transparent 70%);
+        box-shadow: inset 0 0 90px 10px rgb(251 191 36 / 0.10);
+        animation: splashGlow 6s ease-in-out infinite alternate;
+      }
+      #app-splash .dust::after {
+        content: ''; position: absolute; inset: 0;
+        background-image:
+          radial-gradient(circle at 17px 23px, rgb(253 224 71 / 0.95) 0 1.3px, transparent 2.2px),
+          radial-gradient(circle at 71px 9px, rgb(255 255 255 / 0.7) 0 0.8px, transparent 1.6px),
+          radial-gradient(circle at 143px 101px, rgb(251 191 36 / 0.85) 0 1.6px, transparent 3px),
+          radial-gradient(circle at 39px 137px, rgb(253 230 138 / 0.9) 0 1px, transparent 1.8px),
+          radial-gradient(circle at 211px 57px, rgb(255 255 255 / 0.55) 0 1.1px, transparent 2px),
+          radial-gradient(circle at 97px 191px, rgb(253 224 71 / 0.8) 0 0.9px, transparent 1.7px),
+          radial-gradient(circle at 163px 233px, rgb(251 191 36 / 0.7) 0 1.9px, transparent 3.4px),
+          radial-gradient(circle at 251px 167px, rgb(253 230 138 / 0.85) 0 0.8px, transparent 1.5px);
+        background-size: 103px 167px, 179px 211px, 229px 157px, 137px 251px, 263px 193px, 191px 277px, 241px 307px, 293px 233px;
+        -webkit-mask: radial-gradient(ellipse 62% 54% at 50% 48%, transparent 40%, rgb(0 0 0 / 0.5) 70%, #000 100%);
+        mask: radial-gradient(ellipse 62% 54% at 50% 48%, transparent 40%, rgb(0 0 0 / 0.5) 70%, #000 100%);
+        animation: splashDust 22s linear infinite, splashTwinkle 2.8s ease-in-out infinite alternate;
+      }
+      /* Leaving: the whole screen eases forward and fades into the app. */
+      #app-splash.is-hidden { opacity: 0; transform: scale(1.04); pointer-events: none; }
+      @keyframes splashMarkIn { from { opacity: 0; transform: translateY(8px) scale(0.94); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
+      @keyframes splashHalo { 0%, 100% { opacity: 0.55; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.06); } }
+      @keyframes splashSheen { 0% { background-position: 160% 0; } 45%, 100% { background-position: -60% 0; } }
+      @keyframes splashNameIn { from { opacity: 0; transform: translateY(4px); filter: blur(3px); } to { opacity: 1; transform: none; filter: blur(0); } }
+      @keyframes splashGlow { from { opacity: 0.7; transform: scale(1); } to { opacity: 1; transform: scale(1.06); } }
+      @keyframes splashDust { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 0 -167px, 0 -211px, 0 -157px, 0 -251px, 0 -193px, 0 -277px, 0 -307px, 0 -233px; } }
+      @keyframes splashTwinkle { from { opacity: 0.45; } to { opacity: 1; } }
+      @keyframes splashFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+      @keyframes splashBokeh { from { background-position: 0 0, 0 0, 0 0, 0 0; } to { background-position: 0 -430px, 0 -470px, 0 -520px, 0 -610px; } }
+      @keyframes splashFade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes splashBar { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #app-splash .mark, #app-splash .mark::before, #app-splash .mark::after,
+        #app-splash .name, #app-splash .bar, #app-splash .bar::after,
+        #app-splash .dust::before, #app-splash .dust::after,
+        #app-splash .float, #app-splash .bokeh { animation: none; }
+        #app-splash.is-hidden { transform: none; }
+      }
+    </style>
     <!-- Google Font: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -22,6 +127,13 @@
     />
   </head>
   <body>
+    <div id="app-splash" aria-hidden="true">
+      <div class="dust"></div>
+      <div class="float"><div class="mark"><img src="/malogo.png" alt="" /></div></div>
+      <div class="name"><span class="company">MARK ANTHONY VENTURES</span><span class="product">HRMS</span></div>
+      <div class="bar"></div>
+      <div class="bokeh"></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

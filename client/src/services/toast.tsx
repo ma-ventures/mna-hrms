@@ -1,12 +1,15 @@
 import { toast, type ToastPosition } from 'react-toastify';
+import { afterAppSplash } from '../components/pwa/appSplash';
+
+// Every pop-up waits for the installed app's launch screen to go (shown at once otherwise).
 
 export function notifySuccess(message: string, options?: { position?: ToastPosition }) {
-  toast.success(message, options);
+  afterAppSplash(() => toast.success(message, options));
 }
 
 export function notifyError(err: unknown, fallback = 'Something went wrong') {
   const message = err instanceof Error ? err.message : typeof err === 'string' ? err : fallback;
-  toast.error(message || fallback);
+  afterAppSplash(() => toast.error(message || fallback));
 }
 
 /**
@@ -19,15 +22,17 @@ export function notifyInfo(
   title?: string,
   options?: { onClick?: () => void; toastId?: string },
 ) {
-  if (!title) {
-    toast.info(message, options);
-    return;
-  }
-  toast.info(
-    <div className="min-w-0">
-      <span className="toast-title">{title}</span>
-      <span className="toast-message">{message}</span>
-    </div>,
-    options,
-  );
+  afterAppSplash(() => {
+    if (!title) {
+      toast.info(message, options);
+      return;
+    }
+    toast.info(
+      <div className="min-w-0">
+        <span className="toast-title">{title}</span>
+        <span className="toast-message">{message}</span>
+      </div>,
+      options,
+    );
+  });
 }
