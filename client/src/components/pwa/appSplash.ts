@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react';
+
 /** Longest the launch screen may stay, even if something keeps the app loading. */
 const MAX_SPLASH_MS = 8000;
 /**
  * Shortest time (from app start) the launch screen stays, so a fast sign-in check doesn't
  * make it flash for a split second after the phone's own launch screen.
  */
-const MIN_SPLASH_MS = 2200; // long enough to read the welcome after the logo fades
+const MIN_SPLASH_MS = 1400; // the welcome has just finished appearing (~1.1 s)
 
 let hidden = false;
 const waiting: Array<() => void> = [];
@@ -33,7 +35,7 @@ export function afterAppSplash(fn: () => void) {
  */
 const previewParam = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('splash-preview') : null;
 const preview = previewParam === 'hold';
-const PREVIEW_MIN_MS = 2500;
+const PREVIEW_MIN_MS = 1400;
 const previewUntil = previewParam !== null ? performance.now() + PREVIEW_MIN_MS : 0;
 if (previewParam !== null) {
   const el = document.getElementById('app-splash');
@@ -64,11 +66,25 @@ export function hideAppSplash() {
     return;
   }
   el.classList.add('is-hidden');
-  window.setTimeout(() => {
-    el.remove(); // after the fade-out (#app-splash.is-hidden)
-    waiting.splice(0).forEach((fn) => fn());
-  }, 650);
+  // Waiting work (pop-ups, the login's typing) starts part-way through the fade, so it
+  // plays as the app comes into view rather than behind the launch screen.
+  window.setTimeout(() => waiting.splice(0).forEach((fn) => fn()), 300);
+  window.setTimeout(() => el.remove(), 650); // after the fade-out (#app-splash.is-hidden)
 }
 
 // Never leave it up for good.
 if (!preview) window.setTimeout(hideAppSplash, MAX_SPLASH_MS);
+
+/** False while the launch screen is up; true once it starts going (or if there is none). */
+export function useAppSplashGone(): boolean {
+  const [gone, setGone] = useState(() => !isAppSplashVisible());
+  useEffect(() => {
+    if (gone) return;
+    let live = true;
+    afterAppSplash(() => live && setGone(true));
+    return () => {
+      live = false;
+    };
+  }, [gone]);
+  return gone;
+}
