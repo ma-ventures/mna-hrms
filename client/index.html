@@ -35,12 +35,12 @@
         background:
           radial-gradient(120% 90% at 50% 50%, transparent 55%, rgb(2 10 24 / 0.55) 100%),
           radial-gradient(70% 50% at 50% 50%, #0f4380 0%, #072b53 60%, #041a33 100%);
-        animation: splashFade 0.9s 0.15s ease both;
+        animation: splashFade 0.6s 0.05s ease both;
       }
       /* The logo, where the phone's launch screen had it; it fades away. */
       #app-splash .mark {
         position: relative; width: 112px; aspect-ratio: 255 / 186;
-        animation: splashMarkOut 0.6s 0.2s cubic-bezier(0.4, 0, 0.2, 1) both;
+        animation: splashMarkOut 0.45s 0.1s cubic-bezier(0.4, 0, 0.2, 1) both;
       }
       #app-splash .mark img { display: block; width: 100%; height: auto; }
       /* Welcome text, centred where the logo was. */
@@ -48,16 +48,16 @@
         position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
         display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; pointer-events: none;
       }
-      #app-splash .welcome > * { animation: splashTextIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
-      #app-splash .welcome .hello { color: rgb(255 255 255 / 0.72); font-size: 14px; font-weight: 500; letter-spacing: 0.06em; animation-delay: 0.55s; }
+      #app-splash .welcome > * { animation: splashTextIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      #app-splash .welcome .hello { color: rgb(255 255 255 / 0.72); font-size: 14px; font-weight: 500; letter-spacing: 0.06em; animation-delay: 0.3s; }
       #app-splash .welcome .company {
         color: #fcd34d; font-size: 14px; font-weight: 800; letter-spacing: 0.22em; padding-left: 0.22em;
-        text-shadow: 0 2px 8px rgb(0 0 0 / 0.5), 0 0 18px rgb(251 191 36 / 0.3); animation-delay: 0.7s;
+        text-shadow: 0 2px 8px rgb(0 0 0 / 0.5), 0 0 18px rgb(251 191 36 / 0.3); animation-delay: 0.4s;
       }
-      #app-splash .welcome .product { color: rgb(255 255 255 / 0.62); font-size: 11px; font-weight: 600; letter-spacing: 0.5em; padding-left: 0.5em; animation-delay: 0.85s; }
+      #app-splash .welcome .product { color: rgb(255 255 255 / 0.62); font-size: 11px; font-weight: 600; letter-spacing: 0.5em; padding-left: 0.5em; animation-delay: 0.5s; }
       #app-splash .bar {
         position: relative; margin-top: 14px; width: 88px; height: 2px; border-radius: 2px; overflow: hidden;
-        background: rgb(255 255 255 / 0.1); animation-delay: 1s;
+        background: rgb(255 255 255 / 0.1); animation-delay: 0.6s;
       }
       #app-splash .bar::after {
         content: ''; position: absolute; inset: 0; width: 45%; border-radius: inherit;
@@ -66,7 +66,7 @@
       }
       /* Edges: soft gold / blue glows that slowly breathe, with fine gold dust drifting up
          through them (kept to the edges by a mask, so the centre stays clean). */
-      #app-splash .dust { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: splashFade 1.2s 0.3s ease both; }
+      #app-splash .dust { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: splashFade 0.9s 0.15s ease both; }
       #app-splash .dust::before {
         content: ''; position: absolute; inset: -6%;
         background:
@@ -104,7 +104,7 @@
         background-size: 360px 430px, 410px 470px, 380px 520px, 430px 610px;
         -webkit-mask: radial-gradient(ellipse 60% 52% at 50% 48%, transparent 50%, #000 95%);
         mask: radial-gradient(ellipse 60% 52% at 50% 48%, transparent 50%, #000 95%);
-        animation: splashFade 1.2s 0.3s ease both, splashBokeh 30s linear infinite;
+        animation: splashFade 0.9s 0.15s ease both, splashBokeh 30s linear infinite;
       }
       /* Leaving: the whole screen eases forward and fades into the app. */
       #app-splash.is-hidden { opacity: 0; transform: scale(1.04); pointer-events: none; }

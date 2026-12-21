@@ -10,6 +10,7 @@ import { authApi } from './auth.api';
 import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
 import { TypingText } from '../../components/ui/TypingText';
+import { useAppSplashGone } from '../../components/pwa/appSplash';
 import { FloatingInput } from '../../components/ui/FloatingInput';
 import { InstallAppButton } from '../../components/pwa/InstallApp';
 import { afterSignInPath } from './afterSignIn';
@@ -76,6 +77,8 @@ function friendlyForgotError(raw: string): FriendlyError {
 export function Login() {
   // Subtitle starts typing once the heading has finished.
   const [headingTyped, setHeadingTyped] = useState(false);
+  // In the installed app, start typing only once the launch screen is going away.
+  const splashGone = useAppSplashGone();
   const navigate = useNavigate();
   const { login, loading } = useAuth();
 
@@ -298,12 +301,16 @@ export function Login() {
               className="text-3xl sm:text-4xl font-serif font-black text-[#072b53] tracking-tight"
               style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}
             >
-              <TypingText
-                segments={[{ text: 'Welcome Back' }]}
-                speed={50}
-                startDelay={150}
-                onDone={() => setHeadingTyped(true)}
-              />
+              {splashGone ? (
+                <TypingText
+                  segments={[{ text: 'Welcome Back' }]}
+                  speed={50}
+                  startDelay={150}
+                  onDone={() => setHeadingTyped(true)}
+                />
+              ) : (
+                <span className="opacity-0">Welcome Back</span>
+              )}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 font-medium mt-2 tracking-wide min-h-[1.25rem]">
               {headingTyped && (
