@@ -24,22 +24,22 @@ import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
 import { afterSignInPath } from './modules/auth/afterSignIn';
 import {
   INDUCTION_COMPLETED_PATH,
+  inductionView,
   showsInductionCompletion,
   startsInInduction,
-  takesInduction,
 } from './modules/onboarding/firstLogin';
 /**
- * The induction opens only for employees and team leads who still have it to do (or who
- * have yet to see its "completed" message after a Super Admin override). Everyone else,
- * including anyone who has finished it, goes to the dashboard: so the browser's Back
- * button cannot reopen the induction once it is done.
+ * The induction opens only in a view that shows it (an employee, or a team lead / HR in
+ * Employee View) and only while it is still to do (or its "completed" message after a
+ * Super Admin override is still unseen). Everyone else, including anyone who has finished
+ * it, goes to the dashboard: so the browser's Back button cannot reopen it once done.
  */
 function InductionGate({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, employeeMode } = useAuth();
   const open =
     user &&
-    takesInduction(user.role) &&
-    (Boolean(user.inductionPending) || showsInductionCompletion(user));
+    inductionView(user.role, employeeMode) &&
+    (Boolean(user.inductionPending) || showsInductionCompletion(user, employeeMode));
   if (user && !open) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
@@ -55,7 +55,7 @@ function ProtectedRoute({
   allowedRoles?: UserRole[];
   requiredPermissions?: string[];
 }) {
-  const { user, loading, hasPermission } = useAuth();
+  const { user, loading, hasPermission, employeeMode } = useAuth();
   const location = useLocation();
 
   // A signed-in page has opened: the page saved by the "session ended" screen
@@ -76,14 +76,15 @@ function ProtectedRoute({
     return <Navigate to="/official-letters" replace />;
   }
 
-  // A new joiner sees only the induction until its Grand Final Quiz is passed.
-  if (startsInInduction(user) && !location.pathname.startsWith('/induction')) {
+  // A new joiner sees only the induction until its Grand Final Quiz is passed
+  // (a team lead or HR only while in their Employee View).
+  if (startsInInduction(user, employeeMode) && !location.pathname.startsWith('/induction')) {
     return <Navigate to="/induction" replace />;
   }
 
   // A Super Admin completed the induction for them: show the Grand Final Quiz result
   // page, with its "induction completed" message, once.
-  if (showsInductionCompletion(user) && location.pathname !== INDUCTION_COMPLETED_PATH) {
+  if (showsInductionCompletion(user, employeeMode) && location.pathname !== INDUCTION_COMPLETED_PATH) {
     return <Navigate to={INDUCTION_COMPLETED_PATH} replace />;
   }
 
