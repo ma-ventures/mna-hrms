@@ -37,6 +37,7 @@ import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
 import { notifyInfo } from '../../services/toast';
+import { notificationView } from '../../services/notificationView';
 import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
 import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
@@ -220,6 +221,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [selectedNotif, setSelectedNotif] = useState<PortalNotification | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  /**
+   * Opens a notification's page in the view it belongs to: someone who can switch
+   * views sees their own leave / payslip / etc. in Employee View, and work to approve
+   * or handle in their own (Team Lead / HR) view.
+   */
+  const openNotification = (n: PortalNotification) => {
+    if (!n.link) return;
+    const view = notificationView(n.type);
+    if (canSwitchToEmployeeMode && view) {
+      const wantsEmployeeView = view === 'EMPLOYEE';
+      if (wantsEmployeeView !== employeeMode) toggleEmployeeMode();
+    }
+    navigate(n.link);
+  };
   const notifRef = useRef<HTMLDivElement>(null);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   // Pull-to-refresh: bumping the key remounts the page, so it loads its data again.
@@ -471,16 +487,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               data-tour="employee-mode"
               onClick={() => {
-                const enteringEmployeeMode = !employeeMode;
                 toggleEmployeeMode();
                 // Pages like /official-letters look different (or don't exist) in
-                // each view, so always land on the matching dashboard and say so.
+                // each view, so always land on the matching dashboard.
                 navigate('/dashboard');
-                notifyInfo(
-                  enteringEmployeeMode
-                    ? 'Switched to Employee view: your employee dashboard.'
-                    : `Switched to ${roleConfig.title} view: your ${roleConfig.title} dashboard.`,
-                );
                 setMobileOpen(false);
               }}
               title={
@@ -691,7 +701,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                             }
                             setNotifOpen(false);
                             // With a link, open the page (and the item) straight away; otherwise show the message.
-                            if (n.link) navigate(n.link);
+                            if (n.link) openNotification(n);
                             else setSelectedNotif({ ...n, isRead: true });
                           }}
                           className={`w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer ${
@@ -809,9 +819,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   <button
                     type="button"
                     onClick={() => {
-                      const target = selectedNotif.link!;
+                      const target = selectedNotif;
                       setSelectedNotif(null);
-                      navigate(target);
+                      openNotification(target);
                     }}
                     className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer"
                   >

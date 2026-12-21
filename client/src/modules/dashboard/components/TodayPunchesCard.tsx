@@ -189,7 +189,7 @@ export function TodayPunchesCard({
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : (
         // Its own scroll, so everyone who punched is reachable while the dashboard stays one screen tall.
-        <div className="flex-1 min-h-0 max-h-[480px] xl:max-h-none overflow-y-auto -mr-2 pr-2 divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="dash-scroll-list flex-1 min-h-0 overflow-y-auto -mr-2 pr-2 divide-y divide-slate-100 dark:divide-slate-800">
           {sorted.map((r, i) => (
             <div
               key={r.id}

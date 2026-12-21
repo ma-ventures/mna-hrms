@@ -219,10 +219,25 @@ export function Dashboard() {
     () => leaves.filter((l) => l.status === 'PENDING'),
     [leaves],
   );
-  const pendingLettersCount = useMemo(
-    () => letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED').length,
-    [letters],
-  );
+  // Issued but not emailed yet. A letter is not waiting if a later letter of the same
+  // type was already emailed to the same person (an older copy that was re-issued).
+  const pendingLetters = useMemo(() => {
+    const recipientKeys = (l: OfficialLetter) =>
+      [l.recipientEmail?.trim().toLowerCase(), l.employeeId].filter(Boolean).map((k) => `${l.letterType}|${k}`);
+    const sentAt = new Map<string, number>();
+    for (const l of letters) {
+      if (!l.emailSentAt || l.status === 'REVOKED') continue;
+      const created = new Date(l.createdAt).getTime();
+      for (const k of recipientKeys(l)) sentAt.set(k, Math.max(sentAt.get(k) ?? 0, created));
+    }
+    return letters.filter(
+      (l) =>
+        !l.emailSentAt &&
+        l.status !== 'REVOKED' &&
+        !recipientKeys(l).some((k) => (sentAt.get(k) ?? 0) > new Date(l.createdAt).getTime()),
+    );
+  }, [letters]);
+  const pendingLettersCount = pendingLetters.length;
   // HR's "Your to-do" lives in the approval queue as its first tab (Super Admin has no to-do).
   const hasTodoTab = activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR';
   const queueTab = approvalTab === 'TODO' && !hasTodoTab ? 'LEAVES' : approvalTab;
@@ -511,7 +526,6 @@ export function Dashboard() {
   };
 
   const todayStr = istToday();
-  const pendingLetters = letters.filter((l) => !l.emailSentAt && l.status !== 'REVOKED');
   const fmtDate = (d: string) => d.split('-').reverse().join('-');
 
   const cardCls =
@@ -809,7 +823,7 @@ export function Dashboard() {
   })();
 
   return (
-    // On desktop the dashboard is exactly one screen tall: nothing scrolls,
+    // On a large screen the dashboard is exactly one screen tall: nothing scrolls,
     // lists show as many whole rows as fit and "View all" opens the rest.
     <div className="dashboard-fit flex flex-col gap-5">
       {/* Header */}
@@ -842,8 +856,8 @@ export function Dashboard() {
           </p>
         </div>
 
-        {/* Phones: three equal tiles (icon over label). Wider: a row of buttons. */}
-        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        {/* Phones: three equal tiles (icon over label). Wider: one row of buttons (no wrapping on xl). */}
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap xl:flex-nowrap xl:shrink-0 sm:items-center">
           {quickActions.map((act) => {
             const Icon = act.icon;
             return (
@@ -851,7 +865,7 @@ export function Dashboard() {
                 key={act.label}
                 type="button"
                 onClick={() => navigate(act.path)}
-                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 h-full min-h-14 sm:min-h-0 px-2 sm:px-3.5 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] sm:text-xs leading-tight text-center font-semibold shadow-xs cursor-pointer transition-colors"
+                className="flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 h-full min-h-14 sm:min-h-0 px-2 sm:px-3.5 py-2 sm:whitespace-nowrap rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] sm:text-xs leading-tight text-center font-semibold shadow-xs cursor-pointer transition-colors"
               >
                 <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 text-amber-400" />
                 {act.label}
@@ -877,19 +891,19 @@ export function Dashboard() {
                 <Icon className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold text-slate-500 truncate">{card.title}</div>
+                <div className="text-[11px] font-semibold text-slate-500 leading-snug line-clamp-2">{card.title}</div>
                 <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
                   {card.value}
                 </div>
                 <div
-                  className="text-[11px] text-slate-500 truncate"
+                  className="text-[11px] text-slate-500 line-clamp-2 leading-snug"
                   onMouseMove={(e) => subTip.show(e, card.sub)}
                   onMouseLeave={subTip.hide}
                 >
                   {card.sub}
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
+              <ArrowRight className="hidden 2xl:block w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
             </button>
           );
         })}
@@ -899,10 +913,10 @@ export function Dashboard() {
       {/* Widgets: two rows of charts and lists that fill the rest of the screen */}
       <div className="dashboard-fit-row flex flex-col gap-4">
         {widgetRows.map((row, i) => (
-          <div key={i} className="dashboard-fit-grid grid grid-cols-1 xl:grid-cols-12 gap-4">
-            <div className="xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</div>
-            <div className="xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</div>
-            <div className="xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</div>
+          <div key={i} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
+            <div className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</div>
+            <div className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</div>
+            <div className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</div>
           </div>
         ))}
       </div>

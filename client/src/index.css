@@ -188,10 +188,20 @@ html, body {
   flex-shrink: 0;
 }
 
-@media (min-width: 1280px) {
+/* Widget cards keep a readable size when the page scrolls; only the one-screen
+   layout below lets them shrink to share the screen. */
+.dash-card {
+  min-height: 260px;
+}
+.dash-scroll-list {
+  max-height: 480px;
+}
+
+/* One screen tall, nothing scrolls: only where there is room for it (a large
+   monitor, or a 1080p screen at 100%). On smaller screens (1080p at 125% or 150%)
+   the cards keep their natural size and the page scrolls instead of being cut. */
+@media (min-width: 1536px) and (min-height: 800px) {
   /* Main area height: screen minus the top bar and the page padding (2rem x 2). */
-  /* Never shorter than 660px, so the two chart rows stay readable on a short
-     laptop screen (the page then moves a little, with no scrollbar). */
   .dashboard-fit {
     height: max(660px, calc(100dvh - clamp(52px, 8vh, 64px) - 4rem));
     overflow: hidden;
@@ -203,11 +213,18 @@ html, body {
   .dashboard-fit-grid {
     flex: 1 1 0;
     min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .dash-card {
+    min-height: 0;
+  }
+  .dash-scroll-list,
+  .dash-fit-unclamp {
+    max-height: none;
   }
 }
-/* Below desktop width the page stacks and scrolls normally; lists are
-   not clipped there. */
-@media (max-width: 1279px) {
+/* Everywhere else the page stacks and scrolls normally; lists are not clipped. */
+@media not all and (min-width: 1536px) and (min-height: 800px) {
   .fit-list {
     flex: 0 0 auto;
     flex-wrap: nowrap;
