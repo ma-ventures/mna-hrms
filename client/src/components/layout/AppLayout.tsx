@@ -429,16 +429,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               data-tour="employee-mode"
               onClick={() => {
-                const enteringEmployeeMode = !employeeMode;
                 toggleEmployeeMode();
                 // Pages like /official-letters look different (or don't exist) in
-                // each view, so always land on the matching dashboard and say so.
+                // each view, so always land on the matching dashboard.
                 navigate('/dashboard');
-                notifyInfo(
-                  enteringEmployeeMode
-                    ? 'Switched to Employee view: your employee dashboard.'
-                    : `Switched to ${roleConfig.title} view: your ${roleConfig.title} dashboard.`,
-                );
                 setMobileOpen(false);
               }}
               title={
