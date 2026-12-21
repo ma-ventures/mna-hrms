@@ -130,6 +130,14 @@ export function AttendanceManagement() {
     (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR');
   // Linking a device number changes an employee's ID: same roles as editing employees.
   const canMapBiometric = !employeeMode && (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN');
+  // Buttons in the header (Refresh, Request Regularization, the two biometric ones,
+  // Reconcile Today). On phones they sit 2 per row; with an odd count, Reconcile
+  // Today takes a full row so there is no gap.
+  const actionCount =
+    1 +
+    (user?.role !== 'SUPER_ADMIN' ? 1 : 0) +
+    (canBiometricSync ? 2 : 0) +
+    (isHrAdminOrSuper && !employeeMode ? 1 : 0);
   const [biometricRefresh, setBiometricRefresh] = useState(0);
   const canReviewReg =
     isHrAdminOrSuper ||
@@ -358,12 +366,14 @@ export function AttendanceManagement() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Phones: status on its own line, then the buttons in an even 2-column grid.
+            Wider screens: one wrapping row. */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           <button
             type="button"
             disabled={refreshing || loading}
             onClick={() => void refresh()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex h-9 items-center justify-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -375,7 +385,7 @@ export function AttendanceManagement() {
                 setRegError(null);
                 setRegModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex h-9 items-center justify-center gap-1.5 px-2 sm:px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
             >
               Request Regularization
             </button>
@@ -392,7 +402,9 @@ export function AttendanceManagement() {
               type="button"
               disabled={busy}
               onClick={() => void handleReconcile()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60"
+              className={`inline-flex h-9 items-center justify-center gap-1.5 px-3.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60 ${
+                actionCount % 2 === 1 ? 'col-span-2' : ''
+              }`}
             >
               Reconcile Today
             </button>
@@ -466,7 +478,8 @@ export function AttendanceManagement() {
 
       {/* Tabs */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2">
+        {/* Phones: tabs in an even 2-column grid, last sync on its own line. */}
+        <div className="px-3 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           {(
             [
               { id: 'master', label: `Daily Master (${master.length})` },
@@ -479,7 +492,7 @@ export function AttendanceManagement() {
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === t.id
+              className={`px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-center transition-colors ${activeTab === t.id
                 ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100'
                 }`}
@@ -488,7 +501,7 @@ export function AttendanceManagement() {
             </button>
           ))}
           {lastCptamsSync && (
-            <span className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="col-span-2 pt-1 sm:pt-0 sm:ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
               Last Attendance Sync: <span className="font-semibold text-slate-700 dark:text-slate-200">{lastCptamsSync}</span>
             </span>
           )}
