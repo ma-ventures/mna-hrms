@@ -78,11 +78,11 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ height: BAND_HEIGHT }}>
       {/* The band: its bottom edge sags in the middle (elliptical corners) while pulling. */}
+      {/* Depth: hairline pattern + top-centre glow (ptr-band in index.css), recessed under the
+          header by an inner shadow, and casting a soft shadow onto the page below its edge. */}
       <div
         aria-hidden
-        className={`absolute inset-x-0 top-0 transition-colors duration-150 ${
-          isArmed ? 'bg-[#dfe7f2] dark:bg-[#12233f]' : 'bg-[#ebf0f7] dark:bg-[#0e1b31]'
-        }`}
+        className={`ptr-band absolute inset-x-0 top-0 ${isArmed ? 'ptr-band--armed' : ''}`}
         style={{
           height: `calc(${BAND_HEIGHT} + var(--ptr-sag, 0px) * 0.6)`,
           borderRadius: '0 0 50% 50% / 0 0 var(--ptr-sag, 0px) var(--ptr-sag, 0px)',
@@ -91,10 +91,18 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
       <div
         role={pulling ? undefined : 'status'}
         aria-live="polite"
-        className="absolute inset-x-0 flex justify-center"
+        className="absolute inset-x-0 top-0 flex justify-center"
         style={{
-          top: `max(0px, calc(${BAND_HEIGHT} / 2 - 16px))`,
-          opacity: pulling ? 'calc(var(--ptr-progress, 0) * 1.5)' : 1,
+          // Centred in the band by flexbox, whatever the content's height (arrow row or the
+          // taller pill, at any text size). While pulling, "safe" keeps it from sticking out
+          // above the top while the band is still shorter than the content. Once released it
+          // stays centred, so when the page slides back up the pill rises with the band, and
+          // it fades out in step (gone by the time the band is about a third open).
+          height: BAND_HEIGHT,
+          alignItems: pulling ? 'safe center' : 'center',
+          opacity: pulling
+            ? 'calc(var(--ptr-progress, 0) * 1.5)'
+            : 'clamp(0, calc((var(--ptr-progress, 0) - 0.3) * 2.1), 1)',
         }}
       >
         <div

@@ -1,7 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
+import { AppToasts } from './components/layout/AppToasts';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
 import { AuthProvider, useAuth, Login, type UserRole } from './modules/auth';
 import { Dashboard } from './modules/dashboard/Dashboard';
 import { AppLayout } from './components/layout/AppLayout';
@@ -299,15 +298,7 @@ export default function App() {
     <AuthProvider>
       <AppRoutes />
       <SessionEndedScreen />
-      <ToastContainer
-        position="top-right"
-        autoClose={3500}
-        hideProgressBar={false}
-        newestOnTop
-        closeOnClick
-        pauseOnHover
-        theme="colored"
-      />
+      <AppToasts />
     </AuthProvider>
   );
 }

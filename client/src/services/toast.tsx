@@ -1,7 +1,7 @@
-import { toast } from 'react-toastify';
+import { toast, type ToastPosition } from 'react-toastify';
 
-export function notifySuccess(message: string) {
-  toast.success(message);
+export function notifySuccess(message: string, options?: { position?: ToastPosition }) {
+  toast.success(message, options);
 }
 
 export function notifyError(err: unknown, fallback = 'Something went wrong') {
@@ -9,6 +9,25 @@ export function notifyError(err: unknown, fallback = 'Something went wrong') {
   toast.error(message || fallback);
 }
 
-export function notifyInfo(message: string) {
-  toast.info(message);
+/**
+ * An info pop-up; with a title it reads like a phone notification (bold title, message under it).
+ * `onClick` runs when it is tapped (it also closes). `toastId` stops the same pop-up showing twice
+ * while one with that id is still on screen.
+ */
+export function notifyInfo(
+  message: string,
+  title?: string,
+  options?: { onClick?: () => void; toastId?: string },
+) {
+  if (!title) {
+    toast.info(message, options);
+    return;
+  }
+  toast.info(
+    <div className="min-w-0">
+      <span className="toast-title">{title}</span>
+      <span className="toast-message">{message}</span>
+    </div>,
+    options,
+  );
 }
