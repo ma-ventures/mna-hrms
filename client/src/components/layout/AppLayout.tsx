@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   httpClient,
@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
 import { PullToRefreshIndicator } from './PullToRefreshIndicator';
+import { RefreshGlow } from './RefreshGlow';
 import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
@@ -42,6 +43,9 @@ import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
 import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
+
+/** Length of the notification panel's close animation (.notif-panel-out in index.css). */
+const NOTIF_PANEL_CLOSE_MS = 160;
 
 interface NavItem {
   name: string;
@@ -216,6 +220,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   useInstallReminder(user?.id);
   const [notifOpen, setNotifOpen] = useState(false);
+  // Tapping a notification pop-up opens the bell's panel.
+  const openNotifPanel = useCallback(() => setNotifOpen(true), []);
+  // Keep the panel mounted while its close animation plays.
+  const [notifMounted, setNotifMounted] = useState(false);
+  useEffect(() => {
+    if (notifOpen) {
+      setNotifMounted(true);
+      return;
+    }
+    const t = window.setTimeout(() => setNotifMounted(false), NOTIF_PANEL_CLOSE_MS);
+    return () => window.clearTimeout(t);
+  }, [notifOpen]);
   const [tourSignal, setTourSignal] = useState(0);
   const [selectedNotif, setSelectedNotif] = useState<PortalNotification | null>(null);
   const [notifications, setNotifications] = useState<PortalNotification[]>([]);
@@ -264,11 +280,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
           seenNotifIdsRef.current = new Set(items.map((n) => n.id));
           const initialUnread = items.filter((n) => !n.isRead);
           if (initialUnread.length === 1) {
-            notifyInfo(`${initialUnread[0].title}: ${initialUnread[0].message}`);
+            notifyInfo(initialUnread[0].message, initialUnread[0].title, {
+              onClick: openNotifPanel,
+              toastId: `notif-${initialUnread[0].id}`,
+            });
           } else if (initialUnread.length > 1) {
-            notifyInfo(
-              `You have ${initialUnread.length} unread notifications. Latest: ${initialUnread[0].title}`,
-            );
+            notifyInfo(`Latest: ${initialUnread[0].title}`, `${initialUnread.length} unread notifications`, {
+              onClick: openNotifPanel,
+              toastId: 'notif-unread-summary',
+            });
           }
         } else {
           const freshUnread = items.filter(
@@ -276,7 +296,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
           );
           if (freshUnread.length > 0) {
             freshUnread.forEach((n) => seenNotifIdsRef.current?.add(n.id));
-            notifyInfo(`${freshUnread[0].title}: ${freshUnread[0].message}`);
+            notifyInfo(freshUnread[0].message, freshUnread[0].title, {
+              onClick: openNotifPanel,
+              toastId: `notif-${freshUnread[0].id}`,
+            });
             window.dispatchEvent(new CustomEvent('hrms:new-notification'));
           }
         }
@@ -638,8 +661,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 )}
               </button>
 
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl z-50 overflow-hidden">
+              {notifMounted && (
+                <div
+                  className={`${notifOpen ? 'notif-panel-in' : 'notif-panel-out pointer-events-none'} absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 rounded-lg shadow-2xl z-50 overflow-hidden`}
+                >
                   <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
                     <div>
                       <h4 className="text-xs font-bold text-slate-900 dark:text-white">
@@ -728,6 +753,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 min-w-0 max-w-full"
         >
           <PullToRefreshIndicator phase={pullPhase} armed={pullArmed} />
+          <RefreshGlow active={pullPhase === 'refreshing'} />
           {/* Moves the whole page down with the finger (the hook writes --ptr-pull
               each frame, so React does not re-render while it moves) and blurs it
               while the refresh runs. Nothing is applied at rest, so position: fixed

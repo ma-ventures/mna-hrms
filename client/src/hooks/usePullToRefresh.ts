@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { getFailedRequestCount } from '../services/httpClient';
 
 /** Stretch (after resistance) needed before letting go refreshes. */
 export const PULL_THRESHOLD = 72;
@@ -14,6 +15,20 @@ const SETTLE_MS = 280;
 
 export type PullPhase = 'idle' | 'pulling' | 'refreshing' | 'done' | 'error';
 export type RefreshOutcome = 'ok' | 'error';
+
+type AnimatedRefresh = (task: () => unknown) => Promise<boolean>;
+/** Set by the mounted pull-to-refresh (AppLayout's <main>), so buttons can run the same animation. */
+let animatedRefresh: AnimatedRefresh | null = null;
+
+/**
+ * Runs `task` (a page's reload) with the pull-to-refresh animation: the page slides down,
+ * "Refreshing…" with the blur and glow, then the result, then it slides back up. Resolves
+ * true once the task has finished, false when a refresh is already running (nothing done).
+ * Returns null when no pull-to-refresh is mounted (the caller should just run the task).
+ */
+export function requestAnimatedRefresh(task: () => unknown): Promise<boolean> | null {
+  return animatedRefresh ? animatedRefresh(task) : null;
+}
 
 /** Rubber-band resistance: easy at first, harder the further you pull. */
 function resist(dy: number): number {
@@ -169,6 +184,12 @@ export function usePullToRefresh(
         return;
       }
 
+      runRefresh(() => onRefreshRef.current());
+    };
+
+    /** Hold the page down showing "Refreshing…", run the task, show the result, slide back up. */
+    const runRefresh = (task: () => Promise<RefreshOutcome>) => {
+      busy = true;
       setPhase('refreshing');
       glideTo(HOLD_HEIGHT);
       const started = Date.now();
@@ -180,8 +201,40 @@ export function usePullToRefresh(
         }, wait);
       };
       // Start the reload after the page has settled into place, so the two don't fight.
-      later(() => onRefreshRef.current().then(finish, () => finish('error')), SETTLE_MS);
+      later(() => task().then(finish, () => finish('error')), SETTLE_MS);
     };
+
+    // A Refresh button (useRefresh, phones) runs its page's own reload with this animation.
+    const requestRefresh: AnimatedRefresh = (task) =>
+      new Promise<boolean>((resolve) => {
+        if (busy || disposed) {
+          resolve(false);
+          return;
+        }
+        busy = true;
+        const begin = () =>
+          runRefresh(async () => {
+            // Pages' loaders report their own errors and don't throw, so a failed request
+            // during the reload also counts as an error (same as the pull gesture).
+            const failedBefore = getFailedRequestCount();
+            try {
+              await task();
+              return getFailedRequestCount() > failedBefore ? 'error' : 'ok';
+            } catch {
+              return 'error';
+            } finally {
+              resolve(true);
+            }
+          });
+        if (el.scrollTop > 0) {
+          // Scroll back to the top first, so the band and the message are on screen.
+          el.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+          later(begin, reducedMotion() ? 0 : 320);
+        } else {
+          begin();
+        }
+      });
+    animatedRefresh = requestRefresh;
 
     el.addEventListener('touchstart', onStart, { passive: true });
     el.addEventListener('touchmove', onMove, { passive: false });
@@ -189,6 +242,7 @@ export function usePullToRefresh(
     el.addEventListener('touchcancel', onEnd);
     return () => {
       disposed = true;
+      if (animatedRefresh === requestRefresh) animatedRefresh = null;
       cancelAnimationFrame(frame);
       timers.forEach((t) => window.clearTimeout(t));
       el.style.removeProperty('--ptr-pull');
