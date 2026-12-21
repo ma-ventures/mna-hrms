@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { httpClient } from '../../services/httpClient';
+import {
+  httpClient,
+  getFailedRequestCount,
+  invalidateHttpCache,
+  whenRequestsIdle,
+} from '../../services/httpClient';
 import { PersonPhoto } from '../ui/PersonPhoto';
 import { useMyPhotos } from '../../modules/attendance/components/BiometricAvatar';
 import {
@@ -26,6 +31,8 @@ import {
   CreditCard,
   Compass,
 } from 'lucide-react';
+import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
+import { PullToRefreshIndicator } from './PullToRefreshIndicator';
 import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
@@ -170,6 +177,27 @@ const NAVIGATION_SECTIONS: NavSection[] = [
   },
 ];
 
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * Reload the open page's data: clear the short GET cache, remount the page
+ * (done by the caller), then wait for its requests and report how they went.
+ */
+async function waitForPageData(): Promise<RefreshOutcome> {
+  const failedBefore = getFailedRequestCount();
+  const settled = (async () => {
+    // Pages often chain a second request after the first, so wait for two quiet moments.
+    for (let i = 0; i < 2; i += 1) {
+      await wait(120);
+      await whenRequestsIdle();
+    }
+    return true;
+  })();
+  const inTime = await Promise.race([settled, wait(15_000).then(() => false)]);
+  if (!inTime || !navigator.onLine) return 'error';
+  return getFailedRequestCount() === failedBefore ? 'ok' : 'error';
+}
+
 export function AppLayout({ children }: { children: ReactNode }) {
   const {
     user,
@@ -194,6 +222,20 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const notifRef = useRef<HTMLDivElement>(null);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  // Pull-to-refresh: bumping the key remounts the page, so it loads its data again.
+  const mainRef = useRef<HTMLElement>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refreshCurrentPage = () => {
+    invalidateHttpCache();
+    setRefreshKey((k) => k + 1);
+    return waitForPageData();
+  };
+  const { phase: pullPhase, armed: pullArmed } = usePullToRefresh(
+    mainRef,
+    refreshCurrentPage,
+    Boolean(user),
+  );
+
 
   useEffect(() => {
     if (!user) return;
@@ -686,9 +728,35 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </header>
 
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 min-w-0 max-w-full">
-          <div key={location.pathname} className="animate-page-enter h-full">
-            {children}
+        <main
+          ref={mainRef}
+          className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 min-w-0 max-w-full"
+        >
+          <PullToRefreshIndicator phase={pullPhase} armed={pullArmed} />
+          {/* Moves the whole page down with the finger (the hook writes --ptr-pull
+              each frame, so React does not re-render while it moves) and blurs it
+              while the refresh runs. Nothing is applied at rest, so position: fixed
+              popups inside pages keep using the screen. */}
+          <div
+            className="h-full transition-[filter,opacity] duration-300 ease-out"
+            style={
+              pullPhase !== 'idle'
+                ? {
+                    transform: 'translate3d(0, var(--ptr-pull, 0px), 0)',
+                    filter: pullPhase === 'refreshing' ? 'blur(3px)' : 'blur(0px)',
+                    opacity: pullPhase === 'refreshing' ? 0.6 : 1,
+                    willChange: 'transform, filter',
+                  }
+                : undefined
+            }
+          >
+            {/* The enter animation runs on page changes only; a refresh remounts
+                the inner div without replaying it. */}
+            <div key={location.pathname} className="animate-page-enter h-full">
+              <div key={refreshKey} className="h-full">
+                {children}
+              </div>
+            </div>
           </div>
         </main>
       </div>
