@@ -15,14 +15,28 @@
   background-color: var(--induction-page-bg);
 }
 
+/* Dark mode uses the same palette as the HRMS dark theme (index.css): slate
+   surfaces and borders, slate-400 secondary text and the same button blue. */
 .dark .induction-shell,
 .dark .induction-page {
+  --induction-primary: #1e4b80;
+  --induction-primary-hover: #285b94;
   --induction-surface: var(--color-brand-surface);
-  --induction-soft: color-mix(in srgb, var(--primary) 12%, var(--induction-surface));
+  --induction-soft: #1e293b;
   --induction-page-bg: #091020;
-  --induction-text: var(--color-brand-card);
-  --induction-muted: color-mix(in srgb, var(--color-brand-muted) 88%, var(--color-brand-card));
-  --induction-border: color-mix(in srgb, var(--color-brand-surface) 82%, var(--color-brand-card));
+  --induction-text: #f1f5f9;
+  --induction-muted: #94a3b8;
+  --induction-border: #1e293b;
+}
+
+/* Brand-blue text would be dark on dark: light sky blue, as in the HRMS. */
+.dark .induction-shell :is([class~="text-[#9A7A45]"],
+  [class~="text-[#8A6427]"],
+  [class~="text-[#B8893A]"],
+  [class~="text-[#D4AF37]"]),
+.dark .induction-shell .induction-role-badge,
+.dark .induction-page .induction-hero-accent {
+  color: #7dd3fc !important;
 }
 
 .induction-page {
