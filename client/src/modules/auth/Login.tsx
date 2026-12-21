@@ -125,7 +125,9 @@ export function Login() {
 
     try {
       const profile = await login(email, password);
-      notifySuccess('Signed in successfully.', { position: 'bottom-center' }); // apart from the notification pop-ups at the top
+      // Phones: at the bottom, apart from the notification pop-ups at the top. Desktop: the usual top right.
+      const isPhone = window.matchMedia('(max-width: 639px)').matches;
+      notifySuccess('Signed in successfully.', isPhone ? { position: 'bottom-center' } : undefined);
       // Same destination as GuestOnlyRoute, which also redirects once the user
       // is set (induction on a first sign-in, the saved page, or the dashboard).
       // replace: the login page leaves the history, so Back can't return to it.
