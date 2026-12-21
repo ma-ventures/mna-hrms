@@ -528,6 +528,25 @@ export function Dashboard() {
   const todayStr = istToday();
   const fmtDate = (d: string) => d.split('-').reverse().join('-');
 
+  // Welcome header: a greeting by time of day with the first name ("SAKSHAM TALWAR" -> "Saksham",
+  // "(Test User)" dropped), today's date, and the next holiday with a countdown.
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const firstWord = (user.name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || '';
+  const firstName = firstWord ? firstWord[0].toUpperCase() + firstWord.slice(1).toLowerCase() : '';
+  const todayLabel = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  const holidayDateLabel = (d: string) =>
+    new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  const holidayCountdown = (d: string) => {
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((new Date(`${d}T00:00:00`).getTime() - today.getTime()) / 86_400_000);
+    if (days < 0) return '';
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Tomorrow';
+    return `in ${days} days`;
+  };
+
   const cardCls =
     'rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0';
   const cardTitleCls = 'text-sm font-bold text-slate-900 dark:text-white';
@@ -829,15 +848,21 @@ export function Dashboard() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-              Welcome back, {user.name}
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#072b53]/10 text-[#072b53] dark:bg-amber-500/20 dark:text-amber-300">
+          <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <span>{todayLabel}</span>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#072b53]/10 text-[#072b53] dark:bg-amber-500/20 dark:text-amber-300">
               {employeeMode ? 'Employee View' : roleConfig.title}
             </span>
           </div>
-          <p className="text-xs text-slate-500 mt-1">
+          <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+            {greeting}
+            {firstName && (
+              <>
+                , <span className="text-[#072b53] dark:text-amber-300">{firstName}</span>
+              </>
+            )}
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
             {activeScope === 'SUPER_ADMIN'
               ? 'Organization-wide headcount, payroll, and operational pulse.'
               : activeScope === 'HR_ADMIN'
@@ -847,13 +872,20 @@ export function Dashboard() {
                   : activeScope === 'TEAM_LEADER'
                     ? 'Your team’s attendance, leave approvals, and assigned assets. Your own records are in Employee View.'
                     : 'Your personal work schedule, leave balance, holidays, and official documents.'}
-            {upcomingHolidays[0] && (activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR') && (
-              <span className="ml-2 inline-flex items-center gap-1 text-purple-700 dark:text-purple-300 font-semibold">
-                <CalendarDays className="w-3 h-3" />
-                Next holiday: {upcomingHolidays[0].title} · {fmtDate(upcomingHolidays[0].startDate)}
-              </span>
-            )}
           </p>
+          {upcomingHolidays[0] && (activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR') && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-purple-200 dark:border-purple-800/60 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1 text-[11px] font-semibold text-purple-700 dark:text-purple-300">
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                Next holiday: {upcomingHolidays[0].title} · {holidayDateLabel(upcomingHolidays[0].startDate)}
+              </span>
+              {holidayCountdown(upcomingHolidays[0].startDate) && (
+                <span className="shrink-0 rounded-full bg-purple-600/10 dark:bg-purple-400/15 px-1.5 py-px text-[10px] font-bold">
+                  {holidayCountdown(upcomingHolidays[0].startDate)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Phones: three equal tiles (icon over label). Wider: one row of buttons (no wrapping on xl). */}
