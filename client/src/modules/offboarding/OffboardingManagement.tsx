@@ -55,6 +55,20 @@ function getDaysRemaining(lwdStr: string): number {
   return Math.ceil((lwd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+/** The server keeps the portal open this long after completion (auth.service.ts), for letters. */
+const PORTAL_GRACE_DAYS = 7;
+
+/** "portal open until 28 Dec (3 days left)" during the grace period, "portal access ended 14 Dec" after. */
+function portalAccessNote(completedAt?: string | null): string {
+  if (!completedAt) return '';
+  const until = new Date(new Date(completedAt).getTime() + PORTAL_GRACE_DAYS * 24 * 60 * 60 * 1000);
+  const label = until.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  const msLeft = until.getTime() - Date.now();
+  if (msLeft <= 0) return `portal access ended ${label}`;
+  const days = Math.ceil(msLeft / (24 * 60 * 60 * 1000));
+  return `portal open until ${label} (${days === 1 ? 'last day' : `${days} days left`})`;
+}
+
 const CHECKPOINTS: Array<{
   key: NocCheckpointType;
   label: string;
@@ -602,66 +616,55 @@ export function OffboardingManagement() {
             return (
               <div
                 key={rec.id}
-                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4 min-w-0"
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs space-y-3 min-w-0"
               >
-                {/* Header Row */}
-                <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#072b53] dark:text-amber-400">
-                        {rec.user.employeeId}
+                {/* Header: chips, name, one meta line, then the dates inline */}
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#072b53] dark:text-amber-400">
+                      {rec.user.employeeId}
+                    </span>
+                    {isTermination && (
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-rose-600 text-white">
+                        Terminated
                       </span>
-                      <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words">
-                        {rec.user.name}
-                      </h2>
-                      {isTermination && (
-                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white">
-                          TERMINATED
-                        </span>
-                      )}
-                      <span
-                        className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${
-                          rec.status === 'COMPLETED'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : rec.status === 'IN_NOTICE'
-                            ? 'bg-sky-50 text-sky-700 border-sky-200'
-                            : rec.status === 'PENDING_APPROVAL'
-                            ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        }`}
-                      >
-                        {rec.status.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {rec.employee.jobTitle || 'Staff'} &bull;{' '}
-                      {rec.employee.department?.name || 'General'}
-                      <span className="hidden sm:inline"> &bull; </span>
-                      <span className="block sm:inline break-all">{rec.user.email}</span>
-                    </p>
+                    )}
+                    <span
+                      className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full border ${
+                        rec.status === 'COMPLETED'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : rec.status === 'IN_NOTICE'
+                          ? 'bg-sky-50 text-sky-700 border-sky-200'
+                          : rec.status === 'PENDING_APPROVAL'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {rec.status.replace(/_/g, ' ')}
+                    </span>
                   </div>
-
-                  {/* Notice Period Countdown Pill */}
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2">
-                    <div className="min-w-0 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs">
-                      <span className="block sm:inline text-[10px] sm:text-xs text-slate-400">
-                        {isTermination ? 'Effective Date:' : 'Resigned:'}
-                      </span>{' '}
-                      <strong className="text-slate-800 dark:text-slate-200">
-                        {formatDate(rec.resignationDate)}
-                      </strong>
-                    </div>
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words">
+                    {rec.user.name}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {rec.employee.jobTitle || 'Staff'} &bull; {rec.employee.department?.name || 'General'} &bull;{' '}
+                    {rec.user.email}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3 h-3" />
+                      {isTermination ? 'Effective' : 'Resigned'}{' '}
+                      <strong className="text-slate-800 dark:text-slate-200">{formatDate(rec.resignationDate)}</strong>
+                    </span>
                     {!isTermination && (
-                      <div className="min-w-0 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs">
-                        <span className="block sm:inline text-[10px] sm:text-xs text-slate-400">Last Working Day:</span>{' '}
-                        <strong className="text-[#072b53] dark:text-amber-400">
-                          {formatDate(rec.lastWorkingDay)}
-                        </strong>
-                      </div>
+                      <span>
+                        Last day{' '}
+                        <strong className="text-[#072b53] dark:text-amber-400">{formatDate(rec.lastWorkingDay)}</strong>
+                      </span>
                     )}
                     {rec.status === 'IN_NOTICE' && (
-                      <div
-                        className={`col-span-2 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center sm:justify-start gap-1.5 border ${
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold border ${
                           daysLeft <= 0
                             ? 'bg-rose-600 text-white border-rose-700'
                             : daysLeft <= 5
@@ -669,13 +672,11 @@ export function OffboardingManagement() {
                             : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>
-                          {daysLeft > 0
-                            ? `${daysLeft} days left (${rec.noticePeriodDays}d notice)`
-                            : 'Last Day Reached — Complete Procedure'}
-                        </span>
-                      </div>
+                        <Clock className="w-3 h-3" />
+                        {daysLeft > 0
+                          ? `${daysLeft} days left (${rec.noticePeriodDays}d notice)`
+                          : 'Last day reached'}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -691,21 +692,21 @@ export function OffboardingManagement() {
                   </div>
                 )}
 
-                {/* Reason & Handover Notes */}
-                <div className="p-3 rounded-lg bg-slate-50/80 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1 break-words">
+                {/* Reason & notes: a slim quote with an accent bar */}
+                <div className="border-l-2 border-slate-300 dark:border-slate-600 pl-2.5 text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5 break-words">
                   <div>
-                    <strong className="text-slate-800 dark:text-slate-200">Reason: </strong>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">Reason: </span>
                     {rec.reason}
                   </div>
                   {rec.handoverNotes && (
                     <div>
-                      <strong className="text-slate-800 dark:text-slate-200">Handover Notes: </strong>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">Handover: </span>
                       {rec.handoverNotes}
                     </div>
                   )}
                   {rec.earlyReleaseRemarks && (
                     <div className="text-amber-700 dark:text-amber-400">
-                      <strong>LWD Adjustment Note: </strong>
+                      <span className="font-semibold">LWD note: </span>
                       {rec.earlyReleaseRemarks}
                     </div>
                   )}
@@ -713,7 +714,7 @@ export function OffboardingManagement() {
 
                 {/* 2-Thing Procedure Grid: 1. Assets & 2. Experience Letter (for both Resignation & Termination) */}
                 {(rec.status === 'IN_NOTICE' || rec.status === 'COMPLETED') && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
                     {CHECKPOINTS.map((cp) => {
                       const cpStatus = rec[cp.statusField] as NocStatus;
                       const clearedBy = rec[cp.byField] as string | null;
@@ -721,40 +722,34 @@ export function OffboardingManagement() {
                       const isCleared = cpStatus === 'CLEARED';
 
                       return (
-                        <div
-                          key={cp.key}
-                          className={`p-3.5 rounded-lg border text-xs flex flex-col justify-between gap-2.5 ${
-                            isCleared
-                              ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-bold text-slate-900 dark:text-white">
-                                {cp.label}
-                              </span>
-                              <span
-                                className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
-                                  isCleared
-                                    ? 'bg-emerald-600 text-white'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
-                              >
-                                {isCleared ? 'COMPLETED' : 'PENDING'}
-                              </span>
+                        <div key={cp.key} className="p-2.5 text-xs space-y-2">
+                          {/* Checklist row: tick / clock, title, who cleared it and the note */}
+                          <div className="flex items-start gap-2.5">
+                            {isCleared ? (
+                              <CheckCircle2 className="w-4 h-4 shrink-0 mt-px text-emerald-600" />
+                            ) : (
+                              <Clock className="w-4 h-4 shrink-0 mt-px text-amber-500" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-slate-900 dark:text-white">
+                                  {cp.label.replace(/^\d+\.\s*/, '')}
+                                </span>
+                                <span
+                                  className={`shrink-0 text-[9px] font-bold uppercase ${
+                                    isCleared ? 'text-emerald-600' : 'text-amber-600'
+                                  }`}
+                                >
+                                  {isCleared ? 'Done' : 'Pending'}
+                                </span>
+                              </div>
+                              <p className="text-[10.5px] text-slate-500">
+                                {clearedBy ? <>Cleared by {clearedBy}</> : cp.desc}
+                              </p>
+                              {cpRemarks && (
+                                <p className="text-[10.5px] text-slate-400 italic truncate">&ldquo;{cpRemarks}&rdquo;</p>
+                              )}
                             </div>
-                            <p className="text-[10px] text-slate-500 mt-1">{cp.desc}</p>
-                            {clearedBy && (
-                              <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1.5 font-semibold">
-                                Cleared by {clearedBy}
-                              </p>
-                            )}
-                            {cpRemarks && (
-                              <p className="text-[10px] text-slate-500 italic mt-0.5">
-                                &ldquo;{cpRemarks}&rdquo;
-                              </p>
-                            )}
                           </div>
 
                           {cp.key === 'ASSETS' && canUpdateNoc && rec.status === 'IN_NOTICE' && (
@@ -804,7 +799,7 @@ export function OffboardingManagement() {
                 )}
 
                 {/* Action Footer */}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 empty:hidden [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
                   {isHr && rec.status === 'PENDING_APPROVAL' && (
                     <button
                       type="button"
@@ -864,9 +859,14 @@ export function OffboardingManagement() {
                   )}
 
                   {rec.status === 'COMPLETED' && (
-                    <span className="w-full sm:w-auto justify-center text-center inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-1 rounded-xl sm:rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="w-full inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      Completed &bull; 7-Day Portal Access for Official Letters
+                      Offboarding completed
+                      {portalAccessNote(rec.completedAt) && (
+                        <span className="font-normal text-slate-500 dark:text-slate-400">
+                          · {portalAccessNote(rec.completedAt)}
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>

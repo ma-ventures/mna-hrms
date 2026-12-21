@@ -122,7 +122,7 @@ export function Login() {
 
     try {
       const profile = await login(email, password);
-      notifySuccess('Signed in successfully.');
+      notifySuccess('Signed in successfully.', { position: 'bottom-center' }); // apart from the notification pop-ups at the top
       // Same destination as GuestOnlyRoute, which also redirects once the user
       // is set (induction on a first sign-in, the saved page, or the dashboard).
       // replace: the login page leaves the history, so Back can't return to it.

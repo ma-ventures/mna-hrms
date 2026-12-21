@@ -1,4 +1,6 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -160,6 +162,9 @@ export function AssetsManagement() {
   }, [employees, empSearch]);
   const [loading, setLoading] = useState(true);
   const { refreshing, refresh } = useRefresh(() => loadData());
+  // Faces for the holder on the phone cards: ID-card photo first, then the biometric photo.
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   const [busy, setBusy] = useState(false);
   const [tlEmployeeModal, setTlEmployeeModal] = useState<{
     employeeName: string;
@@ -933,54 +938,66 @@ export function AssetsManagement() {
             <div className="py-10 text-center text-xs text-slate-500">No assets found in inventory.</div>
           ) : (
             assets.map((asset) => (
-              <div key={asset.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
-                <div className="p-3 flex items-start justify-between gap-3">
+              // Phone card, kept compact: name + status, tag/serial on one line, inline
+              // accessories, the holder in one row, then the actions.
+              <div key={asset.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs text-xs p-3 space-y-2">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-mono font-bold text-slate-800 dark:text-slate-200 break-all">
-                      {asset.assetTag}
-                    </div>
-                    <div className="mt-0.5 font-semibold text-slate-800 dark:text-slate-200">
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                         {asset.assetType.replace(/_/g, ' ')}
                       </span>
-                      {asset.laptopBrand} {asset.model}
+                      <span className="font-semibold text-slate-900 dark:text-white truncate">
+                        {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || 'Asset'}
+                      </span>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-500 break-all">
-                      S/N: {asset.serialNumber}
+                    <div className="mt-0.5 font-mono text-[10.5px] text-slate-500 truncate">
+                      {asset.assetTag}
+                      {asset.serialNumber && <> &middot; S/N {asset.serialNumber}</>}
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(asset.status)}`}
+                    className={`shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(asset.status)}`}
                   >
                     {asset.status === 'AVAILABLE' ? 'UNASSIGNED' : asset.status}
                   </span>
                 </div>
 
-                <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
-                  <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">Included Items</div>
-                  {renderIncludedItems(asset)}
-                </div>
+                {(asset.chargerReceived || asset.mouseReceived || asset.keyboardReceived || asset.simCardReceived) && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="shrink-0 text-[9px] font-bold uppercase text-slate-400">Includes</span>
+                    {renderIncludedItems(asset)}
+                  </div>
+                )}
 
-                <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
-                  <div className="text-[10px] font-bold uppercase text-slate-400 mb-1">Assigned To</div>
+                <div className="flex items-center gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2 py-1.5">
                   {asset.employeeName ? (
                     <>
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {asset.employeeName}{' '}
-                        <span className="font-mono text-[10px] font-medium text-slate-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-1.5 py-0.5 rounded ml-1">
-                          {asset.employeeCode}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        {asset.department} &bull; {asset.designation}
+                      <PersonPhoto
+                        name={asset.employeeName}
+                        sources={[
+                          asset.userId ? idPhotos.get(asset.userId) : null,
+                          asset.userId ? bioPhotos.get(asset.userId) : null,
+                        ]}
+                        className="shrink-0 w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 text-[10px]"
+                        initialsClassName="bg-[#072b53] text-white font-bold"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-semibold text-slate-900 dark:text-white truncate">{asset.employeeName}</span>
+                          <span className="shrink-0 font-mono text-[9.5px] text-slate-500">{asset.employeeCode}</span>
+                        </div>
+                        <div className="text-[10.5px] text-slate-500 truncate">
+                          {[asset.department, asset.designation].filter(Boolean).join(' • ')}
+                        </div>
                       </div>
                     </>
                   ) : (
-                    <span className="text-[11px] italic text-slate-400">Unassigned (In Stock)</span>
+                    <span className="text-[11px] italic text-slate-400 py-1">Unassigned (in stock)</span>
                   )}
                 </div>
 
-                <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2">{renderRowActions(asset)}</div>
+                <div className="flex flex-wrap items-center gap-2">{renderRowActions(asset)}</div>
               </div>
             ))
           )}
@@ -1262,9 +1279,12 @@ export function AssetsManagement() {
                   >
                     {selectedEmp ? (
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
-                          {selectedEmp.user.name.slice(0, 2).toUpperCase()}
-                        </span>
+                        <PersonPhoto
+                          name={selectedEmp.user.name}
+                          sources={[selectedEmp.photoUrl, biometricPhotoFor(selectedEmp.user)]}
+                          className="h-6 w-6 shrink-0 rounded-full text-[10px]"
+                          initialsClassName="bg-slate-900 text-white font-bold"
+                        />
                         <span className="truncate font-semibold text-slate-800">
                           {selectedEmp.user.name}
                         </span>
@@ -1328,9 +1348,12 @@ export function AssetsManagement() {
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-700">
-                                    {emp.user.name.slice(0, 2).toUpperCase()}
-                                  </span>
+                                  <PersonPhoto
+                                    name={emp.user.name}
+                                    sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+                                    className="h-7 w-7 shrink-0 rounded-full text-[10px]"
+                                    initialsClassName="bg-slate-100 text-slate-700 font-bold"
+                                  />
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1.5">
                                       <span className="truncate font-semibold text-slate-800">
