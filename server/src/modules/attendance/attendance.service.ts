@@ -375,6 +375,107 @@ export class AttendanceService {
     });
   }
 
+  /**
+   * People with no attendance record for a day, worked out live (read-only, nothing is
+   * written). The day view shows them without waiting for the scheduled jobs that
+   * create ABSENT rows, which run on one server only.
+   * Each person gets a state:
+   *  - ON_LEAVE / WFH: an approved leave request covers the day,
+   *  - WEEK_OFF: their weekly off (Monday for Sales, Sunday for everyone else),
+   *  - NOT_IN_YET: today, before their late cutoff (late-policy.ts),
+   *  - ABSENT: today after their cutoff, or an earlier day.
+   * Nobody before their joining date; nobody on a company holiday or a future day.
+   * Same visibility as getMasterRecords (HR everyone, a Team Lead their team).
+   */
+  async getMissingForDay(currentUser: AuthenticatedUser, query: QueryAttendanceDto, now: Date = new Date()) {
+    const today = todayInAppTimezone(now);
+    const day = query.startDate ? this.toUtcDay(new Date(query.startDate)) : today;
+    const dateKey = day.toISOString().slice(0, 10);
+    // The overnight job's thresholds, so the day view can preview today's half days with the same rule.
+    const rules = { fullDayHours: FULL_DAY_HOURS, halfDayHours: HALF_DAY_HOURS };
+    if (day > today) return { date: dateKey, holiday: null, rules, people: [] };
+
+    const holiday = await this.prisma.companyHoliday.findUnique({
+      where: { date: day },
+      select: { title: true },
+    });
+    if (holiday) return { date: dateKey, holiday: holiday.title, rules, people: [] };
+
+    // The attendance scope is written for attendance rows (userId / user); turn it into a user filter.
+    const scope = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
+    const scopeUserWhere: Prisma.UserWhereInput = scope.userId
+      ? { id: scope.userId }
+      : scope.OR
+        ? {
+            OR: scope.OR.map((c) =>
+              'userId' in c ? { id: c.userId as string } : (c.user as Prisma.UserWhereInput),
+            ),
+          }
+        : {};
+
+    const nextDay = new Date(day);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const [users, recorded, leaves] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          AND: [
+            scopeUserWhere,
+            { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE, role: { not: Role.SUPER_ADMIN } },
+            ...(query.team && !query.mine ? [{ id: { not: currentUser.id } }] : []),
+          ],
+        },
+        select: {
+          ...USER_SUMMARY_SELECT,
+          dateOfJoining: true,
+          employee: { select: { hireDate: true, department: { select: { id: true, name: true } } } },
+        },
+        orderBy: { name: 'asc' },
+      }),
+      this.prisma.attendanceMaster.findMany({
+        where: { attendanceDate: { gte: day, lt: nextDay } },
+        select: { userId: true },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: { status: LeaveStatus.APPROVED, startDate: { lte: day }, endDate: { gte: day } },
+        select: { userId: true, leaveType: true },
+      }),
+    ]);
+
+    const hasRecord = new Set(recorded.map((r) => r.userId));
+    const leaveOf = new Map(leaves.map((l) => [l.userId, l.leaveType]));
+    const isToday = day.getTime() === today.getTime();
+    const nowMinutes = minutesNowInAppTimezone(now);
+    const dow = day.getUTCDay();
+
+    const people = [];
+    for (const u of users) {
+      if (hasRecord.has(u.id)) continue;
+      const joining = joiningDayOf(u.employee?.hireDate, u.dateOfJoining);
+      if (joining && joining > day) continue;
+      const deptName = u.employee?.department?.name;
+      const teamName = u.team?.name;
+      const policy = latePolicyFor(deptName, teamName);
+      const leaveType = leaveOf.get(u.id);
+      const state = leaveType
+        ? leaveType === LeaveType.WFH
+          ? 'WFH'
+          : 'ON_LEAVE'
+        : dow === (isSalesStaff(deptName, teamName) ? 1 : 0)
+          ? 'WEEK_OFF'
+          : isToday && nowMinutes <= policy.cutoffMinutes
+            ? 'NOT_IN_YET'
+            : 'ABSENT';
+      const { dateOfJoining: _doj, employee, ...summary } = u;
+      people.push({
+        user: { ...summary, employee: { department: employee?.department ?? null } },
+        state,
+        leaveType: leaveType ?? null,
+        cutoffLabel: policy.cutoffLabel,
+      });
+    }
+    return { date: dateKey, holiday: null, rules, people };
+  }
+
   async getSiteVisits(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
     const scopeWhere = await this.buildUserScope(currentUser);
     const dateFilter = this.buildDateRange(query.startDate, query.endDate);

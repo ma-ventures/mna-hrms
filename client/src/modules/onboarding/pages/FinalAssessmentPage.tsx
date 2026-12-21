@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
+import { CountUp } from '../../../components/ui/CountUp';
 import {
   ArrowLeft,
   ArrowRight,
@@ -164,7 +165,7 @@ export function FinalAssessmentPage() {
               Latest attempt
             </span>
             <span className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {lastAttempt.score}%
+              <CountUp value={`${lastAttempt.score}%`} />
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9.5px] font-bold ${

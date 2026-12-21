@@ -152,6 +152,67 @@ describe('AttendanceService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  describe('getMissingForDay (live absent list)', () => {
+    const hr: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
+    const person = (id: string, dept: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      employeeId: id.toUpperCase(),
+      name: id,
+      email: `${id}@x.in`,
+      role: AppRole.EMPLOYEE,
+      teamId: null,
+      team: null,
+      dateOfJoining: null,
+      employee: { hireDate: null, department: { id: dept, name: dept } },
+      ...extra,
+    });
+    // Tuesday 22 Dec 2026, 10:00 IST (04:30 UTC): default cutoff 09:35 has passed, Sales 10:00 has not.
+    const now = new Date('2026-12-22T04:30:00Z');
+
+    beforeEach(() => {
+      (prisma as unknown as { companyHoliday: { findUnique: ReturnType<typeof vi.fn> } }).companyHoliday = {
+        findUnique: vi.fn().mockResolvedValue(null),
+      };
+      prisma.user.findMany.mockResolvedValue([
+        person('present', 'Digital'),
+        person('late', 'Digital'),
+        person('sales', 'Sales'),
+        person('leave', 'Digital'),
+        person('wfh', 'Digital'),
+        person('newjoiner', 'Digital', { dateOfJoining: new Date('2027-01-05T00:00:00Z') }),
+      ]);
+      prisma.attendanceMaster.findMany.mockResolvedValue([{ userId: 'present' }]);
+      prisma.leaveRequest.findMany.mockResolvedValue([
+        { userId: 'leave', leaveType: 'CASUAL' },
+        { userId: 'wfh', leaveType: 'WFH' },
+      ]);
+    });
+
+    it('marks each person without a record by leave, cutoff and joining date', async () => {
+      const res = await service.getMissingForDay(hr, { startDate: '2026-12-22' }, now);
+      const states = Object.fromEntries(res.people.map((p) => [p.user.id, p.state]));
+      expect(states).toEqual({ late: 'ABSENT', sales: 'NOT_IN_YET', leave: 'ON_LEAVE', wfh: 'WFH' });
+      expect(res.rules).toEqual({ fullDayHours: 8.5, halfDayHours: 4 });
+    });
+
+    it('counts everyone without a record as absent on an earlier day, except week off', async () => {
+      // Monday 21 Dec: week off for Sales.
+      const res = await service.getMissingForDay(hr, { startDate: '2026-12-21' }, now);
+      const states = Object.fromEntries(res.people.map((p) => [p.user.id, p.state]));
+      expect(states.late).toBe('ABSENT');
+      expect(states.sales).toBe('WEEK_OFF');
+    });
+
+    it('lists nobody on a company holiday or a future day', async () => {
+      (prisma as unknown as { companyHoliday: { findUnique: ReturnType<typeof vi.fn> } }).companyHoliday.findUnique
+        .mockResolvedValue({ title: 'Christmas' });
+      const holiday = await service.getMissingForDay(hr, { startDate: '2026-12-22' }, now);
+      expect(holiday).toMatchObject({ holiday: 'Christmas', people: [] });
+      const future = await service.getMissingForDay(hr, { startDate: '2026-12-30' }, now);
+      expect(future.people).toEqual([]);
+    });
+  });
+
   describe('getMasterRecords', () => {
     const hrAdmin: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
 

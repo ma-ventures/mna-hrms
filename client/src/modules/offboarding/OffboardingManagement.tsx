@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -516,7 +517,7 @@ export function OffboardingManagement() {
             Pending HR Approval
           </div>
           <div className="text-xl sm:text-2xl font-black text-amber-600 mt-1.5 sm:mt-1">
-            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.pending}
+            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : <CountUp value={stats.pending} />}
           </div>
         </div>
         <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
@@ -524,7 +525,7 @@ export function OffboardingManagement() {
             In 30-Day Notice Period
           </div>
           <div className="text-xl sm:text-2xl font-black text-[#072b53] dark:text-sky-400 mt-1.5 sm:mt-1">
-            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.inNotice}
+            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : <CountUp value={stats.inNotice} />}
           </div>
         </div>
         <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
@@ -532,7 +533,7 @@ export function OffboardingManagement() {
             Completed / Terminated
           </div>
           <div className="text-xl sm:text-2xl font-black text-emerald-600 mt-1.5 sm:mt-1">
-            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : stats.completed}
+            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : <CountUp value={stats.completed} />}
           </div>
         </div>
       </div>

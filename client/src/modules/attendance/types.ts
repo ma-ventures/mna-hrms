@@ -39,6 +39,24 @@ export interface AttendanceMasterRecord {
 
 export type PunchMethod = 'FACE' | 'FINGERPRINT' | 'PASSWORD' | 'CARD';
 
+/** Someone with no attendance record for a day, worked out live by the server (GET /attendance/missing). */
+export type MissingState = 'ON_LEAVE' | 'WFH' | 'WEEK_OFF' | 'NOT_IN_YET' | 'ABSENT';
+export interface MissingPerson {
+  user: AttendanceUserSummary;
+  state: MissingState;
+  leaveType: string | null;
+  /** e.g. "09:35 AM": when this person counts as late. */
+  cutoffLabel: string;
+}
+export interface DayMissing {
+  date: string;
+  /** Company holiday name, when the day is one (then nobody is listed). */
+  holiday: string | null;
+  /** The overnight job's day-status thresholds (hours): full day at or above fullDayHours, half day at or above halfDayHours. */
+  rules?: { fullDayHours: number; halfDayHours: number };
+  people: MissingPerson[];
+}
+
 export interface AttendanceRawLog {
   id: string;
   userId: string;

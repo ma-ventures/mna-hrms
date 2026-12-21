@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -397,7 +398,7 @@ export function LettersManagement() {
             Total Letters Issued
           </span>
           <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-            {stats.total}
+            <CountUp value={stats.total} />
           </div>
           <div className="mt-1 text-[11px] text-slate-500">Corporate document registry</div>
         </div>
@@ -408,7 +409,7 @@ export function LettersManagement() {
             Offer Letters
           </span>
           <div className="mt-2 text-2xl font-black text-sky-900 dark:text-sky-200">
-            {stats.offers}
+            <CountUp value={stats.offers} />
           </div>
           <div className="mt-1 text-[11px] text-slate-500">Recruitment appointments</div>
         </div>
@@ -419,7 +420,7 @@ export function LettersManagement() {
             Experience Letters
           </span>
           <div className="mt-2 text-2xl font-black text-purple-900 dark:text-purple-200">
-            {stats.experiences}
+            <CountUp value={stats.experiences} />
           </div>
           <div className="mt-1 text-[11px] text-slate-500">Service certificates</div>
         </div>
@@ -430,7 +431,7 @@ export function LettersManagement() {
             Active &bull; Valid
           </span>
           <div className="mt-2 text-2xl font-black text-emerald-900 dark:text-emerald-200">
-            {stats.active}
+            <CountUp value={stats.active} />
           </div>
           <div className="mt-1 text-[11px] text-emerald-600 font-semibold">
             {stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 100}% verified in force

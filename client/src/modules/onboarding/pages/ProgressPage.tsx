@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { CountUp } from '../../../components/ui/CountUp';
 import {
   ArrowRight,
   BarChart3,
@@ -94,7 +95,7 @@ export function ProgressPage() {
                 Completed
               </p>
               <p className="mt-1 text-xl font-extrabold text-[#3B2314]">
-                {summary.completedChapters}
+                <CountUp value={summary.completedChapters} />
               </p>
             </div>
             <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
@@ -102,7 +103,7 @@ export function ProgressPage() {
                 Remaining
               </p>
               <p className="mt-1 text-xl font-extrabold text-[#3B2314]">
-                {summary.remainingChapters}
+                <CountUp value={summary.remainingChapters} />
               </p>
             </div>
             <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
@@ -110,7 +111,7 @@ export function ProgressPage() {
                 Locked
               </p>
               <p className="mt-1 text-xl font-extrabold text-[#3B2314]">
-                {summary.lockedChapters}
+                <CountUp value={summary.lockedChapters} />
               </p>
             </div>
             <div className="rounded-lg border border-[#EDE4D8] bg-[#FFFCF7] p-3">
@@ -118,7 +119,7 @@ export function ProgressPage() {
                 Average score
               </p>
               <p className="mt-1 text-xl font-extrabold text-[#3B2314]">
-                {summary.averageScore > 0 ? `${summary.averageScore}%` : '—'}
+                <CountUp value={summary.averageScore > 0 ? `${summary.averageScore}%` : '—'} />
               </p>
             </div>
           </div>
@@ -163,7 +164,7 @@ export function ProgressPage() {
               Attempts saved
             </div>
             <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">
-              {summary.totalAttempts}
+              <CountUp value={summary.totalAttempts} />
             </p>
             <p className="mt-0.5 text-[10.5px] leading-5 text-[#8A7A6C]">
               Every submission is stored with its score, date and pass/fail result.

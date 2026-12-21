@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { CountUp } from '../../components/ui/CountUp';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -865,7 +866,7 @@ export function AssetsManagement() {
             <Laptop className="w-4 h-4 shrink-0 text-slate-400" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
-            {stats.total}
+            <CountUp value={stats.total} />
           </div>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
@@ -873,21 +874,21 @@ export function AssetsManagement() {
             <span className="leading-tight">Available (Unassigned)</span>
             <PackageCheck className="w-4 h-4 shrink-0 text-emerald-500" />
           </div>
-          <div className="text-2xl font-extrabold text-emerald-700 mt-2">{stats.available}</div>
+          <div className="text-2xl font-extrabold text-emerald-700 mt-2"><CountUp value={stats.available} /></div>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
           <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
             <span className="leading-tight">Assigned to Employees</span>
             <CheckCircle2 className="w-4 h-4 shrink-0 text-indigo-500" />
           </div>
-          <div className="text-2xl font-extrabold text-indigo-700 mt-2">{stats.assigned}</div>
+          <div className="text-2xl font-extrabold text-indigo-700 mt-2"><CountUp value={stats.assigned} /></div>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
           <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
             <span className="leading-tight">Returned / Dam. / Lost</span>
             <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
           </div>
-          <div className="text-2xl font-extrabold text-rose-600 mt-2">{stats.flagged}</div>
+          <div className="text-2xl font-extrabold text-rose-600 mt-2"><CountUp value={stats.flagged} /></div>
         </div>
       </div>
 

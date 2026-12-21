@@ -1,4 +1,5 @@
 import { Pagination } from '../../components/ui/Pagination';
+import { CountUp } from '../../components/ui/CountUp';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -557,7 +558,7 @@ export function RecruitmentPipeline() {
                 {loading ? (
                   <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
                 ) : (
-                  displayStats?.totalWalkIns ?? filteredCandidates.length
+                  <CountUp value={displayStats?.totalWalkIns ?? filteredCandidates.length} />
                 )}
               </span>
               <span className="text-[10px] font-semibold text-slate-500">Candidates</span>
@@ -579,7 +580,7 @@ export function RecruitmentPipeline() {
                 {loading ? (
                   <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
                 ) : (
-                  displayStats?.stages.inHrRound ?? 0
+                  <CountUp value={displayStats?.stages.inHrRound ?? 0} />
                 )}
               </span>
               <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-300">
@@ -601,7 +602,7 @@ export function RecruitmentPipeline() {
                 {loading ? (
                   <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
                 ) : (
-                  displayStats?.stages.inMrRound ?? 0
+                  <CountUp value={displayStats?.stages.inMrRound ?? 0} />
                 )}
               </span>
               <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
@@ -626,7 +627,7 @@ export function RecruitmentPipeline() {
                 {loading ? (
                   <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
                 ) : (
-                  displayStats?.stages.selected ?? 0
+                  <CountUp value={displayStats?.stages.selected ?? 0} />
                 )}
               </span>
               <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">

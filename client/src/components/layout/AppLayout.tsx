@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   httpClient,
@@ -32,6 +32,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
+import { useSidebarSwipe } from '../../hooks/useSidebarSwipe';
 import { PullToRefreshIndicator } from './PullToRefreshIndicator';
 import { RefreshGlow } from './RefreshGlow';
 import { useAuth, ROLES, type UserRole } from '../../modules/auth';
@@ -43,6 +44,9 @@ import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
 import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
+
+/** Phones: how long a tapped sidebar item shows as selected before the drawer closes. */
+const SIDEBAR_SELECT_MS = 180;
 
 /** Length of the notification panel's close animation (.notif-panel-out in index.css). */
 const NOTIF_PANEL_CLOSE_MS = 160;
@@ -216,6 +220,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Phones/tablets: the tapped sidebar item lights up first, then the drawer
+  // slides shut and the page opens (instead of the page snapping in underneath).
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
+  const navTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(navTimer.current), []);
+  useEffect(() => setPendingPath(null), [location.pathname]);
+  const openFromSidebar = (path: string) => {
+    window.clearTimeout(navTimer.current);
+    if (!mobileOpen || window.matchMedia('(min-width: 1024px)').matches) {
+      navigate(path);
+      setMobileOpen(false);
+      return;
+    }
+    setPendingPath(path);
+    navTimer.current = window.setTimeout(() => {
+      setMobileOpen(false);
+      navigate(path);
+    }, SIDEBAR_SELECT_MS);
+  };
+  useSidebarSwipe(mobileOpen, setMobileOpen);
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   useInstallReminder(user?.id);
@@ -375,7 +399,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
         <div
           onClick={collapsed ? () => setCollapsed(false) : undefined}
-          className={`app-topbar-h px-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
+          className={`app-topbar-h px-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3 shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
             }`}
           title={collapsed ? 'Click to expand sidebar' : undefined}
         >
@@ -391,10 +415,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
           )}
           <button
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
+            className="group lg:hidden shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-500 dark:text-slate-300 shadow-2xs transition-all duration-200 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white active:scale-90 cursor-pointer"
             aria-label="Close Menu"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
           </button>
         </div>
 
@@ -443,7 +467,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 )}
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
-                  const active = location.pathname === item.path;
+                  const active = (pendingPath ?? location.pathname) === item.path;
                   const badge =
                     item.badge === 'CURRENT_MONTH' ? currentMonthBadge() : item.badge;
 
@@ -451,10 +475,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <button
                       key={item.path}
                       data-tour={item.path}
-                      onClick={() => {
-                        navigate(item.path);
-                        setMobileOpen(false);
-                      }}
+                      onClick={() => openFromSidebar(item.path)}
                       title={collapsed ? item.name : undefined}
                       className={`sidebar-item w-full flex items-center justify-between px-3.5 rounded-lg text-[13.5px] font-semibold transition-all duration-150 cursor-pointer ${active
                           ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400 font-bold'
@@ -584,8 +605,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
           ==================================================== */}
       <div className="flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
 
+        {/* While the notification panel is open: dim and slightly blur the page
+            behind it (the header, z-10, stays sharp above). A tap here closes the
+            panel through the outside-click handler. */}
+        {notifMounted && (
+          <div
+            aria-hidden
+            className={`notif-backdrop ${notifOpen ? 'notif-backdrop--in' : 'notif-backdrop--out'} fixed inset-0 z-[9]`}
+          />
+        )}
+
         {/* Top Navbar Header (Non-scrolling) */}
-        <header className="app-topbar-h bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200">
+        {/* Phones/tablets: a tap on the header's empty space or the page title opens the
+            sidebar too (its buttons keep their own actions). */}
+        <header
+          onClick={(e) => {
+            if (window.matchMedia('(min-width: 1024px)').matches) return;
+            if ((e.target as HTMLElement).closest('button, a, input, [data-notif-root]')) return;
+            setMobileOpen(true);
+          }}
+          className={`app-topbar-h ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -645,7 +684,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </button>
 
             {/* Notification Bell */}
-            <div ref={notifRef} className="relative">
+            <div ref={notifRef} data-notif-root className="relative">
               <button
                 type="button"
                 onClick={() => setNotifOpen((prev) => !prev)}
@@ -689,16 +728,17 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     )}
                   </div>
 
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="notif-list max-h-[62dvh] sm:max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-800">
                     {notifications.length === 0 ? (
                       <div className="p-6 text-center text-xs text-slate-400">
                         No notifications yet.
                       </div>
                     ) : (
-                      notifications.map((n) => (
+                      notifications.map((n, i) => (
                         <button
                           key={n.id}
                           type="button"
+                          style={{ '--i': Math.min(i, 7) } as CSSProperties}
                           onClick={async () => {
                             if (!n.isRead) {
                               await notificationsApi.markRead(n.id);
@@ -714,7 +754,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                             if (n.link) openNotification(n);
                             else setSelectedNotif({ ...n, isRead: true });
                           }}
-                          className={`w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer ${
+                          className={`notif-item w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition cursor-pointer ${
                             !n.isRead ? 'bg-amber-50/40 dark:bg-amber-500/5' : ''
                           }`}
                         >
