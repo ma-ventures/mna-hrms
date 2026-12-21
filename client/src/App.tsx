@@ -22,11 +22,25 @@ import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
 import { afterSignInPath } from './modules/auth/afterSignIn';
-import { inIndividualScope, startsInInduction } from './modules/onboarding/firstLogin';
-/** The induction opens only in individual scope (employees, or HR / team leads in Employee View); admin views go to the dashboard. */
+import {
+  INDUCTION_COMPLETED_PATH,
+  inductionView,
+  showsInductionCompletion,
+  startsInInduction,
+} from './modules/onboarding/firstLogin';
+/**
+ * The induction opens only in a view that shows it (an employee, or a team lead / HR in
+ * Employee View) and only while it is still to do (or its "completed" message after a
+ * Super Admin override is still unseen). Everyone else, including anyone who has finished
+ * it, goes to the dashboard: so the browser's Back button cannot reopen it once done.
+ */
 function InductionGate({ children }: { children: ReactNode }) {
   const { user, employeeMode } = useAuth();
-  if (user && !inIndividualScope(user.role, employeeMode)) return <Navigate to="/dashboard" replace />;
+  const open =
+    user &&
+    inductionView(user.role, employeeMode) &&
+    (Boolean(user.inductionPending) || showsInductionCompletion(user, employeeMode));
+  if (user && !open) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 }
 
@@ -62,14 +76,15 @@ function ProtectedRoute({
     return <Navigate to="/official-letters" replace />;
   }
 
-  // A new joiner sees only the induction until its Grand Final Quiz is passed (in Employee View for HR / team leads).
+  // A new joiner sees only the induction until its Grand Final Quiz is passed
+  // (a team lead or HR only while in their Employee View).
   if (startsInInduction(user, employeeMode) && !location.pathname.startsWith('/induction')) {
     return <Navigate to="/induction" replace />;
   }
 
   // A Super Admin completed the induction for them: show the Grand Final Quiz result
   // page, with its "induction completed" message, once.
-  if (showsInductionCompletion(user) && location.pathname !== INDUCTION_COMPLETED_PATH) {
+  if (showsInductionCompletion(user, employeeMode) && location.pathname !== INDUCTION_COMPLETED_PATH) {
     return <Navigate to={INDUCTION_COMPLETED_PATH} replace />;
   }
 

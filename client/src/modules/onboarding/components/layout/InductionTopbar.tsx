@@ -8,7 +8,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useTheme } from '../../../../services/theme';
-import { ROLES, useAuth } from '../../../auth';
+import { useAuth, ROLES } from '../../../auth';
 import type { ChapterView, InductionSummary } from '../../types/learning.types';
 
 interface InductionTopbarProps {
@@ -63,10 +63,15 @@ export function InductionTopbar({
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, employeeMode, canSwitchToEmployeeMode, toggleEmployeeMode } = useAuth();
-  // HR and team leads see the induction in their Employee View; this takes them back to their admin view.
-  const adminTitle = user && employeeMode && canSwitchToEmployeeMode ? ROLES[user.role]?.title ?? 'admin' : null;
+  const { user, employeeMode, toggleEmployeeMode } = useAuth();
   const heading = getHeading(location.pathname, chapters, welcomeComplete);
+  // A team lead or HR doing the induction in Employee View can go back to their own view.
+  const ownViewTitle = employeeMode && user ? ROLES[user.role]?.title : null;
+
+  const backToOwnView = () => {
+    toggleEmployeeMode();
+    navigate('/dashboard', { replace: true });
+  };
 
   return (
     <header className="z-10 shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0f172a]/95">
@@ -100,18 +105,15 @@ export function InductionTopbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
-          {adminTitle && (
+          {ownViewTitle && (
             <button
               type="button"
-              onClick={() => {
-                toggleEmployeeMode();
-                navigate('/dashboard');
-              }}
+              onClick={backToOwnView}
+              title={`Switch back to ${ownViewTitle}`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-              title={`Switch back to your ${adminTitle} view`}
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Back to {adminTitle}</span>
+              <span className="hidden sm:inline">Back to {ownViewTitle}</span>
             </button>
           )}
           <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[10.5px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 sm:inline-flex">

@@ -151,7 +151,7 @@ describe('AuthService', () => {
       expect(result.user.inductionPending).toBe(true);
     });
 
-    it('starts it for team leads and HR too (shown in their Employee View), never for Super Admin', async () => {
+    it('starts it for team leads and HR too (for their Employee View), but never for Super Admin', async () => {
       prisma.user.update.mockResolvedValue({});
       prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { welcomeVideoCompleted: false } });
       for (const role of [Role.TEAM_LEADER, Role.HR_ADMIN, Role.HR_COORDINATOR]) {
@@ -222,7 +222,7 @@ describe('AuthService', () => {
       expect((await service.getProfile(profileUser)).inductionCompletionUnseen).toBeUndefined();
     });
 
-    it('is set for HR too (the client shows it only in their Employee View), never for Super Admin', async () => {
+    it('is set for HR with an unfinished induction (shown in their Employee View), never for Super Admin', async () => {
       prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { ...complete, chapters: {} } });
       expect((await service.getProfile({ ...profileUser, role: AppRole.HR_ADMIN })).inductionPending).toBe(true);
       expect((await service.getProfile({ ...profileUser, role: AppRole.SUPER_ADMIN })).inductionPending).toBeUndefined();

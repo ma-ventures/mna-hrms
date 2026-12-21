@@ -32,9 +32,8 @@ export interface RequestMeta {
 }
 
 /**
- * Everyone but Super Admin takes the induction. Whether it is shown depends on the view:
- * the client holds HR and team leads on it only in their Employee View (individual scope),
- * never in their admin view; employees always.
+ * Everyone but Super Admin takes the induction. Where it shows is up to the client:
+ * employees always; team leads and HR only in their Employee View, never in their own view.
  */
 export function takesInduction(role: string): boolean {
   return role !== AppRole.SUPER_ADMIN;
