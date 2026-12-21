@@ -103,7 +103,7 @@ export function ChartCard({
 }) {
   return (
     <div
-      className={`flex-1 min-h-[260px] xl:min-h-0 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-col gap-3 overflow-hidden ${className}`}
+      className={`dash-card flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-col gap-3 overflow-hidden ${className}`}
     >
       <div className="flex items-start justify-between gap-2 shrink-0">
         <div className="min-w-0">
@@ -402,7 +402,7 @@ export function TeamWeekCard({
         <p className="text-xs text-slate-500 py-6 text-center">No team members to show.</p>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 min-h-0 max-h-80 xl:max-h-none overflow-y-auto -mx-1 px-1">
+          <div className="flex-1 min-h-0 max-h-80 dash-fit-unclamp overflow-y-auto -mx-1 px-1">
             <table className="w-full border-separate border-spacing-0 text-[11px] table-fixed">
               <thead>
                 <tr>
