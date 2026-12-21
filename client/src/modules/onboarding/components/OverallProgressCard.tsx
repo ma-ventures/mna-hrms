@@ -1,4 +1,5 @@
 import React from 'react';
+import { CountUp } from '../../../components/ui/CountUp';
 import { CheckCircle2, Clock, BookOpen, Layers, Award } from 'lucide-react';
 import type { InductionProgress } from '../types/induction.types';
 
@@ -65,7 +66,7 @@ export const OverallProgressCard: React.FC<OverallProgressCardProps> = ({ progre
           </svg>
           <div className="absolute flex flex-col items-center">
             <span className="text-xl font-extrabold text-[#2B1810] font-sans">
-              {percentage}%
+              <CountUp value={`${percentage}%`} />
             </span>
             <span className="text-[9px] uppercase font-bold text-stone-500 tracking-wider">
               Done
@@ -109,7 +110,7 @@ export const OverallProgressCard: React.FC<OverallProgressCardProps> = ({ progre
             </div>
             <div className="flex items-baseline gap-1.5">
               <span className="text-lg font-bold text-[#2B1810]">
-                {completedSessions}
+                <CountUp value={completedSessions} />
               </span>
               <span className="text-xs text-stone-500 font-medium">
                 / {totalSessions} completed

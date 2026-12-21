@@ -1111,32 +1111,34 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
    along its curved edge so the stretching sheet sits above the page. */
 .ptr-band {
   --ptr-band-top: #d9e3f0;
-  --ptr-band-bottom: #eef3f9;
+  --ptr-band-bottom: #f4f6fa; /* = page background */
   --ptr-band-spot: rgb(255 255 255 / 0.85);
   background:
     radial-gradient(60% 75% at 50% 55%, var(--ptr-band-spot) 0%, transparent 70%),
     linear-gradient(180deg, var(--ptr-band-top) 0%, var(--ptr-band-bottom) 100%);
   box-shadow: inset 0 10px 12px -10px rgb(7 43 83 / 0.22);
-  filter: drop-shadow(0 4px 6px rgb(7 43 83 / 0.1));
+  /* Seamless with the page: no shadow or edge where the band meets the pushed-down
+     page; its last 40px fade out into the page background instead. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
   transition: --ptr-band-top 0.2s, --ptr-band-bottom 0.2s;
 }
 .ptr-band--armed {
   --ptr-band-top: #ccd9ec;
-  --ptr-band-bottom: #e6edf7;
+  --ptr-band-bottom: #f4f6fa;
 }
 .dark .ptr-band {
   --ptr-band-top: #07111f;
-  --ptr-band-bottom: #10213b;
+  --ptr-band-bottom: #091020; /* = page background */
   --ptr-band-spot: rgb(56 120 200 / 0.22);
   box-shadow: inset 0 10px 12px -10px rgb(0 0 0 / 0.7);
-  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.4));
 }
 .dark .ptr-band--armed {
   --ptr-band-top: #081426;
-  --ptr-band-bottom: #142a4b;
+  --ptr-band-bottom: #091020;
 }
 @property --ptr-band-top { syntax: '<color>'; inherits: false; initial-value: #d9e3f0; }
-@property --ptr-band-bottom { syntax: '<color>'; inherits: false; initial-value: #eef3f9; }
+@property --ptr-band-bottom { syntax: '<color>'; inherits: false; initial-value: #f4f6fa; }
 
 /* Refresh glow (RefreshGlow.tsx): while a pull-to-refresh runs, a soft diagonal band of blue
    light (one colour family: light sky into brand blue) flows across the whole screen, over and
@@ -1177,4 +1179,87 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 }
 @media (prefers-reduced-motion: reduce) {
   .refresh-glow { animation: none; background-position: 50% 50%; }
+}
+
+/* Full-page loader (e.g. right after signing in): fade in instead of snapping. */
+.loading-screen { animation: loadingScreenIn 320ms ease-out both; }
+.loading-screen__mark { animation: loadingMarkIn 480ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.loading-screen__label { animation: loadingLabelIn 480ms 120ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes loadingScreenIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes loadingMarkIn { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes loadingLabelIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .loading-screen, .loading-screen__mark, .loading-screen__label { animation: none; }
+}
+
+/* Backdrop behind the open notification panel. */
+.notif-backdrop {
+  background: rgb(15 23 42 / 0.12);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.dark .notif-backdrop { background: rgb(2 6 23 / 0.35); }
+/* The header gets the same tint and blur, so the whole screen recedes evenly;
+   only the bell and its panel stay sharp. */
+.app-topbar-h { transition: box-shadow 0.22s ease-out; }
+.app-topbar-h > div:first-child,
+.app-topbar-h > div:last-child > :not([data-notif-root]) {
+  transition: filter 0.22s ease-out, opacity 0.22s ease-out;
+}
+.topbar--notif-open { box-shadow: inset 0 0 0 100vmax rgb(15 23 42 / 0.12); }
+.dark .topbar--notif-open { box-shadow: inset 0 0 0 100vmax rgb(2 6 23 / 0.35); }
+.topbar--notif-open > div:first-child,
+.topbar--notif-open > div:last-child > :not([data-notif-root]) {
+  filter: blur(2px);
+  opacity: 0.7;
+}
+.notif-backdrop--in { animation: notifBackdropIn 0.22s ease-out both; }
+.notif-backdrop--out { animation: notifBackdropOut 0.16s ease-in both; pointer-events: none; }
+@keyframes notifBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes notifBackdropOut { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .notif-backdrop--in, .notif-backdrop--out { animation-duration: 0.01s; }
+}
+
+/* Notification list: items glide in one after another when the panel opens… */
+.notif-panel-in .notif-item {
+  animation: notifItemIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(60ms + var(--i, 0) * 35ms);
+}
+@keyframes notifItemIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* …and, where the browser supports scroll-driven animations, ease up into view
+   as they scroll in from the bottom of the list. */
+@supports (animation-timeline: view()) {
+  .notif-list .notif-item > * {
+    animation: notifItemScroll linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 90%;
+  }
+  @keyframes notifItemScroll { from { opacity: 0.35; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notif-panel-in .notif-item, .notif-list .notif-item > * { animation: none; }
+}
+
+/* Dashboard KPI cards and widget columns: fade up as they scroll into view
+   (Dashboard.tsx KpiCard, components/ui/Reveal.tsx). */
+.kpi-reveal {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.45s ease-out var(--reveal-delay, 0ms), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms),
+    box-shadow 0.2s, border-color 0.2s;
+}
+.kpi-reveal--in { opacity: 1; transform: none; }
+.kpi-reveal--in:hover { transform: translateY(-2px); transition-delay: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  .kpi-reveal { opacity: 1; transform: none; transition: none; }
+}
+/* Charts inside a scroll-reveal section (bars growing, lines drawing, the donut sweeping,
+   punch rows sliding in) wait at their first frame until the section scrolls into view,
+   then play, so the person sees them animate instead of finding them already done. */
+.kpi-reveal:not(.kpi-reveal--in) :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x, .punch-row-enter, .animate-fade-in) {
+  animation-play-state: paused;
+}
+.kpi-reveal--in :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x) {
+  animation-delay: calc(var(--reveal-delay, 0ms) + 120ms);
 }

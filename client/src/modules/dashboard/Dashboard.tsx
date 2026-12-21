@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { CountUp } from '../../components/ui/CountUp';
+import { useInView } from '../../components/ui/useInView';
+import { Reveal } from '../../components/ui/Reveal';
 import { useNavigate } from 'react-router-dom';
 import {
   Users,
@@ -17,6 +20,7 @@ import {
   IndianRupee,
   Sparkles,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useAuth, ROLES } from '../auth';
 import { employeesApi } from '../employees/employees.api';
 import { joiningDayOf } from '../attendance/dayKind';
@@ -52,6 +56,54 @@ import {
   leaveByType,
   recruitmentFunnel,
 } from './components/DashboardCharts';
+
+/**
+ * One KPI card. It fades up and its number counts up when it scrolls into view
+ * (on phones the cards are stacked, so lower ones animate as the person reaches them).
+ */
+function KpiCard({
+  card,
+  index,
+  onOpen,
+  onSubHover,
+  onSubLeave,
+}: {
+  card: { title: string; value: string; sub: string; icon: LucideIcon; accent: string };
+  index: number;
+  onOpen?: () => void;
+  onSubHover: (e: ReactMouseEvent<HTMLElement>) => void;
+  onSubLeave: () => void;
+}) {
+  const { ref, inView } = useInView<HTMLButtonElement>();
+  const Icon = card.icon;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      onClick={onOpen}
+      style={{ '--reveal-delay': `${(index % 4) * 60}ms` } as CSSProperties}
+      className={`kpi-reveal ${inView ? 'kpi-reveal--in' : ''} group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center gap-4 min-w-0 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer`}
+    >
+      <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${card.accent}`}>
+        <Icon className="w-5 h-5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[11px] font-semibold text-slate-500 leading-snug line-clamp-2">{card.title}</div>
+        <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
+          <CountUp value={card.value} active={inView} />
+        </div>
+        <div
+          className="text-[11px] text-slate-500 line-clamp-2 leading-snug"
+          onMouseMove={onSubHover}
+          onMouseLeave={onSubLeave}
+        >
+          {card.sub}
+        </div>
+      </div>
+      <ArrowRight className="hidden 2xl:block w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
+    </button>
+  );
+}
 
 export function Dashboard() {
   const { user, employeeMode, hasPermission } = useAuth();
@@ -909,36 +961,16 @@ export function Dashboard() {
 
       {/* KPI Grid: each card opens its page */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
-        {kpiCards.map((card) => {
-          const Icon = card.icon;
-          const path = kpiPaths[card.title];
-          return (
-            <button
-              key={card.title}
-              type="button"
-              onClick={path ? () => navigate(path) : undefined}
-              className="group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center gap-4 min-w-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
-            >
-              <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${card.accent}`}>
-                <Icon className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold text-slate-500 leading-snug line-clamp-2">{card.title}</div>
-                <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
-                  {card.value}
-                </div>
-                <div
-                  className="text-[11px] text-slate-500 line-clamp-2 leading-snug"
-                  onMouseMove={(e) => subTip.show(e, card.sub)}
-                  onMouseLeave={subTip.hide}
-                >
-                  {card.sub}
-                </div>
-              </div>
-              <ArrowRight className="hidden 2xl:block w-4 h-4 text-slate-300 dark:text-slate-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-slate-500" />
-            </button>
-          );
-        })}
+        {kpiCards.map((card, i) => (
+          <KpiCard
+            key={card.title}
+            card={card}
+            index={i}
+            onOpen={kpiPaths[card.title] ? () => navigate(kpiPaths[card.title]) : undefined}
+            onSubHover={(e) => subTip.show(e, card.sub)}
+            onSubLeave={subTip.hide}
+          />
+        ))}
         {subTip.tooltip}
       </div>
 
@@ -946,9 +978,10 @@ export function Dashboard() {
       <div className="dashboard-fit-row flex flex-col gap-4">
         {widgetRows.map((row, i) => (
           <div key={i} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
-            <div className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</div>
-            <div className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</div>
-            <div className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</div>
+            {/* Each column fades up as it scrolls into view (stacked on phones). */}
+            <Reveal className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
+            <Reveal delayMs={80} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
+            <Reveal delayMs={160} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</Reveal>
           </div>
         ))}
       </div>

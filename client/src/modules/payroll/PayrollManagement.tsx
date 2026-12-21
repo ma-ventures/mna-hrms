@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -539,7 +540,7 @@ export function PayrollManagement() {
                 <Users className="w-4 h-4 text-slate-400" />
               </div>
               <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 break-words">
-                {activeRun.totalEmployees}
+                <CountUp value={activeRun.totalEmployees} />
               </div>
             </div>
 
@@ -549,7 +550,7 @@ export function PayrollManagement() {
                 <IndianRupee className="w-4 h-4 text-slate-400" />
               </div>
               <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 break-words">
-                {formatINR(activeRun.totalGross)}
+                <CountUp value={formatINR(activeRun.totalGross)} />
               </div>
             </div>
 
@@ -559,7 +560,7 @@ export function PayrollManagement() {
                 <FileText className="w-4 h-4 text-rose-500" />
               </div>
               <div className="text-lg sm:text-2xl font-extrabold text-rose-600 mt-1.5 sm:mt-2 break-words">
-                -{formatINR(activeRun.totalDeductions)}
+                <CountUp value={`-${formatINR(activeRun.totalDeductions)}`} />
               </div>
             </div>
 
@@ -569,7 +570,7 @@ export function PayrollManagement() {
                 <CheckCircle2 className="w-4 h-4 text-emerald-500" />
               </div>
               <div className="text-lg sm:text-2xl font-extrabold text-emerald-700 mt-1.5 sm:mt-2 break-words">
-                {formatINR(activeRun.totalNetPay)}
+                <CountUp value={formatINR(activeRun.totalNetPay)} />
               </div>
             </div>
           </div>
@@ -721,14 +722,17 @@ export function PayrollManagement() {
                     .map((slip) => (
                     <tr key={slip.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          {slip.user.name}{' '}
-                          <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded ml-1">
+                        {/* ID first, fixed width: the IDs and the names each line up in a column. */}
+                        <div className="flex items-center gap-2.5">
+                          <span className="shrink-0 w-[68px] text-center font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded truncate">
                             {slip.user.employeeId}
                           </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {slip.user.employee?.jobTitle ?? slip.user.role}
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-white truncate">{slip.user.name}</div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {slip.user.employee?.jobTitle ?? slip.user.role}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="py-3 px-4 text-right font-semibold">

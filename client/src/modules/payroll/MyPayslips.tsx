@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
 import {
   Briefcase,
@@ -335,7 +336,7 @@ export function MyPayslips() {
                         </div>
                         <div className="text-lg font-extrabold text-[#072b53] dark:text-white flex items-center justify-end gap-0.5">
                           <IndianRupee className="w-4 h-4" />
-                          {slip.netPay.toLocaleString('en-IN')}
+                          <CountUp value={slip.netPay.toLocaleString('en-IN')} />
                         </div>
                       </div>
                     </div>

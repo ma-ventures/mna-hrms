@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
@@ -227,12 +227,21 @@ export function Login() {
       {/* Left Column: Mark Anthony Ventures Corporate Showcase */}
       <div className="relative w-full lg:w-[48%] xl:w-[50%] shrink-0 lg:min-h-full bg-gradient-to-br from-[#062548] via-[#072b53] to-[#041c38] flex flex-col justify-between px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-20 sm:p-10 sm:pb-20 lg:p-12 xl:p-14 overflow-hidden text-white">
         <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#133d6d] opacity-35 pointer-events-none" />
+        {/* Phones: gold hairlines like the ID card header and a soft glow behind the logo. */}
+        <div
+          aria-hidden
+          className="lg:hidden absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              'radial-gradient(70% 90% at 50% 35%, rgba(56,120,200,0.35) 0%, transparent 70%), repeating-linear-gradient(135deg, rgba(251,191,36,0.06) 0 1px, transparent 1px 10px)',
+          }}
+        />
         <div className="hidden lg:block absolute top-36 left-16 w-12 h-12 rounded-full bg-white opacity-85 pointer-events-none" />
         <div className="hidden lg:block absolute bottom-28 right-14 w-28 h-28 rounded-full bg-[#123863] pointer-events-none" />
         <div className="hidden lg:block absolute bottom-12 left-14 w-7 h-7 rounded-full bg-white opacity-40 pointer-events-none" />
 
         <div className="relative z-10 flex items-center justify-center lg:justify-between">
-          <div className="lg:hidden"><BrandLogo size="md" light /></div>
+          <div className="lg:hidden"><BrandLogo size="lg" light /></div>
           <div className="hidden lg:block"><BrandLogo size="lg" light /></div>
           <div className="hidden lg:flex flex-col text-right">
             <span className="text-xs uppercase tracking-widest font-black text-amber-400">
@@ -257,7 +266,7 @@ export function Login() {
       </div>
 
       {/* Right Column: Enlarged, Professional Authentication Card */}
-      <div className="relative z-10 -mt-8 sm:-mt-10 lg:mt-0 flex-1 flex flex-col justify-center-safe items-center rounded-t-[28px] lg:rounded-none px-6 pt-8 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-12 lg:px-16 xl:px-20 bg-white shadow-[0_-12px_30px_-18px_rgba(2,12,27,0.45)] lg:shadow-none overflow-hidden lg:min-h-full">
+      <div className="relative z-10 -mt-8 sm:-mt-10 lg:mt-0 flex-1 flex flex-col justify-start lg:justify-center-safe items-center rounded-t-[28px] lg:rounded-none px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-12 lg:px-16 xl:px-20 bg-white shadow-[0_-12px_30px_-18px_rgba(2,12,27,0.45)] lg:shadow-none overflow-hidden lg:min-h-full">
         {/* Decorative corner wave: desktop/tablet only (on phones it collided with the form). */}
         <div className="hidden lg:block absolute top-0 right-0 w-96 h-80 pointer-events-none select-none z-0">
           <svg
@@ -281,6 +290,8 @@ export function Login() {
           </svg>
         </div>
 
+        {/* Phones: a grab handle, like an app sheet. */}
+        <div aria-hidden className="lg:hidden w-10 h-1 rounded-full bg-slate-200 mb-6" />
         <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-lg sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">
           <div className="text-center mb-6 sm:mb-8">
             <h2
@@ -361,9 +372,10 @@ export function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-4 py-4 px-6 rounded-lg font-black text-sm sm:text-base tracking-widest uppercase text-white transition-all duration-150 hover:bg-[#041c38] hover:shadow-lg active:scale-[0.99] disabled:opacity-75 cursor-pointer shadow-md bg-[#072b53]"
+              className="group w-full mt-4 py-3.5 sm:py-4 px-6 rounded-xl font-bold text-sm sm:text-base text-white inline-flex items-center justify-center gap-2 bg-gradient-to-b from-[#0b3a6e] to-[#072b53] shadow-[0_10px_24px_-10px_rgba(7,43,83,0.7),inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-150 hover:from-[#0a3463] hover:to-[#041c38] active:scale-[0.99] disabled:opacity-75 cursor-pointer"
             >
-              {loading ? 'AUTHENTICATING...' : 'LOGIN'}
+              {loading ? 'Signing in…' : 'Sign in'}
+              {!loading && <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />}
             </button>
           </form>
 
@@ -408,6 +420,12 @@ export function Login() {
             )}
           </div>
           )}
+        </div>
+
+        {/* Phones: a quiet footer at the bottom instead of empty space. */}
+        <div className="lg:hidden mt-auto pt-8 flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400">
+          <Lock className="w-3 h-3" />
+          Secure sign-in · &copy; {new Date().getFullYear()} Mark Anthony Ventures
         </div>
       </div>
 

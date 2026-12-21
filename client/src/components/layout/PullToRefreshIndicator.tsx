@@ -32,12 +32,12 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
     content = (
       <>
         <span
-          className={`w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors duration-150 ${
+          className={`w-6 h-6 rounded-full flex items-center justify-center shadow-sm transition-colors duration-150 ${
             isArmed ? 'bg-[#072b53] text-white dark:bg-sky-500' : 'bg-white text-slate-400 dark:bg-slate-800 dark:text-slate-400'
           }`}
         >
           <ArrowDown
-            className="w-4 h-4"
+            className="w-3.5 h-3.5"
             style={{ transform: `rotate(${isArmed ? 180 : 0}deg)`, transition: 'transform 0.2s ease' }}
           />
         </span>
@@ -49,8 +49,8 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
   } else if (phase === 'refreshing') {
     content = (
       <>
-        <span className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm bg-[#072b53] text-white dark:bg-sky-500">
-          <RefreshCw className="w-4 h-4 animate-spin" />
+        <span className="w-6 h-6 rounded-full flex items-center justify-center shadow-sm bg-[#072b53] text-white dark:bg-sky-500">
+          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
         </span>
         <span className="text-[#072b53] dark:text-sky-300">Refreshing…</span>
       </>
@@ -58,8 +58,8 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
   } else if (phase === 'done') {
     content = (
       <>
-        <span className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm bg-emerald-500 text-white">
-          <CheckCircle2 className="w-4 h-4" />
+        <span className="w-6 h-6 rounded-full flex items-center justify-center shadow-sm bg-emerald-500 text-white">
+          <CheckCircle2 className="w-3.5 h-3.5" />
         </span>
         <span className="text-emerald-700 dark:text-emerald-300">Updated just now</span>
       </>
@@ -67,8 +67,8 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
   } else {
     content = (
       <>
-        <span className="w-8 h-8 rounded-full flex items-center justify-center shadow-sm bg-amber-500 text-white">
-          <AlertTriangle className="w-4 h-4" />
+        <span className="w-6 h-6 rounded-full flex items-center justify-center shadow-sm bg-amber-500 text-white">
+          <AlertTriangle className="w-3.5 h-3.5" />
         </span>
         <span className="text-amber-800 dark:text-amber-300">Couldn&apos;t refresh. Try again.</span>
       </>
@@ -107,10 +107,10 @@ export function PullToRefreshIndicator({ phase, armed }: Props) {
       >
         <div
           key={phase}
-          className={`ptr-row flex items-center gap-2.5 text-sm font-semibold whitespace-nowrap ${
+          className={`ptr-row flex items-center gap-2 text-xs font-semibold whitespace-nowrap ${
             pulling
               ? ''
-              : 'rounded-full pl-1.5 pr-4 py-1.5 bg-white/95 dark:bg-[#0f172a]/95 border border-slate-200 dark:border-slate-700 shadow-lg'
+              : 'rounded-full pl-1 pr-3 py-1 bg-white/95 dark:bg-[#0f172a]/95 border border-slate-200 dark:border-slate-700 shadow-md'
           }`}
         >
           {content}

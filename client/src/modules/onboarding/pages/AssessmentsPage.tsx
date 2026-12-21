@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { CountUp } from '../../../components/ui/CountUp';
 import {
   AlertCircle,
   ArrowRight,
@@ -60,7 +61,7 @@ export function AssessmentsPage() {
             <CheckCircle2 className="h-3 w-3 text-[#4F7F61]" />
             Passed
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">{passed}</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]"><CountUp value={passed} /></p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">of {assessments.length} assessments</p>
         </div>
         <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
@@ -68,7 +69,7 @@ export function AssessmentsPage() {
             <Clock3 className="h-3 w-3 text-[#B8893A]" />
             Ready now
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">{pending}</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]"><CountUp value={pending} /></p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">awaiting an attempt</p>
         </div>
         <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
@@ -76,7 +77,7 @@ export function AssessmentsPage() {
             <RotateCcw className="h-3 w-3 text-[#9A7A45]" />
             Attempts
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">{summary.totalAttempts}</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]"><CountUp value={summary.totalAttempts} /></p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">saved in your history</p>
         </div>
         <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
@@ -85,7 +86,7 @@ export function AssessmentsPage() {
             Average score
           </div>
           <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">
-            {summary.averageScore > 0 ? `${summary.averageScore}%` : '—'}
+            <CountUp value={summary.averageScore > 0 ? `${summary.averageScore}%` : '—'} />
           </p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">best scores across chapters</p>
         </div>

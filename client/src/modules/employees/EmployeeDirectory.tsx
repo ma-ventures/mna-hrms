@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
@@ -560,28 +561,28 @@ export function EmployeeDirectory() {
             <span>Visible Headcount</span>
             <Users className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{employees.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={employees.length} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Departments</span>
             <Building2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{departments.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={departments.length} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Teams</span>
             <UserCheck className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{teams.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={teams.length} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Pending KYC Docs</span>
             <Shield className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{pendingKycCount}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={pendingKycCount} /></p>
         </div>
       </div>
 

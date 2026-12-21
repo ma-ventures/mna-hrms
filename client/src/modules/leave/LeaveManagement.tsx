@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
+  Clock3,
+  MinusCircle,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -13,6 +16,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth } from '../auth';
 import { employeesApi } from '../employees/employees.api';
@@ -82,6 +87,39 @@ function statusBadge(status: LeaveStatus) {
   return 'bg-amber-100 text-amber-800 border-amber-200';
 }
 
+/** Phones: "22 Dec" (the year only when it isn't this year). */
+function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
+  return d.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+}
+
+/** Phones: one approval step (Team Lead / HR) as a small icon + word. */
+function ApprovalStep({ label, decision, by }: { label: string; decision: ApprovalDecision | 'CANCELLED'; by?: string }) {
+  const tone =
+    decision === 'APPROVED'
+      ? 'text-emerald-700 dark:text-emerald-400'
+      : decision === 'REJECTED'
+        ? 'text-rose-700 dark:text-rose-400'
+        : decision === 'CANCELLED'
+          ? 'text-slate-400'
+          : 'text-amber-700 dark:text-amber-400';
+  const Icon = decision === 'APPROVED' ? CheckCircle2 : decision === 'REJECTED' ? XCircle : decision === 'CANCELLED' ? MinusCircle : Clock3;
+  const word = decision === 'CANCELLED' ? 'Not needed' : decision.charAt(0) + decision.slice(1).toLowerCase();
+  return (
+    <span className={`inline-flex items-center gap-1 min-w-0 ${tone}`} title={by ? `${label}: ${word} (${by})` : undefined}>
+      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <span className="text-slate-500 dark:text-slate-400 font-medium">{label}</span>
+      <span className="font-semibold truncate">{word}</span>
+    </span>
+  );
+}
+
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-IN', {
     day: '2-digit',
@@ -129,6 +167,8 @@ const MONTH_NAMES = [
 
 export function LeaveManagement() {
   const { user, hasPermission, employeeMode } = useAuth();
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [calendarItems, setCalendarItems] = useState<LeaveRequest[]>([]);
@@ -723,7 +763,7 @@ export function LeaveManagement() {
                 {loading ? (
                   <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
                 ) : (
-                  approvedLopDays
+                  <CountUp value={approvedLopDays} />
                 )}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
@@ -742,7 +782,7 @@ export function LeaveManagement() {
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
               ) : (
-                visibleRequests.filter((r) => r.status === 'PENDING').length
+                <CountUp value={visibleRequests.filter((r) => r.status === 'PENDING').length} />
               )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Awaiting TL / HR approval</p>
@@ -758,7 +798,7 @@ export function LeaveManagement() {
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
               ) : (
-                visibleRequests.filter((r) => r.status === 'APPROVED').length
+                <CountUp value={visibleRequests.filter((r) => r.status === 'APPROVED').length} />
               )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Synced to Attendance as LOP</p>
@@ -813,7 +853,7 @@ export function LeaveManagement() {
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${statusFilter === st
+                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${statusFilter === st
                     ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs border-slate-900'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
@@ -872,12 +912,123 @@ export function LeaveManagement() {
                     (req.status === 'APPROVED' &&
                       req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0]));
                 const meta = LEAVE_TYPE_META[req.leaveType];
+                const cancelledEarly =
+                  req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' && req.hrStatus === 'PENDING';
+                const sameDay = req.startDate.slice(0, 10) === req.endDate.slice(0, 10);
+                const busy = actionBusyId === req.id;
 
                 return (
+                  <div key={req.id} data-request-id={req.id}>
+                  {/* Phones: a compact card. */}
                   <div
-                    key={req.id}
-                    data-request-id={req.id}
-                    className={`p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                    className={`sm:hidden px-3.5 py-3 space-y-2.5 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <PersonPhoto
+                        name={req.user.name}
+                        sources={[idPhotos.get(req.userId), bioPhotos.get(req.userId)]}
+                        className="shrink-0 w-9 h-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 text-[11px]"
+                        initialsClassName="bg-[#072b53] text-white font-bold"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13.5px] font-bold text-slate-900 dark:text-white truncate">{req.user.name}</div>
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                          <span className="font-mono">{req.user.employeeId}</span>
+                          {req.user.team?.name ? ` · ${req.user.team.name}` : ''}
+                        </div>
+                      </div>
+                      <span className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(req.status)}`}>
+                        {req.status.charAt(0) + req.status.slice(1).toLowerCase()}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap text-[12px]">
+                      {req.totalDays <= 0 && req.leaveType === 'LOP' ? (
+                        <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md border bg-sky-50 border-sky-200 text-sky-700">
+                          No LOP (Holiday / Off)
+                        </span>
+                      ) : (
+                        <span className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md border ${meta.bg} ${meta.accent}`}>
+                          {meta.label}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-200">
+                        <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                        {sameDay
+                          ? formatShortDate(req.startDate)
+                          : `${formatShortDate(req.startDate)} – ${formatShortDate(req.endDate)}`}
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {req.totalDays} {req.totalDays === 1 ? 'day' : 'days'}
+                      </span>
+                    </div>
+
+                    {req.reason && (
+                      <p className="text-[12px] text-slate-600 dark:text-slate-300 border-l-2 border-slate-200 dark:border-slate-700 pl-2 line-clamp-2 break-words">
+                        {req.reason}
+                      </p>
+                    )}
+
+                    {cancelledEarly ? (
+                      <div className="text-[11px] font-medium text-slate-500">Cancelled before any approval.</div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5">
+                        <ApprovalStep
+                          label="TL"
+                          decision={req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus}
+                          by={req.teamLeadApprovedBy?.name}
+                        />
+                        <ChevronRight className="w-3 h-3 shrink-0 text-slate-300 dark:text-slate-600" />
+                        <ApprovalStep
+                          label="HR"
+                          decision={req.status === 'CANCELLED' && req.hrStatus === 'PENDING' ? 'CANCELLED' : req.hrStatus}
+                          by={req.hrApprovedBy?.name}
+                        />
+                      </div>
+                    )}
+
+                    {(showTeamLeadActions || showHrActions || showCancel) && (
+                      <div className="flex items-center gap-2">
+                        {(showTeamLeadActions || showHrActions) && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleStageDecision(req, showHrActions ? 'HR' : 'TEAM_LEAD', 'REJECTED')}
+                              className="flex-1 inline-flex items-center justify-center gap-1 h-8 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-xs font-semibold active:bg-rose-50 dark:active:bg-rose-950/40 disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleStageDecision(req, showHrActions ? 'HR' : 'TEAM_LEAD', 'APPROVED')}
+                              className="flex-1 inline-flex items-center justify-center gap-1 h-8 rounded-lg bg-emerald-600 text-white text-xs font-semibold shadow-xs active:bg-emerald-700 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {showHrActions ? 'HR Approve' : 'TL Approve'}
+                            </button>
+                          </>
+                        )}
+                        {showCancel && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleCancel(req.id)}
+                            className="flex-1 inline-flex items-center justify-center h-8 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold disabled:opacity-50"
+                          >
+                            Cancel request
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Tablets and up: the full row. */}
+                  <div
+                    className={`hidden sm:flex p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1004,6 +1155,7 @@ export function LeaveManagement() {
                         </button>
                       )}
                     </div>
+                  </div>
                   </div>
                 );
               })

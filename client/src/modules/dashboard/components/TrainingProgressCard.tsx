@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { CountUp } from '../../../components/ui/CountUp';
 import {
   ArrowRight,
   Award,
@@ -111,7 +112,7 @@ export function TrainingProgressCard() {
                 MCQs pending
               </span>
               <p className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
-                {summary.pendingAssessments}
+                <CountUp value={summary.pendingAssessments} />
               </p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
@@ -120,7 +121,7 @@ export function TrainingProgressCard() {
                 Avg. score
               </span>
               <p className="mt-1 text-lg font-extrabold text-slate-900 dark:text-white">
-                {summary.averageScore}%
+                <CountUp value={`${summary.averageScore}%`} />
               </p>
             </div>
           </div>
