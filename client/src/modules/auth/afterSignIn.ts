@@ -17,8 +17,10 @@ import type { User } from './types';
  * signed-in page has opened.
  */
 export function afterSignInPath(user: User): string {
-  if (startsInInduction(user)) return '/induction';
-  if (showsInductionCompletion(user)) return INDUCTION_COMPLETED_PATH;
+  // Signing in always opens the person's own view (Employee View is switched off),
+  // so only an employee starts in the induction; team leads and HR see it in Employee View.
+  if (startsInInduction(user, false)) return '/induction';
+  if (showsInductionCompletion(user, false)) return INDUCTION_COMPLETED_PATH;
   const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
   return returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/dashboard';
 }
