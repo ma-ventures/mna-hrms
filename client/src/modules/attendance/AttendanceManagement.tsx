@@ -1,4 +1,5 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { CountUp } from '../../components/ui/CountUp';
 import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
@@ -24,6 +25,7 @@ import { useAuth } from '../auth';
 import { attendanceApi, type LateRule } from './attendance.api';
 import type {
   AttendanceMasterRecord,
+  DayMissing,
   AttendanceRawLog,
   AttendanceRegularization,
   AttendanceStatus,
@@ -103,6 +105,7 @@ export function AttendanceManagement() {
   const [masterView, setMasterView] = useState<'day' | 'history'>('day');
   const [dayDate, setDayDate] = useState(istToday);
   const [dayRecords, setDayRecords] = useState<AttendanceMasterRecord[]>([]);
+  const [dayMissing, setDayMissing] = useState<DayMissing | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
 
   // Regularization Modal
@@ -204,11 +207,17 @@ export function AttendanceManagement() {
   const loadDay = useCallback(async () => {
     setDayLoading(true);
     try {
-      setDayRecords(
-        (await attendanceApi.getMaster({ startDate: dayDate, endDate: dayDate, ...(teamView ? { team: true } : {}) })) || [],
-      );
+      const scope = teamView ? { team: true } : {};
+      const [records, missing] = await Promise.all([
+        attendanceApi.getMaster({ startDate: dayDate, endDate: dayDate, ...scope }),
+        // Live list of people with no record yet; the day view still works without it.
+        attendanceApi.getMissing({ startDate: dayDate, ...scope }).catch(() => null),
+      ]);
+      setDayRecords(records || []);
+      setDayMissing(missing);
     } catch {
       setDayRecords([]);
+      setDayMissing(null);
     } finally {
       setDayLoading(false);
     }
@@ -437,28 +446,28 @@ export function AttendanceManagement() {
             <span>Present Days</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{stats.present}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.present} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Latecomer Flags</span>
             <AlertTriangle className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{stats.late}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.late} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>GPS Site Visits</span>
             <MapPin className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{stats.visits}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.visits} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Pending Regularizations</span>
             <ShieldAlert className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{stats.pendingReg}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.pendingReg} /></p>
         </div>
       </div>
 
@@ -532,6 +541,7 @@ export function AttendanceManagement() {
               date={dayDate}
               onDateChange={setDayDate}
               records={dayRecords}
+              missing={dayMissing}
               loading={dayLoading}
               canEdit={canEditRow}
               onEdit={canHrEdit ? setEditing : undefined}

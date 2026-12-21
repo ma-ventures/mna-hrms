@@ -107,7 +107,7 @@ export function useMyPhotos() {
 
 /**
  * Face next to a punch: the ID-card photo when one is set, else the biometric device photo,
- * else initials with "Image not updated" under them. The ring shows the day's state.
+ * else initials with a small "Image not updated" badge. The ring shows the day's state.
  */
 export function BiometricAvatar({
   name,
@@ -125,7 +125,7 @@ export function BiometricAvatar({
 }) {
   const ring = tone === 'in' ? 'ring-emerald-500/60' : tone === 'out' ? 'ring-sky-500/60' : 'ring-slate-300 dark:ring-slate-600';
   return (
-    <div className="shrink-0 w-14 flex justify-center">
+    <div className="shrink-0 flex justify-center">
       <PersonPhoto
         name={name}
         sources={[idPhotoUrl, photoUrl]}

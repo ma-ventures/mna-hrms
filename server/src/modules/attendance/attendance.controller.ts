@@ -104,6 +104,19 @@ export class AttendanceController {
   }
 
   @ApiBearerAuth('JWT-auth')
+  @Get('missing')
+  @ApiOperation({
+    summary:
+      'People with no attendance record for a day (startDate, default today), worked out live: on leave, WFH, week off, not in yet, or absent. Read-only; same scope as master.',
+  })
+  getMissingForDay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: QueryAttendanceDto,
+  ) {
+    return this.attendanceService.getMissingForDay(user, query);
+  }
+
+  @ApiBearerAuth('JWT-auth')
   @Get('site-visits')
   @ApiOperation({ summary: 'List field sales GPS site visits scoped by role' })
   getSiteVisits(

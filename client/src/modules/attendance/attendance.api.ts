@@ -6,6 +6,7 @@ import type {
   AttendanceStatus,
   BiometricAgentStatus,
   BiometricSyncSummary,
+  DayMissing,
   UnmappedBiometric,
   SiteVisitRecord,
 } from './types';
@@ -46,6 +47,9 @@ export const attendanceApi = {
       { userId },
     ),
 
+  /** People with no record for a day (on leave, WFH, week off, not in yet, absent): live, read-only. */
+  getMissing: (params: { startDate: string; team?: boolean }) =>
+    httpClient.get<DayMissing>('/attendance/missing', { params, noCache: true }),
   getMaster: (params?: {
     startDate?: string;
     endDate?: string;
