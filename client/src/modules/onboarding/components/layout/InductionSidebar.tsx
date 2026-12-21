@@ -358,26 +358,29 @@ export function InductionSidebar({
 
         {/* Employee */}
         <div className="shrink-0 border-t border-slate-100 p-3 dark:border-slate-800/80">
-          <div className="flex items-center gap-3 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800/60">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-[11px] font-black text-white ring-1 ring-slate-200 dark:ring-slate-700">
-              {getInitials(employee.fullName)}
+          {/* Same card as the HRMS sidebar (AppLayout): photo, name, job title, red logout. */}
+          <div className="sidebar-profile rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center gap-3">
+            <div title={employee.fullName} className="shrink-0">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-black shadow-2xs ring-1 ring-slate-200 dark:ring-slate-700 bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-white">
+                {getInitials(employee.fullName)}
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-bold text-slate-900 dark:text-white">
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] font-bold text-slate-900 dark:text-white truncate leading-tight">
                 {employee.fullName}
-              </p>
-              <p className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
                 {employee.designation}
-              </p>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => setLogoutOpen(true)}
-              title="Sign out"
-              aria-label="Sign out"
-              className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+              title="Logout"
+              aria-label="Logout"
+              className="p-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>

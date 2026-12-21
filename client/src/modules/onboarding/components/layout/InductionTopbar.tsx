@@ -121,14 +121,20 @@ export function InductionTopbar({
             {summary.completedChapters}/{summary.totalLearningChapters}
           </span>
 
+          {/* Same toggle as the HRMS topbar: amber sun in dark, slate moon in light.
+              Hex slate-600 is used because induction.css remaps text-slate-600. */}
           <button
             type="button"
             onClick={toggleTheme}
-            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-            aria-label="Toggle theme"
+            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-[#475569] dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shadow-2xs"
+            title={isDark ? 'Switch to Light Theme' : 'Switch to Dark Theme'}
+            aria-label="Toggle Theme"
           >
-            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {isDark ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-[#475569]" />
+            )}
           </button>
         </div>
       </div>
