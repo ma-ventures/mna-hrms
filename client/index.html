@@ -145,6 +145,25 @@
       </div>
       <div class="bokeh"></div>
     </div>
+    <script>
+      // When to show it (dropped here before anything is drawn otherwise):
+      //  - only when the app is opened, never on a reload in the same session;
+      //  - on a computer, only when nobody is signed in (it greets the login screen, not a
+      //    signed-in session). Phones show it on every app launch.
+      // ?splash-preview always shows it.
+      (function () {
+        try {
+          if (/[?&]splash-preview/.test(location.search)) return;
+          var computer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+          var signedIn = !!localStorage.getItem('mna_user');
+          if (sessionStorage.getItem('ma-splash-shown') || (computer && signedIn)) {
+            document.getElementById('app-splash').remove();
+          } else {
+            sessionStorage.setItem('ma-splash-shown', '1');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
