@@ -21,6 +21,7 @@ import { assertCanAssignRole, isPrivilegedRole } from '../../core/utils/role-ass
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { BiometricPhotosService } from '../../shared/storage/biometric-photos.service.js';
 import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -71,6 +72,7 @@ export class EmployeesService {
     private readonly mailService: MailService,
     private readonly notificationsService: NotificationsService,
     private readonly s3Storage: S3StorageService,
+    private readonly biometricPhotos: BiometricPhotosService,
   ) {}
 
   async getDirectoryMeta() {
@@ -89,6 +91,7 @@ export class EmployeesService {
    * Salary & KYC numbers are strictly masked unless SUPER_ADMIN, HR_ADMIN, or self.
    */
   async findAll(currentUser: AuthenticatedUser, query: QueryEmployeesDto) {
+    await this.biometricPhotos.ensureFresh();
     const scopeWhere = await this.buildDirectoryWhere(currentUser);
     const search = query.search?.trim();
 
@@ -173,6 +176,7 @@ export class EmployeesService {
     if (!employee) {
       throw new NotFoundException('Employee profile not found');
     }
+    await this.biometricPhotos.ensureFresh();
     return this.sanitizeEmployee(employee, currentUser);
   }
 
@@ -187,6 +191,7 @@ export class EmployeesService {
     }
 
     await this.assertCanViewEmployee(employee, currentUser);
+    await this.biometricPhotos.ensureFresh();
     return this.sanitizeEmployee(employee, currentUser);
   }
 
@@ -900,10 +905,13 @@ Mark Anthony Ventures`;
       currentUser.role === AppRole.SUPER_ADMIN ||
       currentUser.role === AppRole.HR_ADMIN ||
       emp.userId === currentUser.id;
+    // Signed S3 link to the biometric device photo (null when there is none).
+    const user = { ...emp.user, biometricPhotoUrl: this.biometricPhotos.urlFor(emp.user.employeeId) };
 
     if (canViewSensitive) {
       return {
         ...emp,
+        user,
         aadhaarNumber: emp.aadhaarNumber
           ? this.maskValue(emp.aadhaarNumber)
           : null,
@@ -912,6 +920,7 @@ Mark Anthony Ventures`;
 
     return {
       ...emp,
+      user,
       salary: null,
       bankAccountNumber: null,
       bankIfsc: null,

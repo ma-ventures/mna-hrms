@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pencil, Search, UserCheck, UserX } from 'lucide-react';
 import type { AttendanceMasterRecord, AttendanceStatus } from '../types';
 import { PunchMethodBadge } from './PunchMethodBadge';
-import { BiometricAvatar, biometricPhotoFor, punchTone, useIdCardPhotos } from './BiometricAvatar';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 
 const TZ = 'Asia/Kolkata';
 const PRESENT_STATUSES: AttendanceStatus[] = ['PRESENT', 'HALF_DAY', 'WFH'];
@@ -274,13 +274,14 @@ function Row({
   onEdit?: () => void;
 }) {
   const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   return (
     <div className="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
       <div className="min-w-0 flex items-center gap-2">
         <BiometricAvatar
           name={r.user?.name}
           idPhotoUrl={idPhotos.get(r.userId)}
-          photoUrl={biometricPhotoFor(r.user)}
+          photoUrl={bioPhotos.get(r.userId) ?? biometricPhotoFor(r.user)}
           tone={punchTone(r)}
         />
         <div className="min-w-0">
