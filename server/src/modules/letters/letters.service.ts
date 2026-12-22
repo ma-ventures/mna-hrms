@@ -672,7 +672,8 @@ export class LettersService {
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
-        actionType: 'OFFER_LETTER_EMAILED',
+        // OFFER_LETTER_EMAILED, EXPERIENCE_LETTER_EMAILED, RELIEVING_LETTER_EMAILED, ...
+        actionType: `${letter.letterType}_EMAILED`,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
         newValuePayload: {
