@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -112,6 +112,19 @@ export function OffboardingManagement() {
   const { refreshing, refresh } = useRefresh(() => loadOffboardings());
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<OffboardingStatus | 'ALL'>('ALL');
+  // Links from notifications: ?status=PENDING_APPROVAL opens that filter; a notification
+  // without one shows all. The sidebar leaves the filter as it is.
+  const [searchParams] = useSearchParams();
+  // Set (a new value per click) only when a notification opened this page (see openNotification).
+  const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
+  useEffect(() => {
+    const status = searchParams.get('status');
+    if (status === 'PENDING_APPROVAL' || status === 'IN_NOTICE' || status === 'COMPLETED' || status === 'WITHDRAWN') {
+      setStatusFilter(status);
+    } else if (fromNotification) {
+      setStatusFilter('ALL');
+    }
+  }, [searchParams, fromNotification]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Initiate Resignation / Offboarding Modal

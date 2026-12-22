@@ -347,7 +347,7 @@ Mark Anthony Ventures`,
         title: 'New Resignation Request',
         message: `${created.user.name} (${created.user.employeeId}) has submitted a resignation. Accept it to start the notice period.`,
         type: 'OFFBOARDING_RESIGNATION',
-        link: '/offboarding',
+        link: '/offboarding?status=PENDING_APPROVAL',
       });
     }
 

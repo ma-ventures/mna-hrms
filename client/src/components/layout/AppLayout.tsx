@@ -40,7 +40,7 @@ import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
 import { notifyInfo } from '../../services/toast';
-import { notificationView } from '../../services/notificationView';
+import { notificationLink, notificationView } from '../../services/notificationView';
 import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
@@ -274,7 +274,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
       const wantsEmployeeView = view === 'EMPLOYEE';
       if (wantsEmployeeView !== employeeMode) toggleEmployeeMode();
     }
-    navigate(n.link);
+    // The state makes every click a new navigation, even to the page and address already
+    // open, so the page applies the link's tab again (pages read it on each navigation).
+    navigate(notificationLink(n.type, n.link), { state: { fromNotification: Date.now() } });
   };
   const notifRef = useRef<HTMLDivElement>(null);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);

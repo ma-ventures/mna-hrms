@@ -760,7 +760,7 @@ export class LeaveService {
           ? `Your ${leave.leaveType} leave (${range}) was cancelled because the date is now a company holiday. No leave is needed.`
           : `Your ${leave.leaveType} leave (${range}) now counts as ${newTotal} day(s) instead of ${leave.totalDays}, because the company holiday list changed.`,
         type: 'LEAVE_UPDATED',
-        link: '/leave',
+        link: `/leave?request=${leave.id}`,
       });
     }
   }
@@ -1145,7 +1145,7 @@ export class LeaveService {
           title: 'Company Holiday Announced',
           message: `${body.title.trim()} has been marked as a company holiday ${dateText}.`,
           type: 'HOLIDAY_ANNOUNCED',
-          link: '/leave',
+          link: '/leave?tab=calendar',
         }),
       ),
     );
@@ -1177,7 +1177,7 @@ export class LeaveService {
           title: 'Company Holiday Removed',
           message: `${deleted.title} on ${dateText} is no longer a company holiday. It is a working day now.`,
           type: 'HOLIDAY_REMOVED',
-          link: '/leave',
+          link: '/leave?tab=calendar',
         }),
       ),
     );
