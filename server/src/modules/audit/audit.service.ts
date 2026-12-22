@@ -7,6 +7,7 @@ import {
   isRoutineAction,
   moduleOf,
   moduleWhere,
+  type AuditModule,
 } from './audit-catalog.js';
 import {
   AUDIT_DEFAULT_PAGE_SIZE,
@@ -70,7 +71,9 @@ export function buildAuditWhere(query: QueryAuditLogsDto): Prisma.SystemAuditLog
   const and: Prisma.SystemAuditLogWhereInput[] = [];
 
   if (query.module) and.push(moduleWhere(query.module));
-  if (!query.includeRoutine) and.push(excludeRoutineWhere());
+  if (query.action) and.push({ actionType: query.action });
+  // A module's own section shows everything in it; only "All" hides routine noise.
+  if (!query.module && !query.action && !query.includeRoutine) and.push(excludeRoutineWhere());
 
   if (query.from || query.to) {
     and.push({
@@ -117,6 +120,26 @@ export class AuditService {
     });
   }
 
+  /**
+   * Many entries at once (e.g. punches from a biometric upload). `at` stamps an
+   * entry with when it happened, when that's earlier than now.
+   */
+  async logMany(inputs: (CreateAuditLogInput & { at?: Date })[]) {
+    if (!inputs.length) return { count: 0 };
+    return this.prisma.systemAuditLog.createMany({
+      data: inputs.map((input) => ({
+        actorUserId: input.actorUserId,
+        targetUserId: input.targetUserId,
+        actionType: input.actionType,
+        ipAddress: input.ipAddress,
+        userAgent: input.userAgent,
+        oldValuePayload: input.oldValuePayload,
+        newValuePayload: input.newValuePayload,
+        ...(input.at ? { createdAt: input.at } : {}),
+      })),
+    });
+  }
+
   async findLogs(query: QueryAuditLogsDto) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? AUDIT_DEFAULT_PAGE_SIZE;
@@ -135,6 +158,17 @@ export class AuditService {
     ]);
 
     return { items: rows.map((row) => this.present(row)), total, page, pageSize };
+  }
+
+  /** The distinct actions recorded, optionally in one module (for the action filter). */
+  async listActions(module?: AuditModule) {
+    const rows = await this.prisma.systemAuditLog.findMany({
+      where: module ? moduleWhere(module) : {},
+      distinct: ['actionType'],
+      select: { actionType: true },
+      orderBy: { actionType: 'asc' },
+    });
+    return rows.map((r) => r.actionType);
   }
 
   async findLogById(id: string) {

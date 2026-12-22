@@ -16,6 +16,7 @@ export const AUDIT_MODULES = [
   'AUTH',
   'ACCESS',
   'EMPLOYEES',
+  'PUNCHES',
   'ATTENDANCE',
   'LEAVE',
   'PAYROLL',
@@ -46,6 +47,8 @@ const MODULE_MATCHERS: Record<Exclude<AuditModule, 'OTHER'>, ActionMatcher> = {
       'PHYSICAL_ID_CARD_',
     ],
   },
+  // Biometric / site punches (PUNCH_IN, PUNCH_OUT, SITE_PUNCH_IN, SITE_PUNCH_OUT).
+  PUNCHES: { prefixes: ['PUNCH_', 'SITE_PUNCH_'] },
   ATTENDANCE: { prefixes: ['ATTENDANCE_'] },
   LEAVE: { prefixes: ['LEAVE_', 'HOLIDAY_'] },
   PAYROLL: { prefixes: ['PAYROLL_', 'PAYSLIP_'] },
@@ -65,7 +68,10 @@ const MODULE_MATCHERS: Record<Exclude<AuditModule, 'OTHER'>, ActionMatcher> = {
   SYSTEM: { exact: ['INTERNSHIP_COMPLETED_NOTIFIED'], prefixes: ['NOTIFICATIONS_'] },
 };
 
-/** High-volume, low-value events. Hidden on the audit screen unless asked for. */
+/**
+ * High-volume, low-value events. Left out of the "All" view unless asked for;
+ * a module's own section always shows them.
+ */
 const ROUTINE_ACTIONS: ActionMatcher = {
   exact: [
     'LOGIN',
@@ -74,7 +80,7 @@ const ROUTINE_ACTIONS: ActionMatcher = {
     'OFFBOARDING_LAST_DAY_NOTIFIED',
     'INTERNSHIP_COMPLETED_NOTIFIED',
   ],
-  prefixes: ['ID_CARD_', 'DIGITAL_ID_CARD_', 'PHYSICAL_ID_CARD_'],
+  prefixes: ['ID_CARD_', 'DIGITAL_ID_CARD_', 'PHYSICAL_ID_CARD_', 'PUNCH_', 'SITE_PUNCH_'],
 };
 
 /**

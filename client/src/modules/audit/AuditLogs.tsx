@@ -21,16 +21,29 @@ const SEARCH_DEBOUNCE_MS = 350;
 const ALL_MODULES = 'ALL';
 const COLUMN_COUNT = 6;
 
-const MODULE_OPTIONS: SelectOption[] = [
-  { value: ALL_MODULES, label: 'All modules' },
-  ...(Object.entries(MODULE_LABELS) as [AuditModule, string][]).map(([value, label]) => ({
-    value,
-    label,
-  })),
+/** Section tabs, most-used first. */
+const TABS: (AuditModule | typeof ALL_MODULES)[] = [
+  ALL_MODULES,
+  'PUNCHES',
+  'ATTENDANCE',
+  'LEAVE',
+  'PAYROLL',
+  'EMPLOYEES',
+  'AUTH',
+  'ACCESS',
+  'RECRUITMENT',
+  'LETTERS',
+  'OFFBOARDING',
+  'ASSETS',
+  'SETTINGS',
+  'SYSTEM',
+  'OTHER',
 ];
+const ALL_ACTIONS = '';
 
 interface Filters {
   module: AuditModule | typeof ALL_MODULES;
+  action: string;
   search: string;
   fromDay: string;
   toDay: string;
@@ -39,6 +52,7 @@ interface Filters {
 
 const DEFAULT_FILTERS: Filters = {
   module: ALL_MODULES,
+  action: ALL_ACTIONS,
   search: '',
   fromDay: '',
   toDay: '',
@@ -59,6 +73,32 @@ export function AuditLogs() {
   const [selected, setSelected] = useState<AuditLogItem | null>(null);
   // Only the newest request may update the table; slower, older ones are ignored.
   const latestRequest = useRef(0);
+  // Actions recorded in the current section, for the Action filter.
+  const [actions, setActions] = useState<string[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    setActions([]);
+    auditApi
+      .listActions(filters.module === ALL_MODULES ? undefined : filters.module)
+      .then((list) => live && setActions(list))
+      .catch(() => live && setActions([]));
+    return () => {
+      live = false;
+    };
+  }, [filters.module]);
+
+  const actionOptions: SelectOption[] = [
+    { value: ALL_ACTIONS, label: 'All actions' },
+    ...actions
+      .map((a) => ({ value: a, label: actionLabel(a) }))
+      .sort((x, y) => x.label.localeCompare(y.label)),
+  ];
+
+  const sectionOptions: SelectOption[] = TABS.map((tab) => ({
+    value: tab,
+    label: tab === ALL_MODULES ? 'All sections' : MODULE_LABELS[tab],
+  }));
 
   const updateFilters = (patch: Partial<Filters>) => {
     setFilters((current) => ({ ...current, ...patch }));
@@ -84,6 +124,7 @@ export function AuditLogs() {
         page,
         pageSize: PAGE_SIZE,
         module: filters.module === ALL_MODULES ? undefined : filters.module,
+        action: filters.action || undefined,
         search: filters.search || undefined,
         from: dayBoundaryIso(filters.fromDay, 'start'),
         to: dayBoundaryIso(filters.toDay, 'end'),
@@ -92,7 +133,13 @@ export function AuditLogs() {
       if (requestId === latestRequest.current) setData(result);
     } catch (err) {
       if (requestId === latestRequest.current) {
-        setError(err instanceof Error ? err.message : 'Could not load audit logs.');
+        const message = err instanceof Error ? err.message : '';
+        // A server from before the Punches section rejects it: say so plainly.
+        setError(
+          filters.module === 'PUNCHES' && /module must be one of/i.test(message)
+            ? 'Punch logs need the latest server update, which hasn’t been deployed yet.'
+            : message || 'Could not load audit logs.',
+        );
       }
     } finally {
       if (requestId === latestRequest.current) setLoading(false);
@@ -107,15 +154,21 @@ export function AuditLogs() {
 
   const filtersActive =
     searchInput !== '' ||
-    filters.module !== ALL_MODULES ||
+    filters.action !== ALL_ACTIONS ||
     filters.fromDay !== '' ||
     filters.toDay !== '' ||
     filters.includeRoutine;
 
+  // Clears the filters but stays in the current section.
   const clearFilters = () => {
     setSearchInput('');
-    setFilters(DEFAULT_FILTERS);
+    setFilters((current) => ({ ...DEFAULT_FILTERS, module: current.module }));
     setPage(1);
+  };
+
+  const openSection = (module: Filters['module']) => {
+    if (module === filters.module) return;
+    updateFilters({ module, action: ALL_ACTIONS });
   };
 
   const items = data?.items ?? [];
@@ -149,6 +202,33 @@ export function AuditLogs() {
       </div>
 
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        {/* Sections */}
+        <div
+          role="tablist"
+          aria-label="Log sections"
+          className="hidden sm:flex gap-1.5 overflow-x-auto px-4 pt-3 pb-2.5 border-b border-slate-200/80 dark:border-slate-800"
+        >
+          {TABS.map((tab) => {
+            const active = filters.module === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => openSection(tab)}
+                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#072b53] text-white shadow-sm dark:bg-sky-500/90'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                }`}
+              >
+                {tab === ALL_MODULES ? 'All' : MODULE_LABELS[tab]}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800">
           <label className="col-span-2 sm:flex-1 min-w-0 sm:min-w-[14rem] space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
@@ -167,14 +247,26 @@ export function AuditLogs() {
             </span>
           </label>
 
-          <div className="col-span-2 sm:w-52 space-y-1">
+          {/* Phones: the sections tab row doesn't fit, so it becomes a dropdown. */}
+          <div className="sm:hidden min-w-0 space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-              Module
+              Section
             </span>
             <SelectDropdown
-              options={MODULE_OPTIONS}
+              options={sectionOptions}
               value={filters.module}
-              onChange={(value) => updateFilters({ module: value as Filters['module'] })}
+              onChange={(value) => openSection(value as Filters['module'])}
+            />
+          </div>
+
+          <div className="min-w-0 sm:w-52 space-y-1">
+            <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              Action
+            </span>
+            <SelectDropdown
+              options={actionOptions}
+              value={filters.action}
+              onChange={(value) => updateFilters({ action: value })}
             />
           </div>
 
@@ -204,15 +296,18 @@ export function AuditLogs() {
             />
           </label>
 
-          <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 py-1 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={filters.includeRoutine}
-              onChange={(e) => updateFilters({ includeRoutine: e.target.checked })}
-              className="h-4 w-4 rounded border-slate-300 accent-[#072b53]"
-            />
-            Show sign-ins and automatic events
-          </label>
+          {/* A section shows everything in it; only "All" leaves out the high-volume events. */}
+          {filters.module === ALL_MODULES && !filters.action && (
+            <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 py-1 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={filters.includeRoutine}
+                onChange={(e) => updateFilters({ includeRoutine: e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300 accent-[#072b53]"
+              />
+              Include punches, sign-ins and automatic events
+            </label>
+          )}
 
           {filtersActive && (
             <button

@@ -203,6 +203,15 @@ html, body {
   max-height: 480px;
 }
 
+/* Desktop pages that fit the screen and scroll inside (the Interview Tracker):
+   screen minus the top bar and the page padding (lg:p-8 = 2rem x 2). The page
+   wrappers grow with the content, so a fixed-height page sizes itself here. */
+@media (min-width: 1024px) {
+  .page-fit-lg {
+    height: calc(100dvh - clamp(52px, 8vh, 64px) - 4rem);
+  }
+}
+
 /* One screen tall, nothing scrolls: only where there is room for it (a large
    monitor, or a 1080p screen at 100%). On smaller screens (1080p at 125% or 150%)
    the cards keep their natural size and the page scrolls instead of being cut. */
@@ -587,6 +596,22 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 }
 .animate-modal-in {
   animation: modalIn 0.24s cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+/* Closing: the same movement in reverse, a little quicker. */
+@keyframes overlayOut {
+  to { opacity: 0; }
+}
+@keyframes modalOut {
+  to { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+.animate-overlay-out {
+  animation: overlayOut 0.16s ease-in both;
+}
+.animate-modal-out {
+  animation: modalOut 0.16s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-overlay-in, .animate-modal-in, .animate-overlay-out, .animate-modal-out { animation-duration: 1ms; }
 }
 
 /* ---------- Portal tour ---------- */
@@ -976,6 +1001,21 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 
 /* Phone pop-ups (components/layout/AppToasts.tsx): system-notification style cards that drop in
    from the top below the status bar, instead of react-toastify's full-width square bar. */
+/* Desktop: the pop-up itself is unchanged (stock look, as documented); only a dark shadow is
+   added behind it so it stands out from the page underneath. */
+.Toastify__toast-container.desktop-toasts .Toastify__toast {
+  box-shadow:
+    0 1px 3px rgb(15 23 42 / 0.22),
+    0 10px 22px -6px rgb(15 23 42 / 0.45),
+    0 22px 48px -10px rgb(15 23 42 / 0.4),
+    0 36px 70px -18px rgb(7 43 83 / 0.65);
+}
+.dark .Toastify__toast-container.desktop-toasts .Toastify__toast {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.3),
+    0 10px 22px -8px rgb(0 0 0 / 0.6),
+    0 28px 50px -18px rgb(0 0 0 / 0.8);
+}
 .Toastify__toast-container.phone-toasts {
   width: auto;
   left: 0.5rem;
@@ -1262,4 +1302,92 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 }
 .kpi-reveal--in :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x) {
   animation-delay: calc(var(--reveal-delay, 0ms) + 120ms);
+}
+
+/* ---------- Login: the Mark Anthony Ventures logo builds itself on load ---------- */
+/* Pieces are marked with data-part in BrandLogo; held hidden until the launch screen has gone. */
+.brand-intro-wait [data-part] { opacity: 0; }
+.brand-intro [data-part='crest'] { animation: brandCrestGlow 2.6s 0.3s ease-in-out both; }
+/* A soft round gold halo behind the MA, on the same timing as the glow. */
+.brand-intro [data-part='crest']::before {
+  content: '';
+  position: absolute;
+  inset: -80%;
+  z-index: -1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(251, 191, 36, 0.2) 0%, rgba(251, 191, 36, 0.15) 30%, rgba(251, 191, 36, 0.06) 55%, rgba(251, 191, 36, 0) 72%);
+  filter: blur(10px);
+  pointer-events: none;
+  animation: brandHalo 2.6s 0.3s ease-in-out both;
+}
+@keyframes brandHalo {
+  0%, 15% { opacity: 0; transform: scale(0.6); }
+  30%, 65% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+/* The M and the A start apart and glide together, meeting at about 0.8 s; the gold glow then holds for about a second. */
+.brand-intro [data-part='crest-m'] { animation: brandLetterM 0.8s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.brand-intro [data-part='crest-a'] { animation: brandLetterA 0.8s 0.06s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.brand-intro [data-part='name'] { animation: brandSlideIn 0.6s 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.brand-intro [data-part='rule'] { animation: brandRuleIn 0.5s 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: center; }
+.brand-intro [data-part='product'] { animation: brandSlideIn 0.6s 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.brand-intro [data-part='date'] { animation: brandFadeIn 0.6s 1s ease-out both; }
+@keyframes brandLetterM {
+  from { opacity: 0; transform: translateX(-26px) rotate(-6deg); filter: blur(3px); }
+  40% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes brandLetterA {
+  from { opacity: 0; transform: translateX(26px) translateY(6px) rotate(6deg); filter: blur(3px); }
+  40% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+/* A slow gold glow that swells as the letters lock together, then fades. */
+@keyframes brandCrestGlow {
+  0%, 15% { filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0)); }
+  30%, 65% { filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.75)); }
+  100% { filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0)); }
+}
+@keyframes brandSlideIn {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes brandRuleIn {
+  from { opacity: 0; transform: scaleY(0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes brandFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-intro [data-part], .brand-intro [data-part='crest']::before { animation: none; }
+  .brand-intro [data-part='crest']::before { opacity: 0; }
+}
+
+/* ---------- Login (phones): the white sheet slides up softly over the navy header ---------- */
+@media (max-width: 1023px) {
+  .login-sheet-wait { opacity: 0; transform: translateY(16px); }
+  .login-sheet-in { animation: loginSheetUp 0.6s 0.05s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+@keyframes loginSheetUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-sheet-in { animation: none; }
+}
+
+/* ---------- Floating labels that type in softly (FloatingInput typeLabel) ---------- */
+.type-label-char { display: inline-block; }
+.type-label-wait .type-label-char { opacity: 0; }
+.type-label-on .type-label-char {
+  animation: typeLetterIn 0.25s ease-out both;
+}
+@keyframes typeLetterIn {
+  from { opacity: 0; filter: blur(3px); transform: translateY(2px); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .type-label-on .type-label-char { animation: none; }
 }

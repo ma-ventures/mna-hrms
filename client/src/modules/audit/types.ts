@@ -4,6 +4,7 @@ export type AuditModule =
   | 'AUTH'
   | 'ACCESS'
   | 'EMPLOYEES'
+  | 'PUNCHES'
   | 'ATTENDANCE'
   | 'LEAVE'
   | 'PAYROLL'
@@ -55,6 +56,8 @@ export interface AuditLogQuery {
   page: number;
   pageSize: number;
   module?: AuditModule;
+  /** One action, e.g. PUNCH_IN. */
+  action?: string;
   search?: string;
   /** ISO 8601 timestamps. */
   from?: string;

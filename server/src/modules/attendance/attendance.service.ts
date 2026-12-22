@@ -33,7 +33,15 @@ import type { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import type { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
 import type { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
 import type { SitePunchDto } from './dto/site-punch.dto.js';
-import { type BiometricDay, buildDayRecord } from './agent/biometric-ingest.js';
+import {
+  type BiometricDay,
+  PUNCH_IN_ACTION,
+  PUNCH_OUT_ACTION,
+  buildDayRecord,
+  devicePunchAudits,
+  istToday,
+  punchAuditKey,
+} from './agent/biometric-ingest.js';
 import { isSalesStaff, latePolicies, latePolicyFor } from './late-policy.js';
 import type { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
 import {
@@ -208,6 +216,19 @@ export class AttendanceService {
     });
 
     await this.reconcileUserDay(user.id, this.toUtcDay(punchTime));
+    await this.auditService
+      .log({
+        actorUserId: user.id,
+        targetUserId: user.id,
+        actionType: dto.direction === PunchDirection.IN ? PUNCH_IN_ACTION : PUNCH_OUT_ACTION,
+        ipAddress: dto.deviceIp ?? meta.ipAddress,
+        newValuePayload: {
+          time: punchTime.toISOString(),
+          source: 'Face scan device',
+          ...(dto.faceConfidence !== undefined ? { faceConfidence: dto.faceConfidence } : {}),
+        },
+      })
+      .catch((err) => this.logger.warn(`Could not record punch in the audit log: ${err instanceof Error ? err.message : err}`));
     return rawLog;
   }
 
@@ -312,6 +333,21 @@ export class AttendanceService {
     });
 
     await this.reconcileUserDay(currentUser.id, this.toUtcDay(now));
+    await this.auditService
+      .log({
+        actorUserId: currentUser.id,
+        targetUserId: currentUser.id,
+        actionType: dto.direction === PunchDirection.IN ? 'SITE_PUNCH_IN' : 'SITE_PUNCH_OUT',
+        newValuePayload: {
+          time: now.toISOString(),
+          source: 'Site visit (GPS)',
+          project: dto.projectName,
+          distanceFromSiteMeters: Math.round(distanceMeters),
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+        },
+      })
+      .catch((err) => this.logger.warn(`Could not record site punch in the audit log: ${err instanceof Error ? err.message : err}`));
     return result;
   }
 
@@ -843,6 +879,26 @@ export class AttendanceService {
    * LOP and WFH rows are never changed. A full day's hours (including HR's full-day credit
    * with no times) stays present. Returns how many rows changed.
    */
+  /**
+   * Settles the last 7 finished days (short day -> half day, no punch out -> half day).
+   * A day is uploaded as PRESENT while it's still in progress; this used to wait for the
+   * 00:05 job alone, so wherever scheduled jobs are off the days never settled. Running
+   * it on every upload too (every 15 min from the node) settles them regardless.
+   * Idempotent: rows already settled are left alone. Never fails the upload.
+   */
+  private async finalizeRecentDays() {
+    try {
+      const today = todayInAppTimezone();
+      for (let back = 1; back <= 7; back++) {
+        const day = new Date(today);
+        day.setUTCDate(day.getUTCDate() - back);
+        await this.finalizeDeviceSyncedDay(day);
+      }
+    } catch (err) {
+      this.logger.warn(`Could not settle recent attendance days: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
   async finalizeDeviceSyncedDay(day: Date): Promise<number> {
     if (day >= todayInAppTimezone()) return 0;
     const rows = await this.prisma.attendanceMaster.findMany({
@@ -1266,6 +1322,7 @@ export class AttendanceService {
     await this.holdUnmappedDays(res.unmatchedDays);
     // Numbers HR mapped (or employees added) since the last upload pick up their held days.
     await this.applyHeldBiometricDays();
+    await this.finalizeRecentDays();
     return {
       upserted: res.upserted,
       unmatchedEnrollNos: res.unmatchedEnrollNos,
@@ -1351,6 +1408,7 @@ export class AttendanceService {
     const writes: Prisma.PrismaPromise<unknown>[] = [];
     // Who punched today, so the node's console can name them (past days stay anonymous).
     const people: BiometricPerson[] = [];
+    const matchedDays: { userId: string; day: BiometricDay }[] = [];
     for (const day of days) {
       const userId = byCode.get(day.enroll.replace(/^0+/, ''));
       if (!userId) {
@@ -1358,6 +1416,7 @@ export class AttendanceService {
         unmatchedDays.push(day);
         continue;
       }
+      matchedDays.push({ userId, day });
       const rec = buildDayRecord(day, cutoffByUser.get(userId)!);
       const approved = combineApproved(regsByDay.get(`${userId}|${day.date}`) ?? []);
       let values;
@@ -1419,12 +1478,46 @@ export class AttendanceService {
       await this.prisma.$transaction(writes, { timeout: biometricBatchTimeoutMs(writes.length), maxWait: 10_000 });
     }
     await this.clearLateFlagsForOnTimePunches(today, cutoffByUser);
+    await this.auditDevicePunches(matchedDays);
     return {
       upserted: writes.length,
       unmatchedEnrollNos: [...unmatched].sort((a, b) => Number(a) - Number(b)),
       unmatchedDays,
       people,
     };
+  }
+
+  /**
+   * Records each new device punch (yesterday and today) in the audit log, stamped
+   * with the punch time. Never fails the upload: the attendance is already saved.
+   */
+  private async auditDevicePunches(matchedDays: { userId: string; day: BiometricDay }[]) {
+    try {
+      const yesterday = istToday(new Date(Date.now() - 24 * 60 * 60_000));
+      const recent = matchedDays.filter((m) => m.day.date >= yesterday);
+      if (!recent.length) return;
+      const logged = await this.prisma.systemAuditLog.findMany({
+        where: {
+          actionType: { in: [PUNCH_IN_ACTION, PUNCH_OUT_ACTION] },
+          targetUserId: { in: [...new Set(recent.map((m) => m.userId))] },
+          createdAt: { gte: new Date(`${yesterday}T00:00:00+05:30`) },
+        },
+        select: { targetUserId: true, createdAt: true },
+      });
+      const already = new Set(logged.map((l) => punchAuditKey(l.targetUserId!, l.createdAt)));
+      const entries = devicePunchAudits(recent, already, yesterday);
+      await this.auditService.logMany(
+        entries.map((e) => ({
+          actorUserId: e.userId,
+          targetUserId: e.userId,
+          actionType: e.actionType,
+          newValuePayload: e.details,
+          at: e.at,
+        })),
+      );
+    } catch (err) {
+      this.logger.warn(`Could not record punches in the audit log: ${err instanceof Error ? err.message : err}`);
+    }
   }
 
   /**

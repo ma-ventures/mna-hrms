@@ -1,3 +1,5 @@
+import { toast } from 'react-toastify';
+import { NotifySoundToggle } from './NotifySoundToggle';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -252,6 +254,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (notifOpen) {
       setNotifMounted(true);
+      // The panel lists them anyway; pop-ups now sit just under the header and would cover it.
+      toast.dismiss();
       return;
     }
     const t = window.setTimeout(() => setNotifMounted(false), NOTIF_PANEL_CLOSE_MS);
@@ -403,15 +407,15 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
         <div
           onClick={collapsed ? () => setCollapsed(false) : undefined}
-          className={`app-topbar-h px-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3 shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
+          className={`app-topbar-h px-3.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
             }`}
           title={collapsed ? 'Click to expand sidebar' : undefined}
         >
-          <BrandLogo size="md" collapsed={collapsed} showSubtitle={true} />
+          <BrandLogo size={collapsed ? 'md' : 'sm'} collapsed={collapsed} showSubtitle={true} />
           {!collapsed && (
             <button
               onClick={() => setCollapsed(true)}
-              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="hidden lg:inline-flex shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               title="Collapse Sidebar"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -717,6 +721,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                         {unreadCount} unread
                       </p>
                     </div>
+                    <div className="flex items-center gap-2">
+                    <NotifySoundToggle />
                     {unreadCount > 0 && (
                       <button
                         type="button"
@@ -730,6 +736,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                         Mark all read
                       </button>
                     )}
+                    </div>
                   </div>
 
                   <div className="notif-list max-h-[62dvh] sm:max-h-80 overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-slate-800">
@@ -802,8 +809,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               each frame, so React does not re-render while it moves) and blurs it
               while the refresh runs. Nothing is applied at rest, so position: fixed
               popups inside pages keep using the screen. */}
+          {/* min-h-full, not h-full: a long page makes these grow, so the main area's
+              bottom padding comes after the last card instead of under it. */}
           <div
-            className="h-full transition-[filter,opacity] duration-300 ease-out"
+            className="min-h-full transition-[filter,opacity] duration-300 ease-out"
             style={
               pullPhase !== 'idle'
                 ? {
@@ -817,8 +826,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
           >
             {/* The enter animation runs on page changes only; a refresh remounts
                 the inner div without replaying it. */}
-            <div key={location.pathname} className="animate-page-enter h-full">
-              <div key={refreshKey} className="h-full">
+            <div key={location.pathname} className="animate-page-enter min-h-full">
+              <div key={refreshKey} className="min-h-full">
                 {children}
               </div>
             </div>
