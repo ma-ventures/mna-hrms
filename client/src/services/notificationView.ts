@@ -50,3 +50,16 @@ export function notificationView(type: string | undefined | null): NotificationV
   if (WORK_TYPES.has(type) || type.startsWith('RECRUITMENT_')) return 'OWN_ROLE';
   return null;
 }
+
+/**
+ * Where a notification opens. Notifications saved before their links named a tab
+ * still carry a bare page link; send those to the tab they are about.
+ */
+export function notificationLink(type: string | undefined | null, link: string): string {
+  if (!type) return link;
+  if (link === '/recruitment' && type.startsWith('RECRUITMENT_')) return '/recruitment?tab=candidates';
+  if (link === '/leave' && type.startsWith('HOLIDAY_')) return '/leave?tab=calendar';
+  if (link === '/leave' && type.startsWith('LEAVE_')) return '/leave?tab=requests';
+  if (link === '/offboarding' && type === 'OFFBOARDING_RESIGNATION') return '/offboarding?status=PENDING_APPROVAL';
+  return link;
+}

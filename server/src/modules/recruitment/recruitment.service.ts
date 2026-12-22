@@ -587,7 +587,7 @@ export class RecruitmentService {
           title: 'New Walk-In Candidate Registered',
           message: `${created.fullName} scanned the Walk-In QR form for ${created.appliedRole} (${created.department}). Ready for HR verification & Team Lead assignment.`,
           type: 'RECRUITMENT_WALKIN',
-          link: '/recruitment',
+          link: '/recruitment?tab=candidates',
         },
       );
       if (process.env.HR_WHATSAPP_PHONE) {
@@ -739,7 +739,7 @@ export class RecruitmentService {
           title: 'Candidate Ready for HR Round',
           message: `${updated.fullName} (${updated.appliedRole}) has been verified by ${actor.name || 'HR'} and moved to HR Round.`,
           type: 'RECRUITMENT_HR',
-          link: '/recruitment',
+          link: '/recruitment?tab=candidates',
         },
       );
       if (updated.teamLeaderId) {
@@ -747,7 +747,7 @@ export class RecruitmentService {
           title: 'Candidate Assigned to You (HR Round)',
           message: `${updated.fullName} (${updated.appliedRole}) has been assigned to you and moved to HR Round.`,
           type: 'RECRUITMENT_HR',
-          link: '/recruitment',
+          link: '/recruitment?tab=candidates',
         });
       }
     }
@@ -926,7 +926,7 @@ export class RecruitmentService {
             title: 'Candidate Cleared HR Round — MR Round Ready',
             message: `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) passed HR Round (${dto.interviewerName}, ${dto.rating}/5). Moved to MR Round.`,
             type: 'RECRUITMENT_MR_PENDING',
-            link: '/recruitment',
+            link: '/recruitment?tab=candidates',
           },
         );
 
@@ -935,14 +935,14 @@ export class RecruitmentService {
             title: 'MR Round Ready — Assigned Candidate Cleared HR',
             message: `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) passed HR Round (${dto.interviewerName}, ${dto.rating}/5). Please conduct & evaluate the MR Round.`,
             type: 'RECRUITMENT_MR_PENDING',
-            link: '/recruitment',
+            link: '/recruitment?tab=candidates',
           });
         } else {
           await this.notificationsService.notifyRoles([Role.TEAM_LEADER], {
             title: 'MR Round Ready — Candidate Cleared HR',
             message: `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) passed HR Round (${dto.interviewerName}, ${dto.rating}/5). Ready for MR Round evaluation.`,
             type: 'RECRUITMENT_MR_PENDING',
-            link: '/recruitment',
+            link: '/recruitment?tab=candidates',
           });
         }
       } else {
@@ -952,7 +952,7 @@ export class RecruitmentService {
             title: 'Candidate Rejected in HR Round',
             message: `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) was rejected in HR Round by ${dto.interviewerName}. Reason: ${dto.rejectionReason}`,
             type: 'RECRUITMENT_HR_REJECTED',
-            link: '/recruitment',
+            link: '/recruitment?tab=candidates',
           },
         );
         if (updatedCandidate.teamLeaderId) {
@@ -960,7 +960,7 @@ export class RecruitmentService {
             title: 'Assigned Candidate Rejected (HR Round)',
             message: `${updatedCandidate.fullName} was rejected in HR Round.`,
             type: 'RECRUITMENT_HR_REJECTED',
-            link: '/recruitment',
+            link: '/recruitment?tab=candidates',
           });
         }
       }
@@ -976,7 +976,7 @@ export class RecruitmentService {
             ? `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) has been SELECTED in MR Round by ${dto.interviewerName}. Ready for Official Offer Letter.`
             : `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) was REJECTED in MR Round by ${dto.interviewerName}. Reason: ${dto.rejectionReason}`,
           type: isSelected ? 'RECRUITMENT_SELECTED' : 'RECRUITMENT_MR_REJECTED',
-          link: '/recruitment',
+          link: '/recruitment?tab=candidates',
         },
       );
       if (updatedCandidate.teamLeaderId) {
@@ -984,7 +984,7 @@ export class RecruitmentService {
           title: `MR Round ${decisionLabel}: ${updatedCandidate.fullName}`,
           message: `${updatedCandidate.fullName} (${updatedCandidate.appliedRole}) was ${decisionLabel} in MR Round by ${dto.interviewerName}.`,
           type: isSelected ? 'RECRUITMENT_SELECTED' : 'RECRUITMENT_MR_REJECTED',
-          link: '/recruitment',
+          link: '/recruitment?tab=candidates',
         });
       }
     }

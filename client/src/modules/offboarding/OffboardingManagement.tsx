@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -112,6 +112,19 @@ export function OffboardingManagement() {
   const { refreshing, refresh } = useRefresh(() => loadOffboardings());
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<OffboardingStatus | 'ALL'>('ALL');
+  // Links from notifications: ?status=PENDING_APPROVAL opens that filter; a notification
+  // without one shows all. The sidebar leaves the filter as it is.
+  const [searchParams] = useSearchParams();
+  // Set (a new value per click) only when a notification opened this page (see openNotification).
+  const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
+  useEffect(() => {
+    const status = searchParams.get('status');
+    if (status === 'PENDING_APPROVAL' || status === 'IN_NOTICE' || status === 'COMPLETED' || status === 'WITHDRAWN') {
+      setStatusFilter(status);
+    } else if (fromNotification) {
+      setStatusFilter('ALL');
+    }
+  }, [searchParams, fromNotification]);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Initiate Resignation / Offboarding Modal
@@ -199,13 +212,26 @@ export function OffboardingManagement() {
     };
   }, [modalOpen, isHr, empQuery]);
 
+  // The server scopes by role, not by view: a Team Lead gets their team's records and
+  // their own. Their own view shows the team only; Employee View shows only their own.
+  // Counts, the empty message and the cards all use this same list.
+  const visibleRecords = useMemo(
+    () =>
+      isTlPortal
+        ? records.filter((r) => r.userId !== user?.id)
+        : employeeMode
+          ? records.filter((r) => r.userId === user?.id)
+          : records,
+    [records, isTlPortal, employeeMode, user?.id],
+  );
+
   const stats = useMemo(() => {
     return {
-      pending: records.filter((r) => r.status === 'PENDING_APPROVAL').length,
-      inNotice: records.filter((r) => r.status === 'IN_NOTICE').length,
-      completed: records.filter((r) => r.status === 'COMPLETED').length,
+      pending: visibleRecords.filter((r) => r.status === 'PENDING_APPROVAL').length,
+      inNotice: visibleRecords.filter((r) => r.status === 'IN_NOTICE').length,
+      completed: visibleRecords.filter((r) => r.status === 'COMPLETED').length,
     };
-  }, [records]);
+  }, [visibleRecords]);
 
   const openModal = (mode: 'RESIGNATION' | 'TERMINATION') => {
     setModalMode(mode);
@@ -587,7 +613,7 @@ export function OffboardingManagement() {
             </div>
           ))}
         </div>
-      ) : records.length === 0 ? (
+      ) : visibleRecords.length === 0 ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-12 text-center space-y-2">
           <LogOut className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
@@ -601,12 +627,7 @@ export function OffboardingManagement() {
         </div>
       ) : (
         <div className="space-y-4">
-          {(isTlPortal
-            ? records.filter((r) => r.userId !== user?.id)
-            : employeeMode
-              ? records.filter((r) => r.userId === user?.id)
-              : records
-          ).map((rec) => {
+          {visibleRecords.map((rec) => {
             const daysLeft = getDaysRemaining(rec.lastWorkingDay);
             const isTermination = rec.offboardingType === 'TERMINATION';
             const assetsCleared = rec.assetsNocStatus === 'CLEARED';

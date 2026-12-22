@@ -42,7 +42,7 @@ import { useAuth, ROLES, type UserRole } from '../../modules/auth';
 import { useTheme } from '../../services/theme';
 import { notificationsApi, type PortalNotification } from '../../services/notifications.api';
 import { notifyInfo } from '../../services/toast';
-import { notificationView } from '../../services/notificationView';
+import { notificationLink, notificationView } from '../../services/notificationView';
 import { BrandLogo } from '../ui/BrandLogo';
 import { WelcomeTour } from './WelcomeTour';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
@@ -278,7 +278,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
       const wantsEmployeeView = view === 'EMPLOYEE';
       if (wantsEmployeeView !== employeeMode) toggleEmployeeMode();
     }
-    navigate(n.link);
+    // The state makes every click a new navigation, even to the page and address already
+    // open, so the page applies the link's tab again (pages read it on each navigation).
+    navigate(notificationLink(n.type, n.link), { state: { fromNotification: Date.now() } });
   };
   const notifRef = useRef<HTMLDivElement>(null);
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
@@ -807,8 +809,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               each frame, so React does not re-render while it moves) and blurs it
               while the refresh runs. Nothing is applied at rest, so position: fixed
               popups inside pages keep using the screen. */}
+          {/* min-h-full, not h-full: a long page makes these grow, so the main area's
+              bottom padding comes after the last card instead of under it. */}
           <div
-            className="h-full transition-[filter,opacity] duration-300 ease-out"
+            className="min-h-full transition-[filter,opacity] duration-300 ease-out"
             style={
               pullPhase !== 'idle'
                 ? {
@@ -822,8 +826,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
           >
             {/* The enter animation runs on page changes only; a refresh remounts
                 the inner div without replaying it. */}
-            <div key={location.pathname} className="animate-page-enter h-full">
-              <div key={refreshKey} className="h-full">
+            <div key={location.pathname} className="animate-page-enter min-h-full">
+              <div key={refreshKey} className="min-h-full">
                 {children}
               </div>
             </div>

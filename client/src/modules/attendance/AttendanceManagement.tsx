@@ -8,7 +8,7 @@ import { EditAttendanceModal } from './components/EditAttendanceModal';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -105,10 +105,14 @@ export function AttendanceManagement() {
 
   // Links from notifications: ?tab=regularizations opens that tab.
   const [searchParams] = useSearchParams();
+  // Set (a new value per click) only when a notification opened this page (see openNotification).
+  const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
   useEffect(() => {
     const tab = searchParams.get('tab');
     if (tab === 'master' || tab === 'raw' || tab === 'site-visits' || tab === 'regularizations') setActiveTab(tab);
-  }, [searchParams]);
+    // A notification without a tab opens Daily Master; the sidebar leaves the tab as it is.
+    else if (fromNotification) setActiveTab('master');
+  }, [searchParams, fromNotification]);
 
   // Daily Master "Day view": one date, Present and Absent side by side.
   const [masterView, setMasterView] = useState<'day' | 'history'>('day');
