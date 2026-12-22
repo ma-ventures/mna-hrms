@@ -715,7 +715,7 @@ export function OffboardingManagement() {
 
                 {/* 2-Thing Procedure Grid: 1. Assets & 2. Experience Letter (for both Resignation & Termination) */}
                 {(rec.status === 'IN_NOTICE' || rec.status === 'COMPLETED') && (
-                  <div className="rounded-lg border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="grid grid-cols-1 md:grid-cols-2 rounded-lg border border-slate-100 dark:border-slate-800 divide-y md:divide-y-0 md:divide-x divide-slate-100 dark:divide-slate-800">
                     {CHECKPOINTS.map((cp) => {
                       const cpStatus = rec[cp.statusField] as NocStatus;
                       const clearedBy = rec[cp.byField] as string | null;
@@ -723,7 +723,7 @@ export function OffboardingManagement() {
                       const isCleared = cpStatus === 'CLEARED';
 
                       return (
-                        <div key={cp.key} className="p-2.5 text-xs space-y-2">
+                        <div key={cp.key} className="p-2.5 text-xs flex flex-col gap-2 [&>button]:mt-auto">
                           {/* Checklist row: tick / clock, title, who cleared it and the note */}
                           <div className="flex items-start gap-2.5">
                             {isCleared ? (

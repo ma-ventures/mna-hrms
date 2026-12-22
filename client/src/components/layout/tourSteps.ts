@@ -351,7 +351,7 @@ export const TOUR_STEPS: TourStep[] = [
     optional: true,
     find: parent(btn('Sync from Biometric')),
     title: 'Biometric sync',
-    text: { HR: 'Pull the latest punches from the biometric device, or reconcile today\'s records.' },
+    text: { HR: 'Pull the latest punches from the biometric device, or pick a past day and Reconcile to finalize its half days and absences.' },
   },
   {
     path: '/attendance',
