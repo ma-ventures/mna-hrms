@@ -13,6 +13,8 @@ interface BrandLogoProps {
   fullName?: boolean;
   /** Draw the M and A as two layers so a page can animate them coming together. */
   splitCrest?: boolean;
+  /** Narrow places (the sidebar): HRMS as a small badge after VENTURES, not the tall lockup. */
+  badge?: boolean;
 }
 
 export function BrandLogo({
@@ -23,6 +25,7 @@ export function BrandLogo({
   collapsed = false,
   fullName = false,
   splitCrest = false,
+  badge = false,
 }: BrandLogoProps) {
   const heights = {
     sm: 'h-8',
@@ -105,15 +108,29 @@ export function BrandLogo({
         >
           MARK ANTHONY
         </span>
-        <span
-          className={`mt-1.5 font-extrabold uppercase tracking-[0.24em] text-amber-500 dark:text-amber-400 whitespace-nowrap ${subSizes[size]}`}
-        >
-          VENTURES
-        </span>
+        <div className="flex items-center gap-1.5 mt-1.5">
+          <span
+            className={`font-extrabold uppercase tracking-[0.24em] text-amber-500 dark:text-amber-400 whitespace-nowrap ${subSizes[size]}`}
+          >
+            VENTURES
+          </span>
+          {badge && showSubtitle && (
+            <span
+              data-part="product"
+              className={`text-[8.5px] font-extrabold uppercase px-1.5 py-0.5 rounded tracking-widest whitespace-nowrap leading-none ${
+                light
+                  ? 'bg-white/15 text-amber-300 border border-white/10'
+                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+              }`}
+            >
+              HRMS
+            </span>
+          )}
+        </div>
       </div>
 
       {/* HRMS is part of the lockup: a gold rule, then the product name as tall as both lines. */}
-      {showSubtitle && (
+      {showSubtitle && !badge && (
         <>
           <span
             aria-hidden

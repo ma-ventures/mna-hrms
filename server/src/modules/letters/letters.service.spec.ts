@@ -10,9 +10,14 @@ import { LettersService } from './letters.service.js';
 describe('LettersService.revokeLetter', () => {
   let service: LettersService;
   let prisma: {
-    officialLetter: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
-    user: { findUnique: ReturnType<typeof vi.fn> };
+    officialLetter: {
+      findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
+    user: { findUnique: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
   };
+  let audit: { log: ReturnType<typeof vi.fn> };
 
   const baseLetter = {
     id: 'letter-1',
@@ -23,19 +28,25 @@ describe('LettersService.revokeLetter', () => {
     candidateResponse: null,
     employeeId: null,
     employee: null,
+    createdAt: new Date('2026-12-22T10:00:00Z'),
   };
 
   beforeEach(() => {
     prisma = {
       officialLetter: {
         findUnique: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
         update: vi.fn().mockImplementation(({ data }) => ({ ...baseLetter, ...data })),
       },
-      user: { findUnique: vi.fn().mockResolvedValue(null) },
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue({ id: 'user-emp-1' }),
+      },
     };
+    audit = { log: vi.fn() };
     service = new LettersService(
       prisma as unknown as PrismaService,
-      { log: vi.fn() } as unknown as AuditService,
+      audit as unknown as AuditService,
       {} as MailService,
       {} as NotificationsService,
     );
@@ -54,6 +65,29 @@ describe('LettersService.revokeLetter', () => {
     expect(result.status).toBe(LetterStatus.REVOKED);
     expect(prisma.officialLetter.update).toHaveBeenCalledWith({
       where: { id: 'letter-1' },
+      data: { status: LetterStatus.REVOKED },
+    });
+    // The audit entry names the employee the letter belongs to.
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ actorUserId: 'hr-1', targetUserId: 'user-emp-1' }),
+    );
+  });
+
+  it('revokes the Relieving Letter issued with an Experience Letter too', async () => {
+    prisma.officialLetter.findUnique.mockResolvedValue({
+      ...baseLetter,
+      letterType: LetterType.EXPERIENCE_LETTER,
+    });
+    prisma.officialLetter.findFirst.mockResolvedValue({
+      id: 'letter-2',
+      refNumber: 'MAV/HR/RL/2026/0004',
+      status: LetterStatus.ISSUED,
+    });
+
+    await service.revokeLetter('letter-1', 'hr-1');
+
+    expect(prisma.officialLetter.update).toHaveBeenCalledWith({
+      where: { id: 'letter-2' },
       data: { status: LetterStatus.REVOKED },
     });
   });
