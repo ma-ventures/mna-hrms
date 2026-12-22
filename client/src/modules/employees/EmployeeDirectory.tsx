@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
@@ -891,6 +890,8 @@ export function EmployeeDirectory() {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 const buf = await file.arrayBuffer();
+                // The Excel library is large (~420 KB), so it's downloaded only when importing.
+                const XLSX = await import('xlsx');
                 const wb = XLSX.read(buf, { type: 'array', raw: true });
                 const sheet = wb.Sheets[wb.SheetNames[0]];
                 const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);

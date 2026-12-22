@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { PayrollRunDetail } from './types';
 
 const MONTHS = [
@@ -17,7 +16,9 @@ const MONTHS = [
 ];
 
 /** Exports the selected monthly payroll run as an Excel (.xlsx) workbook. */
-export function exportPayrollRunToExcel(run: PayrollRunDetail) {
+export async function exportPayrollRunToExcel(run: PayrollRunDetail) {
+  // The Excel library is large (~420 KB), so it's downloaded only when exporting.
+  const XLSX = await import('xlsx');
   const monthName = MONTHS[run.month - 1] ?? String(run.month);
   const monthLabel = `${monthName} ${run.year}`;
 

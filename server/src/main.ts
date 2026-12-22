@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import compression from 'compression';
 import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule, ObserveInstrument, SCHEDULED_JOBS_ENABLED } from './app.module.js';
@@ -27,6 +28,10 @@ async function bootstrap() {
   // The API documentation is a map of every route, so it is off in production
   // unless ENABLE_SWAGGER=true is set on purpose.
   const swaggerEnabled = !isProduction || process.env.ENABLE_SWAGGER === 'true';
+
+  // Compress responses (gzip): JSON lists such as attendance history shrink about
+  // tenfold, which matters most on phones. Tiny responses (under 1 KB) are sent as is.
+  app.use(compression({ threshold: 1024 }));
 
   // Standard security headers. The API returns JSON, not pages, so the content
   // security policy only matters for the Swagger page, whose inline scripts it would block.

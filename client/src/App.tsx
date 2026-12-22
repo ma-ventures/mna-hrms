@@ -1,22 +1,35 @@
-import { useEffect, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import { AppToasts } from './components/layout/AppToasts';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth, Login, type UserRole } from './modules/auth';
-import { Dashboard } from './modules/dashboard/Dashboard';
 import { AppLayout } from './components/layout/AppLayout';
-import { inductionRoutes } from './modules/onboarding/routes/induction.routes';
-import { LeaveManagement } from './modules/leave';
-import { EmployeeDirectory, EmployeeDetailsPage, MyIdCardPage } from './modules/employees';
-import { VerifyIdCardPage } from './modules/employees/VerifyIdCardPage';
-import { AttendanceManagement } from './modules/attendance';
-import { SettingsManagement } from './modules/settings';
-import { RecruitmentPipeline } from './modules/recruitment/RecruitmentPipeline';
-import { WalkInPublicForm } from './modules/recruitment/WalkInPublicForm';
-import { PayrollManagement, MyPayslips } from './modules/payroll';
-import { LettersManagement } from './modules/letters';
-import { OffboardingManagement } from './modules/offboarding';
-import { AssetsManagement } from './modules/assets';
-import { AuditLogs } from './modules/audit';
+import { PageLoading } from './components/ui/PageLoading';
+
+/**
+ * Pages load on demand: each is its own file, downloaded the first time it's opened,
+ * so the app starts without fetching every module up front. (The installed app's
+ * service worker still keeps them all for offline use, in the background.)
+ */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  return lazy(() => load().then((m) => ({ default: m[name] })));
+}
+const Dashboard = page(() => import('./modules/dashboard/Dashboard'), 'Dashboard');
+const InductionApp = page(() => import('./modules/onboarding/InductionApp'), 'InductionApp');
+const LeaveManagement = page(() => import('./modules/leave/LeaveManagement'), 'LeaveManagement');
+const EmployeeDirectory = page(() => import('./modules/employees/EmployeeDirectory'), 'EmployeeDirectory');
+const EmployeeDetailsPage = page(() => import('./modules/employees/EmployeeDetailsPage'), 'EmployeeDetailsPage');
+const MyIdCardPage = page(() => import('./modules/employees/MyIdCardPage'), 'MyIdCardPage');
+const VerifyIdCardPage = page(() => import('./modules/employees/VerifyIdCardPage'), 'VerifyIdCardPage');
+const AttendanceManagement = page(() => import('./modules/attendance/AttendanceManagement'), 'AttendanceManagement');
+const SettingsManagement = page(() => import('./modules/settings/SettingsManagement'), 'SettingsManagement');
+const RecruitmentPipeline = page(() => import('./modules/recruitment/RecruitmentPipeline'), 'RecruitmentPipeline');
+const WalkInPublicForm = page(() => import('./modules/recruitment/WalkInPublicForm'), 'WalkInPublicForm');
+const PayrollManagement = page(() => import('./modules/payroll/PayrollManagement'), 'PayrollManagement');
+const MyPayslips = page(() => import('./modules/payroll/MyPayslips'), 'MyPayslips');
+const LettersManagement = page(() => import('./modules/letters/LettersManagement'), 'LettersManagement');
+const OffboardingManagement = page(() => import('./modules/offboarding/OffboardingManagement'), 'OffboardingManagement');
+const AssetsManagement = page(() => import('./modules/assets/AssetsManagement'), 'AssetsManagement');
+const AuditLogs = page(() => import('./modules/audit/AuditLogs'), 'AuditLogs');
 import { SessionEndedScreen } from './components/auth/SessionEndedScreen';
 import { LoadingScreen } from './components/ui/LoadingScreen';
 import { RETURN_TO_KEY } from './components/auth/SessionEndedScreen';
@@ -112,7 +125,14 @@ function ProtectedRoute({
     }
   }
 
-  return withLayout ? <AppLayout>{children}</AppLayout> : children;
+  // Inside the layout, so only the content area waits while a page's code loads.
+  return withLayout ? (
+    <AppLayout>
+      <Suspense fallback={<PageLoading />}>{children}</Suspense>
+    </AppLayout>
+  ) : (
+    children
+  );
 }
 
 /**
@@ -152,17 +172,17 @@ function AppRoutes() {
           </ProtectedRoute>
         }
       />
-      {inductionRoutes.map(({ path, element }) => (
-        <Route
-          key={path}
-          path={path}
-          element={
-            <ProtectedRoute withLayout={false}>
-              <InductionGate>{element}</InductionGate>
-            </ProtectedRoute>
-          }
-        />
-      ))}
+      {/* The induction has its own layout (see onboarding/routes/induction.routes.tsx). */}
+      <Route
+        path="/induction/*"
+        element={
+          <ProtectedRoute withLayout={false}>
+            <InductionGate>
+              <InductionApp />
+            </InductionGate>
+          </ProtectedRoute>
+        }
+      />
       <Route
         path="/employees"
         element={
@@ -296,7 +316,10 @@ function AppRoutes() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppRoutes />
+      {/* Pages outside the layout (login is built in; walk-in form, ID check, induction load on demand). */}
+      <Suspense fallback={<LoadingScreen />}>
+        <AppRoutes />
+      </Suspense>
       <SessionEndedScreen />
       <AppToasts />
     </AuthProvider>

@@ -521,7 +521,7 @@ export function PayrollManagement() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => exportPayrollRunToExcel(activeRun)}
+                  onClick={() => void exportPayrollRunToExcel(activeRun)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
