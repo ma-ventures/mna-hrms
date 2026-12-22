@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight, Clock, CalendarCheck, Wallet } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight, Clock } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
@@ -14,6 +14,35 @@ import { useAppSplashGone } from '../../components/pwa/appSplash';
 import { FloatingInput } from '../../components/ui/FloatingInput';
 import { InstallAppButton } from '../../components/pwa/InstallApp';
 import { afterSignInPath } from './afterSignIn';
+
+/** Today's date and the time, ticking every second in step with the clock. */
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let id: number | undefined;
+    // Wait for the next whole second, then tick every second, so seconds change on time.
+    const start = window.setTimeout(() => {
+      setNow(new Date());
+      id = window.setInterval(() => setNow(new Date()), 1000);
+    }, 1000 - (Date.now() % 1000));
+    return () => {
+      window.clearTimeout(start);
+      window.clearInterval(id);
+    };
+  }, []);
+  return now;
+}
+
+const formatDay = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+const formatTime = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
+
+/** The date and time get their own tiny components, so only they re-render every second. */
+function LiveDate() {
+  return <>{formatDay(useNow())}</>;
+}
+function LiveTime() {
+  return <>{formatTime(useNow())}</>;
+}
 
 
 /**
@@ -88,6 +117,15 @@ export function Login() {
   const [error, setError] = useState('');
 
   const [forgotOpen, setForgotOpen] = useState(false);
+  // True while the forgot-password popup plays its closing animation.
+  const [forgotClosing, setForgotClosing] = useState(false);
+  const closeForgot = () => {
+    setForgotClosing(true);
+    window.setTimeout(() => {
+      setForgotOpen(false);
+      setForgotClosing(false);
+    }, 160);
+  };
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotStep, setForgotStep] = useState<'EMAIL' | 'OTP' | 'PASSWORD' | 'DONE'>('EMAIL');
   const [forgotOtp, setForgotOtp] = useState('');
@@ -204,7 +242,7 @@ export function Login() {
       setPassword('');
       setForgotStep('DONE');
       setTimeout(() => {
-        setForgotOpen(false);
+        closeForgot();
         setForgotStep('EMAIL');
         setForgotEmail('');
         setForgotOtp('');
@@ -246,30 +284,21 @@ export function Login() {
           aria-hidden
           className="hidden lg:block absolute top-0 right-0 bottom-0 w-[2px] pointer-events-none bg-gradient-to-b from-transparent via-amber-400/80 to-transparent"
         />
-        <div className="relative z-10 flex items-center justify-center lg:justify-between">
-          <div className="lg:hidden"><BrandLogo size="lg" light /></div>
-          <div className="hidden lg:block"><BrandLogo size="lg" light /></div>
+        <div className={`relative z-10 flex flex-col items-center lg:items-start ${splashGone ? 'brand-intro' : 'brand-intro-wait'}`}>
+          <div className="hidden lg:block"><BrandLogo size="lg" light fullName splitCrest /></div>
+          {/* Phones: no room beside the logo, so the full name goes under it. */}
+          <div className="lg:hidden"><BrandLogo size="lg" light showSubtitle={false} splitCrest /></div>
+          <p data-part="product" className="lg:hidden mt-3 text-[9px] font-extrabold uppercase tracking-[0.14em] text-amber-400/90">
+            Human Resource Management System
+          </p>
+          {/* Phones: today's date under the logo. */}
+          <p data-part="date" className="lg:hidden mt-1.5 text-[12px] font-medium text-slate-300/90 tracking-wide"><LiveDate /></p>
         </div>
 
-        <div className="relative z-10 my-auto py-6 w-full hidden lg:flex items-center justify-center">
-          <div className="w-full">
-            <HrmsIllustration className="scale-100 lg:scale-105" />
-            <ul className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
-              {[
-                { icon: Clock, label: 'Attendance' },
-                { icon: CalendarCheck, label: 'Leave' },
-                { icon: Wallet, label: 'Payroll' },
-              ].map(({ icon: Icon, label }) => (
-                <li
-                  key={label}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-xs font-semibold text-slate-200"
-                >
-                  <Icon size={14} className="text-amber-400" aria-hidden />
-                  {label}
-                </li>
-              ))}
-            </ul>
-          </div>
+        <div className="relative z-10 my-auto pt-8 pb-4 w-full hidden lg:flex flex-col items-center">
+          {/* Sized by screen height so it fits on short laptop screens. */}
+          <HrmsIllustration className="w-[min(100%,calc((100vh-260px)*1.41))]!" />
+
         </div>
 
         <div className="relative z-10 hidden lg:flex items-center pt-3 border-t border-white/10">
@@ -292,6 +321,16 @@ export function Login() {
 
         {/* Phones: a grab handle, like an app sheet. */}
         <div aria-hidden className="lg:hidden w-10 h-1 rounded-full bg-slate-200 mb-6" />
+
+        {/* Desktop: today's date and the time above the card. */}
+        <div className="hidden lg:flex relative z-10 w-full max-w-[510px] items-center justify-between mb-5 text-[13px]">
+          <span className="font-semibold text-slate-600"><LiveDate /></span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-[#072b53] tabular-nums shadow-2xs">
+            <Clock className="w-3.5 h-3.5 text-amber-500" aria-hidden />
+            <LiveTime />
+          </span>
+        </div>
+
         <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-lg sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">
           <div className="text-center mb-6 sm:mb-8">
             <h2
@@ -315,8 +354,8 @@ export function Login() {
                   speed={22}
                   startDelay={120}
                   segments={[
-                    { text: 'Sign in with your ' },
-                    { text: 'work email', className: 'text-[#072b53] font-bold' },
+                    { text: 'Sign in to your ' },
+                    { text: 'Human Resource Management System', className: 'text-[#072b53] font-bold' },
                   ]}
                 />
               )}
@@ -426,19 +465,26 @@ export function Login() {
           )}
         </div>
 
-        {/* Phones: a quiet footer at the bottom instead of empty space. */}
-        <div className="lg:hidden mt-auto pt-8 flex items-center justify-center gap-1.5 text-[10.5px] text-slate-400">
-          <Lock className="w-3 h-3" />
-          Secure sign-in · &copy; {new Date().getFullYear()} Mark Anthony Ventures
+        {/* Desktop: where to go when sign-in doesn't work. */}
+        <div className="hidden lg:flex relative z-10 w-full max-w-[510px] mt-5 justify-center text-xs text-slate-500">
+          <span>Trouble signing in? Contact HR.</span>
+        </div>
+
+        {/* Phones: the same sign-in help as desktop, then a quiet footer. */}
+        <div className="lg:hidden w-full max-w-[480px] mt-auto pt-6 flex justify-center text-xs text-slate-500">
+          <span>Trouble signing in? Contact HR.</span>
+        </div>
+        <div className="lg:hidden pt-3 text-center text-[10.5px] text-slate-400">
+          &copy; {new Date().getFullYear()} Mark Anthony Ventures
         </div>
       </div>
 
       {forgotOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="relative w-full max-w-md max-h-full overflow-y-auto bg-white rounded-lg shadow-2xl border border-slate-200 p-5 sm:p-7 my-auto">
+        <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto ${forgotClosing ? 'animate-overlay-out' : 'animate-overlay-in'}`}>
+          <div className={`relative w-full max-w-md max-h-full overflow-y-auto bg-white rounded-lg shadow-2xl border border-slate-200 p-5 sm:p-7 my-auto ${forgotClosing ? 'animate-modal-out' : 'animate-modal-in'}`}>
             <button
               type="button"
-              onClick={() => setForgotOpen(false)}
+              onClick={closeForgot}
               className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition cursor-pointer"
             >
               <X className="w-5 h-5" />
@@ -611,7 +657,7 @@ export function Login() {
                 <div className="flex gap-2.5 pt-2">
                   <button
                     type="button"
-                    onClick={() => setForgotOpen(false)}
+                    onClick={closeForgot}
                     className="flex-1 py-2.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer transition"
                   >
                     Cancel

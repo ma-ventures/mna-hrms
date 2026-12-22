@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ToastContainer, cssTransition } from 'react-toastify';
+import { ToastContainer, cssTransition, toast } from 'react-toastify';
+import { playNotifySound, unlockNotifySound } from '../../services/notifySound';
 import 'react-toastify/dist/ReactToastify.css';
 
 const PHONE_QUERY = '(max-width: 639px)';
@@ -34,6 +35,17 @@ function useIsPhone() {
  */
 export function AppToasts() {
   const isPhone = useIsPhone();
+  // A soft "ting" whenever a pop-up appears.
+  useEffect(() => {
+    const stopUnlock = unlockNotifySound();
+    const unsubscribe = toast.onChange((item) => {
+      if (item.status === 'added') playNotifySound();
+    });
+    return () => {
+      stopUnlock();
+      unsubscribe();
+    };
+  }, []);
   if (isPhone) {
     return (
       <ToastContainer
@@ -59,6 +71,7 @@ export function AppToasts() {
     <ToastContainer
       key="desktop"
       position="top-right"
+      className="desktop-toasts"
       autoClose={3500}
       hideProgressBar={false}
       newestOnTop

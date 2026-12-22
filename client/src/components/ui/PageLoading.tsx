@@ -12,7 +12,7 @@ export function PageLoading() {
   }, []);
   if (!show) return null;
   return (
-    <div role="status" aria-live="polite" className="flex items-center justify-center py-24">
+    <div role="status" aria-live="polite" className="flex h-full min-h-[60dvh] items-center justify-center">
       <span className="h-8 w-8 rounded-full border-[3px] border-amber-500/15 border-t-amber-500 animate-spin motion-reduce:animate-none" />
       <span className="sr-only">Loading</span>
     </div>

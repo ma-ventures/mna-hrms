@@ -588,6 +588,22 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 .animate-modal-in {
   animation: modalIn 0.24s cubic-bezier(0.25, 1, 0.5, 1) both;
 }
+/* Closing: the same movement in reverse, a little quicker. */
+@keyframes overlayOut {
+  to { opacity: 0; }
+}
+@keyframes modalOut {
+  to { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+.animate-overlay-out {
+  animation: overlayOut 0.16s ease-in both;
+}
+.animate-modal-out {
+  animation: modalOut 0.16s ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-overlay-in, .animate-modal-in, .animate-overlay-out, .animate-modal-out { animation-duration: 1ms; }
+}
 
 /* ---------- Portal tour ---------- */
 /* One easing for every tour movement: quick start, soft landing. */
@@ -976,6 +992,25 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 
 /* Phone pop-ups (components/layout/AppToasts.tsx): system-notification style cards that drop in
    from the top below the status bar, instead of react-toastify's full-width square bar. */
+/* Desktop: pop-ups sit just below the top header (same height as .app-topbar-h), not over it. */
+.Toastify__toast-container--top-right.desktop-toasts {
+  top: calc(clamp(52px, 8vh, 64px) + 0.75rem);
+}
+/* Desktop: the pop-up itself is unchanged (stock look, as documented); only a dark shadow is
+   added behind it so it stands out from the page underneath. */
+.Toastify__toast-container.desktop-toasts .Toastify__toast {
+  box-shadow:
+    0 1px 3px rgb(15 23 42 / 0.22),
+    0 10px 22px -6px rgb(15 23 42 / 0.45),
+    0 22px 48px -10px rgb(15 23 42 / 0.4),
+    0 36px 70px -18px rgb(7 43 83 / 0.65);
+}
+.dark .Toastify__toast-container.desktop-toasts .Toastify__toast {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.3),
+    0 10px 22px -8px rgb(0 0 0 / 0.6),
+    0 28px 50px -18px rgb(0 0 0 / 0.8);
+}
 .Toastify__toast-container.phone-toasts {
   width: auto;
   left: 0.5rem;
@@ -1262,4 +1297,47 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 }
 .kpi-reveal--in :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x) {
   animation-delay: calc(var(--reveal-delay, 0ms) + 120ms);
+}
+
+/* ---------- Login: the Mark Anthony Ventures logo builds itself on load ---------- */
+/* Pieces are marked with data-part in BrandLogo; held hidden until the launch screen has gone. */
+.brand-intro-wait [data-part] { opacity: 0; }
+.brand-intro [data-part='crest'] { animation: brandCrestGlow 2.4s 0.7s ease-in-out both; }
+/* The M and the A start apart and glide together slowly, meeting at about 1.9 s. */
+.brand-intro [data-part='crest-m'] { animation: brandLetterM 1.9s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.brand-intro [data-part='crest-a'] { animation: brandLetterA 1.9s 0.15s cubic-bezier(0.33, 1, 0.68, 1) both; }
+.brand-intro [data-part='name'] { animation: brandSlideIn 1.2s 1.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.brand-intro [data-part='rule'] { animation: brandRuleIn 1s 1.75s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: center; }
+.brand-intro [data-part='product'] { animation: brandSlideIn 1.2s 2s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.brand-intro [data-part='date'] { animation: brandFadeIn 1.2s 2.4s ease-out both; }
+@keyframes brandLetterM {
+  from { opacity: 0; transform: translateX(-26px) rotate(-6deg); filter: blur(3px); }
+  40% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes brandLetterA {
+  from { opacity: 0; transform: translateX(26px) translateY(6px) rotate(6deg); filter: blur(3px); }
+  40% { opacity: 1; filter: blur(0); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+/* A slow gold glow that swells as the letters lock together, then fades. */
+@keyframes brandCrestGlow {
+  0%, 40% { filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0)); }
+  60% { filter: drop-shadow(0 0 16px rgba(251, 191, 36, 0.55)); }
+  100% { filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0)); }
+}
+@keyframes brandSlideIn {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes brandRuleIn {
+  from { opacity: 0; transform: scaleY(0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes brandFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-intro [data-part] { animation: none; }
 }
