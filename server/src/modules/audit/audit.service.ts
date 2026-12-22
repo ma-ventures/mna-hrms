@@ -39,16 +39,42 @@ const LIST_SELECT = {
   ipAddress: true,
   actorUser: { select: PERSON_SELECT },
   targetUser: { select: PERSON_SELECT },
+  // Read so an entry saved without targetUserId can still name the person it was about.
+  newValuePayload: true,
 } satisfies Prisma.SystemAuditLogSelect;
 
 const DETAIL_SELECT = {
   ...LIST_SELECT,
   userAgent: true,
   oldValuePayload: true,
-  newValuePayload: true,
 } satisfies Prisma.SystemAuditLogSelect;
 
-type AuditListRow = Prisma.SystemAuditLogGetPayload<{ select: typeof LIST_SELECT }>;
+type Person = Prisma.UserGetPayload<{ select: typeof PERSON_SELECT }>;
+
+/** Who an entry is about, for display. Not linked to an account when id is null (e.g. a candidate). */
+export interface AuditTarget {
+  id: string | null;
+  name: string;
+  email: string | null;
+  employeeId: string | null;
+  role: Person['role'] | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The person clues an entry's payload carries (letters, offboarding, candidates). */
+export function targetHints(payload: unknown) {
+  const o = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as Record<string, unknown>) : {};
+  const str = (k: string) => (typeof o[k] === 'string' && (o[k] as string).trim() ? (o[k] as string).trim() : undefined);
+  const rawId = str('employeeId');
+  return {
+    userId: rawId && UUID.test(rawId) ? rawId : undefined,
+    code: str('employeeCode') ?? (rawId && !UUID.test(rawId) ? rawId : undefined),
+    email: str('recipientEmail') ?? str('email'),
+    name: str('recipientName') ?? str('employeeName') ?? str('candidateName') ?? str('fullName'),
+  };
+}
+
 
 const SECRET_KEY = /password|passcode|otp|token|secret|hash/i;
 const REDACTED = '[hidden]';
@@ -157,7 +183,8 @@ export class AuditService {
       this.prisma.systemAuditLog.count({ where }),
     ]);
 
-    return { items: rows.map((row) => this.present(row)), total, page, pageSize };
+    const people = await this.inferTargets(rows);
+    return { items: rows.map((row) => this.present(row, people)), total, page, pageSize };
   }
 
   /** The distinct actions recorded, optionally in one module (for the action filter). */
@@ -181,14 +208,60 @@ export class AuditService {
     }
 
     return {
-      ...this.present(row),
+      ...this.present(row, await this.inferTargets([row])),
       userAgent: row.userAgent,
       oldValue: redactSecrets(row.oldValuePayload),
       newValue: redactSecrets(row.newValuePayload),
     };
   }
 
-  private present(row: AuditListRow) {
+  /**
+   * Looks up the accounts named in the payloads of entries saved without a target
+   * (by user id, then employee code, then email), in one query.
+   */
+  private async inferTargets(rows: { targetUser: Person | null; newValuePayload: Prisma.JsonValue }[]) {
+    const ids = new Set<string>();
+    const codes = new Set<string>();
+    const emails = new Set<string>();
+    for (const row of rows) {
+      if (row.targetUser) continue;
+      const h = targetHints(row.newValuePayload);
+      if (h.userId) ids.add(h.userId);
+      if (h.code) codes.add(h.code);
+      if (h.email) emails.add(h.email.toLowerCase());
+    }
+    const or: Prisma.UserWhereInput[] = [];
+    if (ids.size) or.push({ id: { in: [...ids] } });
+    if (codes.size) or.push({ employeeId: { in: [...codes] } });
+    if (emails.size) or.push({ email: { in: [...emails] } });
+    const found = or.length ? await this.prisma.user.findMany({ where: { OR: or }, select: PERSON_SELECT }) : [];
+    return {
+      byId: new Map(found.map((u) => [u.id, u])),
+      byCode: new Map(found.map((u) => [u.employeeId.toUpperCase(), u])),
+      byEmail: new Map(found.map((u) => [u.email.toLowerCase(), u])),
+    };
+  }
+
+  private targetOf(
+    row: { targetUser: Person | null; newValuePayload: Prisma.JsonValue },
+    people: Awaited<ReturnType<AuditService['inferTargets']>>,
+  ): AuditTarget | null {
+    if (row.targetUser) return row.targetUser;
+    const h = targetHints(row.newValuePayload);
+    const user =
+      (h.userId && people.byId.get(h.userId)) ||
+      (h.code && people.byCode.get(h.code.toUpperCase())) ||
+      (h.email && people.byEmail.get(h.email.toLowerCase())) ||
+      undefined;
+    if (user) return user;
+    if (!h.name) return null;
+    return { id: null, name: h.name, email: h.email ?? null, employeeId: h.code ?? null, role: null };
+  }
+
+  private present(
+    row: Prisma.SystemAuditLogGetPayload<{ select: typeof LIST_SELECT }>,
+    people: Awaited<ReturnType<AuditService['inferTargets']>>,
+  ) {
     const actorKind = actorKindOf(row.actionType);
     return {
       id: row.id,
@@ -199,7 +272,7 @@ export class AuditService {
       actorKind,
       // Scheduled jobs and public pages are stored under a stand-in account; do not present it as the actor.
       actor: actorKind === 'USER' ? row.actorUser : null,
-      target: row.targetUser,
+      target: this.targetOf(row, people),
       ipAddress: row.ipAddress,
     };
   }
