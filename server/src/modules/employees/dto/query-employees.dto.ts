@@ -38,4 +38,11 @@ export class QueryEmployeesDto {
   @Min(1)
   @IsOptional()
   limit?: number;
+
+  @ApiPropertyOptional({
+    description: "'1': only real employees (IDs starting MNA), hiding test and demo accounts",
+  })
+  @IsString()
+  @IsOptional()
+  realOnly?: string;
 }

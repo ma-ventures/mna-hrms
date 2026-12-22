@@ -124,6 +124,8 @@ export class EmployeesService {
         ...statusWhere,
         ...(scopeWhere.user as Prisma.UserWhereInput | undefined),
         ...(query.teamId ? { teamId: query.teamId } : {}),
+        // The live directory lists real employees only (MNA IDs); development shows test accounts too.
+        ...(query.realOnly === '1' ? { employeeId: { startsWith: 'MNA' } } : {}),
         ...(search
           ? {
               OR: [
@@ -140,7 +142,7 @@ export class EmployeesService {
     if (query.page !== undefined || query.limit !== undefined) {
       const page = Math.max(1, query.page ?? 1);
       const limit = Math.min(100, Math.max(1, query.limit ?? 10));
-      const [rows, total] = await Promise.all([
+      const [rows, total, everyone] = await Promise.all([
         this.prisma.employee.findMany({
           where,
           include: EMPLOYEE_INCLUDE,
@@ -149,10 +151,29 @@ export class EmployeesService {
           take: limit,
         }),
         this.prisma.employee.count({ where }),
+        // Everyone matching the filters (not just this page), for the directory's number cards.
+        this.prisma.employee.findMany({
+          where,
+          select: {
+            departmentId: true,
+            kycVerified: true,
+            user: { select: { teamId: true } },
+            documents: { where: { isVerified: false }, select: { id: true }, take: 1 },
+          },
+        }),
       ]);
       return {
         data: rows.map((emp) => this.sanitizeEmployee(emp, currentUser)),
         total,
+        summary: {
+          departments: new Set(everyone.map((e) => e.departmentId).filter(Boolean)).size,
+          teams: new Set(everyone.map((e) => e.user.teamId).filter(Boolean)).size,
+          // Same rule as the dashboard's "KYC" count: people whose KYC is not verified yet.
+          kycPending: everyone.filter((e) => !e.kycVerified).length,
+          // People with an uploaded document HR has not checked yet (even if their KYC was
+          // already marked verified, a newer file still needs a look).
+          kycAwaitingReview: everyone.filter((e) => e.documents.length > 0).length,
+        },
         page,
         limit,
         totalPages: Math.max(1, Math.ceil(total / limit)),
