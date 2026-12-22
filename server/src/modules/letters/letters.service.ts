@@ -630,11 +630,16 @@ export class LettersService {
       });
 
       if (offboarding) {
+        // Credit the HR person who emailed the letter (else whoever issued it).
+        const issuerId = actorUserId || letter.createdById;
+        const issuer = issuerId
+          ? await this.prisma.user.findUnique({ where: { id: issuerId }, select: { name: true } })
+          : null;
         await this.prisma.offboardingRequest.update({
           where: { id: offboarding.id },
           data: {
             hrNocStatus: 'CLEARED',
-            hrClearedBy: 'System (Experience Letter Emailed)',
+            hrClearedBy: issuer?.name || 'HR',
             hrClearedAt: now,
             hrRemarks: paired
               ? `Experience Letter ${letter.refNumber} & Relieving Letter ${paired.refNumber} issued & emailed`
