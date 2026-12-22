@@ -130,15 +130,24 @@ export function MyPayslips() {
     void loadDocuments();
   }, [loadDocuments]);
 
-  // One Experience Letter record is two documents: the Experience Letter and the
-  // Relieving Letter (same record and ref; the email attaches both). Interns get a
-  // Completion Certificate only. Cards and counts both use this list.
+  // An Experience Letter now comes with its own Relieving Letter record (own ref),
+  // issued in the same request. Older Experience Letters were one record for both
+  // documents, so they are shown as two cards here. Interns get a Completion
+  // Certificate only. Cards and counts both use this list.
   const displayedLetters = useMemo(() => {
-    const hasSeparateRelieving = letters.some((l) => l.letterType === 'RELIEVING_LETTER');
+    const hasPairedRelieving = (exp: OfficialLetterItem) => {
+      const from = new Date(exp.createdAt).getTime();
+      return letters.some((l) => {
+        if (l.letterType !== 'RELIEVING_LETTER') return false;
+        if (l.recipientEmail.toLowerCase() !== exp.recipientEmail.toLowerCase()) return false;
+        const t = new Date(l.createdAt).getTime();
+        return t >= from && t <= from + 2 * 60 * 1000;
+      });
+    };
     return letters.flatMap((letter) => {
       const isIntern =
         letter.probationMonths === 0 || (letter.designation || '').toLowerCase().includes('intern');
-      if (letter.letterType === 'EXPERIENCE_LETTER' && !isIntern && !hasSeparateRelieving) {
+      if (letter.letterType === 'EXPERIENCE_LETTER' && !isIntern && !hasPairedRelieving(letter)) {
         return [letter, { ...letter, id: `${letter.id}-relieving`, letterType: 'RELIEVING_LETTER' }];
       }
       return [letter];

@@ -42,6 +42,8 @@ export function SendEmailModal({
   const [stage, setStage] = useState<'pdf' | 'send' | 'verify' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successResult, setSuccessResult] = useState<SendEmailResponse | null>(null);
+  /** Ref of the Relieving Letter issued with this Experience Letter; null for older letters. */
+  const [relievingRef, setRelievingRef] = useState<string | null>(null);
 
   const defaultDeadline = letter?.validUntil
     ? new Date(letter.validUntil).toLocaleDateString('en-GB')
@@ -61,7 +63,18 @@ export function SendEmailModal({
   );
 
   const defaultBody = letter
-    ? isExperience
+    ? letter.letterType === 'RELIEVING_LETTER'
+      ? `Dear ${letter.recipientName},
+
+Please find attached your official Relieving Letter from M&A Ventures${letter.employeeCode ? ` (Employee ID: ${letter.employeeCode})` : ''}.
+
+We wish you success and prosperity in all your future endeavors.
+
+Best regards,
+${signName}
+${signTitle}
+Mark Anthony Ventures`
+      : isExperience
       ? isIntern
         ? `Dear ${letter.recipientName},
 
@@ -112,23 +125,45 @@ ${signTitle}
 Mark Anthony Ventures`
     : '';
 
+  const subjectFor = (rlRef: string | null) =>
+    !letter
+      ? ''
+      : letter.letterType === 'RELIEVING_LETTER'
+        ? `Relieving Letter — ${letter.recipientName} (Ref: ${letter.refNumber})`
+        : letter.letterType === 'EXPERIENCE_LETTER'
+        ? isIntern
+          ? `Internship Completion Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
+          : `Experience & Relieving Letters — ${letter.recipientName} (Ref: ${letter.refNumber}${rlRef ? ` & ${rlRef}` : ''})`
+        : isIntern
+          ? `Internship Offer Letter: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`
+          : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`;
+
   useEffect(() => {
-    if (letter && isOpen) {
-      setRecipientEmail(letter.recipientEmail);
-      setCcEmails('');
-      setSubject(
-        letter.letterType === 'EXPERIENCE_LETTER'
-          ? isIntern
-            ? `Internship Completion Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
-            : `Experience & Relieving Certificate — ${letter.recipientName} (Ref: ${letter.refNumber})`
-          : isIntern
-            ? `Internship Offer Letter: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`
-            : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`,
-      );
-      setMessageBody(defaultBody);
-      setError(null);
-      setSuccessResult(null);
-    }
+    if (!letter || !isOpen) return;
+    setRecipientEmail(letter.recipientEmail);
+    setCcEmails('');
+    const known = letter.pairedRelievingLetter?.refNumber ?? null;
+    setRelievingRef(known);
+    setSubject(subjectFor(known));
+    setMessageBody(defaultBody);
+    setError(null);
+    setSuccessResult(null);
+    // List rows don't carry the paired Relieving Letter; the single-letter read does.
+    if (!isExperience || isIntern || letter.pairedRelievingLetter !== undefined) return;
+    let cancelled = false;
+    lettersApi
+      .getLetterById(letter.id)
+      .then((full) => {
+        const rl = full.pairedRelievingLetter?.refNumber ?? null;
+        if (cancelled || !rl) return;
+        setRelievingRef(rl);
+        // Leave a subject HR already edited alone.
+        setSubject((cur) => (cur === subjectFor(null) ? subjectFor(rl) : cur));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [letter, isOpen]);
 
   if (!isOpen || !letter) return null;
@@ -526,7 +561,8 @@ Mark Anthony Ventures`
             letter={{
               ...letter,
               letterType: 'RELIEVING_LETTER',
-              refNumber: (letter.refNumber || '').replace('/EL/', '/RL/'),
+              // Its own record's ref; older letters predate separate records.
+              refNumber: relievingRef || (letter.refNumber || '').replace('/EL/', '/RL/'),
             }}
             showWatermark={false}
           />

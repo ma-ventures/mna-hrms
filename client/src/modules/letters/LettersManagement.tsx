@@ -465,6 +465,7 @@ export function LettersManagement() {
               { value: 'ALL', label: 'All Document Types' },
               { value: 'OFFER_LETTER', label: 'Offer Letters' },
               { value: 'EXPERIENCE_LETTER', label: 'Experience Letters' },
+              { value: 'RELIEVING_LETTER', label: 'Relieving Letters' },
             ]}
           />
 
