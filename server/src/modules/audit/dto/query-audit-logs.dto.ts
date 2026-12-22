@@ -7,6 +7,7 @@ import {
   IsISO8601,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -37,6 +38,11 @@ export class QueryAuditLogsDto {
   @IsOptional()
   module?: AuditModule;
 
+  @ApiPropertyOptional({ description: 'One action, e.g. PUNCH_IN' })
+  @Matches(/^[A-Z0-9_]{2,80}$/)
+  @IsOptional()
+  action?: string;
+
   @ApiPropertyOptional({ description: 'Name, email or employee ID of the person who acted or was affected' })
   @IsString()
   @MaxLength(100)
@@ -54,7 +60,8 @@ export class QueryAuditLogsDto {
   to?: string;
 
   @ApiPropertyOptional({
-    description: 'Include routine events (sign-ins, sign-outs, ID card views, automatic jobs)',
+    description:
+      'Include routine events (sign-ins, punches, ID card views, automatic jobs) when no module is chosen; a module always includes them',
     default: false,
   })
   @Transform(({ value }) => (value === 'true' ? true : value === 'false' ? false : value))

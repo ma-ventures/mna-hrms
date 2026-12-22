@@ -215,3 +215,54 @@ export function buildDayRecord(day: BiometricDay, lateAfterMinutes: number): Bio
     punchOutMethod: lastPunchOut ? punchMethodFromVerify(day.verify?.[day.times.length - 1]) : null,
   };
 }
+
+/** Audit actions for punches (module "Punches" on the audit screen; see audit-catalog.ts). */
+export const PUNCH_IN_ACTION = 'PUNCH_IN';
+export const PUNCH_OUT_ACTION = 'PUNCH_OUT';
+
+export interface DevicePunchAudit {
+  userId: string;
+  actionType: typeof PUNCH_IN_ACTION | typeof PUNCH_OUT_ACTION;
+  at: Date;
+  details: { date: string; time: string; source: string; method: PunchMethod | null; scanOfTheDay: number };
+}
+
+/** Key that identifies one punch in the audit log: person + exact time. */
+export function punchAuditKey(userId: string, at: Date): string {
+  return `${userId}|${at.getTime()}`;
+}
+
+/**
+ * One audit entry per device punch not logged yet. The node re-sends a whole day
+ * whenever it changes, so punches already in `alreadyLogged` are skipped. Only days
+ * from `sinceYmd` on are logged, so the first sync doesn't replay weeks of history.
+ * The device doesn't say in or out: the day's first scan is the punch in, every later
+ * scan a punch out (the last one is the day's final punch out).
+ */
+export function devicePunchAudits(
+  days: { userId: string; day: BiometricDay }[],
+  alreadyLogged: Set<string>,
+  sinceYmd: string,
+): DevicePunchAudit[] {
+  const out: DevicePunchAudit[] = [];
+  for (const { userId, day } of days) {
+    if (day.date < sinceYmd) continue;
+    day.times.forEach((time, i) => {
+      const at = new Date(`${day.date}T${time}${IST_OFFSET}`);
+      if (Number.isNaN(at.getTime()) || alreadyLogged.has(punchAuditKey(userId, at))) return;
+      out.push({
+        userId,
+        actionType: i === 0 ? PUNCH_IN_ACTION : PUNCH_OUT_ACTION,
+        at,
+        details: {
+          date: day.date,
+          time,
+          source: 'Biometric device',
+          method: punchMethodFromVerify(day.verify?.[i]),
+          scanOfTheDay: i + 1,
+        },
+      });
+    });
+  }
+  return out;
+}

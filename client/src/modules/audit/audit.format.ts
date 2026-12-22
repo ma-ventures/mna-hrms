@@ -5,6 +5,7 @@ export const MODULE_LABELS: Record<AuditModule, string> = {
   AUTH: 'Sign-in & Passwords',
   ACCESS: 'Roles & Access',
   EMPLOYEES: 'Employees',
+  PUNCHES: 'Punches',
   ATTENDANCE: 'Attendance',
   LEAVE: 'Leave',
   PAYROLL: 'Payroll',
@@ -21,6 +22,7 @@ export const MODULE_BADGE_CLASSES: Record<AuditModule, string> = {
   AUTH: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900',
   ACCESS: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
   EMPLOYEES: 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900',
+  PUNCHES: 'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900',
   ATTENDANCE: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-900',
   LEAVE: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900',
   PAYROLL: 'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
@@ -35,6 +37,10 @@ export const MODULE_BADGE_CLASSES: Record<AuditModule, string> = {
 
 /** Wording for actions whose stored name does not read well on its own. */
 const ACTION_LABELS: Record<string, string> = {
+  PUNCH_IN: 'Punched in',
+  PUNCH_OUT: 'Punched out',
+  SITE_PUNCH_IN: 'Site check-in',
+  SITE_PUNCH_OUT: 'Site check-out',
   LOGIN: 'Signed in',
   LOGOUT: 'Signed out',
   LOGIN_FAILED: 'Failed sign-in',

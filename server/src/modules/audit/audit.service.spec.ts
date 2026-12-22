@@ -42,6 +42,20 @@ describe('buildAuditWhere', () => {
     expect(buildAuditWhere({ includeRoutine: true })).toEqual({});
   });
 
+  it('a module section shows its routine events too (e.g. punches, sign-ins)', () => {
+    expect(buildAuditWhere({ module: 'PUNCHES' })).toEqual({
+      AND: [{ OR: [{ actionType: { startsWith: 'PUNCH_' } }, { actionType: { startsWith: 'SITE_PUNCH_' } }] }],
+    });
+    expect(buildAuditWhere({ action: 'PUNCH_IN' })).toEqual({ AND: [{ actionType: 'PUNCH_IN' }] });
+  });
+
+  it('files punches under Punches, not Attendance, and treats them as routine', () => {
+    expect(moduleOf('PUNCH_IN')).toBe('PUNCHES');
+    expect(moduleOf('SITE_PUNCH_OUT')).toBe('PUNCHES');
+    expect(moduleOf('ATTENDANCE_EDITED_BY_HR')).toBe('ATTENDANCE');
+    expect(isRoutineAction('PUNCH_OUT')).toBe(true);
+  });
+
   it('combines module, date range and person search', () => {
     const where = buildAuditWhere({
       includeRoutine: true,
