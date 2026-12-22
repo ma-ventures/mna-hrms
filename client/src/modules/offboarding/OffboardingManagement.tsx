@@ -212,13 +212,26 @@ export function OffboardingManagement() {
     };
   }, [modalOpen, isHr, empQuery]);
 
+  // The server scopes by role, not by view: a Team Lead gets their team's records and
+  // their own. Their own view shows the team only; Employee View shows only their own.
+  // Counts, the empty message and the cards all use this same list.
+  const visibleRecords = useMemo(
+    () =>
+      isTlPortal
+        ? records.filter((r) => r.userId !== user?.id)
+        : employeeMode
+          ? records.filter((r) => r.userId === user?.id)
+          : records,
+    [records, isTlPortal, employeeMode, user?.id],
+  );
+
   const stats = useMemo(() => {
     return {
-      pending: records.filter((r) => r.status === 'PENDING_APPROVAL').length,
-      inNotice: records.filter((r) => r.status === 'IN_NOTICE').length,
-      completed: records.filter((r) => r.status === 'COMPLETED').length,
+      pending: visibleRecords.filter((r) => r.status === 'PENDING_APPROVAL').length,
+      inNotice: visibleRecords.filter((r) => r.status === 'IN_NOTICE').length,
+      completed: visibleRecords.filter((r) => r.status === 'COMPLETED').length,
     };
-  }, [records]);
+  }, [visibleRecords]);
 
   const openModal = (mode: 'RESIGNATION' | 'TERMINATION') => {
     setModalMode(mode);
@@ -600,7 +613,7 @@ export function OffboardingManagement() {
             </div>
           ))}
         </div>
-      ) : records.length === 0 ? (
+      ) : visibleRecords.length === 0 ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-12 text-center space-y-2">
           <LogOut className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
@@ -614,12 +627,7 @@ export function OffboardingManagement() {
         </div>
       ) : (
         <div className="space-y-4">
-          {(isTlPortal
-            ? records.filter((r) => r.userId !== user?.id)
-            : employeeMode
-              ? records.filter((r) => r.userId === user?.id)
-              : records
-          ).map((rec) => {
+          {visibleRecords.map((rec) => {
             const daysLeft = getDaysRemaining(rec.lastWorkingDay);
             const isTermination = rec.offboardingType === 'TERMINATION';
             const assetsCleared = rec.assetsNocStatus === 'CLEARED';
