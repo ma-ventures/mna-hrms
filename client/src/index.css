@@ -1393,3 +1393,37 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 @media (prefers-reduced-motion: reduce) {
   .type-label-on .type-label-char { animation: none; }
 }
+
+/* Employee profile: the larger photo shown when resting the mouse on the header photo
+   (components/ui/PhotoHoverPreview.tsx) grows in softly from slightly smaller. */
+@media (prefers-reduced-motion: no-preference) {
+  .photo-preview-in { animation: photoPreviewIn 0.18s ease-out both; transform-origin: left top; }
+}
+@keyframes photoPreviewIn {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Side panels (e.g. a leave request): slide in from the right, slide back out on close.
+   Pairs with .animate-overlay-in / .animate-overlay-out on the backdrop. */
+@keyframes drawerIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes drawerOut {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+/* Promoted to their own layer before the first frame, so the GPU never paints a
+   half-ready texture (seen as a pink/magenta flash on some Macs) while it slides in. */
+.animate-drawer-in,
+.animate-drawer-out { will-change: transform; backface-visibility: hidden; }
+.animate-drawer-in { animation: drawerIn 0.28s cubic-bezier(0.25, 1, 0.5, 1) both; }
+.animate-drawer-out { animation: drawerOut 0.22s cubic-bezier(0.5, 0, 0.75, 0) both; }
+/* The backdrop fades for exactly as long as the panel slides out. */
+.animate-drawer-overlay-out { animation: overlayOut 0.22s ease-in both; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-drawer-in,
+  .animate-drawer-out,
+  .animate-drawer-overlay-out { animation-duration: 1ms; }
+}

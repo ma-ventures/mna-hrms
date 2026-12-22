@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -252,6 +253,8 @@ export class EmployeesService {
       throw new ConflictException('Employee with this mobile number already exists');
     }
 
+    const jobTitle = await this.requireDesignation(dto.jobTitle);
+
     const targetRole = (dto.role ?? AppRole.EMPLOYEE) as unknown as Role;
     const roleDef = await this.prisma.roleDefinition.findUnique({
       where: { name: targetRole },
@@ -283,7 +286,7 @@ export class EmployeesService {
         data: {
           userId: user.id,
           departmentId: dto.departmentId,
-          jobTitle: dto.jobTitle,
+          jobTitle,
           employmentType: dto.employmentType || 'FULL_TIME',
           hireDate: dto.hireDate ? new Date(dto.hireDate) : new Date(),
           salary: dto.salary,
@@ -448,6 +451,39 @@ Mark Anthony Ventures`;
     return created;
   }
 
+  /**
+   * A job title must be an active designation in Master Settings → Designations, so the
+   * Designations page always lists every title people hold. Returns the list's spelling,
+   * or null for no title.
+   */
+  private async requireDesignation(title: string | null | undefined): Promise<string | null> {
+    const t = title?.trim().replace(/\s+/g, ' ');
+    if (!t) return null;
+    const found = await this.prisma.designation.findFirst({
+      where: { title: t, isActive: true },
+      select: { title: true },
+    });
+    if (!found) {
+      throw new BadRequestException(
+        `"${t}" is not a designation in Master Settings → Designations. Add it there (or pick one from the list), then save again.`,
+      );
+    }
+    return found.title;
+  }
+
+  /** Excel import: a title not in Master Settings yet is added there (linked to the row's department). */
+  private async ensureDesignation(title: string | null | undefined, departmentId?: string | null) {
+    const t = title?.trim().replace(/\s+/g, ' ');
+    if (!t) return null;
+    const found = await this.prisma.designation.findFirst({ where: { title: t }, select: { title: true, isActive: true } });
+    if (found) {
+      if (!found.isActive) await this.prisma.designation.update({ where: { title: found.title }, data: { isActive: true } });
+      return found.title;
+    }
+    await this.prisma.designation.create({ data: { title: t, departmentId: departmentId || null } });
+    return t;
+  }
+
   async updateEmployee(
     id: string,
     dto: UpdateEmployeeDto,
@@ -486,6 +522,14 @@ Mark Anthony Ventures`;
         'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, employment type, salary, or ID photo',
       );
     }
+
+    // A new title must come from Master Settings → Designations; an unchanged one is kept as is.
+    const newJobTitle =
+      dto.jobTitle === undefined
+        ? undefined
+        : (dto.jobTitle ?? '').trim().toLowerCase() === (employee.jobTitle ?? '').trim().toLowerCase()
+          ? employee.jobTitle
+          : await this.requireDesignation(dto.jobTitle);
 
     if (dto.role !== undefined && dto.role !== (employee.user.role as unknown as AppRole)) {
       assertCanAssignRole(currentUser.role, dto.role, employee.user.role);
@@ -561,7 +605,7 @@ Mark Anthony Ventures`;
         where: { id: employee.id },
         data: {
           ...(dto.departmentId !== undefined ? { departmentId: dto.departmentId } : {}),
-          ...(dto.jobTitle !== undefined ? { jobTitle: dto.jobTitle } : {}),
+          ...(dto.jobTitle !== undefined ? { jobTitle: newJobTitle } : {}),
           ...(dto.employmentType !== undefined ? { employmentType: dto.employmentType } : {}),
           ...(dto.salary !== undefined ? { salary: dto.salary } : {}),
           ...(dto.gender !== undefined ? { gender: dto.gender } : {}),
@@ -1110,7 +1154,7 @@ Mark Anthony Ventures`;
     const updated = await this.prisma.employee.update({
       where: { id },
       data: {
-        jobTitle: dto.jobTitle.trim(),
+        jobTitle: (await this.requireDesignation(dto.jobTitle)) ?? emp.jobTitle,
         salary: Number(dto.salary),
         employmentType: 'FULL_TIME',
       },
@@ -1266,6 +1310,8 @@ Mark Anthony Ventures`;
         continue;
       }
 
+      const importTitle = await this.ensureDesignation(row.jobTitle, departmentId);
+
       try {
         await this.prisma.$transaction(async (tx) => {
           const user = await tx.user.create({
@@ -1286,7 +1332,7 @@ Mark Anthony Ventures`;
             data: {
               userId: user.id,
               departmentId: departmentId || null,
-              jobTitle: row.jobTitle?.trim() || null,
+              jobTitle: importTitle,
               employmentType: (row.employmentType || 'FULL_TIME').toUpperCase() === 'INTERN' ? 'INTERN' : 'FULL_TIME',
               salary: row.salary ? Number(row.salary) : null,
               hireDate,
