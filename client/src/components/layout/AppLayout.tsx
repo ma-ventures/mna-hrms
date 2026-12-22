@@ -653,7 +653,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
               {currentPageTitle}
             </span>
             <span className="hidden md:inline-block ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/60 text-[#072b53] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
-              {roleConfig.title} &bull; {roleConfig.scope} Scope
+              {/* In Employee View, show the employee role and scope the pages are using. */}
+              {employeeMode ? ROLES.EMPLOYEE.title : roleConfig.title} &bull;{' '}
+              {employeeMode ? ROLES.EMPLOYEE.scope : roleConfig.scope} Scope
             </span>
           </div>
 
