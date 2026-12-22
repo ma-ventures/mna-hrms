@@ -267,6 +267,11 @@ export class SettingsService {
     });
   }
 
+  /** How many employee records hold this designation (same title, any letter case). */
+  private designationHolders(title: string) {
+    return this.prisma.employee.count({ where: { jobTitle: title } });
+  }
+
   async createDesignation(dto: UpsertDesignationDto, actorId: string, meta: RequestMeta) {
     const title = dto.title.trim();
     const existing = await this.prisma.designation.findUnique({ where: { title } });
@@ -308,15 +313,30 @@ export class SettingsService {
     const existing = await this.prisma.designation.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Designation not found');
 
-    const updated = await this.prisma.designation.update({
-      where: { id },
-      data: {
-        title: dto.title.trim(),
-        departmentId: dto.departmentId ?? null,
-        description: dto.description?.trim(),
-        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-      },
-      include: { department: { select: { id: true, name: true } } },
+    // People holding it keep it valid: it can't be switched off while in use, and a rename
+    // carries over to everyone who has it.
+    const holders = await this.designationHolders(existing.title);
+    if (dto.isActive === false && existing.isActive && holders > 0) {
+      throw new BadRequestException(
+        `${holders} ${holders === 1 ? 'person has' : 'people have'} the designation "${existing.title}". Give them another designation before making it inactive.`,
+      );
+    }
+    const newTitle = dto.title.trim();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.designation.update({
+        where: { id },
+        data: {
+          title: newTitle,
+          departmentId: dto.departmentId ?? null,
+          description: dto.description?.trim(),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+        include: { department: { select: { id: true, name: true } } },
+      });
+      if (newTitle !== existing.title && holders > 0) {
+        await tx.employee.updateMany({ where: { jobTitle: existing.title }, data: { jobTitle: newTitle } });
+      }
+      return row;
     });
 
     await this.auditService.log({
@@ -333,6 +353,12 @@ export class SettingsService {
   async deleteDesignation(id: string, actorId: string, meta: RequestMeta) {
     const existing = await this.prisma.designation.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Designation not found');
+    const holders = await this.designationHolders(existing.title);
+    if (holders > 0) {
+      throw new BadRequestException(
+        `${holders} ${holders === 1 ? 'person has' : 'people have'} the designation "${existing.title}". Give them another designation before deleting it.`,
+      );
+    }
 
     await this.prisma.designation.delete({ where: { id } });
     await this.auditService.log({
