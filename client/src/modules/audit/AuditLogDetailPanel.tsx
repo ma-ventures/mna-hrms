@@ -10,6 +10,8 @@ import {
   toValueRows,
 } from './audit.format';
 import type { AuditLogDetail, AuditLogItem, AuditPerson } from './types';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 
 interface AuditLogDetailPanelProps {
   /** The row that was clicked; shown at once while the full entry loads. */
@@ -53,6 +55,10 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
   }, [onClose]);
 
   const actor = actorLabel(log);
+  // Faces by user id: the ID-card photo first, then the biometric device photo.
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
+  const photosOf = (person: AuditPerson) => [idPhotos.get(person.id), bioPhotos.get(person.id)];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -92,17 +98,21 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
         </header>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-4 sm:px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-xs">
-          <Section title="Who and where">
-            <Field label="Done by" value={actor.name} hint={actor.detail} />
-            {log.actor && <PersonFields person={log.actor} />}
-            <Field label="IP address" value={log.ipAddress ?? '—'} mono />
-            <Field label="Browser" value={detail ? (detail.userAgent ?? '—') : '…'} />
+          <Section title="Done by">
+            {log.actor ? (
+              <>
+                <PersonHeader name={actor.name} hint={actor.detail} sources={photosOf(log.actor)} />
+                <PersonFields person={log.actor} />
+              </>
+            ) : (
+              <Field label="Who" value={actor.name} hint={actor.detail} />
+            )}
             <Field label="Stored action name" value={log.actionType} mono />
           </Section>
 
           {log.target && (
             <Section title="Affected person">
-              <Field label="Name" value={log.target.name} />
+              <PersonHeader name={log.target.name} sources={photosOf(log.target)} />
               <PersonFields person={log.target} />
             </Section>
           )}
@@ -154,6 +164,32 @@ function Field({
         {value}
         {hint && <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">({hint})</span>}
       </dd>
+    </div>
+  );
+}
+
+/** The person's face and name, at the top of their section. */
+function PersonHeader({
+  name,
+  hint,
+  sources,
+}: {
+  name: string;
+  hint?: string;
+  sources: (string | null | undefined)[];
+}) {
+  return (
+    <div className="flex items-center gap-3 pb-1">
+      <PersonPhoto
+        name={name}
+        sources={sources}
+        className="h-12 w-12 shrink-0 rounded-full ring-2 ring-slate-200 dark:ring-slate-700 text-sm"
+        missingNote="Image not updated"
+      />
+      <div className="min-w-0">
+        <div className="text-sm font-bold text-slate-900 dark:text-white break-words">{name}</div>
+        {hint && <div className="text-slate-500 dark:text-slate-400">{hint}</div>}
+      </div>
     </div>
   );
 }
