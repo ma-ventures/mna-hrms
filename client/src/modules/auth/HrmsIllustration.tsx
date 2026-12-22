@@ -102,7 +102,7 @@ export const HrmsIllustration: React.FC<{ className?: string }> = ({ className =
         {/* Screen Text: HRMS */}
         <text
           x="380"
-          y="248"
+          y="268"
           textAnchor="middle"
           fill="url(#hrmsTextGrad)"
           fontSize="68"
@@ -112,44 +112,6 @@ export const HrmsIllustration: React.FC<{ className?: string }> = ({ className =
           filter="url(#popShadow)"
         >
           HRMS
-        </text>
-
-        {/* Screen Full Form Badge */}
-        <g transform="translate(195, 268)">
-          <rect
-            x="0"
-            y="0"
-            width="370"
-            height="26"
-            rx="13"
-            fill="#eff6ff"
-            stroke="#bfdbfe"
-            strokeWidth="1.2"
-          />
-          <text
-            x="185"
-            y="17"
-            textAnchor="middle"
-            fill="#1e40af"
-            fontSize="11.5"
-            fontWeight="800"
-            fontFamily="system-ui, -apple-system, sans-serif"
-            letterSpacing="2.2"
-          >
-            HUMAN RESOURCE MANAGEMENT SYSTEM
-          </text>
-        </g>
-
-        <text
-          x="380"
-          y="312"
-          textAnchor="middle"
-          fill="#64748b"
-          fontSize="10"
-          fontWeight="600"
-          letterSpacing="1"
-        >
-          MARK ANTHONY VENTURES &bull; ENTERPRISE WORKFORCE
         </text>
 
         {/* Profile Badge */}
@@ -190,7 +152,7 @@ export const HrmsIllustration: React.FC<{ className?: string }> = ({ className =
           />
         </g>
 
-        <g transform="translate(470, 275)" filter="url(#popShadow)">
+        <g transform="translate(542, 140)" filter="url(#popShadow)">
           <rect x="0" y="0" width="58" height="26" rx="8" fill="#38bdf8" />
           <circle cx="16" cy="13" r="2.5" fill="#ffffff" />
           <circle cx="29" cy="13" r="2.5" fill="#ffffff" />
@@ -198,7 +160,7 @@ export const HrmsIllustration: React.FC<{ className?: string }> = ({ className =
         </g>
 
         {/* Growth Chart */}
-        <g transform="translate(180, 318)">
+        <g transform="translate(176, 330)">
           <rect x="0" y="45" width="12" height="30" rx="3" fill="#93c5fa" />
           <rect x="18" y="30" width="12" height="45" rx="3" fill="#60a5fa" />
           <rect x="36" y="15" width="12" height="60" rx="3" fill="#3b82f6" />
@@ -219,7 +181,7 @@ export const HrmsIllustration: React.FC<{ className?: string }> = ({ className =
           <text x="16" y="21.5" textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="900" fontFamily="serif">M</text>
         </g>
 
-        <g transform="translate(565, 345)" filter="url(#popShadow)">
+        <g transform="translate(606, 318)" filter="url(#popShadow)">
           <circle cx="17" cy="17" r="17" fill="url(#goldCoinGrad)" stroke="#fef3c7" strokeWidth="2" />
           <text x="17" y="22.5" textAnchor="middle" fill="#ffffff" fontSize="14" fontWeight="900" fontFamily="serif">M</text>
         </g>
@@ -255,7 +217,7 @@ export const HrmsIllustration: React.FC<{ className?: string }> = ({ className =
           <path d="M50 62 L32 88 L42 90" stroke="#fed7aa" strokeWidth="5" strokeLinecap="round" />
         </g>
 
-        <g transform="translate(480, 265)" filter="url(#popShadow)">
+        <g transform="translate(528, 265)" filter="url(#popShadow)">
           <circle cx="44" cy="28" r="14" fill="#0f172a" />
           <circle cx="44" cy="30" r="12" fill="#fcd34d" />
           <path d="M32 46 L60 46 L64 115 L28 115 Z" fill="url(#shirtBlue)" />

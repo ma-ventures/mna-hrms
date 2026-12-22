@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight, Clock, CalendarCheck, Wallet } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
@@ -241,59 +241,54 @@ export function Login() {
               'radial-gradient(70% 90% at 50% 35%, rgba(56,120,200,0.35) 0%, transparent 70%), repeating-linear-gradient(135deg, rgba(251,191,36,0.06) 0 1px, transparent 1px 10px)',
           }}
         />
-        <div className="hidden lg:block absolute top-36 left-16 w-12 h-12 rounded-full bg-white opacity-85 pointer-events-none" />
-        <div className="hidden lg:block absolute bottom-28 right-14 w-28 h-28 rounded-full bg-[#123863] pointer-events-none" />
-        <div className="hidden lg:block absolute bottom-12 left-14 w-7 h-7 rounded-full bg-white opacity-40 pointer-events-none" />
-
+        {/* Desktop: a thin gold line where the panel meets the form. */}
+        <div
+          aria-hidden
+          className="hidden lg:block absolute top-0 right-0 bottom-0 w-[2px] pointer-events-none bg-gradient-to-b from-transparent via-amber-400/80 to-transparent"
+        />
         <div className="relative z-10 flex items-center justify-center lg:justify-between">
           <div className="lg:hidden"><BrandLogo size="lg" light /></div>
           <div className="hidden lg:block"><BrandLogo size="lg" light /></div>
-          <div className="hidden lg:flex flex-col text-right">
-            <span className="text-xs uppercase tracking-widest font-black text-amber-400">
-              Enterprise Suite
-            </span>
-            <span className="text-[11px] text-slate-300 font-semibold">
-              Human Resource Management System
-            </span>
-          </div>
         </div>
 
         <div className="relative z-10 my-auto py-6 w-full hidden lg:flex items-center justify-center">
-          <HrmsIllustration className="scale-100 lg:scale-105" />
+          <div className="w-full">
+            <HrmsIllustration className="scale-100 lg:scale-105" />
+            <ul className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
+              {[
+                { icon: Clock, label: 'Attendance' },
+                { icon: CalendarCheck, label: 'Leave' },
+                { icon: Wallet, label: 'Payroll' },
+              ].map(({ icon: Icon, label }) => (
+                <li
+                  key={label}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.06] px-3.5 py-1.5 text-xs font-semibold text-slate-200"
+                >
+                  <Icon size={14} className="text-amber-400" aria-hidden />
+                  {label}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
-        <div className="relative z-10 hidden lg:flex flex-row items-center justify-between text-xs text-slate-300/80 pt-3 border-t border-white/10 gap-2">
-          <span className="font-semibold tracking-wide">
-            <strong className="text-white font-extrabold">HRMS:</strong> Human Resource Management System
-          </span>
+        <div className="relative z-10 hidden lg:flex items-center pt-3 border-t border-white/10">
           <span className="text-slate-400 text-[11px]">&copy; {new Date().getFullYear()} Mark Anthony Ventures</span>
         </div>
       </div>
 
       {/* Right Column: Enlarged, Professional Authentication Card */}
       <div className="relative z-10 -mt-8 sm:-mt-10 lg:mt-0 flex-1 flex flex-col justify-start lg:justify-center-safe items-center rounded-t-[28px] lg:rounded-none px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-12 lg:px-16 xl:px-20 bg-white shadow-[0_-12px_30px_-18px_rgba(2,12,27,0.45)] lg:shadow-none overflow-hidden lg:min-h-full">
-        {/* Decorative corner wave: desktop/tablet only (on phones it collided with the form). */}
-        <div className="hidden lg:block absolute top-0 right-0 w-96 h-80 pointer-events-none select-none z-0">
-          <svg
-            viewBox="0 0 320 240"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className="w-full h-full object-right-top"
-          >
-            <path
-              d="M120 0 C150 40 180 30 210 70 C240 110 280 90 320 130 L320 0 Z"
-              fill="#22d3ee"
-              opacity="0.85"
-            />
-            <path
-              d="M180 0 C210 35 220 50 250 80 C275 105 295 110 320 145 L320 0 Z"
-              fill="#1d4ed8"
-            />
-            <circle cx="160" cy="80" r="8" fill="#06b6d4" />
-            <circle cx="210" cy="115" r="6" fill="#3b82f6" />
-            <circle cx="280" cy="170" r="10" fill="#0284c7" />
-          </svg>
-        </div>
+        {/* Desktop: a soft navy / gold wash in the corners and a faint dot grid, in the brand colours. */}
+        <div
+          aria-hidden
+          className="hidden lg:block absolute inset-0 pointer-events-none"
+          style={{
+            backgroundImage:
+              'radial-gradient(45% 40% at 100% 0%, rgba(7,43,83,0.07), transparent 70%), radial-gradient(40% 35% at 0% 100%, rgba(251,191,36,0.08), transparent 70%), radial-gradient(rgba(7,43,83,0.07) 1px, transparent 1px)',
+            backgroundSize: 'auto, auto, 22px 22px',
+          }}
+        />
 
         {/* Phones: a grab handle, like an app sheet. */}
         <div aria-hidden className="lg:hidden w-10 h-1 rounded-full bg-slate-200 mb-6" />
@@ -320,8 +315,8 @@ export function Login() {
                   speed={22}
                   startDelay={120}
                   segments={[
-                    { text: 'Sign in to your ' },
-                    { text: 'Human Resource Management System', className: 'text-[#072b53] font-bold' },
+                    { text: 'Sign in with your ' },
+                    { text: 'work email', className: 'text-[#072b53] font-bold' },
                   ]}
                 />
               )}
