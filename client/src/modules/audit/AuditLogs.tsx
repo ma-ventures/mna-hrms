@@ -95,6 +95,11 @@ export function AuditLogs() {
       .sort((x, y) => x.label.localeCompare(y.label)),
   ];
 
+  const sectionOptions: SelectOption[] = TABS.map((tab) => ({
+    value: tab,
+    label: tab === ALL_MODULES ? 'All sections' : MODULE_LABELS[tab],
+  }));
+
   const updateFilters = (patch: Partial<Filters>) => {
     setFilters((current) => ({ ...current, ...patch }));
     setPage(1);
@@ -201,7 +206,7 @@ export function AuditLogs() {
         <div
           role="tablist"
           aria-label="Log sections"
-          className="flex gap-1.5 overflow-x-auto px-3 sm:px-4 pt-3 pb-2.5 border-b border-slate-200/80 dark:border-slate-800"
+          className="hidden sm:flex gap-1.5 overflow-x-auto px-4 pt-3 pb-2.5 border-b border-slate-200/80 dark:border-slate-800"
         >
           {TABS.map((tab) => {
             const active = filters.module === tab;
@@ -242,7 +247,19 @@ export function AuditLogs() {
             </span>
           </label>
 
-          <div className="col-span-2 sm:w-52 space-y-1">
+          {/* Phones: the sections tab row doesn't fit, so it becomes a dropdown. */}
+          <div className="sm:hidden min-w-0 space-y-1">
+            <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              Section
+            </span>
+            <SelectDropdown
+              options={sectionOptions}
+              value={filters.module}
+              onChange={(value) => openSection(value as Filters['module'])}
+            />
+          </div>
+
+          <div className="min-w-0 sm:w-52 space-y-1">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               Action
             </span>
