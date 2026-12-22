@@ -30,10 +30,14 @@ export const employeesApi = {
     employmentStatus?: string;
     page: number;
     limit: number;
+    /** '1': only real employees (MNA IDs). */
+    realOnly?: '1';
   }) =>
     httpClient.get<{
       data: EmployeeRecord[];
       total: number;
+      /** Counts over everyone matching the filters (older servers leave it out). */
+      summary?: { departments: number; teams: number; kycPending: number; kycAwaitingReview: number };
       page: number;
       limit: number;
       totalPages: number;

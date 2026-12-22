@@ -70,6 +70,8 @@ export function EmployeeDirectory() {
   const { user, hasPermission } = useAuth();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [totalEmployees, setTotalEmployees] = useState(0);
+  // Number cards: counted over everyone matching the filters, not just the page on screen.
+  const [summary, setSummary] = useState<{ departments: number; teams: number; kycPending: number; kycAwaitingReview: number } | null>(null);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
@@ -150,21 +152,30 @@ export function EmployeeDirectory() {
     setLoading(true);
     setError(null);
     try {
+      const params = {
+        search: debouncedSearch || undefined,
+        departmentId: departmentFilter || undefined,
+        teamId: teamFilter || undefined,
+        employmentStatus: statusFilter,
+        page: sortBy === 'default' ? page : 1,
+        limit: sortBy === 'default' ? PAGE_SIZE : 500,
+      };
+      // Live site and installed app: real employees only (MNA IDs). Development
+      // (npm run dev) also lists the test and demo accounts. A server from before this
+      // option rejects it, so the list is asked for again without it.
+      const realOnly = import.meta.env.DEV ? {} : { realOnly: '1' as const };
       const [metaRes, listRes] = await Promise.all([
         employeesApi.getMeta(),
-        employeesApi.getPage({
-          search: debouncedSearch || undefined,
-          departmentId: departmentFilter || undefined,
-          teamId: teamFilter || undefined,
-          employmentStatus: statusFilter,
-          page: sortBy === 'default' ? page : 1,
-          limit: sortBy === 'default' ? PAGE_SIZE : 500,
+        employeesApi.getPage({ ...params, ...realOnly }).catch((err) => {
+          if ('realOnly' in realOnly) return employeesApi.getPage(params);
+          throw err;
         }),
       ]);
       setDepartments(metaRes.departments);
       setTeams(metaRes.teams);
       setEmployees(listRes.data);
       setTotalEmployees(listRes.total);
+      setSummary(listRes.summary ?? null);
     } catch (err: any) {
       setError(err?.message || 'Failed to load employee directory');
     } finally {
@@ -560,28 +571,33 @@ export function EmployeeDirectory() {
             <span>Visible Headcount</span>
             <Users className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={employees.length} /></p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={totalEmployees} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Departments</span>
             <Building2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={departments.length} /></p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={summary?.departments ?? departments.length} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Teams</span>
             <UserCheck className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={teams.length} /></p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={summary?.teams ?? teams.length} /></p>
         </div>
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
           <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
-            <span>Pending KYC Docs</span>
+            <span>KYC Pending</span>
             <Shield className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={pendingKycCount} /></p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={summary?.kycPending ?? pendingKycCount} /></p>
+          {summary && (
+            <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              {summary.kycAwaitingReview} with documents to review
+            </p>
+          )}
         </div>
       </div>
 
