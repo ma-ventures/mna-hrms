@@ -2,7 +2,7 @@
  * A soft two-note "ting" for pop-up messages, made with the Web Audio API (no sound file).
  *
  * Browsers only allow sound after the user has clicked, tapped or typed on the page, so the
- * audio is unlocked on the first such interaction; a pop-up before that stays silent.
+ * audio is unlocked on those interactions; a pop-up before the first one stays silent.
  */
 
 let ctx: AudioContext | null = null;
@@ -38,19 +38,31 @@ function audioContext(): AudioContext | null {
   return ctx;
 }
 
-/** Creates/resumes the audio context on the first user interaction. */
+/**
+ * Keeps sound allowed: on every tap, click or key press, starts the audio again if it is not
+ * running. The installed app (and phones in general) pause audio whenever the app goes to the
+ * background, so unlocking only once is not enough. iPhones count a tap only when the finger
+ * lifts (touchend / pointerup / click), not on pointerdown, and need a sound to start inside
+ * that tap, so a silent one is played there.
+ */
+const UNLOCK_EVENTS = ['pointerup', 'touchend', 'click', 'keydown'] as const;
 export function unlockNotifySound() {
   const unlock = () => {
     const ac = audioContext();
-    if (ac && ac.state === 'suspended') void ac.resume();
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('keydown', unlock);
+    if (!ac || ac.state === 'running') return;
+    void ac.resume().catch(() => {});
+    try {
+      const silent = ac.createBufferSource();
+      silent.buffer = ac.createBuffer(1, 1, 22050);
+      silent.connect(ac.destination);
+      silent.start(0);
+    } catch {
+      /* the next tap tries again */
+    }
   };
-  window.addEventListener('pointerdown', unlock, { once: false });
-  window.addEventListener('keydown', unlock, { once: false });
+  for (const type of UNLOCK_EVENTS) window.addEventListener(type, unlock, { passive: true, capture: true });
   return () => {
-    window.removeEventListener('pointerdown', unlock);
-    window.removeEventListener('keydown', unlock);
+    for (const type of UNLOCK_EVENTS) window.removeEventListener(type, unlock, { capture: true });
   };
 }
 

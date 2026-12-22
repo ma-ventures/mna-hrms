@@ -402,7 +402,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           ==================================================== */}
       <aside
         className={`fixed inset-y-0 left-0 lg:static h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden shadow-lg lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-          } ${collapsed ? 'w-20' : 'w-[264px]'}`}
+          } ${collapsed ? 'w-20' : 'w-[296px] lg:w-[264px]'}`}
       >
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
         <div
@@ -421,12 +421,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <ChevronLeft className="w-4 h-4" />
             </button>
           )}
+          {/* Phones and tablets: the same collapse arrow as on computers; it slides the menu away. */}
           <button
             onClick={() => setMobileOpen(false)}
-            className="group lg:hidden shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-500 dark:text-slate-300 shadow-2xs transition-all duration-200 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-white active:scale-90 cursor-pointer"
-            aria-label="Close Menu"
+            className="lg:hidden shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-90 transition cursor-pointer"
+            aria-label="Collapse menu"
+            title="Collapse menu"
           >
-            <X className="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-90" strokeWidth={2.5} />
+            <ChevronLeft className="w-4 h-4" />
           </button>
         </div>
 
