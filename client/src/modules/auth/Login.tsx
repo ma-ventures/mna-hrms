@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight, Clock } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
@@ -312,7 +312,7 @@ export function Login() {
           className="hidden lg:block absolute inset-0 pointer-events-none"
           style={{
             backgroundImage:
-              'radial-gradient(45% 40% at 100% 0%, rgba(7,43,83,0.07), transparent 70%), radial-gradient(40% 35% at 0% 100%, rgba(251,191,36,0.08), transparent 70%), radial-gradient(rgba(7,43,83,0.07) 1px, transparent 1px)',
+              'radial-gradient(45% 40% at 100% 0%, rgba(7,43,83,0.07), transparent 70%), radial-gradient(40% 35% at 0% 100%, rgba(251,191,36,0.08), transparent 70%), radial-gradient(rgba(7,43,83,0.035) 1px, transparent 1px)',
             backgroundSize: 'auto, auto, 22px 22px',
           }}
         />
@@ -322,11 +322,8 @@ export function Login() {
 
         {/* Desktop: today's date and the time above the card. */}
         <div className="hidden lg:flex relative z-10 w-full max-w-[510px] items-center justify-between mb-5 text-[13px]">
-          <span className="font-semibold text-slate-600"><LiveDate /></span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-bold text-[#072b53] tabular-nums shadow-2xs">
-            <Clock className="w-3.5 h-3.5 text-amber-500" aria-hidden />
-            <LiveTime />
-          </span>
+          <span className="font-medium text-slate-500"><LiveDate /></span>
+          <span className="font-medium text-slate-500 tabular-nums tracking-wide"><LiveTime /></span>
         </div>
 
         <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-lg sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">

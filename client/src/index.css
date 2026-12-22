@@ -992,10 +992,6 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
 
 /* Phone pop-ups (components/layout/AppToasts.tsx): system-notification style cards that drop in
    from the top below the status bar, instead of react-toastify's full-width square bar. */
-/* Desktop: pop-ups sit just below the top header (same height as .app-topbar-h), not over it. */
-.Toastify__toast-container--top-right.desktop-toasts {
-  top: calc(clamp(52px, 8vh, 64px) + 0.75rem);
-}
 /* Desktop: the pop-up itself is unchanged (stock look, as documented); only a dark shadow is
    added behind it so it stands out from the page underneath. */
 .Toastify__toast-container.desktop-toasts .Toastify__toast {
