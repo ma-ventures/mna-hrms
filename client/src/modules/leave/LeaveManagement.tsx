@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
@@ -189,6 +189,8 @@ export function LeaveManagement() {
   // Request opened from a notification link (?request=<id>), highlighted for a few seconds.
   const [focusId, setFocusId] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
+  // Set (a new value per click) only when a notification opened this page (see openNotification).
+  const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
   const [calendarMonth, setCalendarMonth] = useState(() => new Date().getUTCMonth() + 1);
   const [calendarYear, setCalendarYear] = useState(() => new Date().getUTCFullYear());
   const [calSelectStart, setCalSelectStart] = useState('');
@@ -242,9 +244,12 @@ export function LeaveManagement() {
   }, [loadData]);
 
   // Links from notifications: ?status=PENDING&request=<id> or ?tab=calendar.
+  // A link without a tab opens Requests only when it comes from a notification (each click
+  // re-applies it, even to the address already open); the sidebar leaves the tab as it is.
   useEffect(() => {
     const tab = searchParams.get('tab');
     if (tab === 'calendar' || tab === 'requests') setActiveTab(tab);
+    else if (fromNotification) setActiveTab('requests');
     const status = searchParams.get('status');
     const request = searchParams.get('request');
     if (status && ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(status)) {
@@ -256,7 +261,7 @@ export function LeaveManagement() {
       setActiveTab('requests');
       setFocusId(request);
     }
-  }, [searchParams]);
+  }, [searchParams, fromNotification]);
 
   useEffect(() => {
     if (!focusId || loading || loadedFilter !== statusFilter) return;
