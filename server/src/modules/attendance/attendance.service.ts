@@ -879,6 +879,26 @@ export class AttendanceService {
    * LOP and WFH rows are never changed. A full day's hours (including HR's full-day credit
    * with no times) stays present. Returns how many rows changed.
    */
+  /**
+   * Settles the last 7 finished days (short day -> half day, no punch out -> half day).
+   * A day is uploaded as PRESENT while it's still in progress; this used to wait for the
+   * 00:05 job alone, so wherever scheduled jobs are off the days never settled. Running
+   * it on every upload too (every 15 min from the node) settles them regardless.
+   * Idempotent: rows already settled are left alone. Never fails the upload.
+   */
+  private async finalizeRecentDays() {
+    try {
+      const today = todayInAppTimezone();
+      for (let back = 1; back <= 7; back++) {
+        const day = new Date(today);
+        day.setUTCDate(day.getUTCDate() - back);
+        await this.finalizeDeviceSyncedDay(day);
+      }
+    } catch (err) {
+      this.logger.warn(`Could not settle recent attendance days: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
   async finalizeDeviceSyncedDay(day: Date): Promise<number> {
     if (day >= todayInAppTimezone()) return 0;
     const rows = await this.prisma.attendanceMaster.findMany({
@@ -1302,6 +1322,7 @@ export class AttendanceService {
     await this.holdUnmappedDays(res.unmatchedDays);
     // Numbers HR mapped (or employees added) since the last upload pick up their held days.
     await this.applyHeldBiometricDays();
+    await this.finalizeRecentDays();
     return {
       upserted: res.upserted,
       unmatchedEnrollNos: res.unmatchedEnrollNos,

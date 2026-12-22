@@ -32,6 +32,13 @@ import type {
   SiteVisitRecord,
 } from './types';
 
+/** India-time date (YYYY-MM-DD) `offsetDays` from today: 0 = today, -1 = yesterday. */
+function localIsoDate(offsetDays: number): string {
+  const d = new Date(`${istToday()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
 function statusBadge(status: AttendanceStatus) {
   switch (status) {
     case 'PRESENT':
@@ -89,6 +96,8 @@ export function AttendanceManagement() {
   }, []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Yesterday by default: a finished day is the one that gets half days / absences finalized.
+  const [reconcileDate, setReconcileDate] = useState(() => localIsoDate(-1));
 
   const [activeTab, setActiveTab] = useState<
     'master' | 'raw' | 'site-visits' | 'regularizations'
@@ -134,8 +143,8 @@ export function AttendanceManagement() {
   // Linking a device number changes an employee's ID: same roles as editing employees.
   const canMapBiometric = !employeeMode && (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN');
   // Buttons in the header (Refresh, Request Regularization, the two biometric ones,
-  // Reconcile Today). On phones they sit 2 per row; with an odd count, Reconcile
-  // Today takes a full row so there is no gap.
+  // Reconcile with its date). On phones they sit 2 per row; with an odd count, Reconcile
+  // takes a full row so there is no gap.
   const actionCount =
     1 +
     (user?.role !== 'SUPER_ADMIN' ? 1 : 0) +
@@ -333,9 +342,15 @@ export function AttendanceManagement() {
     setBusy(true);
     setError(null);
     try {
-      await attendanceApi.reconcile();
+      const res = await attendanceApi.reconcile(reconcileDate);
       await loadData();
-      notifySuccess('Attendance reconciliation completed.');
+      void loadDay();
+      const isToday = reconcileDate === localIsoDate(0);
+      notifySuccess(
+        isToday
+          ? 'Today reconciled. Half days and absences are finalized after the day ends.'
+          : `${reconcileDate} finalized: ${res.finalizedCount ?? 0} record(s) changed to half day / absent.`,
+      );
     } catch (err: any) {
       const msg = err?.message || 'Reconciliation failed';
       setError(msg);
@@ -407,16 +422,29 @@ export function AttendanceManagement() {
               }}
             />}
           {isHrAdminOrSuper && !employeeMode && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleReconcile()}
-              className={`inline-flex h-9 items-center justify-center gap-1.5 px-3.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60 ${
+            <div
+              className={`inline-flex h-9 items-stretch rounded-lg overflow-hidden border border-[#072b53] shadow-sm ${
                 actionCount % 2 === 1 ? 'col-span-2' : ''
               }`}
             >
-              Reconcile Today
-            </button>
+              <input
+                type="date"
+                aria-label="Day to reconcile"
+                title="Pick a past day to finalize half days and absences"
+                value={reconcileDate}
+                max={localIsoDate(0)}
+                onChange={(e) => e.target.value && setReconcileDate(e.target.value)}
+                className="min-w-0 flex-1 px-2 text-xs font-semibold bg-white dark:bg-[#0f172a] text-slate-700 dark:text-slate-200 outline-none dark:[color-scheme:dark]"
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleReconcile()}
+                className="shrink-0 px-3.5 bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {busy ? 'Reconciling...' : 'Reconcile'}
+              </button>
+            </div>
           )}
         </div>
       </div>

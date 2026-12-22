@@ -291,6 +291,17 @@ describe('AttendanceService', () => {
       expect(current).toBe(AttendanceStatus.PRESENT);
     });
 
+    it('every biometric upload settles the last 7 finished days (no waiting for the midnight job)', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      const settle = vi.spyOn(service, 'finalizeDeviceSyncedDay').mockResolvedValue(0);
+      await service.ingestBiometricDays([]);
+      const days = settle.mock.calls.map(([d]) => d.toISOString().slice(0, 10));
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      expect(days).toHaveLength(7);
+      expect(days.every((d) => d < today)).toBe(true);
+    });
+
     it('marks late against each person\'s own start time: Sales 10:00, others 9:30 + 5 min', async () => {
       prisma.user.findMany.mockResolvedValue([
         { id: 'u-dig', employeeId: 'MNA0001', employee: { department: { name: 'Digital' } }, team: null },
@@ -324,6 +335,7 @@ describe('AttendanceService', () => {
       ]);
       prisma.attendanceMaster.update.mockImplementation((args) => args);
       prisma.$transaction.mockImplementation(async (ops) => ops);
+      vi.spyOn(service, 'finalizeDeviceSyncedDay').mockResolvedValue(0); // covered by its own tests
       await service.ingestBiometricDays([]);
       const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
       expect(where.isLate).toBe(true);

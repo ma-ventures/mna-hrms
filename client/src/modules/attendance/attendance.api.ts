@@ -113,7 +113,7 @@ export const attendanceApi = {
   }) => httpClient.post<AttendanceRegularization>('/attendance/hr-edit', payload),
 
   reconcile: (date?: string) =>
-    httpClient.post<{ date: string; reconciledCount: number }>('/attendance/reconcile', undefined, {
+    httpClient.post<{ date: string; reconciledCount: number; finalizedCount: number }>('/attendance/reconcile', undefined, {
       params: date ? { date } : undefined,
     }),
 
