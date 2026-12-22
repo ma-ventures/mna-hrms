@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
 import {
@@ -130,9 +130,24 @@ export function MyPayslips() {
     void loadDocuments();
   }, [loadDocuments]);
 
+  // One Experience Letter record is two documents: the Experience Letter and the
+  // Relieving Letter (same record and ref; the email attaches both). Interns get a
+  // Completion Certificate only. Cards and counts both use this list.
+  const displayedLetters = useMemo(() => {
+    const hasSeparateRelieving = letters.some((l) => l.letterType === 'RELIEVING_LETTER');
+    return letters.flatMap((letter) => {
+      const isIntern =
+        letter.probationMonths === 0 || (letter.designation || '').toLowerCase().includes('intern');
+      if (letter.letterType === 'EXPERIENCE_LETTER' && !isIntern && !hasSeparateRelieving) {
+        return [letter, { ...letter, id: `${letter.id}-relieving`, letterType: 'RELIEVING_LETTER' }];
+      }
+      return [letter];
+    });
+  }, [letters]);
+
   const showPayslips = activeTab === 'all' || activeTab === 'payslips';
   const showLetters = activeTab === 'all' || activeTab === 'letters';
-  const totalCount = payslips.length + letters.length;
+  const totalCount = payslips.length + displayedLetters.length;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -168,7 +183,7 @@ export function MyPayslips() {
           [
             { key: 'all', label: `All Documents (${totalCount})` },
             { key: 'payslips', label: `Salary Slips (${payslips.length})` },
-            { key: 'letters', label: `Offer & HR Letters (${letters.length})` },
+            { key: 'letters', label: `Offer & HR Letters (${displayedLetters.length})` },
           ] as const
         ).map((tab) => (
           <button
@@ -214,31 +229,7 @@ export function MyPayslips() {
                 Offer &amp; HR Letters
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {letters
-                  .flatMap((letter) => {
-                    const isIntern =
-                      letter.probationMonths === 0 ||
-                      (letter.designation || '').toLowerCase().includes('intern');
-                    const hasSeparateRelieving = letters.some(
-                      (l) => l.letterType === 'RELIEVING_LETTER',
-                    );
-                    if (
-                      letter.letterType === 'EXPERIENCE_LETTER' &&
-                      !isIntern &&
-                      !hasSeparateRelieving
-                    ) {
-                      return [
-                        letter,
-                        {
-                          ...letter,
-                          id: `${letter.id}-relieving`,
-                          letterType: 'RELIEVING_LETTER',
-                        },
-                      ];
-                    }
-                    return [letter];
-                  })
-                  .map((letter) => (
+                {displayedLetters.map((letter) => (
                   <div
                     key={letter.id}
                     className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
