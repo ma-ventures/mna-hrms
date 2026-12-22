@@ -411,7 +411,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             }`}
           title={collapsed ? 'Click to expand sidebar' : undefined}
         >
-          <BrandLogo size={collapsed ? 'md' : 'sm'} collapsed={collapsed} showSubtitle={true} />
+          {/* Badge style: the tall HRMS lockup does not fit beside the collapse arrow. */}
+          <BrandLogo size={collapsed ? 'md' : 'sm'} collapsed={collapsed} showSubtitle={true} badge />
           {!collapsed && (
             <button
               onClick={() => setCollapsed(true)}

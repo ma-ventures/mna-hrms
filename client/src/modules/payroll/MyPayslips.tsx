@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { useRefresh } from '../../components/ui/useRefresh';
 import {
@@ -130,9 +130,33 @@ export function MyPayslips() {
     void loadDocuments();
   }, [loadDocuments]);
 
+  // An Experience Letter now comes with its own Relieving Letter record (own ref),
+  // issued in the same request. Older Experience Letters were one record for both
+  // documents, so they are shown as two cards here. Interns get a Completion
+  // Certificate only. Cards and counts both use this list.
+  const displayedLetters = useMemo(() => {
+    const hasPairedRelieving = (exp: OfficialLetterItem) => {
+      const from = new Date(exp.createdAt).getTime();
+      return letters.some((l) => {
+        if (l.letterType !== 'RELIEVING_LETTER') return false;
+        if (l.recipientEmail.toLowerCase() !== exp.recipientEmail.toLowerCase()) return false;
+        const t = new Date(l.createdAt).getTime();
+        return t >= from && t <= from + 2 * 60 * 1000;
+      });
+    };
+    return letters.flatMap((letter) => {
+      const isIntern =
+        letter.probationMonths === 0 || (letter.designation || '').toLowerCase().includes('intern');
+      if (letter.letterType === 'EXPERIENCE_LETTER' && !isIntern && !hasPairedRelieving(letter)) {
+        return [letter, { ...letter, id: `${letter.id}-relieving`, letterType: 'RELIEVING_LETTER' }];
+      }
+      return [letter];
+    });
+  }, [letters]);
+
   const showPayslips = activeTab === 'all' || activeTab === 'payslips';
   const showLetters = activeTab === 'all' || activeTab === 'letters';
-  const totalCount = payslips.length + letters.length;
+  const totalCount = payslips.length + displayedLetters.length;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -168,7 +192,7 @@ export function MyPayslips() {
           [
             { key: 'all', label: `All Documents (${totalCount})` },
             { key: 'payslips', label: `Salary Slips (${payslips.length})` },
-            { key: 'letters', label: `Offer & HR Letters (${letters.length})` },
+            { key: 'letters', label: `Offer & HR Letters (${displayedLetters.length})` },
           ] as const
         ).map((tab) => (
           <button
@@ -214,31 +238,7 @@ export function MyPayslips() {
                 Offer &amp; HR Letters
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {letters
-                  .flatMap((letter) => {
-                    const isIntern =
-                      letter.probationMonths === 0 ||
-                      (letter.designation || '').toLowerCase().includes('intern');
-                    const hasSeparateRelieving = letters.some(
-                      (l) => l.letterType === 'RELIEVING_LETTER',
-                    );
-                    if (
-                      letter.letterType === 'EXPERIENCE_LETTER' &&
-                      !isIntern &&
-                      !hasSeparateRelieving
-                    ) {
-                      return [
-                        letter,
-                        {
-                          ...letter,
-                          id: `${letter.id}-relieving`,
-                          letterType: 'RELIEVING_LETTER',
-                        },
-                      ];
-                    }
-                    return [letter];
-                  })
-                  .map((letter) => (
+                {displayedLetters.map((letter) => (
                   <div
                     key={letter.id}
                     className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"

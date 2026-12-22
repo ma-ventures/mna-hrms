@@ -10,7 +10,11 @@ import { LettersService } from './letters.service.js';
 describe('LettersService.revokeLetter', () => {
   let service: LettersService;
   let prisma: {
-    officialLetter: { findUnique: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
+    officialLetter: {
+      findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+    };
     user: { findUnique: ReturnType<typeof vi.fn> };
   };
 
@@ -23,12 +27,14 @@ describe('LettersService.revokeLetter', () => {
     candidateResponse: null,
     employeeId: null,
     employee: null,
+    createdAt: new Date('2026-12-22T10:00:00Z'),
   };
 
   beforeEach(() => {
     prisma = {
       officialLetter: {
         findUnique: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
         update: vi.fn().mockImplementation(({ data }) => ({ ...baseLetter, ...data })),
       },
       user: { findUnique: vi.fn().mockResolvedValue(null) },
@@ -54,6 +60,25 @@ describe('LettersService.revokeLetter', () => {
     expect(result.status).toBe(LetterStatus.REVOKED);
     expect(prisma.officialLetter.update).toHaveBeenCalledWith({
       where: { id: 'letter-1' },
+      data: { status: LetterStatus.REVOKED },
+    });
+  });
+
+  it('revokes the Relieving Letter issued with an Experience Letter too', async () => {
+    prisma.officialLetter.findUnique.mockResolvedValue({
+      ...baseLetter,
+      letterType: LetterType.EXPERIENCE_LETTER,
+    });
+    prisma.officialLetter.findFirst.mockResolvedValue({
+      id: 'letter-2',
+      refNumber: 'MAV/HR/RL/2026/0004',
+      status: LetterStatus.ISSUED,
+    });
+
+    await service.revokeLetter('letter-1', 'hr-1');
+
+    expect(prisma.officialLetter.update).toHaveBeenCalledWith({
+      where: { id: 'letter-2' },
       data: { status: LetterStatus.REVOKED },
     });
   });

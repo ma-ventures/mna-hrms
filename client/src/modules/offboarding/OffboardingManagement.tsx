@@ -736,7 +736,7 @@ export function OffboardingManagement() {
 
                 {/* 2-Thing Procedure Grid: 1. Assets & 2. Experience Letter (for both Resignation & Termination) */}
                 {(rec.status === 'IN_NOTICE' || rec.status === 'COMPLETED') && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 rounded-lg border border-slate-100 dark:border-slate-800 divide-y md:divide-y-0 md:divide-x divide-slate-100 dark:divide-slate-800">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {CHECKPOINTS.map((cp) => {
                       const cpStatus = rec[cp.statusField] as NocStatus;
                       const clearedBy = rec[cp.byField] as string | null;
@@ -744,32 +744,57 @@ export function OffboardingManagement() {
                       const isCleared = cpStatus === 'CLEARED';
 
                       return (
-                        <div key={cp.key} className="p-2.5 text-xs flex flex-col gap-2 [&>button]:mt-auto">
-                          {/* Checklist row: tick / clock, title, who cleared it and the note */}
-                          <div className="flex items-start gap-2.5">
-                            {isCleared ? (
-                              <CheckCircle2 className="w-4 h-4 shrink-0 mt-px text-emerald-600" />
-                            ) : (
-                              <Clock className="w-4 h-4 shrink-0 mt-px text-amber-500" />
-                            )}
+                        <div
+                          key={cp.key}
+                          className={`p-3 rounded-xl border text-xs flex flex-col gap-2.5 [&>button]:mt-auto transition-colors ${
+                            isCleared
+                              ? 'bg-emerald-50/70 border-emerald-200/80 dark:bg-emerald-950/20 dark:border-emerald-900/60'
+                              : 'bg-amber-50/50 border-amber-200/80 dark:bg-amber-950/10 dark:border-amber-900/50'
+                          }`}
+                        >
+                          {/* Checkpoint: icon in a circle, title + status pill, who cleared it and the note */}
+                          <div className="flex items-start gap-3">
+                            <span
+                              className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${
+                                isCleared
+                                  ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30'
+                                  : 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400'
+                              }`}
+                            >
+                              {isCleared ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
+                            </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-slate-900 dark:text-white">
+                                <span className="text-[13px] font-bold text-slate-900 dark:text-white">
                                   {cp.label.replace(/^\d+\.\s*/, '')}
                                 </span>
                                 <span
-                                  className={`shrink-0 text-[9px] font-bold uppercase ${
-                                    isCleared ? 'text-emerald-600' : 'text-amber-600'
+                                  className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                                    isCleared
+                                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                                      : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
                                   }`}
                                 >
                                   {isCleared ? 'Done' : 'Pending'}
                                 </span>
                               </div>
-                              <p className="text-[10.5px] text-slate-500">
-                                {clearedBy ? <>Cleared by {clearedBy}</> : cp.desc}
+                              <p
+                                className={`mt-0.5 text-[11px] ${
+                                  isCleared ? 'text-emerald-800/80 dark:text-emerald-300/80' : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                              >
+                                {clearedBy ? (
+                                  <>
+                                    Cleared by <span className="font-semibold">{clearedBy}</span>
+                                  </>
+                                ) : (
+                                  cp.desc
+                                )}
                               </p>
                               {cpRemarks && (
-                                <p className="text-[10.5px] text-slate-400 italic truncate">&ldquo;{cpRemarks}&rdquo;</p>
+                                <p className="mt-1.5 px-2 py-1 rounded-md bg-white/70 dark:bg-slate-900/50 text-[10.5px] text-slate-500 dark:text-slate-400 italic line-clamp-2 break-words">
+                                  &ldquo;{cpRemarks}&rdquo;
+                                </p>
                               )}
                             </div>
                           </div>
