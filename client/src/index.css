@@ -199,8 +199,10 @@ html, body {
 .dash-card {
   min-height: 260px;
 }
+/* Today's Punches: about five rows, the rest scrolls inside the card. Taller, it
+   sets the row's height and stretches the cards beside it with empty space. */
 .dash-scroll-list {
-  max-height: 480px;
+  max-height: 280px;
 }
 
 /* Desktop pages that fit the screen and scroll inside (the Interview Tracker):
