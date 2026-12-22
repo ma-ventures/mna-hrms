@@ -31,6 +31,8 @@ import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
 import { lettersApi } from '../letters/letters.api';
 import type { OfficialLetter } from '../letters/types';
+import { payrollApi } from '../payroll/payroll.api';
+import type { OfficialLetterItem } from '../payroll/types';
 import { attendanceApi } from '../attendance/attendance.api';
 import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
@@ -113,6 +115,8 @@ export function Dashboard() {
   const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
   const [assets, setAssets] = useState<AssetAssignment[]>([]);
   const [letters, setLetters] = useState<OfficialLetter[]>([]);
+  // Employee dashboard: the signed-in person's own letters, as on the Official Letters page.
+  const [myLetters, setMyLetters] = useState<OfficialLetterItem[]>([]);
   const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
   const [myJoiningDate, setMyJoiningDate] = useState<string | null>(null);
   const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
@@ -163,19 +167,11 @@ export function Dashboard() {
         .getMyProfile()
         .then((me) => setMyJoiningDate(joiningDayOf(me?.hireDate, me?.user?.dateOfJoining)))
         .catch(() => {});
-      lettersApi
-        .getLetters()
-        .then((lt) => {
-          const email = (user.email || '').toLowerCase();
-          const empCode = user.employeeId || '';
-          setLetters(
-            (lt || []).filter(
-              (l) =>
-                (email && l.recipientEmail?.toLowerCase() === email) ||
-                (empCode && l.employeeCode === empCode),
-            ),
-          );
-        })
+      // Same source as the Official Letters page: it matches letters by account, employee
+      // record, employee code or email, so an offer letter issued from recruitment shows too.
+      payrollApi
+        .getMyOfficialLetters()
+        .then((lt) => setMyLetters(lt || []))
         .catch(() => {});
       return;
     }
@@ -644,11 +640,11 @@ export function Dashboard() {
               View All <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          {letters.length === 0 ? (
+          {myLetters.length === 0 ? (
             <p className={emptyCls}>No official letters issued yet.</p>
           ) : (
             <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
-              {letters.slice(0, 15).map((l) => (
+              {myLetters.slice(0, 15).map((l) => (
                 <div key={l.id} className="py-3 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
                     <div className="font-semibold text-slate-900 dark:text-white truncate">
