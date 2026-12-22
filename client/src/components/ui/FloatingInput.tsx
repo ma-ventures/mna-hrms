@@ -6,7 +6,15 @@ interface FloatingInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
   icon?: ReactNode;
   /** Element shown inside the field on the right (e.g. show/hide password). */
   trailing?: ReactNode;
+  /**
+   * Types the label in softly, letter by letter (each letter fades in). Letters stay hidden
+   * while `start` is false; `delayMs` waits before the first letter.
+   */
+  typeLabel?: { start: boolean; delayMs?: number };
 }
+
+/** Time between letters when the label types in. */
+const LETTER_MS = 20;
 
 /**
  * Text field whose label sits inside the box like a placeholder and floats up
@@ -14,7 +22,7 @@ interface FloatingInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>,
  * :placeholder-shown), so it also handles browser autofill.
  */
 export const FloatingInput = forwardRef<HTMLInputElement, FloatingInputProps>(function FloatingInput(
-  { label, icon, trailing, id, className = '', ...props },
+  { label, icon, trailing, typeLabel, id, className = '', ...props },
   ref,
 ) {
   const autoId = useId();
@@ -39,7 +47,22 @@ export const FloatingInput = forwardRef<HTMLInputElement, FloatingInputProps>(fu
         htmlFor={inputId}
         className={`floating-label absolute top-0 left-3 px-1 bg-white rounded pointer-events-none origin-left text-slate-500 font-semibold peer-focus:text-[#072b53]`}
       >
-        {label}
+        {typeLabel ? (
+          <span className={typeLabel.start ? 'type-label-on' : 'type-label-wait'} aria-label={label}>
+            {[...label].map((ch, i) => (
+              <span
+                key={i}
+                aria-hidden
+                className="type-label-char"
+                style={{ animationDelay: `${(typeLabel.delayMs ?? 0) + i * LETTER_MS}ms` }}
+              >
+                {ch === ' ' ? '\u00a0' : ch}
+              </span>
+            ))}
+          </span>
+        ) : (
+          label
+        )}
       </label>
       {trailing && <div className="absolute inset-y-0 right-0 flex items-center">{trailing}</div>}
     </div>

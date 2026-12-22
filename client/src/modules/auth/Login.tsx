@@ -9,7 +9,6 @@ import { OtpInput } from '../../components/ui/OtpInput';
 import { authApi } from './auth.api';
 import { DEMO_ACCOUNTS } from './demoAccounts';
 import { ROLES, type UserRole } from './types';
-import { TypingText } from '../../components/ui/TypingText';
 import { useAppSplashGone } from '../../components/pwa/appSplash';
 import { FloatingInput } from '../../components/ui/FloatingInput';
 import { InstallAppButton } from '../../components/pwa/InstallApp';
@@ -105,8 +104,7 @@ function friendlyForgotError(raw: string): FriendlyError {
 
 export function Login() {
   // Subtitle starts typing once the heading has finished.
-  const [headingTyped, setHeadingTyped] = useState(false);
-  // In the installed app, start typing only once the launch screen is going away.
+  // In the installed app, the logo animation and heading wait until the launch screen is going away.
   const splashGone = useAppSplashGone();
   const navigate = useNavigate();
   const { login, loading } = useAuth();
@@ -266,7 +264,7 @@ export function Login() {
 
   return (
     // html/body/#root are overflow:hidden app-wide, so this page scrolls itself.
-    <div className="h-full w-full overflow-y-auto overscroll-contain flex flex-col lg:flex-row bg-white selection:bg-blue-100 selection:text-blue-900 font-sans">
+    <div className="h-full w-full overflow-y-auto overscroll-contain flex flex-col lg:flex-row bg-[#072b53] lg:bg-white selection:bg-blue-100 selection:text-blue-900 font-sans">
       {/* Left Column: Mark Anthony Ventures Corporate Showcase */}
       <div className="relative w-full lg:w-[48%] xl:w-[50%] shrink-0 lg:min-h-full bg-gradient-to-br from-[#062548] via-[#072b53] to-[#041c38] flex flex-col justify-between px-6 pt-[max(3rem,env(safe-area-inset-top))] pb-20 sm:p-10 sm:pb-20 lg:p-12 xl:p-14 overflow-hidden text-white">
         <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#133d6d] opacity-35 pointer-events-none" />
@@ -307,7 +305,7 @@ export function Login() {
       </div>
 
       {/* Right Column: Enlarged, Professional Authentication Card */}
-      <div className="relative z-10 -mt-8 sm:-mt-10 lg:mt-0 flex-1 flex flex-col justify-start lg:justify-center-safe items-center rounded-t-[28px] lg:rounded-none px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-12 lg:px-16 xl:px-20 bg-white shadow-[0_-12px_30px_-18px_rgba(2,12,27,0.45)] lg:shadow-none overflow-hidden lg:min-h-full">
+      <div className={`${splashGone ? 'login-sheet-in' : 'login-sheet-wait'} relative z-10 -mt-8 sm:-mt-10 lg:mt-0 flex-1 flex flex-col justify-start lg:justify-center-safe items-center rounded-t-[28px] lg:rounded-none px-6 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-12 sm:py-12 lg:px-16 xl:px-20 bg-white shadow-[0_-12px_30px_-18px_rgba(2,12,27,0.45)] lg:shadow-none overflow-hidden lg:min-h-full`}>
         {/* Desktop: a soft navy / gold wash in the corners and a faint dot grid, in the brand colours. */}
         <div
           aria-hidden
@@ -332,33 +330,16 @@ export function Login() {
         </div>
 
         <div className="relative z-10 w-full max-w-[480px] sm:max-w-[510px] bg-white sm:rounded-lg sm:shadow-[0_16px_50px_-12px_rgba(0,0,0,0.14)] sm:border sm:border-slate-100 p-0 sm:p-12">
-          <div className="text-center mb-6 sm:mb-8">
+          {/* Static text with one soft fade, so the logo is the only thing moving on the page. */}
+          <div className={`text-center mb-6 sm:mb-8 transition-opacity duration-500 ease-out ${splashGone ? 'opacity-100' : 'opacity-0'}`}>
             <h2
               className="text-3xl sm:text-4xl font-serif font-black text-[#072b53] tracking-tight"
               style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}
             >
-              {splashGone ? (
-                <TypingText
-                  segments={[{ text: 'Welcome Back' }]}
-                  speed={50}
-                  startDelay={150}
-                  onDone={() => setHeadingTyped(true)}
-                />
-              ) : (
-                <span className="opacity-0">Welcome Back</span>
-              )}
+              Welcome Back
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-2 tracking-wide min-h-[1.25rem]">
-              {headingTyped && (
-                <TypingText
-                  speed={22}
-                  startDelay={120}
-                  segments={[
-                    { text: 'Sign in to your ' },
-                    { text: 'Human Resource Management System', className: 'text-[#072b53] font-bold' },
-                  ]}
-                />
-              )}
+            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-2 tracking-wide">
+              Sign in to your <span className="text-[#072b53] font-bold">Human Resource Management System</span>
             </p>
           </div>
 
@@ -372,6 +353,7 @@ export function Login() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <FloatingInput
               label="Work Email Address"
+              typeLabel={{ start: splashGone, delayMs: 1000 }}
               type="email"
               autoComplete="username"
               value={email}
@@ -383,6 +365,7 @@ export function Login() {
             <div>
               <FloatingInput
                 label="Account Password"
+                typeLabel={{ start: splashGone, delayMs: 1000 + 18 * 20 + 60 }}
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 value={password}
