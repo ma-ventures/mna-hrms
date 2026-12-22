@@ -1067,21 +1067,21 @@ export function EmployeeDirectory() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Role
                   </label>
-                  <select
+<SelectDropdown
                     value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value as UserRole })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="EMPLOYEE">Employee</option>
-                    <option value="TEAM_LEADER">Team Lead</option>
-                    <option value="HR_COORDINATOR">HR Coordinator</option>
-                    {user?.role === 'SUPER_ADMIN' && (
-                      <>
-                        <option value="HR_ADMIN">HR Admin</option>
-                        <option value="SUPER_ADMIN">SuperAdmin</option>
-                      </>
-                    )}
-                  </select>
+                    onChange={(val) => setForm({ ...form, role: val as UserRole })}
+                    options={[
+                      { value: 'EMPLOYEE', label: 'Employee' },
+                      { value: 'TEAM_LEADER', label: 'Team Lead' },
+                      { value: 'HR_COORDINATOR', label: 'HR Coordinator' },
+                      ...(user?.role === 'SUPER_ADMIN'
+                        ? [
+                            { value: 'HR_ADMIN', label: 'HR Admin' },
+                            { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1131,19 +1131,16 @@ export function EmployeeDirectory() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Employment Type
                   </label>
-                  <select
+<SelectDropdown
                     value={form.employmentType}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
-                      })
+                    onChange={(val) =>
+                      setForm({ ...form, employmentType: val as 'FULL_TIME' | 'INTERN' })
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                  >
-                    <option value="FULL_TIME">Full-Time</option>
-                    <option value="INTERN">Intern</option>
-                  </select>
+                    options={[
+                      { value: 'FULL_TIME', label: 'Full-Time' },
+                      { value: 'INTERN', label: 'Intern' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
