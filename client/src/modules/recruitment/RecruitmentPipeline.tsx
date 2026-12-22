@@ -386,7 +386,7 @@ export function RecruitmentPipeline() {
     // scroll normally.
     <div
       className={`space-y-4 sm:space-y-6 ${
-        mainTab === 'INTERVIEWS' ? 'lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden' : ''
+        mainTab === 'INTERVIEWS' ? 'lg:space-y-0 page-fit-lg lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden' : ''
       }`}
     >
       {/* ====================================================

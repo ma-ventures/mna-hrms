@@ -802,8 +802,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
               each frame, so React does not re-render while it moves) and blurs it
               while the refresh runs. Nothing is applied at rest, so position: fixed
               popups inside pages keep using the screen. */}
+          {/* min-h-full, not h-full: a long page makes these grow, so the main area's
+              bottom padding comes after the last card instead of under it. */}
           <div
-            className="h-full transition-[filter,opacity] duration-300 ease-out"
+            className="min-h-full transition-[filter,opacity] duration-300 ease-out"
             style={
               pullPhase !== 'idle'
                 ? {
@@ -817,8 +819,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
           >
             {/* The enter animation runs on page changes only; a refresh remounts
                 the inner div without replaying it. */}
-            <div key={location.pathname} className="animate-page-enter h-full">
-              <div key={refreshKey} className="h-full">
+            <div key={location.pathname} className="animate-page-enter min-h-full">
+              <div key={refreshKey} className="min-h-full">
                 {children}
               </div>
             </div>
