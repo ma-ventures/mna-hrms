@@ -15,8 +15,9 @@ describe('LettersService.revokeLetter', () => {
       findFirst: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
-    user: { findUnique: ReturnType<typeof vi.fn> };
+    user: { findUnique: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
   };
+  let audit: { log: ReturnType<typeof vi.fn> };
 
   const baseLetter = {
     id: 'letter-1',
@@ -37,11 +38,15 @@ describe('LettersService.revokeLetter', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         update: vi.fn().mockImplementation(({ data }) => ({ ...baseLetter, ...data })),
       },
-      user: { findUnique: vi.fn().mockResolvedValue(null) },
+      user: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        findFirst: vi.fn().mockResolvedValue({ id: 'user-emp-1' }),
+      },
     };
+    audit = { log: vi.fn() };
     service = new LettersService(
       prisma as unknown as PrismaService,
-      { log: vi.fn() } as unknown as AuditService,
+      audit as unknown as AuditService,
       {} as MailService,
       {} as NotificationsService,
     );
@@ -62,6 +67,10 @@ describe('LettersService.revokeLetter', () => {
       where: { id: 'letter-1' },
       data: { status: LetterStatus.REVOKED },
     });
+    // The audit entry names the employee the letter belongs to.
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ actorUserId: 'hr-1', targetUserId: 'user-emp-1' }),
+    );
   });
 
   it('revokes the Relieving Letter issued with an Experience Letter too', async () => {

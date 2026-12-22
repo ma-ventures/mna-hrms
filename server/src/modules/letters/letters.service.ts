@@ -166,9 +166,11 @@ export class LettersService {
 
     // Form System Audit Log (Strictly Append-Only)
     const actor = actorUserId || (await this.resolveFallbackActorId());
+    const recipientUserId = actor ? await this.findRecipientUserId(letter) : undefined;
     if (actor && relievingLetter) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: recipientUserId,
         actionType: 'RELIEVING_LETTER_GENERATED',
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -197,6 +199,7 @@ export class LettersService {
 
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: recipientUserId,
         actionType,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -233,6 +236,25 @@ export class LettersService {
   }
 
   /** Interns get a Completion Certificate instead of Experience + Relieving (same rule as the letter layout). */
+  /** The recipient's user account, so audit entries can name the affected person. */
+  private async findRecipientUserId(letter: {
+    employeeId?: string | null;
+    employeeCode?: string | null;
+    recipientEmail: string;
+  }): Promise<string | undefined> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(letter.employeeId ? [{ employee: { id: letter.employeeId } }] : []),
+          ...(letter.employeeCode ? [{ employeeId: letter.employeeCode }] : []),
+          { email: letter.recipientEmail.toLowerCase() },
+        ],
+      },
+      select: { id: true },
+    });
+    return user?.id;
+  }
+
   private isInternLetter(l: { probationMonths?: number | null; designation?: string | null }): boolean {
     return l.probationMonths === 0 || (l.designation || '').toLowerCase().includes('intern');
   }
@@ -438,6 +460,7 @@ export class LettersService {
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: await this.findRecipientUserId(letter),
         actionType: `OFFICIAL_LETTER_${action}`,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -487,6 +510,7 @@ export class LettersService {
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: await this.findRecipientUserId(letter),
         actionType: 'OFFER_LETTER_REVOKED',
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -668,10 +692,12 @@ export class LettersService {
     }
 
     const nowIso = now.toISOString();
+    const recipientUserId = await this.findRecipientUserId(letter);
     const actor = actorUserId || (await this.resolveFallbackActorId());
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: recipientUserId,
         // OFFER_LETTER_EMAILED, EXPERIENCE_LETTER_EMAILED, RELIEVING_LETTER_EMAILED, ...
         actionType: `${letter.letterType}_EMAILED`,
         ipAddress: meta?.ipAddress,
@@ -692,17 +718,8 @@ export class LettersService {
       });
     }
 
-    const targetUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          ...(letter.employeeCode ? [{ employeeId: letter.employeeCode }] : []),
-          { email: letter.recipientEmail.toLowerCase() },
-        ],
-      },
-      select: { id: true },
-    });
-    if (targetUser) {
-      await this.notificationsService.notifyUser(targetUser.id, {
+    if (recipientUserId) {
+      await this.notificationsService.notifyUser(recipientUserId, {
         title: paired ? 'Official Letters Issued' : `Official Letter Issued (${letter.refNumber})`,
         message: paired
           ? `Your Experience Letter (${letter.refNumber}) and Relieving Letter (${paired.refNumber}) have been emailed and are available in Official Letters.`
@@ -760,6 +777,7 @@ export class LettersService {
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: await this.findRecipientUserId(letter),
         actionType: response === 'ACCEPTED' ? 'OFFER_LETTER_ACCEPTED' : 'OFFER_LETTER_REJECTED',
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
