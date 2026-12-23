@@ -65,6 +65,8 @@ const FULL_DAY_HOURS = 8.5;
 const HALF_DAY_HOURS = 4.0;
 /** Rows written by a device sync (the biometric agent, or the legacy CP TAMS sync). */
 const DEVICE_SYNC_REMARK_PREFIX = 'Synced from';
+/** Remark on the ABSENT rows written for a finished day with no punch and no record. */
+export const AUTO_ABSENT_REMARK = 'Auto-marked absent: no punch';
 
 /** A person whose punches today were just saved; shown in the node's console. */
 export interface BiometricPerson {
@@ -857,15 +859,48 @@ export class AttendanceService {
       select: { id: true },
     });
 
-    const results = [];
-    for (const u of activeUsers) {
-      results.push(await this.reconcileUserDay(u.id, day));
+    // The whole day in three reads, instead of two or three queries per person.
+    const userIds = activeUsers.map((u) => u.id);
+    const nextDay = new Date(day);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+    const [existingRows, rawLogs, siteVisits] = await Promise.all([
+      this.prisma.attendanceMaster.findMany({ where: { attendanceDate: day, userId: { in: userIds } } }),
+      this.prisma.attendanceRawLog.findMany({
+        where: { userId: { in: userIds }, rawTimestamp: { gte: day, lt: nextDay } },
+        orderBy: { rawTimestamp: 'asc' },
+      }),
+      this.prisma.siteVisit.findMany({
+        where: { userId: { in: userIds }, checkInTime: { gte: day, lt: nextDay }, checkOutTime: { not: null } },
+      }),
+    ]);
+    const existingOf = new Map(existingRows.map((r) => [r.userId, r]));
+    const logsOf = groupByUser(rawLogs);
+    const visitsOf = groupByUser(siteVisits);
+
+    // Same rules as reconcileUserDay; only rows whose values change are written.
+    const writes: Array<() => Promise<unknown>> = [];
+    for (const userId of userIds) {
+      const existing = existingOf.get(userId);
+      if (this.keepsReconciledRow(existing)) continue;
+      const values = dayFromPunches(logsOf.get(userId) ?? [], visitsOf.get(userId) ?? []);
+      if (!values || (existing && sameDayValues(existing, values))) continue;
+      writes.push(() =>
+        this.prisma.attendanceMaster.upsert({
+          where: { userId_attendanceDate: { userId, attendanceDate: day } },
+          update: values,
+          create: { userId, attendanceDate: day, ...values },
+        }),
+      );
     }
+    await runInBatches(writes, RECONCILE_WRITE_CONCURRENCY);
+
     const finalizedCount = await this.finalizeDeviceSyncedDay(day);
+    const absentCount = await this.markAbsentees(day, day);
     const summary = {
       date: day.toISOString().slice(0, 10),
-      reconciledCount: results.length,
+      reconciledCount: userIds.length,
       finalizedCount,
+      absentCount,
     };
     await this.logManualTrigger('ATTENDANCE_RECONCILE_TRIGGERED', trigger, summary);
     return summary;
@@ -894,9 +929,89 @@ export class AttendanceService {
         day.setUTCDate(day.getUTCDate() - back);
         await this.finalizeDeviceSyncedDay(day);
       }
+      // Then mark the people who never punched on those days.
+      const from = new Date(today);
+      from.setUTCDate(from.getUTCDate() - 7);
+      const to = new Date(today);
+      to.setUTCDate(to.getUTCDate() - 1);
+      await this.markAbsentees(from, to);
     } catch (err) {
       this.logger.warn(`Could not settle recent attendance days: ${err instanceof Error ? err.message : err}`);
     }
+  }
+
+  /**
+   * Writes ABSENT for every finished day from `from` to `to` (inclusive) on which an active
+   * employee has no attendance row at all: no punch, no leave mark, nothing. Same rules as
+   * the live day view (getMissingForDay): no row on a company holiday, on their weekly off
+   * (Monday for Sales, Sunday for everyone else), on a day an approved leave or WFH covers,
+   * or before their joining date. Today and later are never touched.
+   * Only creates rows: an existing row is never changed, and a later device sync, app punch,
+   * approved leave or HR edit replaces the ABSENT (they all upsert). Returns how many it wrote.
+   */
+  async markAbsentees(from: Date, to: Date): Promise<number> {
+    const today = todayInAppTimezone();
+    const lastDay = new Date(Math.min(to.getTime(), today.getTime() - 24 * 60 * 60_000));
+    if (from > lastDay) return 0;
+    const afterLast = new Date(lastDay);
+    afterLast.setUTCDate(afterLast.getUTCDate() + 1);
+
+    const [users, recorded, leaves, holidays] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE, role: { not: Role.SUPER_ADMIN } },
+        select: {
+          id: true,
+          dateOfJoining: true,
+          team: { select: { name: true } },
+          employee: { select: { hireDate: true, department: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.attendanceMaster.findMany({
+        where: { attendanceDate: { gte: from, lt: afterLast } },
+        select: { userId: true, attendanceDate: true },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: { status: LeaveStatus.APPROVED, startDate: { lt: afterLast }, endDate: { gte: from } },
+        select: { userId: true, startDate: true, endDate: true },
+      }),
+      this.prisma.companyHoliday.findMany({
+        where: { date: { gte: from, lt: afterLast } },
+        select: { date: true },
+      }),
+    ]);
+
+    const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+    const hasRecord = new Set(recorded.map((r) => `${r.userId}|${dayKey(r.attendanceDate)}`));
+    const holidayKeys = new Set(holidays.map((h) => dayKey(h.date)));
+    const leavesOf = new Map<string, { startDate: Date; endDate: Date }[]>();
+    for (const l of leaves) leavesOf.set(l.userId, [...(leavesOf.get(l.userId) ?? []), l]);
+
+    const rows: Prisma.AttendanceMasterCreateManyInput[] = [];
+    for (const day = new Date(from); day <= lastDay; day.setUTCDate(day.getUTCDate() + 1)) {
+      const key = dayKey(day);
+      if (holidayKeys.has(key)) continue;
+      for (const u of users) {
+        if (hasRecord.has(`${u.id}|${key}`)) continue;
+        const joining = joiningDayOf(u.employee?.hireDate, u.dateOfJoining);
+        if (joining && joining > day) continue;
+        const weekOffDay = isSalesStaff(u.employee?.department?.name, u.team?.name) ? 1 : 0;
+        if (day.getUTCDay() === weekOffDay) continue;
+        if (leavesOf.get(u.id)?.some((l) => l.startDate <= day && l.endDate >= day)) continue;
+        rows.push({
+          userId: u.id,
+          attendanceDate: new Date(day),
+          status: AttendanceStatus.ABSENT,
+          remarks: AUTO_ABSENT_REMARK,
+        });
+      }
+    }
+    if (!rows.length) return 0;
+    // skipDuplicates: a row written meanwhile (a sync, another server) is kept as it is.
+    const { count } = await this.prisma.attendanceMaster.createMany({ data: rows, skipDuplicates: true });
+    if (count) {
+      this.logger.log(`Marked ${count} absent row(s) from ${dayKey(from)} to ${dayKey(lastDay)}.`);
+    }
+    return count;
   }
 
   async finalizeDeviceSyncedDay(day: Date): Promise<number> {
@@ -910,19 +1025,34 @@ export class AttendanceService {
       },
       select: { id: true, totalWorkHours: true, lastPunchOut: true },
     });
-    let changed = 0;
+    // One update per new status (half day / absent), not one per row.
+    const idsByStatus = new Map<AttendanceStatus, string[]>();
     for (const r of rows) {
       // A full day's hours (incl. HR's full-day credit) is present even without an out punch.
       const status =
         r.totalWorkHours >= FULL_DAY_HOURS ? AttendanceStatus.PRESENT : this.deviceDayStatus(r.totalWorkHours, !!r.lastPunchOut);
       if (status === AttendanceStatus.PRESENT) continue;
-      await this.prisma.attendanceMaster.update({ where: { id: r.id }, data: { status } });
-      changed++;
+      idsByStatus.set(status, [...(idsByStatus.get(status) ?? []), r.id]);
+    }
+    let changed = 0;
+    for (const [status, ids] of idsByStatus) {
+      // status: PRESENT again, so a row a sync changed meanwhile is left as it is.
+      const res = await this.prisma.attendanceMaster.updateMany({
+        where: { id: { in: ids }, status: AttendanceStatus.PRESENT },
+        data: { status },
+      });
+      changed += res.count;
     }
     if (changed) {
       this.logger.log(`Finalized ${changed} device-synced row(s) for ${day.toISOString().slice(0, 10)}.`);
     }
     return changed;
+  }
+
+  private resolveStatus(totalHours: number): AttendanceStatus {
+    if (totalHours >= FULL_DAY_HOURS) return AttendanceStatus.PRESENT;
+    if (totalHours >= HALF_DAY_HOURS) return AttendanceStatus.HALF_DAY;
+    return AttendanceStatus.ABSENT;
   }
 
   /** Final status for a completed day from a device: a lone punch (no out) counts as a half day. */
@@ -1073,17 +1203,7 @@ export class AttendanceService {
       where: { userId_attendanceDate: { userId, attendanceDate: day } },
     });
 
-    // Preserve approved Leave / LOP records synced from LeaveModule
-    if (
-      existing?.status === AttendanceStatus.ON_LEAVE ||
-      existing?.status === AttendanceStatus.LOP
-    ) {
-      return existing;
-    }
-    // Keep days HR corrected (regularization approved or HR edit).
-    if (existing?.remarks?.startsWith(REGULARIZED_REMARK_PREFIX)) {
-      return existing;
-    }
+    if (this.keepsReconciledRow(existing)) return existing;
 
     const nextDay = new Date(day);
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
@@ -1105,67 +1225,23 @@ export class AttendanceService {
       }),
     ]);
 
-    if (rawLogs.length === 0) {
-      return existing ?? null;
-    }
-
-    const firstPunchIn = rawLogs[0].rawTimestamp;
-    const lastPunchOut = rawLogs[rawLogs.length - 1].rawTimestamp;
-
-    const officeLogs = rawLogs.filter((l) => l.source !== PunchSource.SITE_VISIT_GPS);
-    let officeHours = 0;
-    if (officeLogs.length >= 2) {
-      const diffMs =
-        officeLogs[officeLogs.length - 1].rawTimestamp.getTime() -
-        officeLogs[0].rawTimestamp.getTime();
-      officeHours = Math.max(0, Number((diffMs / 3_600_000).toFixed(2)));
-    }
-
-    const siteVisitHours = Number(
-      siteVisits
-        .reduce((sum, sv) => {
-          if (!sv.checkOutTime) return sum;
-          return sum + Math.max(0, (sv.checkOutTime.getTime() - sv.checkInTime.getTime()) / 3_600_000);
-        }, 0)
-        .toFixed(2),
-    );
-
-    const totalWorkHours = Number((officeHours + siteVisitHours).toFixed(2));
-    const status =
-      rawLogs.length === 1 && totalWorkHours === 0
-        ? AttendanceStatus.HALF_DAY
-        : this.resolveStatus(totalWorkHours);
+    const values = dayFromPunches(rawLogs, siteVisits);
+    if (!values) return existing ?? null;
 
     return this.prisma.attendanceMaster.upsert({
       where: { userId_attendanceDate: { userId, attendanceDate: day } },
-      update: {
-        firstPunchIn,
-        lastPunchOut,
-        // App/GPS punches aren't biometric, so no face/fingerprint label.
-        punchInMethod: null,
-        punchOutMethod: null,
-        officeHours,
-        siteVisitHours,
-        totalWorkHours,
-        status,
-      },
-      create: {
-        userId,
-        attendanceDate: day,
-        firstPunchIn,
-        lastPunchOut,
-        officeHours,
-        siteVisitHours,
-        totalWorkHours,
-        status,
-      },
+      update: values,
+      create: { userId, attendanceDate: day, ...values },
     });
   }
 
-  private resolveStatus(totalHours: number): AttendanceStatus {
-    if (totalHours >= FULL_DAY_HOURS) return AttendanceStatus.PRESENT;
-    if (totalHours >= HALF_DAY_HOURS) return AttendanceStatus.HALF_DAY;
-    return AttendanceStatus.ABSENT;
+  /** Days reconcile must leave alone: approved leave / LOP, and days HR corrected. */
+  private keepsReconciledRow(existing: { status: AttendanceStatus; remarks: string | null } | null | undefined) {
+    return (
+      existing?.status === AttendanceStatus.ON_LEAVE ||
+      existing?.status === AttendanceStatus.LOP ||
+      !!existing?.remarks?.startsWith(REGULARIZED_REMARK_PREFIX)
+    );
   }
 
   private async buildUserScope(
@@ -1798,6 +1874,96 @@ function minutesNowInAppTimezone(now: Date = new Date()): number {
   }).formatToParts(now);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   return get('hour') * 60 + get('minute');
+}
+
+/** How many reconcile writes go to the database at once (the pool holds about 10 connections). */
+const RECONCILE_WRITE_CONCURRENCY = 8;
+
+type DayPunchValues = {
+  firstPunchIn: Date;
+  lastPunchOut: Date;
+  punchInMethod: null;
+  punchOutMethod: null;
+  officeHours: number;
+  siteVisitHours: number;
+  totalWorkHours: number;
+  status: AttendanceStatus;
+};
+
+/**
+ * A day's attendance from its app / GPS punches and finished site visits, or null with no
+ * punch. Office hours run from the first to the last non-GPS punch; site-visit hours add on.
+ * >= 8.5 h present, >= 4 h half day, less is absent; a lone punch with no hours is a half day.
+ */
+export function dayFromPunches(
+  rawLogs: Array<{ rawTimestamp: Date; source: PunchSource }>,
+  siteVisits: Array<{ checkInTime: Date; checkOutTime: Date | null }>,
+): DayPunchValues | null {
+  if (rawLogs.length === 0) return null;
+  const officeLogs = rawLogs.filter((l) => l.source !== PunchSource.SITE_VISIT_GPS);
+  let officeHours = 0;
+  if (officeLogs.length >= 2) {
+    const diffMs = officeLogs[officeLogs.length - 1].rawTimestamp.getTime() - officeLogs[0].rawTimestamp.getTime();
+    officeHours = Math.max(0, Number((diffMs / 3_600_000).toFixed(2)));
+  }
+  const siteVisitHours = Number(
+    siteVisits
+      .reduce((sum, sv) => {
+        if (!sv.checkOutTime) return sum;
+        return sum + Math.max(0, (sv.checkOutTime.getTime() - sv.checkInTime.getTime()) / 3_600_000);
+      }, 0)
+      .toFixed(2),
+  );
+  const totalWorkHours = Number((officeHours + siteVisitHours).toFixed(2));
+  const status =
+    rawLogs.length === 1 && totalWorkHours === 0
+      ? AttendanceStatus.HALF_DAY
+      : totalWorkHours >= FULL_DAY_HOURS
+        ? AttendanceStatus.PRESENT
+        : totalWorkHours >= HALF_DAY_HOURS
+          ? AttendanceStatus.HALF_DAY
+          : AttendanceStatus.ABSENT;
+  return {
+    firstPunchIn: rawLogs[0].rawTimestamp,
+    lastPunchOut: rawLogs[rawLogs.length - 1].rawTimestamp,
+    // App/GPS punches aren't biometric, so no face/fingerprint label.
+    punchInMethod: null,
+    punchOutMethod: null,
+    officeHours,
+    siteVisitHours,
+    totalWorkHours,
+    status,
+  };
+}
+
+/** True when the stored row already holds these values, so writing it again changes nothing. */
+function sameDayValues(
+  row: { firstPunchIn: Date | null; lastPunchOut: Date | null; punchInMethod?: string | null; punchOutMethod?: string | null; officeHours: number; siteVisitHours: number; totalWorkHours: number; status: AttendanceStatus },
+  v: DayPunchValues,
+): boolean {
+  return (
+    row.firstPunchIn?.getTime() === v.firstPunchIn.getTime() &&
+    row.lastPunchOut?.getTime() === v.lastPunchOut.getTime() &&
+    (row.punchInMethod ?? null) === null &&
+    (row.punchOutMethod ?? null) === null &&
+    row.officeHours === v.officeHours &&
+    row.siteVisitHours === v.siteVisitHours &&
+    row.totalWorkHours === v.totalWorkHours &&
+    row.status === v.status
+  );
+}
+
+function groupByUser<T extends { userId: string }>(items: T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const item of items) map.set(item.userId, [...(map.get(item.userId) ?? []), item]);
+  return map;
+}
+
+/** Runs the tasks a few at a time, so a big day doesn't wait on one write after another. */
+async function runInBatches(tasks: Array<() => Promise<unknown>>, size: number) {
+  for (let i = 0; i < tasks.length; i += size) {
+    await Promise.all(tasks.slice(i, i + size).map((task) => task()));
+  }
 }
 
 /**

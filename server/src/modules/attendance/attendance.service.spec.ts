@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
-import { AttendanceService, biometricBatchTimeoutMs } from './attendance.service.js';
+import { AUTO_ABSENT_REMARK, AttendanceService, biometricBatchTimeoutMs } from './attendance.service.js';
 
 describe('AttendanceService', () => {
   let service: AttendanceService;
@@ -255,16 +255,18 @@ describe('AttendanceService', () => {
         { id: 'short', totalWorkHours: 2, lastPunchOut: new Date() },
         { id: 'single', totalWorkHours: 0, lastPunchOut: null },
       ]);
-      prisma.attendanceMaster.update.mockResolvedValue({});
+      const updateMany = vi.fn(async ({ where }) => ({ count: where.id.in.length }));
+      (prisma.attendanceMaster as any).updateMany = updateMany;
       const changed = await service.finalizeDeviceSyncedDay(PAST);
+      // One update per new status, each only over rows still PRESENT.
       const updates = Object.fromEntries(
-        prisma.attendanceMaster.update.mock.calls.map(([a]) => [a.where.id, a.data.status]),
+        updateMany.mock.calls.map(([a]) => [a.data.status, a.where.id.in]),
       );
       expect(updates).toEqual({
-        half: AttendanceStatus.HALF_DAY,
-        short: AttendanceStatus.ABSENT,
-        single: AttendanceStatus.HALF_DAY,
+        [AttendanceStatus.HALF_DAY]: ['half', 'single'],
+        [AttendanceStatus.ABSENT]: ['short'],
       });
+      expect(updateMany.mock.calls.every(([a]) => a.where.status === AttendanceStatus.PRESENT)).toBe(true);
       expect(changed).toBe(3);
       const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
       expect(where.status).toBe(AttendanceStatus.PRESENT);
@@ -689,6 +691,124 @@ describe('AttendanceService', () => {
 
       await expect(service.mapBiometricToEmployee('475', 'u-1', hr, {})).rejects.toThrow(ConflictException);
       expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('markAbsentees', () => {
+    const person = (id: string, dept: string, joined = '2025-01-01') => ({
+      id,
+      dateOfJoining: null,
+      team: null,
+      employee: { hireDate: new Date(`${joined}T00:00:00Z`), department: { name: dept } },
+    });
+    const day = (d: string) => new Date(`${d}T00:00:00Z`);
+    let createMany: ReturnType<typeof vi.fn>;
+    let holidays: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-23T12:00:00+05:30')); // Wednesday
+      createMany = vi.fn(async ({ data }) => ({ count: data.length }));
+      holidays = vi.fn().mockResolvedValue([]);
+      (prisma.attendanceMaster as any).createMany = createMany;
+      (prisma as any).companyHoliday = { findMany: holidays };
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('writes ABSENT only for finished working days with no row, leave or week off', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        person('u-a', 'Operations'),
+        person('u-s', 'Sales'), // week off Monday
+        person('u-l', 'Operations'),
+        person('u-new', 'Operations', '2026-12-22'),
+      ]);
+      prisma.attendanceMaster.findMany.mockResolvedValue([{ userId: 'u-a', attendanceDate: day('2026-12-21') }]);
+      prisma.leaveRequest.findMany.mockResolvedValue([
+        { userId: 'u-l', startDate: day('2026-12-22'), endDate: day('2026-12-22') },
+      ]);
+
+      // Sunday 20th to today (23rd): today is never marked.
+      const count = await service.markAbsentees(day('2026-12-20'), day('2026-12-23'));
+
+      const marked = createMany.mock.calls[0][0].data.map(
+        (r: { userId: string; attendanceDate: Date }) => `${r.userId} ${r.attendanceDate.toISOString().slice(0, 10)}`,
+      );
+      expect(marked).toEqual([
+        'u-s 2026-12-20', // Sunday is a working day for Sales
+        'u-l 2026-12-21', // Monday: Sales is off, u-a has a row
+        'u-a 2026-12-22',
+        'u-s 2026-12-22',
+        'u-new 2026-12-22', // joined that day; u-l is on leave
+      ]);
+      expect(count).toBe(5);
+      expect(createMany.mock.calls[0][0].skipDuplicates).toBe(true);
+      expect(createMany.mock.calls[0][0].data[0]).toMatchObject({
+        status: AttendanceStatus.ABSENT,
+        remarks: AUTO_ABSENT_REMARK,
+      });
+    });
+
+    it('marks nobody on a company holiday or today', async () => {
+      prisma.user.findMany.mockResolvedValue([person('u-a', 'Operations')]);
+      holidays.mockResolvedValue([{ date: day('2026-12-22') }]);
+
+      await expect(service.markAbsentees(day('2026-12-22'), day('2026-12-22'))).resolves.toBe(0);
+      await expect(service.markAbsentees(day('2026-12-23'), day('2026-12-23'))).resolves.toBe(0);
+      expect(createMany).not.toHaveBeenCalled();
+    });
+
+    it('marks the reconciled day absent for people with no punch', async () => {
+      prisma.user.findMany.mockResolvedValue([person('u-a', 'Operations')]);
+      prisma.attendanceRawLog.findMany.mockResolvedValue([]);
+      prisma.siteVisit.findMany.mockResolvedValue([]);
+
+      const res = await service.reconcileAllForDate('2026-12-22');
+
+      expect(res).toMatchObject({ date: '2026-12-22', absentCount: 1 });
+      expect(createMany.mock.calls[0][0].data).toEqual([
+        { userId: 'u-a', attendanceDate: day('2026-12-22'), status: AttendanceStatus.ABSENT, remarks: AUTO_ABSENT_REMARK },
+      ]);
+    });
+
+    it('reconciles the whole day in one pass and writes only rows that change', async () => {
+      const at = (t: string) => new Date(`2026-12-22T${t}:00Z`);
+      const punch = (userId: string, t: string) => ({ userId, rawTimestamp: at(t), source: PunchSource.WEB });
+      prisma.user.findMany.mockResolvedValue(['u-new', 'u-same', 'u-leave', 'u-hr', 'u-none'].map((id) => person(id, 'Operations')));
+      prisma.attendanceMaster.findMany.mockImplementation(async ({ where }) =>
+        where.status // finalize: no device-synced rows here
+          ? []
+          : where.userId // the reconcile read; markAbsentees reads by date, after u-new was written
+          ? [
+              { userId: 'u-same', status: AttendanceStatus.PRESENT, remarks: null, firstPunchIn: at('04:00'), lastPunchOut: at('13:00'), punchInMethod: null, punchOutMethod: null, officeHours: 9, siteVisitHours: 0, totalWorkHours: 9 },
+              { userId: 'u-leave', status: AttendanceStatus.ON_LEAVE, remarks: null },
+              { userId: 'u-hr', status: AttendanceStatus.PRESENT, remarks: 'Regularized: HR edit' },
+            ]
+          : ['u-new', 'u-same', 'u-leave', 'u-hr'].map((userId) => ({ userId, attendanceDate: day('2026-12-22') })),
+      );
+      prisma.attendanceRawLog.findMany.mockResolvedValue([
+        punch('u-new', '04:00'), punch('u-new', '09:00'),
+        punch('u-same', '04:00'), punch('u-same', '13:00'),
+        punch('u-leave', '04:00'), punch('u-hr', '04:00'),
+      ]);
+      prisma.siteVisit.findMany.mockResolvedValue([]);
+      prisma.attendanceMaster.upsert.mockResolvedValue({});
+
+      const res = await service.reconcileAllForDate('2026-12-22');
+
+      // Three reads for everyone, not two or three per person.
+      expect(prisma.attendanceRawLog.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.attendanceMaster.findUnique).not.toHaveBeenCalled();
+      // u-same is unchanged, leave and HR-corrected days are kept: only u-new is written.
+      expect(prisma.attendanceMaster.upsert).toHaveBeenCalledTimes(1);
+      expect(prisma.attendanceMaster.upsert.mock.calls[0][0]).toMatchObject({
+        where: { userId_attendanceDate: { userId: 'u-new', attendanceDate: day('2026-12-22') } },
+        update: { officeHours: 5, totalWorkHours: 5, status: AttendanceStatus.HALF_DAY, firstPunchIn: at('04:00'), lastPunchOut: at('09:00') },
+      });
+      // u-none has nothing, so it is marked absent.
+      expect(createMany.mock.calls[0][0].data.map((r: { userId: string }) => r.userId)).toEqual(['u-none']);
+      expect(res).toMatchObject({ reconciledCount: 5, absentCount: 1 });
     });
   });
 });
