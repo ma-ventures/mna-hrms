@@ -89,6 +89,10 @@ export interface ComputedSalary {
 /**
  * Computes 100% In-Hand Monthly Salary, proportional LOP deduction,
  * and Professional Tax (INR 200 when monthly salary >= 25,000).
+ * `payableDays` is how many days `monthlyGross` pays for when someone joined or left during
+ * the month: a LOP day is then the gross over those days, i.e. one day of the full salary.
+ * Without it (a full month) it is the gross over the month's days. It is not stored: the
+ * caller works it out from the hire date and last working day (PayrollService.payableDaysFor).
  */
 export function computePayslipNumbers(
   monthlyGross: Decimal.Value,
@@ -96,6 +100,7 @@ export function computePayslipNumbers(
   lopDays: number,
   bonus: Decimal.Value,
   otherDeductions: Decimal.Value,
+  payableDays?: number | null,
 ): {
   basicPay: Decimal;
   hra: Decimal;
@@ -111,9 +116,10 @@ export function computePayslipNumbers(
   const hra = zero;
   const specialAllowance = zero;
   const safeLopDays = Math.max(0, lopDays);
+  const rateDays = payableDays ?? workingDaysInMonth;
   const lopDeduction =
-    workingDaysInMonth > 0 && safeLopDays > 0
-      ? gross.div(workingDaysInMonth).mul(safeLopDays).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    rateDays > 0 && safeLopDays > 0
+      ? gross.div(rateDays).mul(safeLopDays).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
       : zero;
   const professionalTax = gross.gte(25000) ? new Decimal(200) : zero;
   const safeBonus = Decimal.max(zero, new Decimal(bonus || 0)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -583,6 +589,7 @@ export class PayrollService {
         lopDays,
         bonus,
         otherDeductions,
+        payableDays,
       );
 
       return {
@@ -681,6 +688,29 @@ export class PayrollService {
   }
 
   /** Adjusts bonus, otherDeductions, lopDays, or remarks on a DRAFT payslip. */
+  /**
+   * The days of a month someone is paid for (joined or left during it), worked out again
+   * from their hire date and completed offboardings, the way generateRun prorated it.
+   */
+  private async payableDaysFor(userId: string, month: number, year: number): Promise<number> {
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const monthStart = new Date(Date.UTC(year, month - 1, 1));
+    const monthEnd = new Date(Date.UTC(year, month - 1, daysInMonth));
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        employee: { select: { hireDate: true } },
+        offboardingRequests: {
+          where: { status: OffboardingStatus.COMPLETED },
+          select: { lastWorkingDay: true, completedAt: true },
+        },
+      },
+    });
+    const hireDate = user?.employee?.hireDate ? new Date(user.employee.hireDate) : null;
+    const lastDay = lastPaidDayOf(user?.offboardingRequests ?? [], hireDate);
+    return payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay);
+  }
+
   async updatePayslip(
     payslipId: string,
     dto: UpdatePayslipDto,
@@ -717,6 +747,7 @@ export class PayrollService {
       lopDays,
       bonus,
       otherDeductions,
+      await this.payableDaysFor(existing.userId, existing.month, existing.year),
     );
 
     const updated = await this.prisma.$transaction(async (tx) => {
