@@ -6,7 +6,12 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
-import { AUTO_ABSENT_REMARK, AttendanceService, biometricBatchTimeoutMs } from './attendance.service.js';
+import {
+  attendanceStaffWhere,
+  AUTO_ABSENT_REMARK,
+  AttendanceService,
+  biometricBatchTimeoutMs,
+} from './attendance.service.js';
 
 describe('AttendanceService', () => {
   let service: AttendanceService;
@@ -695,9 +700,15 @@ describe('AttendanceService', () => {
   });
 
   describe('markAbsentees', () => {
-    const person = (id: string, dept: string, joined = '2025-01-01') => ({
+    const person = (
+      id: string,
+      dept: string,
+      joined = '2025-01-01',
+      offboardingRequests: Array<{ lastWorkingDay: Date; completedAt: Date | null }> = [],
+    ) => ({
       id,
       dateOfJoining: null,
+      offboardingRequests,
       team: null,
       employee: { hireDate: new Date(`${joined}T00:00:00Z`), department: { name: dept } },
     });
@@ -747,6 +758,37 @@ describe('AttendanceService', () => {
       expect(createMany.mock.calls[0][0].data[0]).toMatchObject({
         status: AttendanceStatus.ABSENT,
         remarks: AUTO_ABSENT_REMARK,
+      });
+    });
+
+    it('covers people on notice, and stops at the day someone left', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        // Last working day the 21st: absent up to then, never after.
+        person('u-left', 'Operations', '2025-01-01', [{ lastWorkingDay: day('2026-12-21'), completedAt: null }]),
+        // Completed early (on the 21st, before a later last working day): gone from the 22nd.
+        person('u-early', 'Operations', '2025-01-01', [
+          { lastWorkingDay: day('2027-01-04'), completedAt: new Date('2026-12-21T06:00:00Z') },
+        ]),
+      ]);
+
+      await service.markAbsentees(day('2026-12-21'), day('2026-12-22'));
+
+      const marked = createMany.mock.calls[0][0].data.map(
+        (r: { userId: string; attendanceDate: Date }) => `${r.userId} ${r.attendanceDate.toISOString().slice(0, 10)}`,
+      );
+      expect(marked).toEqual(['u-left 2026-12-21', 'u-early 2026-12-21']);
+      expect(prisma.user.findMany.mock.calls[0][0].where).toEqual(attendanceStaffWhere(day('2026-12-21')));
+    });
+
+    it('attendance covers active and on-notice staff, not Super Admin or people who left', () => {
+      const where = attendanceStaffWhere(day('2026-12-22'));
+      expect(where.employmentStatus).toEqual({ in: ['ACTIVE', 'ON_NOTICE'] });
+      expect(where.role).toEqual({ not: 'SUPER_ADMIN' });
+      expect(where.offboardingRequests).toEqual({
+        none: {
+          status: 'COMPLETED',
+          OR: [{ lastWorkingDay: { lt: day('2026-12-22') } }, { completedAt: { lt: day('2026-12-22') } }],
+        },
       });
     });
 

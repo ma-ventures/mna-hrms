@@ -66,6 +66,14 @@ describe('PayrollService', () => {
     );
   });
 
+  it('prices a LOP day at one day of the full salary for someone paid part of the month', () => {
+    // 22 of 31 days of a 31,000 salary is 22,000; one LOP day takes off 1,000.
+    expect(Number(computePayslipNumbers(22000, 31, 1, 0, 0, 22).lopDeduction)).toBe(1000);
+    // A full month (no paid days given) uses the month's days.
+    expect(Number(computePayslipNumbers(31000, 31, 1, 0, 0, null).lopDeduction)).toBe(1000);
+    expect(Number(computePayslipNumbers(0, 31, 1, 0, 0, 0).lopDeduction)).toBe(0);
+  });
+
   it('computes 100% in-hand salary, proportional LOP, and PT=200 when salary >= 25000', () => {
     const res = computePayslipNumbers(60000, 30, 2, 1000, 500);
     expect(toNumbers(res)).toEqual({
@@ -143,6 +151,96 @@ describe('PayrollService', () => {
         netPay: data[0].netPay,
       }),
     ).toEqual({ monthlyGross: 30000, lopDeduction: 1500, professionalTax: 200, netPay: 28300 });
+  });
+
+  describe('joiners and leavers', () => {
+    it('an HR edit to a leaver\'s LOP uses the same full-day rate, worked out from their last working day', async () => {
+      prisma.payslip.findUnique.mockResolvedValue({
+        id: 'ps-1',
+        payrollRunId: 'run-dec',
+        userId: 'left-mid',
+        month: 12,
+        year: 2026,
+        workingDaysInMonth: 31,
+        lopDays: 0,
+        lopDaysOverride: null,
+        monthlyGross: 22000,
+        bonus: 0,
+        otherDeductions: 0,
+        remarks: null,
+        payrollRun: { id: 'run-dec', status: PayrollRunStatus.DRAFT },
+      });
+      (prisma.user as any).findUnique = vi.fn().mockResolvedValue({
+        employee: { hireDate: new Date('2025-01-01T00:00:00Z') },
+        offboardingRequests: [{ lastWorkingDay: new Date('2026-12-22T00:00:00Z'), completedAt: null }],
+      });
+      prisma.payslip.update.mockResolvedValue({ id: 'ps-1' });
+      prisma.payslip.findMany.mockResolvedValue([]);
+      prisma.payrollRun.update.mockResolvedValue({});
+
+      await service.updatePayslip('ps-1', { lopDays: 2 }, 'admin-1', {});
+
+      const saved = prisma.payslip.update.mock.calls[0][0].data;
+      expect(Number(saved.lopDeduction)).toBe(2000); // 2 days of 31,000 / 31
+    });
+
+
+    const person = (id: string, extra: Record<string, unknown>) => ({
+      id,
+      employeeId: id.toUpperCase(),
+      name: id,
+      email: `${id}@gmail.com`,
+      team: null,
+      offboardingRequests: [],
+      employee: { salary: 31000, hireDate: new Date('2025-01-01T00:00:00Z'), department: { name: 'Digital' } },
+      ...extra,
+    });
+
+    beforeEach(() => {
+      prisma.payrollRun.findUnique.mockResolvedValue(null);
+      prisma.payrollRun.create.mockResolvedValue({ id: 'run-dec' });
+      prisma.payrollRun.findUniqueOrThrow.mockResolvedValue({ id: 'run-dec', status: PayrollRunStatus.DRAFT, payslips: [] });
+    });
+
+    it('pays a leaver up to their last day, skips one who left earlier, and keeps LOP inside the paid days', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        person('stays', {}),
+        // Left on the 22nd (still ACTIVE: the deactivation job has not run).
+        person('left-mid', { offboardingRequests: [{ lastWorkingDay: new Date('2026-12-22T00:00:00Z'), completedAt: null }] }),
+        // Left in November: no December payslip.
+        person('left-before', { offboardingRequests: [{ lastWorkingDay: new Date('2026-11-28T00:00:00Z'), completedAt: null }] }),
+        // Joined on the 2nd: 30 of 31 days, Sundays included.
+        person('joiner', { employee: { salary: 31000, hireDate: new Date('2026-12-02T00:00:00Z'), department: { name: 'Digital' } } }),
+      ]);
+      prisma.attendanceMaster.findMany.mockResolvedValue([
+        { userId: 'left-mid', status: AttendanceStatus.ABSENT, attendanceDate: new Date('2026-12-15T00:00:00Z') }, // Tue: LOP
+        { userId: 'left-mid', status: AttendanceStatus.ABSENT, attendanceDate: new Date('2026-12-23T00:00:00Z') }, // after leaving: ignored
+      ]);
+
+      await service.generateRun({ month: 12, year: 2026 }, 'admin-1', {});
+
+      const { data } = prisma.payslip.createMany.mock.calls[0][0];
+      const byUser = Object.fromEntries(
+        data.map((p: { userId: string; monthlyGross: unknown; lopDays: number; lopDeduction: unknown }) => [
+          p.userId,
+          { gross: Number(p.monthlyGross), lop: p.lopDays, lopDeduction: Number(p.lopDeduction) },
+        ]),
+      );
+      expect(byUser).toEqual({
+        stays: { gross: 31000, lop: 0, lopDeduction: 0 },
+        // One LOP day is one day of the full 31,000 salary (1,000), not of the 22,000 paid.
+        'left-mid': { gross: 22000, lop: 1, lopDeduction: 1000 },
+        joiner: { gross: 30000, lop: 0, lopDeduction: 0 },
+      });
+      // Paid days are worked out, not stored (no new column).
+      expect(data[0]).not.toHaveProperty('payableDays');
+      // Deactivated leavers are still looked up, so they are paid for the days they worked.
+      const where = prisma.user.findMany.mock.calls[0][0].where;
+      expect(where.OR[1]).toEqual({
+        employmentStatus: 'INACTIVE',
+        offboardingRequests: { some: { status: 'COMPLETED', lastWorkingDay: { gte: new Date('2026-12-01T00:00:00Z') } } },
+      });
+    });
   });
 
   it('prevents marking a DRAFT run as PAID before locking', async () => {

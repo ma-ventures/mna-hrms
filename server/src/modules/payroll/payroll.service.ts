@@ -7,6 +7,7 @@ import {
 import {
   AttendanceStatus,
   EmploymentStatus,
+  OffboardingStatus,
   PayrollRunStatus,
   Prisma,
   Role,
@@ -88,6 +89,10 @@ export interface ComputedSalary {
 /**
  * Computes 100% In-Hand Monthly Salary, proportional LOP deduction,
  * and Professional Tax (INR 200 when monthly salary >= 25,000).
+ * `payableDays` is how many days `monthlyGross` pays for when someone joined or left during
+ * the month: a LOP day is then the gross over those days, i.e. one day of the full salary.
+ * Without it (a full month) it is the gross over the month's days. It is not stored: the
+ * caller works it out from the hire date and last working day (PayrollService.payableDaysFor).
  */
 export function computePayslipNumbers(
   monthlyGross: Decimal.Value,
@@ -95,6 +100,7 @@ export function computePayslipNumbers(
   lopDays: number,
   bonus: Decimal.Value,
   otherDeductions: Decimal.Value,
+  payableDays?: number | null,
 ): {
   basicPay: Decimal;
   hra: Decimal;
@@ -110,9 +116,10 @@ export function computePayslipNumbers(
   const hra = zero;
   const specialAllowance = zero;
   const safeLopDays = Math.max(0, lopDays);
+  const rateDays = payableDays ?? workingDaysInMonth;
   const lopDeduction =
-    workingDaysInMonth > 0 && safeLopDays > 0
-      ? gross.div(workingDaysInMonth).mul(safeLopDays).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    rateDays > 0 && safeLopDays > 0
+      ? gross.div(rateDays).mul(safeLopDays).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
       : zero;
   const professionalTax = gross.gte(25000) ? new Decimal(200) : zero;
   const safeBonus = Decimal.max(zero, new Decimal(bonus || 0)).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -184,6 +191,48 @@ export function rowsFromJoining<T extends { attendanceDate: Date }>(rows: T[], h
   if (!hireDate) return rows;
   const joiningKey = hireDate.toISOString().slice(0, 10);
   return rows.filter((row) => row.attendanceDate.toISOString().slice(0, 10) >= joiningKey);
+}
+
+/** A date's calendar day at midnight UTC (the form attendance and payroll dates use). */
+function utcDay(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/**
+ * The last day someone is paid for, from their completed offboardings: the earlier of the
+ * last working day and the day HR completed it (attendance stops at the same day). An
+ * offboarding that ended before the current hire date belongs to an earlier stint and is
+ * ignored. Null when they haven't left.
+ */
+export function lastPaidDayOf(
+  offboardings: Array<{ lastWorkingDay: Date; completedAt: Date | null }>,
+  hireDate: Date | null,
+): Date | null {
+  let last: Date | null = null;
+  for (const off of offboardings) {
+    const completed = off.completedAt ? utcDay(off.completedAt) : null;
+    const day = completed && completed < off.lastWorkingDay ? completed : utcDay(off.lastWorkingDay);
+    if (hireDate && day < utcDay(hireDate)) continue;
+    if (!last || day > last) last = day;
+  }
+  return last;
+}
+
+/**
+ * Calendar days in the month someone is employed for: from the joining day (or the 1st)
+ * to the last day (or the month end), both included. A full month is every day of it, week
+ * offs included, so a joiner or leaver is paid for their share of the same calendar.
+ */
+export function payableDaysInMonth(
+  monthStart: Date,
+  monthEnd: Date,
+  hireDate: Date | null,
+  lastDay: Date | null,
+): number {
+  const from = hireDate && utcDay(hireDate) > monthStart ? utcDay(hireDate) : monthStart;
+  const to = lastDay && lastDay < monthEnd ? lastDay : monthEnd;
+  if (to < from) return 0;
+  return Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
 }
 
 @Injectable()
@@ -429,15 +478,28 @@ export class PayrollService {
     const monthStart = new Date(Date.UTC(dto.year, dto.month - 1, 1));
     const monthEnd = new Date(Date.UTC(dto.year, dto.month - 1, workingDaysInMonth));
 
-    const employees = await this.prisma.user.findMany({
+    const candidates = await this.prisma.user.findMany({
       where: {
         isArchived: false,
         role: { not: Role.SUPER_ADMIN },
-        employmentStatus: { in: [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE] },
         employee: { isNot: null },
+        OR: [
+          { employmentStatus: { in: [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE] } },
+          // Left during this month and already deactivated: still paid for the days worked.
+          {
+            employmentStatus: EmploymentStatus.INACTIVE,
+            offboardingRequests: {
+              some: { status: OffboardingStatus.COMPLETED, lastWorkingDay: { gte: monthStart } },
+            },
+          },
+        ],
       },
       select: {
         id: true,
+        offboardingRequests: {
+          where: { status: OffboardingStatus.COMPLETED },
+          select: { lastWorkingDay: true, completedAt: true },
+        },
         employeeId: true,
         name: true,
         email: true,
@@ -452,6 +514,13 @@ export class PayrollService {
       },
       orderBy: { employeeId: 'asc' },
     });
+    // Anyone who left before this month starts gets no payslip (their status may still be ACTIVE).
+    const employees = candidates
+      .map((emp) => {
+        const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
+        return { ...emp, hireDate, lastDay: lastPaidDayOf(emp.offboardingRequests ?? [], hireDate) };
+      })
+      .filter((emp) => !emp.lastDay || emp.lastDay >= monthStart);
 
     const attendanceRows = await this.prisma.attendanceMaster.findMany({
       where: {
@@ -484,12 +553,14 @@ export class PayrollService {
     const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
 
     const preparedPayslips = employees.map((emp) => {
-      const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
+      const { hireDate, lastDay } = emp;
       const weekOffDay = weekOffDayFor(emp);
-      // Attendance counts from the joining day: days before it are never LOP (the
-      // salary is already prorated from the hire date below).
+      // Attendance counts from the joining day to the last day: days outside are never LOP
+      // (the salary is already prorated to those days below).
       const attendance = countAttendanceDays(
-        rowsFromJoining(attendanceByUser.get(emp.id) ?? [], hireDate),
+        rowsFromJoining(attendanceByUser.get(emp.id) ?? [], hireDate).filter(
+          (row) => !lastDay || row.attendanceDate <= lastDay,
+        ),
         weekOffDay,
         holidaySet,
       );
@@ -503,24 +574,13 @@ export class PayrollService {
       const otherDeductions = prev?.otherDeductions ?? 0;
       const rawMonthlyGross = emp.employee?.salary ?? 0;
       let monthlyGross = new Decimal(rawMonthlyGross || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-      if (hireDate && hireDate > monthStart && workingDaysInMonth > 0) {
-        if (hireDate > monthEnd) {
-          monthlyGross = new Decimal(0);
-        } else {
-          let eligibleWorkingDays = 0;
-          const cursor = new Date(Date.UTC(hireDate.getUTCFullYear(), hireDate.getUTCMonth(), hireDate.getUTCDate()));
-          while (cursor <= monthEnd) {
-            const dk = cursor.toISOString().slice(0, 10);
-            if (cursor.getUTCDay() !== weekOffDay && !holidaySet.has(dk)) {
-              eligibleWorkingDays += 1;
-            }
-            cursor.setUTCDate(cursor.getUTCDate() + 1);
-          }
-          monthlyGross = new Decimal(rawMonthlyGross || 0)
-            .mul(eligibleWorkingDays)
-            .div(workingDaysInMonth)
-            .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-        }
+      // Joined or left during the month: paid for the calendar days employed.
+      const payableDays = payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay);
+      if (payableDays < workingDaysInMonth && workingDaysInMonth > 0) {
+        monthlyGross = new Decimal(rawMonthlyGross || 0)
+          .mul(payableDays)
+          .div(workingDaysInMonth)
+          .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
       }
 
       const computed = computePayslipNumbers(
@@ -529,6 +589,7 @@ export class PayrollService {
         lopDays,
         bonus,
         otherDeductions,
+        payableDays,
       );
 
       return {
@@ -627,6 +688,29 @@ export class PayrollService {
   }
 
   /** Adjusts bonus, otherDeductions, lopDays, or remarks on a DRAFT payslip. */
+  /**
+   * The days of a month someone is paid for (joined or left during it), worked out again
+   * from their hire date and completed offboardings, the way generateRun prorated it.
+   */
+  private async payableDaysFor(userId: string, month: number, year: number): Promise<number> {
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const monthStart = new Date(Date.UTC(year, month - 1, 1));
+    const monthEnd = new Date(Date.UTC(year, month - 1, daysInMonth));
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        employee: { select: { hireDate: true } },
+        offboardingRequests: {
+          where: { status: OffboardingStatus.COMPLETED },
+          select: { lastWorkingDay: true, completedAt: true },
+        },
+      },
+    });
+    const hireDate = user?.employee?.hireDate ? new Date(user.employee.hireDate) : null;
+    const lastDay = lastPaidDayOf(user?.offboardingRequests ?? [], hireDate);
+    return payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay);
+  }
+
   async updatePayslip(
     payslipId: string,
     dto: UpdatePayslipDto,
@@ -663,6 +747,7 @@ export class PayrollService {
       lopDays,
       bonus,
       otherDeductions,
+      await this.payableDaysFor(existing.userId, existing.month, existing.year),
     );
 
     const updated = await this.prisma.$transaction(async (tx) => {

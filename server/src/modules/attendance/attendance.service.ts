@@ -14,6 +14,7 @@ import {
   EmploymentStatus,
   LeaveStatus,
   LeaveType,
+  OffboardingStatus,
   Prisma,
   PunchDirection,
   PunchSource,
@@ -458,7 +459,7 @@ export class AttendanceService {
         where: {
           AND: [
             scopeUserWhere,
-            { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE, role: { not: Role.SUPER_ADMIN } },
+            attendanceStaffWhere(day),
             ...(query.team && !query.mine ? [{ id: { not: currentUser.id } }] : []),
           ],
         },
@@ -735,11 +736,7 @@ export class AttendanceService {
     }
 
     const activeUsers = await this.prisma.user.findMany({
-      where: {
-        isArchived: false,
-        employmentStatus: EmploymentStatus.ACTIVE,
-        role: { not: Role.SUPER_ADMIN },
-      },
+      where: attendanceStaffWhere(today),
       select: {
         id: true,
         employeeId: true,
@@ -851,11 +848,7 @@ export class AttendanceService {
   async reconcileAllForDate(targetDate?: string | Date, trigger?: ManualTrigger) {
     const day = this.toUtcDay(targetDate ? new Date(targetDate) : new Date());
     const activeUsers = await this.prisma.user.findMany({
-      where: {
-        isArchived: false,
-        employmentStatus: EmploymentStatus.ACTIVE,
-        role: { not: Role.SUPER_ADMIN },
-      },
+      where: attendanceStaffWhere(day),
       select: { id: true },
     });
 
@@ -941,8 +934,8 @@ export class AttendanceService {
   }
 
   /**
-   * Writes ABSENT for every finished day from `from` to `to` (inclusive) on which an active
-   * employee has no attendance row at all: no punch, no leave mark, nothing. Same rules as
+   * Writes ABSENT for every finished day from `from` to `to` (inclusive) on which an employee
+   * (active or on notice, up to the day they leave) has no attendance row at all: no punch, no leave mark, nothing. Same rules as
    * the live day view (getMissingForDay): no row on a company holiday, on their weekly off
    * (Monday for Sales, Sunday for everyone else), on a day an approved leave or WFH covers,
    * or before their joining date. Today and later are never touched.
@@ -958,10 +951,15 @@ export class AttendanceService {
 
     const [users, recorded, leaves, holidays] = await Promise.all([
       this.prisma.user.findMany({
-        where: { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE, role: { not: Role.SUPER_ADMIN } },
+        // Left before the range starts: not covered at all (per-day check below for the rest).
+        where: attendanceStaffWhere(from),
         select: {
           id: true,
           dateOfJoining: true,
+          offboardingRequests: {
+            where: { status: OffboardingStatus.COMPLETED },
+            select: { lastWorkingDay: true, completedAt: true },
+          },
           team: { select: { name: true } },
           employee: { select: { hireDate: true, department: { select: { name: true } } } },
         },
@@ -994,6 +992,7 @@ export class AttendanceService {
         if (hasRecord.has(`${u.id}|${key}`)) continue;
         const joining = joiningDayOf(u.employee?.hireDate, u.dateOfJoining);
         if (joining && joining > day) continue;
+        if (u.offboardingRequests.some((off) => hasLeftBy(off, day))) continue;
         const weekOffDay = isSalesStaff(u.employee?.department?.name, u.team?.name) ? 1 : 0;
         if (day.getUTCDay() === weekOffDay) continue;
         if (leavesOf.get(u.id)?.some((l) => l.startDate <= day && l.endDate >= day)) continue;
@@ -1874,6 +1873,33 @@ function minutesNowInAppTimezone(now: Date = new Date()): number {
   }).formatToParts(now);
   const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
   return get('hour') * 60 + get('minute');
+}
+
+/** Who attendance covers: people working (active) and people serving their notice. */
+const ATTENDANCE_STATUSES = [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE];
+
+/**
+ * Someone whose offboarding is completed has left after the earlier of their last working
+ * day and the moment HR completed it. Their status stays ACTIVE until a later job turns it
+ * INACTIVE, so attendance checks this itself.
+ */
+function hasLeftBy(off: { lastWorkingDay: Date; completedAt: Date | null }, day: Date): boolean {
+  return off.lastWorkingDay < day || (!!off.completedAt && off.completedAt < day);
+}
+
+/** The people attendance covers on `day`: active or on notice, not archived, not Super Admin, not left. */
+export function attendanceStaffWhere(day: Date): Prisma.UserWhereInput {
+  return {
+    isArchived: false,
+    employmentStatus: { in: ATTENDANCE_STATUSES },
+    role: { not: Role.SUPER_ADMIN },
+    offboardingRequests: {
+      none: {
+        status: OffboardingStatus.COMPLETED,
+        OR: [{ lastWorkingDay: { lt: day } }, { completedAt: { lt: day } }],
+      },
+    },
+  };
 }
 
 /** How many reconcile writes go to the database at once (the pool holds about 10 connections). */
