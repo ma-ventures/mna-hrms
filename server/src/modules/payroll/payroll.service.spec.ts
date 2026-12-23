@@ -145,6 +145,59 @@ describe('PayrollService', () => {
     ).toEqual({ monthlyGross: 30000, lopDeduction: 1500, professionalTax: 200, netPay: 28300 });
   });
 
+  describe('joiners and leavers', () => {
+    const person = (id: string, extra: Record<string, unknown>) => ({
+      id,
+      employeeId: id.toUpperCase(),
+      name: id,
+      email: `${id}@gmail.com`,
+      team: null,
+      offboardingRequests: [],
+      employee: { salary: 31000, hireDate: new Date('2025-01-01T00:00:00Z'), department: { name: 'Digital' } },
+      ...extra,
+    });
+
+    beforeEach(() => {
+      prisma.payrollRun.findUnique.mockResolvedValue(null);
+      prisma.payrollRun.create.mockResolvedValue({ id: 'run-dec' });
+      prisma.payrollRun.findUniqueOrThrow.mockResolvedValue({ id: 'run-dec', status: PayrollRunStatus.DRAFT, payslips: [] });
+    });
+
+    it('pays a leaver up to their last day, skips one who left earlier, and keeps LOP inside the paid days', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        person('stays', {}),
+        // Left on the 22nd (still ACTIVE: the deactivation job has not run).
+        person('left-mid', { offboardingRequests: [{ lastWorkingDay: new Date('2026-12-22T00:00:00Z'), completedAt: null }] }),
+        // Left in November: no December payslip.
+        person('left-before', { offboardingRequests: [{ lastWorkingDay: new Date('2026-11-28T00:00:00Z'), completedAt: null }] }),
+        // Joined on the 2nd: 30 of 31 days, Sundays included.
+        person('joiner', { employee: { salary: 31000, hireDate: new Date('2026-12-02T00:00:00Z'), department: { name: 'Digital' } } }),
+      ]);
+      prisma.attendanceMaster.findMany.mockResolvedValue([
+        { userId: 'left-mid', status: AttendanceStatus.ABSENT, attendanceDate: new Date('2026-12-15T00:00:00Z') }, // Tue: LOP
+        { userId: 'left-mid', status: AttendanceStatus.ABSENT, attendanceDate: new Date('2026-12-23T00:00:00Z') }, // after leaving: ignored
+      ]);
+
+      await service.generateRun({ month: 12, year: 2026 }, 'admin-1', {});
+
+      const { data } = prisma.payslip.createMany.mock.calls[0][0];
+      const byUser = Object.fromEntries(
+        data.map((p: { userId: string; monthlyGross: unknown; lopDays: number }) => [p.userId, { gross: Number(p.monthlyGross), lop: p.lopDays }]),
+      );
+      expect(byUser).toEqual({
+        stays: { gross: 31000, lop: 0 },
+        'left-mid': { gross: 22000, lop: 1 },
+        joiner: { gross: 30000, lop: 0 },
+      });
+      // Deactivated leavers are still looked up, so they are paid for the days they worked.
+      const where = prisma.user.findMany.mock.calls[0][0].where;
+      expect(where.OR[1]).toEqual({
+        employmentStatus: 'INACTIVE',
+        offboardingRequests: { some: { status: 'COMPLETED', lastWorkingDay: { gte: new Date('2026-12-01T00:00:00Z') } } },
+      });
+    });
+  });
+
   it('prevents marking a DRAFT run as PAID before locking', async () => {
     prisma.payrollRun.findUnique.mockResolvedValue({
       id: 'run-1',
