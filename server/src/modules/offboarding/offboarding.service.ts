@@ -23,6 +23,7 @@ import {
   NocClearanceStatus,
   TerminateEmployeeDto,
   UpdateNocDto,
+  type QueryOffboardingDto,
 } from './dto/offboarding.dto.js';
 
 const NOTICE_DAYS = 30;
@@ -149,7 +150,7 @@ export class OffboardingService {
     return assignedAssets;
   }
 
-  async listOffboardings(currentUser: AuthenticatedUser, status?: OffboardingStatus) {
+  async listOffboardings(currentUser: AuthenticatedUser, query: QueryOffboardingDto = {}) {
     const isHr = this.isHrOrAdmin(currentUser.role);
     const where: any = {};
 
@@ -172,16 +173,55 @@ export class OffboardingService {
       }
     }
 
-    if (status) {
-      where.status = status;
+    // `view` only ever narrows the role's scope; the AND keeps it from widening it.
+    if (query.view === 'mine') where.AND = [{ userId: currentUser.id }];
+    if (query.view === 'others') where.AND = [{ userId: { not: currentUser.id } }];
+    const inView = { ...where };
+
+    if (query.status) {
+      where.status = query.status;
     }
 
-    const rows = await this.prisma.offboardingRequest.findMany({
-      where,
-      include: OFFBOARDING_INCLUDE,
-      orderBy: { createdAt: 'desc' },
-    });
+    // id breaks ties so no request shows on two pages or none.
+    const orderBy = [{ createdAt: 'desc' as const }, { id: 'asc' as const }];
 
+    if (query.page === undefined && query.limit === undefined) {
+      const rows = await this.prisma.offboardingRequest.findMany({
+        where,
+        include: OFFBOARDING_INCLUDE,
+        orderBy,
+      });
+      return this.withAssignedAssets(rows);
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const [rows, total, pending, inNotice, completed] = await Promise.all([
+      this.prisma.offboardingRequest.findMany({
+        where,
+        include: OFFBOARDING_INCLUDE,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.offboardingRequest.count({ where }),
+      // The number cards count everyone in view, whatever status the list is filtered to.
+      this.prisma.offboardingRequest.count({ where: { ...inView, status: OffboardingStatus.PENDING_APPROVAL } }),
+      this.prisma.offboardingRequest.count({ where: { ...inView, status: OffboardingStatus.IN_NOTICE } }),
+      this.prisma.offboardingRequest.count({ where: { ...inView, status: OffboardingStatus.COMPLETED } }),
+    ]);
+    return {
+      data: await this.withAssignedAssets(rows),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      summary: { pending, inNotice, completed },
+    };
+  }
+
+  /** Adds each person's still-assigned company assets (for the clearance checklist). */
+  private async withAssignedAssets<T extends { userId: string }>(rows: T[]) {
     if (rows.length === 0) return [];
 
     const userIds = Array.from(new Set(rows.map((r) => r.userId)));

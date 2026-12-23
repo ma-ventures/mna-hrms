@@ -1,5 +1,6 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { CountUp } from '../../components/ui/CountUp';
+import { Pagination } from '../../components/ui/Pagination';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -66,6 +67,9 @@ function assignedOnText(asset: AssetAssignment) {
     : '—';
 }
 
+/** Inventory rows per page; each page is fetched from the server. */
+const ASSET_PAGE_SIZE = 10;
+
 /** Phone layout of an employee's assigned assets: one card per asset instead of a 7-column table. */
 function AssignedAssetCards({ assets }: { assets: AssetAssignment[] }) {
   return (
@@ -130,6 +134,15 @@ export function AssetsManagement() {
     } | null
   )?.prefillAssignEmployee ?? null;
   const [assets, setAssets] = useState<AssetAssignment[]>([]);
+  // Inventory (HR): one page at a time from the server, with counts over the whole inventory.
+  const [assetPage, setAssetPage] = useState(1);
+  const [assetTotal, setAssetTotal] = useState(0);
+  const [assetSummary, setAssetSummary] = useState<{
+    total: number;
+    available: number;
+    assigned: number;
+    flagged: number;
+  } | null>(null);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [empDropdownOpen, setEmpDropdownOpen] = useState(false);
   const [empSearch, setEmpSearch] = useState('');
@@ -277,50 +290,66 @@ export function AssetsManagement() {
         }
         return;
       }
-      const [assetRows, empRows] = await Promise.all([
-        assetsApi.list({
+      const [assetRes, empRows] = await Promise.all([
+        assetsApi.listPage({
           search: debouncedSearch || undefined,
           status: statusFilter === 'ALL' ? undefined : statusFilter,
+          page: assetPage,
+          limit: ASSET_PAGE_SIZE,
         }),
         employeesApi.getAll().catch(() => [] as EmployeeRecord[]),
       ]);
-      setAssets(assetRows);
+      setAssets(assetRes.data);
+      setAssetTotal(assetRes.total);
+      setAssetSummary(assetRes.summary);
       setEmployees(empRows);
     } catch (err) {
       notifyError(err, 'Failed to load asset inventory');
     } finally {
       setLoading(false);
     }
-  }, [canManageAssets, isTlPortal, debouncedSearch, statusFilter]);
+  }, [canManageAssets, isTlPortal, debouncedSearch, statusFilter, assetPage]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
   useEffect(() => {
+    setAssetPage(1);
+  }, [debouncedSearch, statusFilter]);
+
+  useEffect(() => {
     if (loading || !prefillAssignEmployee || !canManageAssets) return;
-    const available = assets.find((a) => a.status === 'AVAILABLE' || a.status === 'RETURNED');
-    if (available) {
-      openAssignModal(available, prefillAssignEmployee);
-    } else {
-      notifyInfo(
-        `No available assets in inventory to assign to ${prefillAssignEmployee.employeeName}. Please add a new asset first.`,
-      );
-      setAddInventoryOpen(true);
-    }
+    const employee = prefillAssignEmployee;
     navigate(location.pathname, { replace: true, state: null });
-  }, [loading, prefillAssignEmployee, canManageAssets, assets, navigate, location.pathname]);
+    // The page on screen may not hold a free asset, so ask the server for one.
+    void (async () => {
+      const firstOf = async (status: AssetStatus) =>
+        (await assetsApi.listPage({ status, page: 1, limit: 1 }).catch(() => null))?.data[0];
+      const available = (await firstOf('AVAILABLE')) ?? (await firstOf('RETURNED'));
+      if (available) {
+        openAssignModal(available, employee);
+      } else {
+        notifyInfo(
+          `No available assets in inventory to assign to ${employee.employeeName}. Please add a new asset first.`,
+        );
+        setAddInventoryOpen(true);
+      }
+    })();
+  }, [loading, prefillAssignEmployee, canManageAssets, navigate, location.pathname]);
 
   const stats = useMemo(
-    () => ({
-      total: assets.length,
-      available: assets.filter((a) => a.status === 'AVAILABLE').length,
-      assigned: assets.filter((a) => a.status === 'ASSIGNED').length,
-      flagged: assets.filter(
-        (a) => a.status === 'RETURNED' || a.status === 'DAMAGED' || a.status === 'LOST',
-      ).length,
-    }),
-    [assets],
+    // HR's inventory: counted by the server over every asset, not just this page.
+    () =>
+      assetSummary ?? {
+        total: assets.length,
+        available: assets.filter((a) => a.status === 'AVAILABLE').length,
+        assigned: assets.filter((a) => a.status === 'ASSIGNED').length,
+        flagged: assets.filter(
+          (a) => a.status === 'RETURNED' || a.status === 'DAMAGED' || a.status === 'LOST',
+        ).length,
+      },
+    [assets, assetSummary],
   );
 
   const handleSelectEmployeeForAssign = (employeeRecordId: string) => {
@@ -1080,6 +1109,14 @@ export function AssetsManagement() {
             </tbody>
           </table>
         </div>
+        {!loading && (
+          <Pagination
+            total={assetTotal}
+            page={assetPage}
+            pageSize={ASSET_PAGE_SIZE}
+            onPageChange={setAssetPage}
+          />
+        )}
       </div>
 
       {/* Add Asset to Inventory Modal (Unassigned) */}

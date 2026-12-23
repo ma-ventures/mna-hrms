@@ -14,6 +14,23 @@ export const offboardingApi = {
       params: status ? { status } : undefined,
     }),
 
+  /** One page of records; the summary counts everyone in view, whatever the status filter. */
+  listPage: (params: {
+    status?: OffboardingStatus;
+    /** 'mine': only my own; 'others': leave out my own (a Team Lead's view). */
+    view?: 'mine' | 'others';
+    page: number;
+    limit: number;
+  }) =>
+    httpClient.get<{
+      data: OffboardingRecord[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      summary: { pending: number; inNotice: number; completed: number };
+    }>('/offboarding', { params }),
+
   initiate: (payload: CreateOffboardingPayload) =>
     httpClient.post<OffboardingRecord>('/offboarding', payload),
 

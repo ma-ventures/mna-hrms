@@ -1,7 +1,7 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { CountUp } from '../../components/ui/CountUp';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useSearchParams } from 'react-router-dom';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -52,6 +52,11 @@ const PIPELINE_COLUMNS: CandidateStatus[] = [
   'REJECTED_HR',
   'REJECTED_MR',
 ];
+
+/** Cards a Kanban column fetches at a time; "Load more" asks the server for the next batch. */
+const KANBAN_COLUMN_SIZE = 20;
+/** The most the server returns in one request. */
+const SERVER_MAX_LIMIT = 100;
 
 const STAGE_DOT: Record<CandidateStatus, string> = {
   REGISTERED: 'bg-[#072b53] dark:bg-amber-400',
@@ -129,6 +134,13 @@ export function RecruitmentPipeline() {
   const [candidatePage, setCandidatePage] = useState(1);
   const [candidateTotal, setCandidateTotal] = useState(0);
   const CANDIDATE_PAGE_SIZE = 10;
+  // Kanban: how many candidates each column holds on the server, and which column is loading more.
+  const [columnTotals, setColumnTotals] = useState<Partial<Record<CandidateStatus, number>>>({});
+  const [loadingMoreStage, setLoadingMoreStage] = useState<CandidateStatus | null>(null);
+  const candidatesRef = useRef<Candidate[]>([]);
+  useEffect(() => {
+    candidatesRef.current = candidates;
+  }, [candidates]);
 
   useEffect(() => {
     void loadData();
@@ -158,6 +170,38 @@ export function RecruitmentPipeline() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mainTab]);
 
+  /** The filters every candidate request sends; the server filters, sorts and pages. */
+  const candidateFilterParams = () => ({
+    visitDate: selectedDate === 'ALL' ? undefined : selectedDate,
+    ...(isTeamLeader && user ? { teamLeaderId: user.id, teamLeaderName: user.name } : {}),
+    department: selectedDept === 'ALL' ? undefined : selectedDept,
+    search: searchQuery.trim() || undefined,
+    hideCancelled: true,
+  });
+
+  /** Kanban: fetch the next batch of one column from the server and add it to the board. */
+  const loadMoreInColumn = async (status: CandidateStatus) => {
+    const loaded = candidatesRef.current.filter((c) => c.status === status).length;
+    setLoadingMoreStage(status);
+    try {
+      const res = await recruitmentApi.getCandidatesPage({
+        ...candidateFilterParams(),
+        status,
+        page: Math.floor(loaded / KANBAN_COLUMN_SIZE) + 1,
+        limit: KANBAN_COLUMN_SIZE,
+      });
+      setCandidates((prev) => {
+        const have = new Set(prev.map((c) => c.id));
+        return [...prev, ...(res.data || []).filter((c) => !have.has(c.id))];
+      });
+      setColumnTotals((prev) => ({ ...prev, [status]: res.total ?? prev[status] ?? 0 }));
+    } catch (err: any) {
+      notifyError(err, 'Could not load more candidates.');
+    } finally {
+      setLoadingMoreStage(null);
+    }
+  };
+
   const loadData = async (silent = false) => {
     try {
       const dateParam = selectedDate === 'ALL' ? undefined : selectedDate;
@@ -165,30 +209,53 @@ export function RecruitmentPipeline() {
         ? { teamLeaderId: user.id, teamLeaderName: user.name }
         : undefined;
 
-      // The Kanban board groups candidates into status columns, so it needs the
-      // whole set at once — paginating to 10 would leave columns half-empty.
-      // The List view keeps real pagination.
-      const isKanban = viewMode === 'KANBAN';
-      const pageParams = {
-        visitDate: dateParam,
-        ...tlParams,
-        department: selectedDept === 'ALL' ? undefined : selectedDept,
-        status: selectedStatus === 'ALL' ? undefined : selectedStatus,
-        search: searchQuery.trim() || undefined,
-        hideCancelled: true,
-        page: isKanban ? 1 : candidatePage,
-        limit: isKanban ? 100 : CANDIDATE_PAGE_SIZE,
-      };
       if (!silent) setLoading(true);
       setLoadError(null);
+      const statsPromise = recruitmentApi.getStats({ visitDate: dateParam, ...tlParams });
 
-      const [candsRes, statsData] = await Promise.all([
-        recruitmentApi.getCandidatesPage(pageParams),
-        recruitmentApi.getStats({ visitDate: dateParam, ...tlParams }),
-      ]);
-      setCandidates(candsRes.data || []);
-      setCandidateTotal(candsRes.total ?? 0);
-      setStats(statsData);
+      if (viewMode === 'KANBAN') {
+        // Each column asks the server for its own first batch, so every stage shows
+        // cards and an exact count; "Load more" fetches the next batch of a column.
+        const columns =
+          selectedStatus === 'ALL'
+            ? PIPELINE_COLUMNS
+            : PIPELINE_COLUMNS.filter((col) => col === selectedStatus);
+        // A background refresh keeps as many cards per column as are showing.
+        const shown: Partial<Record<CandidateStatus, number>> = {};
+        if (silent) {
+          for (const c of candidatesRef.current) shown[c.status] = (shown[c.status] ?? 0) + 1;
+        }
+        const [pages, statsData] = await Promise.all([
+          Promise.all(
+            columns.map((status) =>
+              recruitmentApi.getCandidatesPage({
+                ...candidateFilterParams(),
+                status,
+                page: 1,
+                limit: Math.min(SERVER_MAX_LIMIT, Math.max(KANBAN_COLUMN_SIZE, shown[status] ?? 0)),
+              }),
+            ),
+          ),
+          statsPromise,
+        ]);
+        setCandidates(pages.flatMap((res) => res.data || []));
+        setColumnTotals(Object.fromEntries(columns.map((status, i) => [status, pages[i].total ?? 0])));
+        setCandidateTotal(pages.reduce((sum, res) => sum + (res.total ?? 0), 0));
+        setStats(statsData);
+      } else {
+        const [candsRes, statsData] = await Promise.all([
+          recruitmentApi.getCandidatesPage({
+            ...candidateFilterParams(),
+            status: selectedStatus === 'ALL' ? undefined : selectedStatus,
+            page: candidatePage,
+            limit: CANDIDATE_PAGE_SIZE,
+          }),
+          statsPromise,
+        ]);
+        setCandidates(candsRes.data || []);
+        setCandidateTotal(candsRes.total ?? 0);
+        setStats(statsData);
+      }
     } catch (err: any) {
       if (!silent) {
         console.error('Failed to load recruitment data from database:', err);
@@ -199,75 +266,11 @@ export function RecruitmentPipeline() {
     }
   };
 
-  // Filtered candidate list
-  const filteredCandidates = useMemo(() => {
-    return candidates.filter((c) => {
-      const matchesDept = selectedDept === 'ALL' || c.department === selectedDept;
-      const matchesStatus = selectedStatus === 'ALL' || c.status === selectedStatus;
-      const tlName =
-        c.teamLeaderName ||
-        c.tags?.find((t) => t.startsWith('TL:'))?.replace('TL:', '');
+  // The server already applied every filter (department, stage, search, team leader).
+  const filteredCandidates = candidates;
 
-      const matchesSearch =
-        c.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.candidateCode?.toLowerCase().includes(searchQuery.toLowerCase()) ?? false) ||
-        c.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.appliedRole.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.phone.includes(searchQuery) ||
-        (tlName && tlName.toLowerCase().includes(searchQuery.toLowerCase()));
-
-      const matchesTeamLeader =
-        !isTeamLeader ||
-        c.teamLeaderId === user?.id ||
-        (tlName &&
-          user?.name &&
-          tlName.trim().toLowerCase().includes(user.name.trim().toLowerCase())) ||
-        (c.tags &&
-          user?.name &&
-          c.tags.some((t) => t.toLowerCase().includes(user.name.toLowerCase())));
-
-      return matchesDept && matchesStatus && matchesSearch && matchesTeamLeader;
-    });
-  }, [candidates, selectedDept, selectedStatus, searchQuery, isTeamLeader, user]);
-
-  // Derived / Display Stats: Ensure stats accurately reflect visible candidates when scoped to a Team Leader
-  const displayStats = useMemo(() => {
-    if (!stats) return null;
-    if (isTeamLeader) {
-      const total = filteredCandidates.length;
-      const digitalCount = filteredCandidates.filter((c) => c.department === 'DIGITAL').length;
-      const salesCount = filteredCandidates.filter((c) => c.department === 'SALES').length;
-      const registeredCount = filteredCandidates.filter((c) => c.status === 'REGISTERED').length;
-      const hrRoundCount = filteredCandidates.filter((c) => c.status === 'HR_ROUND').length;
-      const mrRoundCount = filteredCandidates.filter((c) => c.status === 'MR_ROUND').length;
-      const selectedCount = filteredCandidates.filter((c) => c.status === 'SELECTED').length;
-      const rejectedAtHrCount = filteredCandidates.filter((c) => c.status === 'REJECTED_HR').length;
-      const rejectedAtMrCount = filteredCandidates.filter((c) => c.status === 'REJECTED_MR').length;
-      const totalRejected = rejectedAtHrCount + rejectedAtMrCount;
-
-      return {
-        ...stats,
-        totalWalkIns: total,
-        departments: {
-          digital: digitalCount,
-          sales: salesCount,
-        },
-        stages: {
-          registered: registeredCount,
-          inHrRound: hrRoundCount,
-          inMrRound: mrRoundCount,
-          selected: selectedCount,
-        },
-        rejections: {
-          rejectedAtHr: rejectedAtHrCount,
-          rejectedAtMr: rejectedAtMrCount,
-          totalRejected,
-        },
-        selectionRate: total > 0 ? Number(((selectedCount / total) * 100).toFixed(1)) : 0,
-      };
-    }
-    return stats;
-  }, [stats, isTeamLeader, filteredCandidates]);
+  // The server counts every candidate in scope (a Team Leader's own), not just the cards loaded.
+  const displayStats = stats;
 
   // Handle Register Candidate - Synchronously pushes to DB and reloads live data
   const handleCreateCandidate = async (payload: CreateCandidatePayload) => {
@@ -773,7 +776,7 @@ export function RecruitmentPipeline() {
                   </div>
 
                   <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-2xs">
-                    {colCands.length}
+                    {columnTotals[colStatus] ?? colCands.length}
                   </span>
                 </div>
 
@@ -803,6 +806,14 @@ export function RecruitmentPipeline() {
                       </div>
                     ))
                   )}
+                  {colCands.length < (columnTotals[colStatus] ?? 0) && (
+                    <LoadMoreButton
+                      shown={colCands.length}
+                      total={columnTotals[colStatus] ?? 0}
+                      loading={loadingMoreStage === colStatus}
+                      onClick={() => void loadMoreInColumn(colStatus)}
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -813,7 +824,7 @@ export function RecruitmentPipeline() {
         <div className="animate-fade-in md:hidden">
           <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
             {PIPELINE_COLUMNS.map((colStatus) => {
-              const count = filteredCandidates.filter((c) => c.status === colStatus).length;
+              const count = columnTotals[colStatus] ?? filteredCandidates.filter((c) => c.status === colStatus).length;
               const active = mobileStage === colStatus;
               return (
                 <button
@@ -843,7 +854,8 @@ export function RecruitmentPipeline() {
                   </div>
                 );
               }
-              return stageCands.map((candidate) => (
+              const stageTotal = columnTotals[mobileStage] ?? 0;
+              return [...stageCands.map((candidate) => (
                 <div
                   key={candidate.id}
                   data-candidate-id={candidate.id}
@@ -858,7 +870,16 @@ export function RecruitmentPipeline() {
                     onEvaluateRound={setEvaluateCandidate}
                   />
                 </div>
-              ));
+              )),
+              stageCands.length < stageTotal && (
+                <LoadMoreButton
+                  key="load-more"
+                  shown={stageCands.length}
+                  total={stageTotal}
+                  loading={loadingMoreStage === mobileStage}
+                  onClick={() => void loadMoreInColumn(mobileStage)}
+                />
+              )];
             })()}
           </div>
         </div>
@@ -1111,5 +1132,28 @@ export function RecruitmentPipeline() {
         onSubmit={handleCreateCandidate}
       />
     </div>
+  );
+}
+
+function LoadMoreButton({
+  shown,
+  total,
+  loading,
+  onClick,
+}: {
+  shown: number;
+  total: number;
+  loading: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={loading}
+      onClick={onClick}
+      className="w-full py-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+    >
+      {loading ? 'Loading…' : `Load more (${shown} of ${total})`}
+    </button>
   );
 }

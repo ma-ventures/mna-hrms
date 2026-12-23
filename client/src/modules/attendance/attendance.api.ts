@@ -65,6 +65,8 @@ export const attendanceApi = {
     startDate?: string;
     endDate?: string;
     status?: AttendanceStatus;
+    /** Only my own records, even if my role can see everyone's. */
+    mine?: boolean;
     team?: boolean;
     page: number;
     limit: number;

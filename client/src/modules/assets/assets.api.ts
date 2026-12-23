@@ -15,6 +15,17 @@ export const assetsApi = {
   list: (params?: { search?: string; status?: AssetStatus }) =>
     httpClient.get<AssetAssignment[]>('/assets', { params }),
 
+  /** One page of the inventory; the summary counts every asset matching the search. */
+  listPage: (params: { search?: string; status?: AssetStatus; page: number; limit: number }) =>
+    httpClient.get<{
+      data: AssetAssignment[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      summary: { total: number; available: number; assigned: number; flagged: number };
+    }>('/assets', { params }),
+
   getOne: (id: string) => httpClient.get<AssetAssignment>(`/assets/${id}`),
 
   create: (payload: CreateAssetPayload) =>

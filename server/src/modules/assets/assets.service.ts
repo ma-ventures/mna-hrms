@@ -24,8 +24,7 @@ export class AssetsService {
 
   async listAssets(search?: string, status?: AssetStatus, page?: number, limit?: number) {
     const trimmed = search?.trim();
-    const where: Prisma.AssetAssignmentWhereInput = {
-      ...(status ? { status } : {}),
+    const searchWhere: Prisma.AssetAssignmentWhereInput = {
       ...(trimmed
         ? {
             OR: [
@@ -39,25 +38,43 @@ export class AssetsService {
           }
         : {}),
     };
+    const where: Prisma.AssetAssignmentWhereInput = { ...searchWhere, ...(status ? { status } : {}) };
 
     if (page !== undefined || limit !== undefined) {
       const safePage = Math.max(1, page ?? 1);
       const safeLimit = Math.min(100, Math.max(1, limit ?? 10));
-      const [data, total] = await Promise.all([
+      const [data, total, byStatus] = await Promise.all([
         this.prisma.assetAssignment.findMany({
           where,
-          orderBy: { createdAt: 'desc' },
+          // id breaks ties so no asset shows on two pages or none.
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           skip: (safePage - 1) * safeLimit,
           take: safeLimit,
         }),
         this.prisma.assetAssignment.count({ where }),
+        // The number cards count every asset matching the search, whatever status is picked.
+        this.prisma.assetAssignment.groupBy({
+          by: ['status'],
+          where: searchWhere,
+          _count: { _all: true },
+        }),
       ]);
+      const countOf = (...statuses: AssetStatus[]) =>
+        byStatus
+          .filter((row) => statuses.includes(row.status))
+          .reduce((sum, row) => sum + row._count._all, 0);
       return {
         data,
         total,
         page: safePage,
         limit: safeLimit,
         totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+        summary: {
+          total: byStatus.reduce((sum, row) => sum + row._count._all, 0),
+          available: countOf(AssetStatus.AVAILABLE),
+          assigned: countOf(AssetStatus.ASSIGNED),
+          flagged: countOf(AssetStatus.RETURNED, AssetStatus.DAMAGED, AssetStatus.LOST),
+        },
       };
     }
 

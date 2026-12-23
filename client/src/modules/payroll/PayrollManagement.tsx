@@ -2,7 +2,7 @@ import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import {
   CheckCircle2,
@@ -44,6 +44,9 @@ const MONTHS = [
   'December',
 ];
 
+/** Payslips per page; each page is fetched from the server. */
+const PAYSLIP_PAGE_SIZE = 10;
+
 function formatINR(amount: number) {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -72,7 +75,6 @@ export function PayrollManagement() {
   const [runs, setRuns] = useState<PayrollRunSummary[]>([]);
   const [activeRun, setActiveRun] = useState<PayrollRunDetail | null>(null);
   const [payslipPage, setPayslipPage] = useState(1);
-  const PAYSLIP_PAGE_SIZE = 10;
   const [payslipQuery, setPayslipQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const { refreshing, refresh } = useRefresh(() => loadRuns(activeRun?.id));
@@ -96,6 +98,26 @@ export function PayrollManagement() {
   const canExportExcel = user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN';
   const canEditSalaries = isSuperAdmin || hasPermission('payroll:salary_manage');
 
+  // The server sends one page of payslips at a time. `shownView` is the run, page and
+  // search on screen; `requestSeq` drops answers that arrive after a newer request.
+  const shownView = useRef({ runId: '', page: 1, search: '' });
+  const requestSeq = useRef(0);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [pageLoading, setPageLoading] = useState(false);
+
+  const showRunPage = useCallback(async (runId: string, page: number, search: string) => {
+    const seq = ++requestSeq.current;
+    const detail = await payrollApi.getRun(runId, {
+      page,
+      pageSize: PAYSLIP_PAGE_SIZE,
+      search: search || undefined,
+    });
+    if (seq !== requestSeq.current) return null;
+    shownView.current = { runId, page, search };
+    setActiveRun(detail);
+    return detail;
+  }, []);
+
   const loadRuns = useCallback(
     async (preferRunId?: string) => {
       setLoading(true);
@@ -110,10 +132,15 @@ export function PayrollManagement() {
           list[0]?.id;
 
         if (targetId) {
-          const detail = await payrollApi.getRun(targetId);
-          setActiveRun(detail);
-          setMonth(detail.month);
-          setYear(detail.year);
+          // Reloading the run on screen keeps its page; another run starts at page 1.
+          const view = shownView.current;
+          const page = view.runId === targetId ? view.page : 1;
+          setPayslipPage(page);
+          const detail = await showRunPage(targetId, page, view.search);
+          if (detail) {
+            setMonth(detail.month);
+            setYear(detail.year);
+          }
         } else {
           setActiveRun(null);
         }
@@ -125,12 +152,32 @@ export function PayrollManagement() {
         setLoading(false);
       }
     },
-    [month, year],
+    [month, year, showRunPage],
   );
 
   useEffect(() => {
     void loadRuns();
   }, []);
+
+  // Search on the server once typing pauses.
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(payslipQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [payslipQuery]);
+
+  // Fetch the page the pager or the search asks for, unless it is already on screen.
+  const activeRunId = activeRun?.id;
+  useEffect(() => {
+    if (!activeRunId) return;
+    const view = shownView.current;
+    if (view.runId === activeRunId && view.page === payslipPage && view.search === debouncedQuery) {
+      return;
+    }
+    setPageLoading(true);
+    showRunPage(activeRunId, payslipPage, debouncedQuery)
+      .catch((err) => notifyError(err instanceof Error ? err.message : 'Failed to load payslips'))
+      .finally(() => setPageLoading(false));
+  }, [activeRunId, payslipPage, debouncedQuery, showRunPage]);
 
   const handleSelectMonthYear = async (nextMonth: number, nextYear: number) => {
     setMonth(nextMonth);
@@ -140,8 +187,8 @@ export function PayrollManagement() {
     if (match) {
       setBusy(true);
       try {
-        const detail = await payrollApi.getRun(match.id);
-        setActiveRun(detail);
+        setPayslipPage(1);
+        await showRunPage(match.id, 1, shownView.current.search);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load run details');
       } finally {
@@ -158,7 +205,6 @@ export function PayrollManagement() {
     setNotice(null);
     try {
       const detail = await payrollApi.generateRun({ month, year });
-      setActiveRun(detail);
       await loadRuns(detail.id);
       const msg = `Draft payroll generated for ${MONTHS[month - 1]} ${year} (${detail.totalEmployees} employees).`;
       setNotice(msg);
@@ -174,16 +220,19 @@ export function PayrollManagement() {
 
   const [payrollConfirm, setPayrollConfirm] = useState<'LOCK' | 'PAID' | null>(null);
 
-  // Search runs on the payslips already loaded for this run (name, employee ID, job title).
-  const filteredPayslips = useMemo(() => {
-    const slips = activeRun?.payslips ?? [];
-    const q = payslipQuery.trim().toLowerCase();
-    if (!q) return slips;
-    return slips.filter((slip) =>
-      [slip.user.name, slip.user.employeeId, slip.user.employee?.jobTitle]
-        .some((v) => v?.toLowerCase().includes(q)),
-    );
-  }, [activeRun, payslipQuery]);
+  const handleExportExcel = async () => {
+    if (!activeRun) return;
+    setBusy(true);
+    try {
+      // The screen holds one page; the workbook needs every payslip.
+      const fullRun = await payrollApi.getRunForExport(activeRun.id);
+      await exportPayrollRunToExcel(fullRun);
+    } catch (err) {
+      notifyError(err instanceof Error ? err.message : 'Failed to export payroll');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleLock = () => {
     if (!activeRun) return;
@@ -198,7 +247,6 @@ export function PayrollManagement() {
     setNotice(null);
     try {
       const updated = await payrollApi.lockRun(activeRun.id);
-      setActiveRun(updated);
       await loadRuns(updated.id);
       const msg = `Payroll for ${MONTHS[updated.month - 1]} ${updated.year} is now LOCKED.`;
       setNotice(msg);
@@ -225,7 +273,6 @@ export function PayrollManagement() {
     setNotice(null);
     try {
       const updated = await payrollApi.markPaid(activeRun.id);
-      setActiveRun(updated);
       await loadRuns(updated.id);
       const msg = `Payroll for ${MONTHS[updated.month - 1]} ${updated.year} marked as PAID.`;
       setNotice(msg);
@@ -247,7 +294,6 @@ export function PayrollManagement() {
     setNotice(null);
     try {
       const updated = await payrollApi.setVisibility(activeRun.id, nextVisible);
-      setActiveRun(updated);
       await loadRuns(updated.id);
       const msg = nextVisible
         ? `Salary slips for ${MONTHS[updated.month - 1]} ${updated.year} are now visible for employee download in My Payslips.`
@@ -286,8 +332,8 @@ export function PayrollManagement() {
         remarks: editForm.remarks.trim() || undefined,
       });
       setEditingSlip(null);
-      const refreshed = await payrollApi.getRun(activeRun.id);
-      setActiveRun(refreshed);
+      const view = shownView.current;
+      await showRunPage(activeRun.id, view.page, view.search);
       const msg = `Updated payslip adjustment for ${editingSlip.user.name}.`;
       setNotice(msg);
       notifySuccess(msg);
@@ -521,7 +567,7 @@ export function PayrollManagement() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void exportPayrollRunToExcel(activeRun)}
+                  onClick={() => void handleExportExcel()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -594,7 +640,10 @@ export function PayrollManagement() {
           )}
 
           {/* Payslips Table */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div
+            aria-busy={pageLoading}
+            className={`bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-opacity ${pageLoading ? 'opacity-60' : ''}`}
+          >
             <div className="px-3 sm:px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
               <div className="relative w-full sm:w-auto">
                 <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -612,19 +661,18 @@ export function PayrollManagement() {
               </div>
               {payslipQuery.trim() && (
                 <span className="text-[11px] text-slate-500">
-                  {filteredPayslips.length} of {activeRun.payslips.length} employees
+                  {activeRun.payslipsTotal} of {activeRun.totalEmployees} employees
                 </span>
               )}
             </div>
             {/* Phone cards */}
             <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-              {filteredPayslips.length === 0 && (
+              {activeRun.payslips.length === 0 && (
                 <p className="py-8 text-center text-xs text-slate-500">
                   No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.
                 </p>
               )}
-              {filteredPayslips
-                .slice((payslipPage - 1) * PAYSLIP_PAGE_SIZE, payslipPage * PAYSLIP_PAGE_SIZE)
+              {activeRun.payslips
                 .map((slip) => (
                   <div key={slip.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
                     <div className="p-3 flex items-start justify-between gap-3">
@@ -710,15 +758,14 @@ export function PayrollManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {filteredPayslips.length === 0 && (
+                  {activeRun.payslips.length === 0 && (
                     <tr>
                       <td colSpan={10} className="py-8 text-center text-slate-500">
                         No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.
                       </td>
                     </tr>
                   )}
-                  {filteredPayslips
-                    .slice((payslipPage - 1) * PAYSLIP_PAGE_SIZE, payslipPage * PAYSLIP_PAGE_SIZE)
+                  {activeRun.payslips
                     .map((slip) => (
                     <tr key={slip.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
@@ -779,7 +826,7 @@ export function PayrollManagement() {
               </table>
             </div>
             <Pagination
-              total={filteredPayslips.length}
+              total={activeRun.payslipsTotal}
               page={payslipPage}
               pageSize={PAYSLIP_PAGE_SIZE}
               onPageChange={setPayslipPage}

@@ -169,15 +169,20 @@ export function AttendanceManagement() {
   // The calendar loads exactly the month it shows. It used to take the newest 200
   // rows company-wide, which for HR cut off everything before the last ~4 days.
   const heatmapRangeRef = useRef(monthRange(new Date().getFullYear(), new Date().getMonth()));
+  // Whose rows the server sends: Employee View only my own, a Team Lead's view their team.
+  const masterScope = useMemo(
+    () => (employeeMode ? { mine: true } : teamView ? { team: true } : {}),
+    [employeeMode, teamView],
+  );
   const loadHeatmap = useCallback(async () => {
     try {
       setHeatmapRecords(
-        (await attendanceApi.getMaster({ ...heatmapRangeRef.current, ...(teamView ? { team: true } : {}) })) || [],
+        (await attendanceApi.getMaster({ ...heatmapRangeRef.current, ...masterScope })) || [],
       );
     } catch {
       setHeatmapRecords([]);
     }
-  }, [teamView]);
+  }, [masterScope]);
   const onHeatmapMonthChange = useCallback(
     (range: { startDate: string; endDate: string }) => {
       const cur = heatmapRangeRef.current;
@@ -194,7 +199,7 @@ export function AttendanceManagement() {
     try {
       void loadHeatmap();
       const [mRes, rRes, sRes, regRes] = await Promise.all([
-        attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE, ...(teamView ? { team: true } : {}) }),
+        attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE, ...masterScope }),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
@@ -211,13 +216,15 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [masterPage, loadHeatmap, teamView, notMe]);
+  }, [masterPage, loadHeatmap, masterScope, notMe]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
   const loadDay = useCallback(async () => {
+    // The day view is for HR and Team Leads; Employee View never shows it.
+    if (employeeMode) return;
     setDayLoading(true);
     try {
       const scope = teamView ? { team: true } : {};
@@ -234,19 +241,14 @@ export function AttendanceManagement() {
     } finally {
       setDayLoading(false);
     }
-  }, [dayDate, teamView]);
+  }, [dayDate, teamView, employeeMode]);
 
   useEffect(() => {
     void loadDay();
   }, [loadDay]);
 
-  const visibleHeatmapRecords = useMemo(
-    () =>
-      employeeMode && user?.id
-        ? heatmapRecords.filter((r) => r.userId === user.id)
-        : heatmapRecords,
-    [employeeMode, user?.id, heatmapRecords],
-  );
+  // The server already sends only the rows this view may show (see masterScope).
+  const visibleHeatmapRecords = heatmapRecords;
 
   const visibleMaster = useMemo(() => {
     if (heatmapDateFilter) {
@@ -256,17 +258,12 @@ export function AttendanceManagement() {
           r.userId === heatmapDateFilter.userId,
       );
     }
-    if (employeeMode && user?.id) {
-      return visibleHeatmapRecords.slice(
-        (masterPage - 1) * MASTER_PAGE_SIZE,
-        masterPage * MASTER_PAGE_SIZE,
-      );
-    }
+    // One page from the server, in every view.
     return master;
-  }, [heatmapDateFilter, visibleHeatmapRecords, employeeMode, user?.id, masterPage, master]);
+  }, [heatmapDateFilter, visibleHeatmapRecords, master]);
 
-  const effectiveMasterTotal =
-    employeeMode && user?.id ? visibleHeatmapRecords.length : masterTotal;
+  // A calendar cell shows that one day's rows, which all fit on one page.
+  const effectiveMasterTotal = heatmapDateFilter ? visibleMaster.length : masterTotal;
 
   const stats = useMemo(
     () => ({

@@ -1,5 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { OffboardingStatus } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class CreateOffboardingDto {
   @ApiPropertyOptional({ description: 'Target Employee ID (HR/Admin can specify; employees default to self)' })
@@ -81,4 +94,38 @@ export class UpdateNocDto {
   @IsString({ each: true })
   @IsOptional()
   verifiedAssetIds?: string[];
+}
+
+export const OFFBOARDING_VIEWS = ['mine', 'others'] as const;
+export type OffboardingView = (typeof OFFBOARDING_VIEWS)[number];
+
+export class QueryOffboardingDto {
+  @ApiPropertyOptional({ enum: OffboardingStatus })
+  @IsEnum(OffboardingStatus)
+  @IsOptional()
+  status?: OffboardingStatus;
+
+  @ApiPropertyOptional({
+    enum: OFFBOARDING_VIEWS,
+    description:
+      "'mine': only my own; 'others': leave out my own (a Team Lead's view). Can only narrow the result.",
+  })
+  @IsIn(OFFBOARDING_VIEWS)
+  @IsOptional()
+  view?: OffboardingView;
+
+  @ApiPropertyOptional({ description: 'Page number (1-indexed). With page or limit the answer is one page.' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  page?: number;
+
+  @ApiPropertyOptional({ description: 'Items per page', maximum: 100 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  @IsOptional()
+  limit?: number;
 }

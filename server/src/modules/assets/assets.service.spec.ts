@@ -13,6 +13,7 @@ describe('AssetsService', () => {
       findUnique: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
       count: ReturnType<typeof vi.fn>;
+      groupBy: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
     };
@@ -28,6 +29,7 @@ describe('AssetsService', () => {
         findUnique: vi.fn(),
         findMany: vi.fn().mockResolvedValue([{ assetTag: 'MAV/IT/AST/2026/0001' }]),
         count: vi.fn().mockResolvedValue(0),
+        groupBy: vi.fn().mockResolvedValue([]),
         create: vi.fn(),
         update: vi.fn(),
       },
@@ -153,5 +155,30 @@ describe('AssetsService', () => {
         {},
       ),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('pages the inventory and counts every status matching the search, not just the page', async () => {
+    prisma.assetAssignment.findMany.mockResolvedValueOnce([{ id: 'a-11' }]);
+    prisma.assetAssignment.count.mockResolvedValueOnce(14);
+    prisma.assetAssignment.groupBy.mockResolvedValueOnce([
+      { status: 'AVAILABLE', _count: { _all: 5 } },
+      { status: 'ASSIGNED', _count: { _all: 14 } },
+      { status: 'DAMAGED', _count: { _all: 2 } },
+      { status: 'LOST', _count: { _all: 1 } },
+    ]);
+
+    const res = await service.listAssets('dell', 'ASSIGNED' as never, 2, 10);
+
+    const args = prisma.assetAssignment.findMany.mock.calls[0][0];
+    expect(args).toMatchObject({ skip: 10, take: 10, where: { status: 'ASSIGNED' } });
+    // The counts ignore the status filter but keep the search.
+    const groupWhere = prisma.assetAssignment.groupBy.mock.calls[0][0].where;
+    expect(groupWhere.status).toBeUndefined();
+    expect(groupWhere.OR).toBeDefined();
+    expect(res).toMatchObject({
+      total: 14,
+      page: 2,
+      summary: { total: 22, available: 5, assigned: 14, flagged: 3 },
+    });
   });
 });

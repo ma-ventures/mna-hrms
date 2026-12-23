@@ -17,6 +17,10 @@ import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { GeneratePayrollDto } from './dto/generate-payroll.dto.js';
+import {
+  PAYSLIP_DEFAULT_PAGE_SIZE,
+  type QueryPayrollRunDto,
+} from './dto/query-payroll-run.dto.js';
 import type { UpdatePayslipDto } from './dto/update-payslip.dto.js';
 
 const MONTH_NAMES = [
@@ -57,10 +61,15 @@ const PAYSLIP_INCLUDE = {
   },
 } satisfies Prisma.PayslipInclude;
 
-const PAYROLL_RUN_INCLUDE = {
+/** The run and who acted on it, without its payslips. */
+const PAYROLL_RUN_HEADER_INCLUDE = {
   generatedBy: { select: { id: true, name: true, email: true } },
   lockedBy: { select: { id: true, name: true, email: true } },
   paidBy: { select: { id: true, name: true, email: true } },
+} satisfies Prisma.PayrollRunInclude;
+
+const PAYROLL_RUN_INCLUDE = {
+  ...PAYROLL_RUN_HEADER_INCLUDE,
   payslips: {
     include: PAYSLIP_INCLUDE,
     orderBy: { user: { employeeId: 'asc' } },
@@ -196,7 +205,56 @@ export class PayrollService {
     });
   }
 
-  async getRunById(runId: string) {
+  /**
+   * A payroll run with one page of its payslips. The run's totals (employees,
+   * gross, deductions, net) always cover the whole run; `payslipsTotal` counts the
+   * payslips that match `search`, for the pager.
+   */
+  async getRunById(runId: string, query: QueryPayrollRunDto = {}) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? PAYSLIP_DEFAULT_PAGE_SIZE;
+    const run = await this.prisma.payrollRun.findUnique({
+      where: { id: runId },
+      include: PAYROLL_RUN_HEADER_INCLUDE,
+    });
+    if (!run) {
+      throw new NotFoundException('Payroll run not found');
+    }
+
+    const search = query.search?.trim();
+    const where: Prisma.PayslipWhereInput = {
+      payrollRunId: runId,
+      ...(search && {
+        user: {
+          OR: [
+            { name: { contains: search } },
+            { employeeId: { contains: search } },
+            { employee: { is: { jobTitle: { contains: search } } } },
+          ],
+        },
+      }),
+    };
+
+    const [payslips, payslipsTotal, attendanceOutOfSync] = await Promise.all([
+      this.prisma.payslip.findMany({
+        where,
+        include: PAYSLIP_INCLUDE,
+        // id breaks ties so no payslip shows on two pages or none.
+        orderBy: [{ user: { employeeId: 'asc' } }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.payslip.count({ where }),
+      // A draft is a snapshot of attendance taken when it was generated. Tell HR how
+      // many payslips no longer match today's attendance so they can recalculate.
+      run.status === PayrollRunStatus.DRAFT ? this.countPayslipsOutOfSync(run) : 0,
+    ]);
+
+    return { ...run, payslips, payslipsTotal, page, pageSize, attendanceOutOfSync };
+  }
+
+  /** A payroll run with every payslip, for the Excel export. */
+  async getRunForExport(runId: string) {
     const run = await this.prisma.payrollRun.findUnique({
       where: { id: runId },
       include: PAYROLL_RUN_INCLUDE,
@@ -204,30 +262,30 @@ export class PayrollService {
     if (!run) {
       throw new NotFoundException('Payroll run not found');
     }
-    // A draft is a snapshot of attendance taken when it was generated. Tell HR how
-    // many payslips no longer match today's attendance so they can recalculate.
-    const attendanceOutOfSync =
-      run.status === PayrollRunStatus.DRAFT ? await this.countPayslipsOutOfSync(run) : 0;
-    return { ...run, attendanceOutOfSync };
+    return run;
   }
 
   /** Payslips whose present / half / LOP days differ from the current attendance. */
   private async countPayslipsOutOfSync(run: {
+    id: string;
     month: number;
     year: number;
-    payslips: Array<{
-      userId: string;
-      presentDays: number;
-      halfDays: number;
-      lopDays: number;
-      lopDaysOverride: number | null;
-    }>;
   }): Promise<number> {
-    if (run.payslips.length === 0) return 0;
+    const payslips = await this.prisma.payslip.findMany({
+      where: { payrollRunId: run.id },
+      select: {
+        userId: true,
+        presentDays: true,
+        halfDays: true,
+        lopDays: true,
+        lopDaysOverride: true,
+      },
+    });
+    if (payslips.length === 0) return 0;
     const lastDay = new Date(Date.UTC(run.year, run.month, 0)).getUTCDate();
     const monthStart = new Date(Date.UTC(run.year, run.month - 1, 1));
     const monthEnd = new Date(Date.UTC(run.year, run.month - 1, lastDay));
-    const userIds = run.payslips.map((p) => p.userId);
+    const userIds = payslips.map((p) => p.userId);
     const [users, rows, holidays] = await Promise.all([
       this.prisma.user.findMany({
         where: { id: { in: userIds } },
@@ -252,7 +310,7 @@ export class PayrollService {
     for (const r of rows) rowsByUser.set(r.userId, [...(rowsByUser.get(r.userId) ?? []), r]);
 
     let outOfSync = 0;
-    for (const slip of run.payslips) {
+    for (const slip of payslips) {
       const user = userById.get(slip.userId);
       const now = countAttendanceDays(
         rowsByUser.get(slip.userId) ?? [],
@@ -547,7 +605,7 @@ export class PayrollService {
 
       return tx.payrollRun.findUniqueOrThrow({
         where: { id: savedRun.id },
-        include: PAYROLL_RUN_INCLUDE,
+        include: PAYROLL_RUN_HEADER_INCLUDE,
       });
     });
 
@@ -685,7 +743,7 @@ export class PayrollService {
         lockedById: actorUserId,
         lockedAt: new Date(),
       },
-      include: PAYROLL_RUN_INCLUDE,
+      include: PAYROLL_RUN_HEADER_INCLUDE,
     });
 
     await this.auditService.log({
@@ -718,7 +776,7 @@ export class PayrollService {
         paidById: actorUserId,
         paidAt: new Date(),
       },
-      include: PAYROLL_RUN_INCLUDE,
+      include: PAYROLL_RUN_HEADER_INCLUDE,
     });
 
     await this.auditService.log({
@@ -770,7 +828,7 @@ export class PayrollService {
         isPayslipVisible: visible,
         payslipsReleasedAt: visible ? new Date() : null,
       },
-      include: PAYROLL_RUN_INCLUDE,
+      include: PAYROLL_RUN_HEADER_INCLUDE,
     });
 
     await this.auditService.log({
