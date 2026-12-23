@@ -8,6 +8,7 @@ import compression from 'compression';
 import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule, ObserveInstrument, SCHEDULED_JOBS_ENABLED } from './app.module.js';
+import { CRM_WEBHOOK_PATH } from './modules/attendance/crm/crm-webhook.guard.js';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -46,7 +47,15 @@ async function bootstrap() {
   // Plain `ws` WebSockets (the Windows node's attendance agent connects to /ws/attendance-agent).
   app.useWebSocketAdapter(new WsAdapter(app));
 
-  app.use(json({ limit: '15mb' }));
+  app.use(
+    json({
+      limit: '15mb',
+      // The CRM webhook is signed over its exact bytes, so keep them for that route only.
+      verify: (req, _res, buf) => {
+        if (req.url?.startsWith(CRM_WEBHOOK_PATH)) (req as typeof req & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
   app.use(urlencoded({ extended: true, limit: '15mb' }));
 
   const clientOrigins = process.env.CLIENT_ORIGIN?.split(',')

@@ -12,6 +12,8 @@ interface AttendanceHeatmapProps {
   onSelectDate?: (isoDate: string | null, userId: string) => void;
   /** Called with the shown month's first and last day (yyyy-MM-dd) so the parent can load it. */
   onMonthChange?: (range: { startDate: string; endDate: string }) => void;
+  /** Inside another panel: no card border or shadow of its own. */
+  embedded?: boolean;
 }
 
 /** First and last day of a month (0-based month index) as yyyy-MM-dd. */
@@ -93,6 +95,7 @@ export function AttendanceHeatmap({
   selectedDate = null,
   onSelectDate,
   onMonthChange,
+  embedded = false,
 }: AttendanceHeatmapProps) {
   const employees = useMemo(() => {
     const map = new Map<
@@ -178,10 +181,11 @@ export function AttendanceHeatmap({
     return { present, late, absent, hours: Math.round(hours * 10) / 10 };
   }, [days, byDate, weekOffDay]);
 
-  if (!loading && employees.length === 0) return null;
+  if (!loading && employees.length === 0)
+    return embedded ? <p className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">No attendance this month yet.</p> : null;
 
   return (
-    <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+    <div className={embedded ? 'p-4 space-y-4' : 'animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4'}>
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">

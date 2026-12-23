@@ -32,6 +32,7 @@ import {
   ArrowLeftRight,
   CreditCard,
   Compass,
+  Radio,
 } from 'lucide-react';
 import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
 import { useSidebarSwipe } from '../../hooks/useSidebarSwipe';
@@ -62,6 +63,8 @@ interface NavItem {
   /** Shown only to these roles, whatever permissions the user holds. */
   roles?: UserRole[];
   hideWhenPermission?: string;
+  /** Not shown in a Team Lead's or HR's Employee View. */
+  hideInEmployeeView?: boolean;
   /** Small label on the right; 'CURRENT_MONTH' shows this month, e.g. "Dec 26". */
   badge?: string;
 }
@@ -85,7 +88,7 @@ interface NavSection {
 
 const NAVIGATION_SECTIONS: NavSection[] = [
   {
-    title: 'OVERVIEW',
+    title: 'Overview',
     items: [
       {
         name: 'Dashboard',
@@ -95,7 +98,7 @@ const NAVIGATION_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: 'PEOPLE & WORKFORCE',
+    title: 'People',
     items: [
       {
         name: 'Employees',
@@ -109,7 +112,14 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         icon: Clock,
       },
       {
-        name: 'Leave Management',
+        name: 'Live Attendance',
+        path: '/live-attendance',
+        icon: Radio,
+        roles: ['SUPER_ADMIN', 'HR_ADMIN', 'HR_COORDINATOR', 'TEAM_LEADER'],
+        hideInEmployeeView: true,
+      },
+      {
+        name: 'Leave',
         path: '/leave',
         icon: CalendarDays,
       },
@@ -119,7 +129,7 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         icon: UserX,
       },
       {
-        name: 'Assets Management',
+        name: 'Assets',
         path: '/assets',
         icon: Laptop,
         hideWhenPermission: 'assets:manage_all',
@@ -132,10 +142,10 @@ const NAVIGATION_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: 'FINANCE & PAYROLL',
+    title: 'Finance',
     items: [
       {
-        name: 'Payroll Engine',
+        name: 'Payroll',
         path: '/payroll',
         icon: Receipt,
         permissions: ['payroll:run', 'payroll:salary_manage'],
@@ -149,7 +159,7 @@ const NAVIGATION_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: 'TALENT & OPERATIONS',
+    title: 'Operations',
     items: [
       {
         name: 'Recruitment',
@@ -158,13 +168,13 @@ const NAVIGATION_SECTIONS: NavSection[] = [
         permissions: ['recruitment:manage_all', 'recruitment:question_bank_manage'],
       },
       {
-        name: 'Official Letters Releasing',
+        name: 'Release Letters',
         path: '/letters',
         icon: FileCheck,
         permissions: ['letters:release'],
       },
       {
-        name: 'Assets Management',
+        name: 'Assets',
         path: '/assets',
         icon: Laptop,
         permissions: ['assets:manage_all'],
@@ -172,10 +182,10 @@ const NAVIGATION_SECTIONS: NavSection[] = [
     ],
   },
   {
-    title: 'ADMINISTRATION',
+    title: 'Admin',
     items: [
       {
-        name: 'Master Settings & RBAC',
+        name: 'Settings & Roles',
         path: '/settings',
         icon: Settings,
         permissions: ['roles:manage'],
@@ -365,7 +375,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const roleConfig = ROLES[user.role] || { title: user.role, scope: 'Global' };
 
   const currentNavItem = NAVIGATION_SECTIONS.flatMap((s) => s.items).find(
-    (item) => item.path === location.pathname,
+    (item) => item.path === location.pathname || location.pathname.startsWith(`${item.path}/`),
   );
   const currentPageTitle = currentNavItem?.name ?? `${roleConfig.title} Portal`;
 
@@ -402,7 +412,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           ==================================================== */}
       <aside
         className={`fixed inset-y-0 left-0 lg:static h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden shadow-lg lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-          } ${collapsed ? 'w-20' : 'w-[296px] lg:w-[264px]'}`}
+          } ${collapsed ? 'w-[68px]' : 'w-[280px] lg:w-[244px]'}`}
       >
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
         <div
@@ -434,13 +444,16 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
 
         {/* Categorized Navigation: no scrolling, every item always visible */}
-        <nav data-tour="menu" className="sidebar-nav flex-1 px-3 overflow-x-hidden">
+        <nav data-tour="menu" className={`sidebar-nav flex-1 overflow-x-hidden ${collapsed ? 'px-2.5' : 'px-3'}`}>
           {NAVIGATION_SECTIONS.map((section) => {
             const visibleItems = section.items.filter((item) => {
               if (user.isOffboardedGraceAccess) {
                 return item.path === '/official-letters';
               }
               if (item.roles && !item.roles.includes(user.role)) {
+                return false;
+              }
+              if (item.hideInEmployeeView && employeeMode) {
                 return false;
               }
               if (
@@ -472,13 +485,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <div key={section.title} className="sidebar-section">
                 <div className="sidebar-section-gap" aria-hidden="true" />
                 {!collapsed && (
-                  <div className="sidebar-section-title px-3.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-slate-500">
+                  <div className="sidebar-section-title px-3 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
                     {section.title}
                   </div>
                 )}
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
-                  const active = (pendingPath ?? location.pathname) === item.path;
+                  const here = pendingPath ?? location.pathname;
+                  const active = here === item.path || here.startsWith(`${item.path}/`);
                   const badge =
                     item.badge === 'CURRENT_MONTH' ? currentMonthBadge() : item.badge;
 
@@ -488,14 +502,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       data-tour={item.path}
                       onClick={() => openFromSidebar(item.path)}
                       title={collapsed ? item.name : undefined}
-                      className={`sidebar-item w-full flex items-center justify-between px-3.5 rounded-lg text-[13.5px] font-semibold transition-all duration-150 cursor-pointer ${active
-                          ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400 font-bold'
-                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
+                      aria-current={active ? 'page' : undefined}
+                      className={`sidebar-item relative w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${active
+                          ? 'bg-[#072b53]/[0.08] text-[#072b53] font-semibold dark:bg-slate-800 dark:text-white'
+                          : 'font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                         }`}
                     >
-                      <div className="flex items-center gap-3 truncate">
+                      {active && (
+                        <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[3px] rounded-r-full bg-[#072b53] dark:bg-amber-400" />
+                      )}
+                      <div className="flex items-center gap-2.5 truncate">
                         <Icon
-                          className={`w-[17px] h-[17px] shrink-0 ${active ? 'text-amber-300' : 'text-slate-400 dark:text-slate-500'
+                          className={`w-4 h-4 shrink-0 ${active ? 'text-[#072b53] dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
                             }`}
                         />
                         {!collapsed && <span className="truncate">{item.name}</span>}
@@ -503,8 +521,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
                       {!collapsed && badge && (
                         <span
-                          className={`text-[10.5px] font-extrabold px-1.5 py-0.5 rounded-md ${active
-                              ? 'bg-white/20 text-white'
+                          className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md ${active
+                              ? 'bg-white text-[#072b53] dark:bg-slate-700 dark:text-slate-200'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                             }`}
                         >
@@ -540,7 +558,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               }
               className={`w-full flex items-center ${
                 collapsed ? 'justify-center px-2' : 'justify-between px-3'
-              } py-2 rounded-lg text-[11.5px] font-bold border transition-colors cursor-pointer ${
+              } py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 employeeMode
                   ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
                   : 'bg-[#072b53]/5 text-[#072b53] border-[#072b53]/15 hover:bg-[#072b53]/10 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
@@ -560,14 +578,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
           )}
 
           <div
-            className={`sidebar-profile rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center ${collapsed ? 'justify-center' : 'gap-3'
+            className={`sidebar-profile rounded-lg flex items-center hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors ${collapsed ? 'justify-center' : 'gap-2.5'
               }`}
           >
             <div title={user.name} className="shrink-0">
               <PersonPhoto
                 name={user.name || 'MA'}
                 sources={[myPhotos.idPhotoUrl, myPhotos.biometricPhotoUrl]}
-                className="w-9 h-9 rounded-lg text-xs font-black shadow-2xs ring-1 ring-slate-200 dark:ring-slate-700"
+                className="w-8 h-8 rounded-full text-[11px] font-semibold ring-1 ring-slate-200 dark:ring-slate-700"
                 initialsClassName="bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-white"
               />
             </div>
@@ -575,7 +593,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             {!collapsed && (
               <>
                 <div className="flex-1 min-w-0">
-                  <div className="text-[13px] font-bold text-slate-900 dark:text-white truncate leading-tight">
+                  <div className="text-[13px] font-semibold text-slate-900 dark:text-white truncate leading-tight">
                     {user.name}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
@@ -806,7 +824,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
         <main
           ref={mainRef}
-          className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6 lg:p-8 min-w-0 max-w-full"
+          className="relative flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-3 lg:p-4 min-w-0 max-w-full"
         >
           <PullToRefreshIndicator phase={pullPhase} armed={pullArmed} />
           <RefreshGlow active={pullPhase === 'refreshing'} />

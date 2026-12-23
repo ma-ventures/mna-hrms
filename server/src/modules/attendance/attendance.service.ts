@@ -10,6 +10,7 @@ import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE, todayInAppTimezone } from '../../core/config/app.config.js';
 import {
   ApprovalDecision,
+  AttendanceRecordSource,
   AttendanceStatus,
   EmploymentStatus,
   LeaveStatus,
@@ -44,6 +45,7 @@ import {
   punchAuditKey,
 } from './agent/biometric-ingest.js';
 import { isSalesStaff, latePolicies, latePolicyFor } from './late-policy.js';
+import { effectiveSource } from './crm/crm-day.js';
 import type { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
 import {
   type ApprovedTimes,
@@ -440,17 +442,7 @@ export class AttendanceService {
     });
     if (holiday) return { date: dateKey, holiday: holiday.title, rules, people: [] };
 
-    // The attendance scope is written for attendance rows (userId / user); turn it into a user filter.
-    const scope = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
-    const scopeUserWhere: Prisma.UserWhereInput = scope.userId
-      ? { id: scope.userId }
-      : scope.OR
-        ? {
-            OR: scope.OR.map((c) =>
-              'userId' in c ? { id: c.userId as string } : (c.user as Prisma.UserWhereInput),
-            ),
-          }
-        : {};
+    const scopeUserWhere = await this.scopedUserWhere(currentUser, query.mine);
 
     const nextDay = new Date(day);
     nextDay.setUTCDate(nextDay.getUTCDate() + 1);
@@ -1112,6 +1104,7 @@ export class AttendanceService {
       status: this.regularizedStatus(day, merged),
       isLate: merged.isLate,
       remarks: regularizedRemark(approved.reason),
+      source: AttendanceRecordSource.HR,
     };
     await tx.attendanceMaster.upsert({ where, update: values, create: { userId, attendanceDate: day, ...values } });
     return { before, after: values };
@@ -1241,6 +1234,24 @@ export class AttendanceService {
       existing?.status === AttendanceStatus.LOP ||
       !!existing?.remarks?.startsWith(REGULARIZED_REMARK_PREFIX)
     );
+  }
+
+  /**
+   * The people whose attendance the caller may see, as a user filter: HR everyone,
+   * a Team Lead their team and themselves, anyone else only themselves.
+   */
+  async scopedUserWhere(currentUser: AuthenticatedUser, mine?: boolean): Promise<Prisma.UserWhereInput> {
+    // The attendance scope is written for attendance rows (userId / user); turn it into a user filter.
+    const scope = mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
+    return scope.userId
+      ? { id: scope.userId }
+      : scope.OR
+        ? {
+            OR: scope.OR.map((c) =>
+              'userId' in c ? { id: c.userId as string } : (c.user as Prisma.UserWhereInput),
+            ),
+          }
+        : {};
   }
 
   private async buildUserScope(
@@ -1452,11 +1463,36 @@ export class AttendanceService {
         employeeId: true,
         name: true,
         team: { select: { name: true } },
-        employee: { select: { department: { select: { name: true } } } },
+        employee: { select: { office: true, attendanceSource: true, department: { select: { name: true } } } },
       },
     });
     const byCode = biometricCodeMap(users);
     const userById = new Map(users.map((u) => [u.id, u]));
+    // People whose attendance comes from the CRM app: a day the CRM already wrote is
+    // theirs, so the machine leaves it alone. With no CRM punch that day, the machine's
+    // punches still count (fallback), until a CRM punch arrives and replaces them.
+    const crmUserIds = users
+      .filter(
+        (u) =>
+          effectiveSource({
+            attendanceSource: u.employee?.attendanceSource,
+            office: u.employee?.office,
+            departmentName: u.employee?.department?.name,
+            teamName: u.team?.name,
+          }) === 'CRM',
+      )
+      .map((u) => u.id);
+    const crmDays = crmUserIds.length && days.length
+      ? await this.prisma.attendanceMaster.findMany({
+          where: {
+            userId: { in: crmUserIds },
+            source: AttendanceRecordSource.CRM,
+            attendanceDate: { in: [...new Set(days.map((d) => d.date))].map((d) => new Date(`${d}T00:00:00Z`)) },
+          },
+          select: { userId: true, attendanceDate: true },
+        })
+      : [];
+    const crmDayKeys = new Set(crmDays.map((r) => `${r.userId}|${r.attendanceDate.toISOString().slice(0, 10)}`));
     // Late cutoff per person: Sales and everyone else start at different times (late-policy.ts).
     const cutoffByUser = new Map<string, number>();
     for (const u of users) {
@@ -1492,6 +1528,7 @@ export class AttendanceService {
         continue;
       }
       matchedDays.push({ userId, day });
+      if (crmDayKeys.has(`${userId}|${day.date}`)) continue;
       const rec = buildDayRecord(day, cutoffByUser.get(userId)!);
       const approved = combineApproved(regsByDay.get(`${userId}|${day.date}`) ?? []);
       let values;
@@ -1509,6 +1546,7 @@ export class AttendanceService {
           status: this.regularizedStatus(rec.attendanceDate, merged),
           isLate: merged.isLate,
           remarks: regularizedRemark(approved.reason),
+          source: AttendanceRecordSource.HR,
         };
       } else {
         // Today is still in progress, so it stays PRESENT; the 00:05 job finalizes it.
@@ -1527,6 +1565,7 @@ export class AttendanceService {
           status,
           isLate: rec.isLate,
           remarks: `${DEVICE_SYNC_REMARK_PREFIX} biometric device`,
+          source: AttendanceRecordSource.MACHINE,
         };
       }
       if (rec.attendanceDate.getTime() === today.getTime()) {

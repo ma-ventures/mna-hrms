@@ -1,10 +1,40 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap');
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* One type scale for the whole app (dense, like the CRM). Every text-* class reads from here:
+     body text 13 px, small text 12 px, section titles 15-16 px, page titles 18-20 px. */
+  --text-xs: 0.75rem;          /* 12px: labels, table cells, helper text */
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;        /* 13px: body, inputs, buttons */
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;       /* 14px: emphasised body */
+  --text-base--line-height: 1.375rem;
+  --text-lg: 0.9375rem;        /* 15px: card and section titles */
+  --text-lg--line-height: 1.375rem;
+  --text-xl: 1rem;             /* 16px: modal titles */
+  --text-xl--line-height: 1.5rem;
+  --text-2xl: 1.125rem;        /* 18px: page titles */
+  --text-2xl--line-height: 1.625rem;
+  --text-3xl: 1.25rem;         /* 20px: large page titles, big numbers */
+  --text-3xl--line-height: 1.75rem;
+  --text-4xl: 1.5rem;          /* 24px: hero numbers */
+  --text-4xl--line-height: 2rem;
+  --text-5xl: 1.75rem;         /* 28px */
+  --text-5xl--line-height: 2.25rem;
+
+  /* Four weights only. Bold reads as semibold, and extrabold / black as bold, so the old
+     heavy classes stay readable without shouting. */
+  --font-weight-light: 400;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 700;
+  --font-weight-black: 700;
 
   /* Mark Anthony Ventures - Primary Color Palette (Deep Executive Navy / Sapphire) */
   --color-primary-50: #eff6ff;
@@ -130,29 +160,30 @@ html, body {
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: clamp(1px, 0.4vh, 4px);
-  padding-block: clamp(6px, 1.4vh, 16px);
-  overflow-y: hidden;
+  gap: 2px;
+  padding-block: clamp(8px, 1.4vh, 14px);
+  overflow-y: auto;
   min-height: 0;
 }
 .sidebar-section {
   display: contents;
 }
 .sidebar-section-gap {
-  flex: 0 0 clamp(2px, 1.1vh, 14px);
+  flex: 0 0 clamp(8px, 1.6vh, 16px);
 }
 .sidebar-section:first-child .sidebar-section-gap {
   display: none;
 }
 .sidebar-section-title {
   flex: 0 0 auto;
-  margin-bottom: clamp(1px, 0.4vh, 4px);
+  margin-bottom: 4px;
   line-height: 1.2;
 }
+/* A fixed, compact row height (like the CRM) instead of stretching to fill the
+   screen; on short screens rows shrink a little and the menu scrolls if needed. */
 .sidebar-item {
-  flex: 1 1 0;
-  min-height: 26px;
-  max-height: 46px;
+  flex: 0 1 36px;
+  min-height: 30px;
 }
 .sidebar-footer {
   padding: clamp(6px, 1.2vh, 12px);
@@ -298,7 +329,7 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 .viz-center-value {
-  font-weight: 800;
+  font-weight: 700;
   fill: var(--viz-text);
 }
 .viz-center-label {

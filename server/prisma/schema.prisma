@@ -71,6 +71,9 @@ model User {
   initiatedOffboardings   OffboardingRequest[]       @relation("OffboardingInitiator")
   portalNotifications     PortalNotification[]
   authSessions            AuthSession[]
+  crmSessions             CrmSession[]
+  crmBreaks               CrmBreak[]
+  crmDayFlags             CrmDayFlags[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -151,15 +154,15 @@ enum DocumentType {
 }
 
 model Employee {
-  id                    String               @id @default(uuid())
-  userId                String               @unique
+  id                    String                  @id @default(uuid())
+  userId                String                  @unique
   departmentId          String?
   jobTitle              String?
-  employmentType        String               @default("FULL_TIME")
+  employmentType        String                  @default("FULL_TIME")
   hireDate              DateTime?
-  salary                Decimal?             @db.Decimal(12, 2)
+  salary                Decimal?                @db.Decimal(12, 2)
   gender                String?
-  dateOfBirth           DateTime?            @db.Date
+  dateOfBirth           DateTime?               @db.Date
   bloodGroup            String?
   address               String?
   emergencyContactName  String?
@@ -171,15 +174,19 @@ model Employee {
   aadhaarNumber         String?
   uanNumber             String?
   reportingManagerId    String?
-  assignedAssetIds      Json                 @default("[]")
-  kycVerified           Boolean              @default(false)
+  assignedAssetIds      Json                    @default("[]")
+  kycVerified           Boolean                 @default(false)
   kycVerifiedById       String?
   kycVerifiedAt         DateTime?
   photoUrl              String?
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
-  department            Department?          @relation(fields: [departmentId], references: [id])
-  user                  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Office the person works from. Null is treated as Bengaluru.
+  office                WorkOffice?
+  /// Where this person's attendance comes from. AUTO: the CRM app for Sales and for Pune, the machine for everyone else.
+  attendanceSource      AttendanceSourceSetting @default(AUTO)
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+  department            Department?             @relation(fields: [departmentId], references: [id])
+  user                  User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   documents             EmployeeDocument[]
   officialLetters       OfficialLetter[]
   offboardingRequests   OffboardingRequest[]
@@ -311,24 +318,26 @@ model LeaveRequest {
 
 // Attendance Master (Reconciled daily records; synced on final leave approval)
 model AttendanceMaster {
-  id             String           @id @default(uuid())
+  id             String                  @id @default(uuid())
   userId         String
-  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  attendanceDate DateTime         @db.Date
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendanceDate DateTime                @db.Date
   firstPunchIn   DateTime?
   lastPunchOut   DateTime?
-  officeHours    Float            @default(0)
-  siteVisitHours Float            @default(0)
-  totalWorkHours Float            @default(0)
-  status         AttendanceStatus @default(ABSENT)
-  isLate         Boolean          @default(false)
+  officeHours    Float                   @default(0)
+  siteVisitHours Float                   @default(0)
+  totalWorkHours Float                   @default(0)
+  status         AttendanceStatus        @default(ABSENT)
+  isLate         Boolean                 @default(false)
   remarks        String?
   /// How the biometric verified the first / last punch: FACE, FINGERPRINT, PASSWORD, CARD.
   /// Null when unknown, entered by HR, or from before this was recorded (2026-12-18).
-  punchInMethod  String?          @db.VarChar(20)
-  punchOutMethod String?          @db.VarChar(20)
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  punchInMethod  String?                 @db.VarChar(20)
+  punchOutMethod String?                 @db.VarChar(20)
+  /// What wrote this row: the biometric machine, the CRM app, or HR. Null on rows from before 2026-12-23.
+  source         AttendanceRecordSource?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
 
   @@unique([userId, attendanceDate])
   @@index([attendanceDate])
@@ -983,4 +992,109 @@ model CompanyHoliday {
   createdAt   DateTime @default(now())
 
   @@map("company_holidays")
+}
+
+// ---------------------------------------------------------------------------
+// CRM app attendance. The CRM pushes every punch session, break and flag count
+// to POST /attendance/crm-webhook. Each row keeps the CRM's own id and its
+// updatedAt (version), so a resent or out-of-order event never overwrites newer data.
+// Locations stay in the CRM; HRMS reads them live for the day detail and live map.
+// ---------------------------------------------------------------------------
+
+enum WorkOffice {
+  BENGALURU
+  PUNE
+}
+
+enum AttendanceSourceSetting {
+  AUTO
+  MACHINE
+  CRM
+}
+
+enum AttendanceRecordSource {
+  MACHINE
+  CRM
+  HR
+}
+
+/// One CRM punch session: an office punch or a site visit, from check-in to check-out.
+model CrmSession {
+  id             String    @id @default(uuid())
+  crmId          String    @unique @db.VarChar(64)
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeCode   String    @db.VarChar(40)
+  attendanceDate DateTime  @db.Date
+  /// office | site
+  kind           String    @db.VarChar(20)
+  siteName       String?   @db.VarChar(255)
+  inAt           DateTime
+  outAt          DateTime?
+  /// Closed by the CRM because the person forgot to check out: its time does not count.
+  autoClosed     Boolean   @default(false)
+  withinFenceIn  Boolean?
+  withinFenceOut Boolean?
+  flagged        Boolean   @default(false)
+  version        DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, attendanceDate])
+  @@index([attendanceDate])
+  @@map("crm_sessions")
+}
+
+/// One CRM break (lunch, tea, ...).
+model CrmBreak {
+  id             String    @id @default(uuid())
+  crmId          String    @unique @db.VarChar(64)
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  employeeCode   String    @db.VarChar(40)
+  attendanceDate DateTime  @db.Date
+  type           String    @db.VarChar(30)
+  startAt        DateTime
+  endAt          DateTime?
+  capMinutes     Int?
+  overCap        Boolean   @default(false)
+  autoClosed     Boolean   @default(false)
+  version        DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([userId, attendanceDate])
+  @@map("crm_breaks")
+}
+
+/// How many CRM field flags a person has on a day, and how many are still open.
+model CrmDayFlags {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attendanceDate DateTime @db.Date
+  openFlags      Int      @default(0)
+  totalFlags     Int      @default(0)
+  version        DateTime
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, attendanceDate])
+  @@map("crm_day_flags")
+}
+
+/// CRM events whose employee code matches nobody in HRMS yet. Applied and deleted
+/// as soon as an employee with that code exists (checked on every webhook call).
+model CrmUnmappedEvent {
+  id           String   @id @default(uuid())
+  /// session:<crmId> | break:<crmId> | flags:<code>:<date>
+  eventKey     String   @unique @db.VarChar(120)
+  employeeCode String   @db.VarChar(40)
+  type         String   @db.VarChar(30)
+  payload      Json
+  version      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([employeeCode])
+  @@map("crm_unmapped_events")
 }

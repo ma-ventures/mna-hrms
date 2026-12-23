@@ -1,25 +1,15 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
-import { CountUp } from '../../components/ui/CountUp';
 import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
+import { TabStrip, TH, TD, type StripTab } from './components/attendanceUi';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
-import { useLocation, useSearchParams } from 'react-router-dom';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  MapPin,
-  Pencil,
-  RefreshCw,
-  ShieldAlert,
-  X,
-  XCircle,
-} from 'lucide-react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { CheckCircle2, Pencil, RefreshCw, X, XCircle } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { useAuth } from '../auth';
 import { attendanceApi, type LateRule } from './attendance.api';
@@ -42,18 +32,51 @@ function localIsoDate(offsetDays: number): string {
 function statusBadge(status: AttendanceStatus) {
   switch (status) {
     case 'PRESENT':
-      return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900';
     case 'WFH':
-      return 'bg-sky-50 text-sky-700 border-sky-200';
+      return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900';
     case 'HALF_DAY':
-      return 'bg-amber-50 text-amber-700 border-amber-200';
+      return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900';
     case 'ON_LEAVE':
-      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
+      return 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900';
     case 'LOP':
     case 'ABSENT':
-      return 'bg-rose-50 text-rose-700 border-rose-200';
+      return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900';
   }
 }
+
+const STATUS_LABEL: Record<AttendanceStatus, string> = {
+  PRESENT: 'Present',
+  HALF_DAY: 'Half day',
+  ABSENT: 'Absent',
+  ON_LEAVE: 'On leave',
+  LOP: 'Unpaid leave',
+  WFH: 'Work from home',
+};
+
+const PUNCH_SOURCE_LABEL: Record<string, string> = {
+  FACIAL_DEVICE: 'Office machine',
+  SITE_VISIT_GPS: 'Site visit (GPS)',
+  WEB: 'Web',
+};
+
+const DECISION_LABEL: Record<string, string> = { PENDING: 'Waiting', APPROVED: 'Approved', REJECTED: 'Rejected' };
+const DECISION_TONE: Record<string, string> = {
+  PENDING: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+  APPROVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  REJECTED: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
+};
+
+/** System notes ("Synced from …", device sync text) say where a day came from; show that in plain words. */
+function rowNote(remarks?: string | null): string {
+  if (!remarks) return '—';
+  if (/synced from crm/i.test(remarks)) return 'CRM app';
+  if (/^synced from|cptams|biometric/i.test(remarks)) return 'Office machine';
+  return remarks;
+}
+
+type PageTab = 'day' | 'master' | 'calendar' | 'regularizations' | 'raw' | 'site-visits';
+const PAGE_TABS: PageTab[] = ['day', 'master', 'calendar', 'regularizations', 'raw', 'site-visits'];
 
 function formatDate(iso?: string | null) {
   if (!iso) return '—';
@@ -99,23 +122,35 @@ export function AttendanceManagement() {
   // Yesterday by default: a finished day is the one that gets half days / absences finalized.
   const [reconcileDate, setReconcileDate] = useState(() => localIsoDate(0));
 
-  const [activeTab, setActiveTab] = useState<
-    'master' | 'raw' | 'site-visits' | 'regularizations'
-  >('master');
+  // HR and Team Leads open on one day's list; Employee View on their own records.
+  const reviewerView =
+    !employeeMode &&
+    (user?.role === 'SUPER_ADMIN' ||
+      user?.role === 'HR_ADMIN' ||
+      user?.role === 'HR_COORDINATOR' ||
+      user?.role === 'TEAM_LEADER' ||
+      hasPermission('attendance:latecomer_control'));
+  const defaultTab: PageTab = reviewerView ? 'day' : 'master';
+  const [activeTab, setActiveTab] = useState<PageTab>(defaultTab);
+  // Employee View has no day list: fall back to Records.
+  useEffect(() => {
+    if (activeTab === 'day' && !reviewerView) setActiveTab('master');
+  }, [activeTab, reviewerView]);
 
-  // Links from notifications: ?tab=regularizations opens that tab.
+  // Links from notifications: ?tab=regularizations opens that tab. Live attendance has its own page now.
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // Set (a new value per click) only when a notification opened this page (see openNotification).
   const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
   useEffect(() => {
     const tab = searchParams.get('tab');
-    if (tab === 'master' || tab === 'raw' || tab === 'site-visits' || tab === 'regularizations') setActiveTab(tab);
-    // A notification without a tab opens Daily Master; the sidebar leaves the tab as it is.
-    else if (fromNotification) setActiveTab('master');
-  }, [searchParams, fromNotification]);
+    if (tab === 'live' || tab === 'live-map') navigate(tab === 'live' ? '/live-attendance' : '/live-attendance/map', { replace: true });
+    else if (PAGE_TABS.includes(tab as PageTab)) setActiveTab(tab as PageTab);
+    // A notification without a tab opens the first tab; the sidebar leaves the tab as it is.
+    else if (fromNotification) setActiveTab(defaultTab);
+  }, [searchParams, fromNotification, navigate, defaultTab]);
 
-  // Daily Master "Day view": one date, Present and Absent side by side.
-  const [masterView, setMasterView] = useState<'day' | 'history'>('day');
+  // "Day" tab: one date, Present and Absent side by side.
   const [dayDate, setDayDate] = useState(istToday);
   const [dayRecords, setDayRecords] = useState<AttendanceMasterRecord[]>([]);
   const [dayMissing, setDayMissing] = useState<DayMissing | null>(null);
@@ -146,14 +181,6 @@ export function AttendanceManagement() {
     (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN' || user?.role === 'HR_COORDINATOR');
   // Linking a device number changes an employee's ID: same roles as editing employees.
   const canMapBiometric = !employeeMode && (user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN');
-  // Buttons in the header (Refresh, Request Regularization, the two biometric ones,
-  // Reconcile with its date). On phones they sit 2 per row; with an odd count, Reconcile
-  // takes a full row so there is no gap.
-  const actionCount =
-    1 +
-    (user?.role !== 'SUPER_ADMIN' ? 1 : 0) +
-    (canBiometricSync ? 2 : 0) +
-    (isHrAdminOrSuper && !employeeMode ? 1 : 0);
   const [biometricRefresh, setBiometricRefresh] = useState(0);
   const canReviewReg =
     isHrAdminOrSuper ||
@@ -265,15 +292,7 @@ export function AttendanceManagement() {
   // A calendar cell shows that one day's rows, which all fit on one page.
   const effectiveMasterTotal = heatmapDateFilter ? visibleMaster.length : masterTotal;
 
-  const stats = useMemo(
-    () => ({
-      present: visibleMaster.filter((m) => m.status === 'PRESENT').length,
-      late: visibleMaster.filter((m) => m.isLate).length,
-      visits: siteVisits.length,
-      pendingReg: regularizations.filter((r) => r.status === 'PENDING').length,
-    }),
-    [visibleMaster, siteVisits, regularizations],
-  );
+  const pendingReg = useMemo(() => regularizations.filter((r) => r.status === 'PENDING').length, [regularizations]);
 
   const lastCptamsSync = useMemo(() => {
     const source = heatmapRecords.length > 0 ? heatmapRecords : master;
@@ -314,7 +333,7 @@ export function AttendanceManagement() {
       await loadData();
       notifySuccess('Request sent. Your Team Lead or HR will review it, and you will get a notification with the result.');
     } catch (err: any) {
-      const msg = err?.message || 'Failed to submit regularization';
+      const msg = err?.message || 'Could not send the request';
       setRegError(msg);
       notifyError(msg);
     } finally {
@@ -331,7 +350,7 @@ export function AttendanceManagement() {
       await loadData();
       notifySuccess(`Request ${decision === 'APPROVED' ? 'approved' : 'rejected'}. ${who} has been notified.`);
     } catch (err: any) {
-      const msg = err?.message || 'Failed to update regularization';
+      const msg = err?.message || 'Could not update the request';
       setError(msg);
       notifyError(msg);
     } finally {
@@ -349,11 +368,11 @@ export function AttendanceManagement() {
       const isToday = reconcileDate === localIsoDate(0);
       notifySuccess(
         isToday
-          ? 'Today reconciled. Half days and absences are finalized after the day ends.'
-          : `${reconcileDate} finalized: ${res.finalizedCount ?? 0} record(s) changed to half day / absent, ${res.absentCount ?? 0} with no punch marked absent.`,
+          ? 'Today recalculated. Half days and absences are settled once the day is over.'
+          : `${formatDate(`${reconcileDate}T00:00:00Z`)} recalculated: ${res.finalizedCount ?? 0} changed to half day or absent, ${res.absentCount ?? 0} with no punch marked absent.`,
       );
     } catch (err: any) {
-      const msg = err?.message || 'Reconciliation failed';
+      const msg = err?.message || 'Could not recalculate the day';
       setError(msg);
       notifyError(msg);
     } finally {
@@ -361,48 +380,67 @@ export function AttendanceManagement() {
     }
   };
 
+  const tabs: Array<StripTab<PageTab>> = [
+    ...(reviewerView ? [{ key: 'day' as const, label: 'Day' }] : []),
+    { key: 'master', label: 'Records' },
+    { key: 'calendar', label: 'Calendar' },
+    { key: 'regularizations', label: 'Corrections', count: pendingReg || null, tone: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', title: 'Requests to fix a missed or wrong punch' },
+    ...(rawLogs.length ? [{ key: 'raw' as const, label: 'Punch log' }] : []),
+    ...(siteVisits.length ? [{ key: 'site-visits' as const, label: 'Site visits' }] : []),
+  ];
+  const policyLine = latePolicy
+    ? reviewerView
+      ? `Late after ${latePolicy.default.cutoffLabel} (Sales: after ${latePolicy.sales.cutoffLabel}).`
+      : `Office starts at ${latePolicy.mine.startLabel}${
+          latePolicy.mine.graceMinutes ? ` with ${latePolicy.mine.graceMinutes} min grace` : ''
+        }; a first punch after ${latePolicy.mine.cutoffLabel} is marked late.`
+    : '';
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+    <div className="space-y-3">
+      {/* Header: title, one plain line, the actions */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
         <div className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <Clock className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Attendance &amp; Time Management
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {canReviewReg && !employeeMode
-              ? `Immutable Tier 1 punch logs, field sales GPS site visits, latecomer engine & leave-synced reconciliation.${
-                  latePolicy
-                    ? ` Late after ${latePolicy.default.cutoffLabel} (Sales: after ${latePolicy.sales.cutoffLabel}).`
-                    : ''
-                }`
-              : `Your attendance comes from the office biometric device.${
-                  latePolicy
-                    ? ` Office starts at ${latePolicy.mine.startLabel}${
-                        latePolicy.mine.graceMinutes ? ` (${latePolicy.mine.graceMinutes} min grace)` : ''
-                      }; a first punch after ${latePolicy.mine.cutoffLabel} is marked late.`
-                    : ' A first punch after your start time is marked late.'
-                }`}
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">Attendance</h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {reviewerView ? 'Daily records, corrections and the monthly calendar.' : 'Your days, hours and correction requests.'}{' '}
+            {policyLine}
           </p>
         </div>
 
-        {/* Phones: status on its own line, then the buttons in an even 2-column grid.
-            Wider screens: one wrapping row. */}
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="inline-flex h-9 items-center justify-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canBiometricSync && (
+            <BiometricSyncPanel
+              onSynced={() => {
+                void loadData();
+                void loadDay();
+                setBiometricRefresh((n) => n + 1);
+              }}
+            />
+          )}
+          {isHrAdminOrSuper && !employeeMode && (
+            <div
+              className="inline-flex h-9 items-stretch rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700"
+              title="Settle half days and absences for a finished day again, after fixing punches or leave"
+            >
+              <input
+                type="date"
+                aria-label="Day to recalculate"
+                value={reconcileDate}
+                max={localIsoDate(0)}
+                onChange={(e) => e.target.value && setReconcileDate(e.target.value)}
+                className="min-w-0 px-2 text-xs font-semibold bg-white dark:bg-[#0f172a] text-slate-700 dark:text-slate-200 outline-none dark:[color-scheme:dark]"
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleReconcile()}
+                className="shrink-0 px-3 border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+              >
+                {busy ? 'Working…' : 'Recalculate'}
+              </button>
+            </div>
+          )}
           {user?.role !== 'SUPER_ADMIN' && (
             <button
               type="button"
@@ -410,42 +448,10 @@ export function AttendanceManagement() {
                 setRegError(null);
                 setRegModalOpen(true);
               }}
-              className="inline-flex h-9 items-center justify-center gap-1.5 px-2 sm:px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+              className="inline-flex h-9 items-center justify-center px-3 rounded-lg bg-[#072b53] hover:bg-[#0a3869] dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
-              Request Regularization
+              Request a correction
             </button>
-          )}
-          {canBiometricSync && <BiometricSyncPanel
-              onSynced={() => {
-                void loadData();
-                void loadDay();
-                setBiometricRefresh((n) => n + 1);
-              }}
-            />}
-          {isHrAdminOrSuper && !employeeMode && (
-            <div
-              className={`inline-flex h-9 items-stretch rounded-lg overflow-hidden border border-[#072b53] shadow-sm ${
-                actionCount % 2 === 1 ? 'col-span-2' : ''
-              }`}
-            >
-              <input
-                type="date"
-                aria-label="Day to reconcile"
-                title="Pick a past day to finalize half days and absences"
-                value={reconcileDate}
-                max={localIsoDate(0)}
-                onChange={(e) => e.target.value && setReconcileDate(e.target.value)}
-                className="min-w-0 flex-1 px-2 text-xs font-semibold bg-white dark:bg-[#0f172a] text-slate-700 dark:text-slate-200 outline-none dark:[color-scheme:dark]"
-              />
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleReconcile()}
-                className="shrink-0 px-3.5 bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
-              >
-                {busy ? 'Reconciling...' : 'Reconcile'}
-              </button>
-            </div>
           )}
         </div>
       </div>
@@ -463,145 +469,88 @@ export function AttendanceManagement() {
       )}
 
       {error && (
-        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-200">
           {error}
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Present Days</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+      <section className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="flex-1 min-w-0">
+            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.present} /></p>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Latecomer Flags</span>
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
-          </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.late} /></p>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>GPS Site Visits</span>
-            <MapPin className="w-4 h-4 text-indigo-600" />
-          </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.visits} /></p>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-            <span>Pending Regularizations</span>
-            <ShieldAlert className="w-4 h-4 text-rose-600" />
-          </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={stats.pendingReg} /></p>
-        </div>
-      </div>
-
-      {/* GitHub-Style Attendance Heatmap */}
-      <AttendanceHeatmap
-        records={visibleHeatmapRecords}
-        loading={loading}
-        canSelectEmployee={canReviewReg && !employeeMode}
-        currentUserId={user?.id}
-        selectedDate={heatmapDateFilter?.date ?? null}
-        onMonthChange={onHeatmapMonthChange}
-        onSelectDate={(date, userId) => {
-          setActiveTab('master');
-          setHeatmapDateFilter(date ? { date, userId } : null);
-        }}
-      />
-
-      {/* Tabs */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        {/* Phones: tabs in an even 2-column grid, last sync on its own line. */}
-        <div className="px-3 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-          {(
-            [
-              { id: 'master', label: `Daily Master (${master.length})` },
-              { id: 'raw', label: `Raw Punch Stream (${rawLogs.length})` },
-              { id: 'site-visits', label: `GPS Site Visits (${siteVisits.length})` },
-              { id: 'regularizations', label: `Regularizations (${regularizations.length})` },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold text-center transition-colors ${activeTab === t.id
-                ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-                }`}
-            >
-              {t.label}
-            </button>
-          ))}
           {lastCptamsSync && (
-            <span className="col-span-2 pt-1 sm:pt-0 sm:ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Last Attendance Sync: <span className="font-semibold text-slate-700 dark:text-slate-200">{lastCptamsSync}</span>
+            <span className="hidden md:inline text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              Machine data till {lastCptamsSync}
             </span>
           )}
+          <button
+            type="button"
+            title="Refresh"
+            aria-label="Refresh"
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
+            className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
+
+        {activeTab === 'day' && reviewerView && (
+          <DailyPresenceBoard
+            date={dayDate}
+            onDateChange={setDayDate}
+            records={dayRecords}
+            missing={dayMissing}
+            loading={dayLoading}
+            canEdit={canEditRow}
+            onEdit={canHrEdit ? setEditing : undefined}
+          />
+        )}
+
+        {activeTab === 'calendar' && (
+          <AttendanceHeatmap
+            embedded
+            records={visibleHeatmapRecords}
+            loading={loading}
+            canSelectEmployee={canReviewReg && !employeeMode}
+            currentUserId={user?.id}
+            selectedDate={heatmapDateFilter?.date ?? null}
+            onMonthChange={onHeatmapMonthChange}
+            onSelectDate={(date, userId) => {
+              setHeatmapDateFilter(date ? { date, userId } : null);
+              if (date) setActiveTab('master');
+            }}
+          />
+        )}
 
         {activeTab === 'master' && (
           <>
-          {!employeeMode && canReviewReg && !heatmapDateFilter && (
-            <div className="px-4 pt-3 flex items-center gap-1.5">
-              {(['day', 'history'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setMasterView(v)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                    masterView === v
-                      ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                  }`}
-                >
-                  {v === 'day' ? 'Day view' : 'History'}
-                </button>
-              ))}
-            </div>
-          )}
-          {!employeeMode && canReviewReg && !heatmapDateFilter && masterView === 'day' ? (
-            <DailyPresenceBoard
-              date={dayDate}
-              onDateChange={setDayDate}
-              records={dayRecords}
-              missing={dayMissing}
-              loading={dayLoading}
-              canEdit={canEditRow}
-              onEdit={canHrEdit ? setEditing : undefined}
-            />
-          ) : (
-          <>
           {heatmapDateFilter && (
-            <div className="px-4 py-2.5 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
+            <div className="px-3 py-2 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
               <span className="font-semibold text-sky-800 dark:text-sky-200">
-                Showing attendance for {heatmapDateFilter.date}
+                Showing {formatDate(`${heatmapDateFilter.date}T00:00:00Z`)} from the calendar
               </span>
               <button
                 type="button"
                 onClick={() => setHeatmapDateFilter(null)}
                 className="font-bold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
               >
-                Clear filter
+                Show all
               </button>
             </div>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
-                  <th className="py-3 px-4">Employee</th>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4">First In / Last Out</th>
-                  <th className="py-3 px-4">Hours (Office + Site)</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Remarks</th>
-                  {canHrEdit && <th className="py-3 px-4" aria-label="Actions" />}
+                <tr>
+                  <th className={TH}>Employee</th>
+                  <th className={TH}>Date</th>
+                  <th className={TH}>In → Out</th>
+                  <th className={TH} title="Office hours + site hours">Hours</th>
+                  <th className={TH}>Status</th>
+                  <th className={TH}>From / note</th>
+                  {canHrEdit && <th className={TH} aria-label="Actions" />}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -609,44 +558,44 @@ export function AttendanceManagement() {
                   <TableSkeleton rows={6} cols={canHrEdit ? 7 : 6} />
                 ) : visibleMaster.length === 0 ? (
                   <tr>
-                    <td colSpan={canHrEdit ? 7 : 6} className="py-8 text-center text-slate-500">
-                      No reconciled attendance records yet.
+                    <td colSpan={canHrEdit ? 7 : 6} className="py-12 text-center text-slate-500 dark:text-slate-400">
+                      No attendance records yet.
                     </td>
                   </tr>
                 ) : (
                   visibleMaster.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4 font-semibold text-slate-900">
-                        {row.user.name}{' '}
-                        <span className="font-mono text-[10px] text-slate-500">
-                          ({row.user.employeeId})
-                        </span>
+                    <tr key={row.id} className="h-[52px] hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                      <td className={TD}>
+                        <p className="font-semibold text-slate-900 dark:text-white">{row.user.name}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{row.user.employeeId}</p>
                       </td>
-                      <td className="py-3 px-4">{formatDate(row.attendanceDate)}</td>
-                      <td className="py-3 px-4">
+                      <td className={`${TD} whitespace-nowrap text-slate-700 dark:text-slate-200`}>{formatDate(row.attendanceDate)}</td>
+                      <td className={`${TD} whitespace-nowrap text-slate-700 dark:text-slate-200`}>
                         {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)}
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="font-bold text-slate-900">{row.totalWorkHours}h</span>{' '}
-                        <span className="text-slate-400">
-                          ({row.officeHours}h + {row.siteVisitHours}h)
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(row.status)}`}
-                        >
-                          {row.status}
-                        </span>
-                        {row.isLate && (
-                          <span className="ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                            LATE
+                      <td className={`${TD} whitespace-nowrap`}>
+                        <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{row.totalWorkHours}h</span>
+                        {row.siteVisitHours > 0 && (
+                          <span className="ml-1 text-[11px] text-slate-400">
+                            ({row.officeHours}h office + {row.siteVisitHours}h site)
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-slate-500">{row.remarks ?? '—'}</td>
+                      <td className={`${TD} whitespace-nowrap`}>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
+                          {STATUS_LABEL[row.status] ?? row.status}
+                        </span>
+                        {row.isLate && (
+                          <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                            Late
+                          </span>
+                        )}
+                      </td>
+                      <td className={`${TD} text-slate-500 dark:text-slate-400 max-w-[260px] truncate`} title={row.remarks ?? undefined}>
+                        {rowNote(row.remarks)}
+                      </td>
                       {canHrEdit && (
-                        <td className="py-3 px-4 text-right">
+                        <td className={`${TD} text-right`}>
                           {canEditRow(row) && (
                             <button
                               type="button"
@@ -675,81 +624,92 @@ export function AttendanceManagement() {
             />
           )}
           </>
-          )}
-          </>
         )}
 
         {activeTab === 'raw' && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-            {rawLogs.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">No raw punch logs yet.</div>
-            ) : (
-              rawLogs.map((log) => (
-                <div key={log.id} className="p-4 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-3">
-                    <Clock className="w-4 h-4 text-slate-400" />
-                    <div>
-                      <span className="font-bold text-slate-900">{log.user.name}</span>{' '}
-                      <span className="text-slate-500">({log.user.employeeId})</span> &bull;{' '}
-                      <span className="font-semibold text-indigo-700">{log.source}</span> &bull;{' '}
-                      <span className="font-bold">{log.direction}</span>
-                    </div>
-                  </div>
-                  <div className="text-slate-500">
-                    {formatDate(log.rawTimestamp)} {formatTime(log.rawTimestamp)}
-                  </div>
-                </div>
-              ))
-            )}
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th className={TH}>Employee</th>
+                  <th className={TH}>Punch</th>
+                  <th className={TH}>From</th>
+                  <th className={TH}>When</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {rawLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                    <td className={TD}>
+                      <span className="font-semibold text-slate-900 dark:text-white">{log.user.name}</span>{' '}
+                      <span className="text-[11px] text-slate-500">{log.user.employeeId}</span>
+                    </td>
+                    <td className={`${TD} font-semibold text-slate-700 dark:text-slate-200`}>{log.direction === 'IN' ? 'In' : 'Out'}</td>
+                    <td className={`${TD} text-slate-600 dark:text-slate-300`}>{PUNCH_SOURCE_LABEL[log.source] ?? log.source}</td>
+                    <td className={`${TD} whitespace-nowrap text-slate-500 dark:text-slate-400`}>
+                      {formatDate(log.rawTimestamp)} {formatTime(log.rawTimestamp)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 
         {activeTab === 'site-visits' && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-            {siteVisits.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">No GPS site visits logged.</div>
-            ) : (
-              siteVisits.map((sv) => (
-                <div key={sv.id} className="p-4 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-bold text-slate-900">
-                      {sv.user.name} &bull; {sv.projectName}
-                    </div>
-                    <div className="text-slate-500 mt-0.5">
-                      In: {formatTime(sv.checkInTime)} &bull; Out: {formatTime(sv.checkOutTime)} &bull;
-                      Geofence: {sv.distanceMeters ?? 0}m
-                    </div>
-                  </div>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    {sv.status}
-                  </span>
-                </div>
-              ))
-            )}
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th className={TH}>Employee</th>
+                  <th className={TH}>Site</th>
+                  <th className={TH}>In → Out</th>
+                  <th className={TH}>Distance from site</th>
+                  <th className={TH}>Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {siteVisits.map((sv) => (
+                  <tr key={sv.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                    <td className={`${TD} font-semibold text-slate-900 dark:text-white`}>{sv.user.name}</td>
+                    <td className={`${TD} text-slate-700 dark:text-slate-200`}>{sv.projectName}</td>
+                    <td className={`${TD} whitespace-nowrap text-slate-700 dark:text-slate-200`}>
+                      {formatTime(sv.checkInTime)} &rarr; {formatTime(sv.checkOutTime)}
+                    </td>
+                    <td className={`${TD} text-slate-500 dark:text-slate-400`}>{sv.distanceMeters ?? 0} m</td>
+                    <td className={TD}>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 first-letter:uppercase">
+                        {String(sv.status).toLowerCase().replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 
         {activeTab === 'regularizations' && (
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
             {regularizations.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                No regularization requests found.
+              <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+                No correction requests yet.
               </div>
             ) : (
               regularizations.map((reg) => (
                 <div
                   key={reg.id}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs"
+                  className="px-3 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs"
                 >
                   <div>
-                    <div className="font-bold text-slate-900">
-                      {reg.user.name} ({reg.user.employeeId}) &bull; {formatDate(reg.attendanceDate)}
+                    <div className="font-semibold text-slate-900 dark:text-white">
+                      {reg.user.name} <span className="font-normal text-slate-500">({reg.user.employeeId})</span> &bull; {formatDate(reg.attendanceDate)}
                     </div>
-                    <div className="text-slate-500 mt-0.5">Reason: {reg.reason}</div>
+                    <div className="text-slate-500 dark:text-slate-400 mt-0.5">{reg.reason}</div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                      {reg.status}
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${DECISION_TONE[reg.status] ?? ''}`}>
+                      {DECISION_LABEL[reg.status] ?? reg.status}
                     </span>
                     {reg.status === 'PENDING' &&
                       canReviewReg &&
@@ -759,7 +719,7 @@ export function AttendanceManagement() {
                             type="button"
                             disabled={busy}
                             onClick={() => void handleRegDecision(reg.id, 'APPROVED')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             Approve
@@ -768,7 +728,7 @@ export function AttendanceManagement() {
                             type="button"
                             disabled={busy}
                             onClick={() => void handleRegDecision(reg.id, 'REJECTED')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-300 font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             Reject
@@ -781,7 +741,7 @@ export function AttendanceManagement() {
             )}
           </div>
         )}
-      </div>
+      </section>
 
       {editing && (
         <EditAttendanceModal
@@ -798,7 +758,7 @@ export function AttendanceManagement() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Request Attendance Regularization</h2>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Request a correction</h2>
               <button
                 type="button"
                 onClick={() => setRegModalOpen(false)}
@@ -814,7 +774,7 @@ export function AttendanceManagement() {
                 </div>
               )}
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Attendance Date</label>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
                 <input
                   type="date"
                   required
@@ -853,13 +813,13 @@ export function AttendanceManagement() {
                   rows={3}
                   required
                   minLength={3}
-                  placeholder="Missed punch / terminal offline..."
+                  placeholder="Forgot to punch, machine was not working…"
                   value={regForm.reason}
                   onChange={(e) => setRegForm({ ...regForm, reason: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  HR reviews your request. You can follow it in the Regularizations tab.
+                  Your Team Lead or HR reviews it. You can follow it in the Corrections tab.
                 </p>
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -875,7 +835,7 @@ export function AttendanceManagement() {
                   disabled={busy}
                   className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs font-semibold"
                 >
-                  Submit Request
+                  Send request
                 </button>
               </div>
             </form>

@@ -389,7 +389,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/leave',
     find: nav('/leave'),
-    title: 'Leave Management',
+    title: 'Leave',
     text: {
       EMPLOYEE: 'Apply for leave here and follow your requests.',
       TEAM_LEADER: 'Leave requests from your team come here for your approval.',
@@ -476,7 +476,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/assets',
     find: nav('/assets'),
-    title: 'Assets Management',
+    title: 'Assets',
     text: {
       EMPLOYEE: 'Company items given to you, such as a laptop, phone or SIM card. If something is wrong, tell HR.',
       TEAM_LEADER: 'Company items given to your team members.',
@@ -531,7 +531,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/payroll',
     find: nav('/payroll'),
-    title: 'Payroll Engine',
+    title: 'Payroll',
     text: { all: 'Monthly salary calculation and salary slips.' },
   },
   {
@@ -610,7 +610,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/letters',
     find: nav('/letters'),
-    title: 'Official Letters Releasing',
+    title: 'Release Letters',
     text: { all: 'Offer letters and experience letters issued by HR.' },
   },
   {
@@ -632,7 +632,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/settings',
     find: nav('/settings'),
-    title: 'Master Settings & Access Control',
+    title: 'Settings & Roles',
     text: { all: 'Company set-up: user accounts, what each role may do, departments, teams, designations and shift grace periods.' },
   },
   {

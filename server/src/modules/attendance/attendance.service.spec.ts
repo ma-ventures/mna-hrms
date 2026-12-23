@@ -485,6 +485,27 @@ describe('AttendanceService', () => {
       expect(update.firstPunchIn).toEqual(ist('2026-12-01', '10:20'));
       expect(update.isLate).toBe(true);
       expect(update.remarks).toBe('Synced from biometric device');
+      expect(update.source).toBe('MACHINE');
+    });
+
+    it('leaves a CRM-app person\'s day alone once the CRM wrote it, and falls back to the machine otherwise', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'u-s', employeeId: 'MNA0388', name: 'Ravi', employee: { department: { name: 'Sales' } }, team: null },
+      ]);
+      // The CRM already wrote 1 Dec; 2 Dec has no CRM punch.
+      prisma.attendanceMaster.findMany.mockResolvedValueOnce([
+        { userId: 'u-s', attendanceDate: new Date('2026-12-01T00:00:00Z') },
+      ]);
+      prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      await service.ingestBiometricDays([
+        { enroll: '388', date: '2026-12-01', times: ['10:20:00', '18:30:00'] },
+        { enroll: '388', date: '2026-12-02', times: ['10:00:00', '19:00:00'] },
+      ]);
+      const crmQuery = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
+      expect(crmQuery).toMatchObject({ userId: { in: ['u-s'] }, source: 'CRM' });
+      const written = prisma.attendanceMaster.upsert.mock.calls.map(([a]) => a.where.userId_attendanceDate.attendanceDate);
+      expect(written).toEqual([new Date('2026-12-02T00:00:00Z')]);
     });
 
     it('approving an in-time-only request uses the recorded out time, not 8.5 h', async () => {

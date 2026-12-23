@@ -21,6 +21,7 @@ const EmployeeDetailsPage = page(() => import('./modules/employees/EmployeeDetai
 const MyIdCardPage = page(() => import('./modules/employees/MyIdCardPage'), 'MyIdCardPage');
 const VerifyIdCardPage = page(() => import('./modules/employees/VerifyIdCardPage'), 'VerifyIdCardPage');
 const AttendanceManagement = page(() => import('./modules/attendance/AttendanceManagement'), 'AttendanceManagement');
+const LiveAttendancePage = page(() => import('./modules/attendance/LiveAttendancePage'), 'LiveAttendancePage');
 const SettingsManagement = page(() => import('./modules/settings/SettingsManagement'), 'SettingsManagement');
 const RecruitmentPipeline = page(() => import('./modules/recruitment/RecruitmentPipeline'), 'RecruitmentPipeline');
 const WalkInPublicForm = page(() => import('./modules/recruitment/WalkInPublicForm'), 'WalkInPublicForm');
@@ -208,6 +209,17 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <AttendanceManagement />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/live-attendance/*"
+        element={
+          <ProtectedRoute
+            allowedRoles={['HR_ADMIN', 'HR_COORDINATOR', 'TEAM_LEADER']}
+            requiredPermissions={['attendance:latecomer_control']}
+          >
+            <LiveAttendancePage />
           </ProtectedRoute>
         }
       />

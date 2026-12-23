@@ -1,0 +1,302 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { AlertTriangle, Coffee, ExternalLink, Fingerprint, Flag, MapPin, X } from 'lucide-react';
+import { liveApi, type LiveDayDetail, type LiveRow } from '../live.api';
+import { SourceBadge, hoursLabel, liveTime } from './LiveAttendanceBoard';
+
+const mapLink = (lat?: number | null, lng?: number | null) =>
+  lat != null && lng != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}` : null;
+
+const minutesBetween = (a: string, b: string | null) =>
+  b ? Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60_000)) : null;
+
+const PROMPT_LABEL: Record<string, string> = {
+  confirmed: 'Confirmed',
+  missed: 'Missed',
+  off_site: 'Not at the site',
+  pending: 'Waiting',
+  expired: 'Missed',
+};
+
+/**
+ * One person's day, opened from the Live tab. HRMS's own record first (status, first
+ * in, last out, hours), then the sessions. For CRM-app people the CRM's details are
+ * read live: where each check-in and check-out was, distance from the site, photos,
+ * location checks and flags. Locations are never stored in HRMS.
+ */
+export function LiveDayDrawer({ row, date, onClose }: { row: LiveRow; date: string; onClose: () => void }) {
+  const [detail, setDetail] = useState<LiveDayDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setDetail(null);
+    setError(null);
+    liveApi
+      .getDay(row.user.id, date)
+      .then((d) => alive && setDetail(d))
+      .catch((err) => alive && setError(err instanceof Error ? err.message : 'Could not load the day'));
+    return () => {
+      alive = false;
+    };
+  }, [row.user.id, date]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const dayLabel = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const m = detail?.master;
+  const crm = detail?.crm;
+  const prompts = crm?.prompts ?? [];
+  const promptCount = (s: string) => prompts.filter((p) => p.status === s).length;
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50" onClick={onClose}>
+      <aside
+        className="w-full max-w-lg h-full overflow-y-auto bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-slate-800 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="sticky top-0 z-10 px-5 py-4 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">{row.user.name}</h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {row.user.employeeId}
+              {row.user.department ? ` · ${row.user.department}` : ''} · {dayLabel}
+            </p>
+            <div className="mt-1.5">
+              <SourceBadge row={row} />
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </header>
+
+        <div className="p-5 space-y-5 text-xs">
+          {error && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">{error}</div>}
+          {!detail && !error && (
+            <div className="space-y-2">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-10 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
+              ))}
+            </div>
+          )}
+
+          {detail && (
+            <>
+              {/* The day as HRMS counts it */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <Stat label="Status" value={m?.status ? m.status.replace('_', ' ').toLowerCase() : 'No record'} />
+                <Stat label="First in" value={liveTime(m?.firstPunchIn ?? row.firstIn)} hint={m?.isLate ? 'Late' : undefined} />
+                <Stat label="Last out" value={liveTime(m?.lastPunchOut ?? null)} />
+                <Stat label="Hours" value={hoursLabel(row.workedMinutes)} />
+              </div>
+              {m?.remarks && <p className="text-[11px] text-slate-500 dark:text-slate-400">{m.remarks}</p>}
+
+              {detail.source === 'MACHINE' && detail.sessions.length === 0 && (
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300">
+                  <Fingerprint className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    Punches come from the office biometric machine
+                    {m?.punchInMethod ? ` (in by ${m.punchInMethod.toLowerCase()}${m.punchOutMethod ? `, out by ${m.punchOutMethod.toLowerCase()}` : ''})` : ''}.
+                    The machine only gives the first and last punch of the day.
+                  </span>
+                </div>
+              )}
+
+              {detail.crmError && (
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>Locations and flags could not be read from the CRM: {detail.crmError} The times below are from HRMS.</span>
+                </div>
+              )}
+
+              {/* Sessions: the CRM's view (with locations) when it answered, else HRMS's copy */}
+              {(crm?.visits.length || detail.sessions.length) > 0 && (
+                <Section title="Sessions" icon={<MapPin className="w-3.5 h-3.5" />}>
+                  {crm
+                    ? crm.visits.map((v) => {
+                        const inLink = mapLink(v.in?.lat, v.in?.lng);
+                        const outLink = mapLink(v.out?.lat, v.out?.lng);
+                        const photos = [...(v.in?.photos ?? []), ...(v.out?.photos ?? [])];
+                        return (
+                          <div key={v.id} className="p-3 rounded-lg border border-slate-200/80 dark:border-slate-800 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-semibold text-slate-900 dark:text-white truncate">
+                                {v.siteName ?? (v.siteType === 'office' ? 'Office' : 'Site')}
+                              </p>
+                              <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                                {liveTime(v.inAt)} – {v.outAt ? liveTime(v.outAt) : 'now'}
+                                {v.minutes != null ? ` · ${hoursLabel(v.minutes)}` : ''}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              <Fence label="In" point={v.in} />
+                              {v.out && <Fence label="Out" point={v.out} />}
+                              {v.status === 'auto_closed' && <Chip tone="amber">Forgot to check out</Chip>}
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-[11px]">
+                              {inLink && <MapA href={inLink}>Check-in on map</MapA>}
+                              {outLink && <MapA href={outLink}>Check-out on map</MapA>}
+                            </div>
+                            {photos.length > 0 && (
+                              <div className="flex gap-1.5 overflow-x-auto pt-1">
+                                {photos.map((src) => (
+                                  <a key={src} href={src} target="_blank" rel="noreferrer" className="shrink-0">
+                                    <img src={src} alt="Check-in photo" className="w-14 h-14 rounded-md object-cover border border-slate-200 dark:border-slate-700" />
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+                            {v.photosDeleted && <p className="text-[11px] text-slate-400">The CRM has deleted these photos (it keeps them for a limited time).</p>}
+                          </div>
+                        );
+                      })
+                    : detail.sessions.map((s) => (
+                        <div key={s.id} className="p-3 rounded-lg border border-slate-200/80 dark:border-slate-800">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-semibold text-slate-900 dark:text-white truncate">
+                              {s.siteName ?? (s.kind === 'office' ? 'Office' : 'Site')}
+                            </p>
+                            <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {liveTime(s.inAt)} – {s.outAt ? liveTime(s.outAt) : 'now'}
+                              {!s.autoClosed && s.outAt ? ` · ${hoursLabel(minutesBetween(s.inAt, s.outAt) ?? 0)}` : ''}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 mt-1.5">
+                            {s.withinFenceIn === false && <Chip tone="rose">Checked in outside the site</Chip>}
+                            {s.withinFenceOut === false && <Chip tone="rose">Checked out outside the site</Chip>}
+                            {s.autoClosed && <Chip tone="amber">Forgot to check out (not counted)</Chip>}
+                            {s.flagged && <Chip tone="rose">Flagged</Chip>}
+                          </div>
+                        </div>
+                      ))}
+                </Section>
+              )}
+
+              {(crm?.breaks.length || detail.breaks.length) > 0 && (
+                <Section title="Breaks" icon={<Coffee className="w-3.5 h-3.5" />}>
+                  {(crm?.breaks ?? detail.breaks).map((b) => (
+                    <div key={b.id} className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200 capitalize">{b.type}</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {liveTime(b.startAt)} – {b.endAt ? liveTime(b.endAt) : 'now'}
+                        {b.endAt ? ` · ${hoursLabel(minutesBetween(b.startAt, b.endAt) ?? 0)}` : ''}
+                        {b.capMinutes ? ` (limit ${b.capMinutes}m)` : ''}
+                      </span>
+                      {b.overCap && <Chip tone="amber">Over limit</Chip>}
+                    </div>
+                  ))}
+                </Section>
+              )}
+
+              {prompts.length > 0 && (
+                <Section title="Location checks" icon={<MapPin className="w-3.5 h-3.5" />}>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {prompts.length} sent: {promptCount('confirmed')} confirmed, {promptCount('missed') + promptCount('expired')} missed,{' '}
+                    {promptCount('off_site')} not at the site.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {prompts.map((p) => (
+                      <Chip key={p.id} tone={p.status === 'confirmed' ? 'green' : p.status === 'pending' ? 'slate' : 'rose'}>
+                        {liveTime(p.sentAt ?? null)} {PROMPT_LABEL[p.status] ?? p.status}
+                      </Chip>
+                    ))}
+                  </div>
+                </Section>
+              )}
+
+              {(crm?.flags.length || detail.flags.total) > 0 && (
+                <Section title="Flags" icon={<Flag className="w-3.5 h-3.5" />}>
+                  {crm
+                    ? crm.flags.map((f) => (
+                        <div key={f.id} className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                          <span className="text-slate-700 dark:text-slate-200">{f.label ?? f.kind}</span>
+                          {f.reviewedAt ? (
+                            <Chip tone={f.resolution === 'accepted' ? 'green' : 'slate'}>
+                              {f.resolution === 'accepted' ? 'Accepted' : 'Rejected'}
+                            </Chip>
+                          ) : (
+                            <Chip tone="rose">Open</Chip>
+                          )}
+                        </div>
+                      ))
+                    : (
+                      <p className="text-slate-600 dark:text-slate-300">
+                        {detail.flags.total} flag{detail.flags.total === 1 ? '' : 's'}, {detail.flags.open} still open. Review them in the CRM.
+                      </p>
+                    )}
+                </Section>
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="p-2.5 rounded-lg border border-slate-200/80 dark:border-slate-800">
+      <p className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="mt-0.5 font-bold text-slate-900 dark:text-white capitalize">
+        {value}
+        {hint && <span className="ml-1 text-[10px] font-bold text-amber-600 dark:text-amber-400 normal-case">{hint}</span>}
+      </p>
+    </div>
+  );
+}
+
+function Section({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <section className="space-y-2">
+      <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+        {icon}
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+const CHIP_TONES = {
+  rose: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
+  amber: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
+  green: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900',
+  slate: 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700',
+};
+
+function Chip({ tone, children }: { tone: keyof typeof CHIP_TONES; children: ReactNode }) {
+  return <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap ${CHIP_TONES[tone]}`}>{children}</span>;
+}
+
+function Fence({ label, point }: { label: string; point?: { distanceM?: number | null; withinFence?: boolean | null; mock?: boolean | null } | null }) {
+  if (!point) return null;
+  const dist = point.distanceM != null ? `${Math.round(point.distanceM)} m from the site` : 'distance unknown';
+  return (
+    <>
+      <Chip tone={point.withinFence === false ? 'rose' : point.withinFence ? 'green' : 'slate'}>
+        {label}: {point.withinFence === false ? 'outside the site' : point.withinFence ? 'at the site' : 'no fence'} · {dist}
+      </Chip>
+      {point.mock && <Chip tone="rose">Fake GPS app</Chip>}
+    </>
+  );
+}
+
+function MapA({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-[#072b53] dark:text-sky-300 hover:underline">
+      {children}
+      <ExternalLink className="w-3 h-3" />
+    </a>
+  );
+}
