@@ -97,7 +97,7 @@ export function AttendanceManagement() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Yesterday by default: a finished day is the one that gets half days / absences finalized.
-  const [reconcileDate, setReconcileDate] = useState(() => localIsoDate(-1));
+  const [reconcileDate, setReconcileDate] = useState(() => localIsoDate(0));
 
   const [activeTab, setActiveTab] = useState<
     'master' | 'raw' | 'site-visits' | 'regularizations'
@@ -364,8 +364,8 @@ export function AttendanceManagement() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <Clock className="w-5 h-5" />

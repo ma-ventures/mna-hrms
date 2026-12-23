@@ -9,7 +9,7 @@ import {
   formatDateTime,
   toValueRows,
 } from './audit.format';
-import type { AuditLogDetail, AuditLogItem, AuditPerson } from './types';
+import type { AuditLogDetail, AuditLogItem, AuditTarget } from './types';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 
@@ -58,7 +58,8 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
   // Faces by user id: the ID-card photo first, then the biometric device photo.
   const idPhotos = useIdCardPhotos();
   const bioPhotos = useBiometricPhotos();
-  const photosOf = (person: AuditPerson) => [idPhotos.get(person.id), bioPhotos.get(person.id)];
+  const photosOf = (person: { id: string | null }) =>
+    person.id ? [idPhotos.get(person.id), bioPhotos.get(person.id)] : [];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -194,11 +195,11 @@ function PersonHeader({
   );
 }
 
-function PersonFields({ person }: { person: AuditPerson }) {
+function PersonFields({ person }: { person: Pick<AuditTarget, 'employeeId' | 'email'> }) {
   return (
     <>
-      <Field label="Employee ID" value={person.employeeId} mono />
-      <Field label="Email" value={person.email} />
+      {person.employeeId && <Field label="Employee ID" value={person.employeeId} mono />}
+      {person.email && <Field label="Email" value={person.email} />}
     </>
   );
 }

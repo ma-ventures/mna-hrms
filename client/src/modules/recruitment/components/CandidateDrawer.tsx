@@ -303,6 +303,7 @@ export function CandidateDrawer({
                     onChange={setAppliedRole}
                     departmentName={dept}
                     className={fieldCls(missing.appliedRole)}
+                    invalid={showMissing && missing.appliedRole}
                   />
                 </div>
                 <div>

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
 import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useAuth, type UserRole } from '../auth';
@@ -31,6 +32,7 @@ import { employeesApi } from './employees.api';
 import { inductionLearningApi, type InductionStatus } from '../onboarding/inductionLearning.api';
 import { EmployeeIdCardStudio } from './EmployeeIdCardStudio';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { PhotoHoverPreview } from '../../components/ui/PhotoHoverPreview';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 import type {
   DepartmentOption,
@@ -474,13 +476,19 @@ export function EmployeeDetailsPage() {
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
-            {/* ID-card photo (set by the employee or HR), else the biometric device photo, else initials. */}
-            <PersonPhoto
+            {/* ID-card photo (set by the employee or HR), else the biometric device photo, else
+                initials. Resting the mouse on a photo shows it larger. */}
+            <PhotoHoverPreview
               name={employee.user.name}
               sources={[employee.photoUrl, biometricPhotoFor(employee.user)]}
-              className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg border-2 border-amber-400 shadow-sm shrink-0 text-lg sm:text-xl"
-              initialsClassName="bg-[#072b53] text-white"
-            />
+            >
+              <PersonPhoto
+                name={employee.user.name}
+                sources={[employee.photoUrl, biometricPhotoFor(employee.user)]}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg border-2 border-amber-400 shadow-sm shrink-0 text-lg sm:text-xl"
+                initialsClassName="bg-[#072b53] text-white"
+              />
+            </PhotoHoverPreview>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg sm:text-xl font-bold break-words text-slate-900 dark:text-white tracking-tight">
@@ -815,58 +823,44 @@ export function EmployeeDetailsPage() {
               <>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Role</label>
-                  <select
+                  <SelectDropdown
                     value={editForm.role}
-                    onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })}
+                    onChange={(val) => setEditForm({ ...editForm, role: val as UserRole })}
                     disabled={
                       user?.role !== 'SUPER_ADMIN' &&
                       (editForm.role === 'HR_ADMIN' || editForm.role === 'SUPER_ADMIN')
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
-                  >
-                    <option value="EMPLOYEE">EMPLOYEE</option>
-                    <option value="TEAM_LEADER">TEAM_LEADER</option>
-                    <option value="HR_COORDINATOR">HR_COORDINATOR</option>
-                    {/* Only a Super Admin can grant or remove these; others see them read-only. */}
-                    {(user?.role === 'SUPER_ADMIN' ||
+                    options={[
+                      { value: 'EMPLOYEE', label: 'Employee' },
+                      { value: 'TEAM_LEADER', label: 'Team Lead' },
+                      { value: 'HR_COORDINATOR', label: 'HR Coordinator' },
+                      // Only a Super Admin can grant or remove these; others see them read-only.
+                      ...(user?.role === 'SUPER_ADMIN' ||
                       editForm.role === 'HR_ADMIN' ||
-                      editForm.role === 'SUPER_ADMIN') && (
-                      <>
-                        <option value="HR_ADMIN">HR_ADMIN</option>
-                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                      </>
-                    )}
-                  </select>
+                      editForm.role === 'SUPER_ADMIN'
+                        ? [
+                            { value: 'HR_ADMIN', label: 'HR Admin' },
+                            { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Department</label>
-                  <select
+<SelectDropdown
                     value={editForm.departmentId}
-                    onChange={(e) => setEditForm({ ...editForm, departmentId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">None</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm({ ...editForm, departmentId: val })}
+                    options={[{ value: '', label: 'None' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Team</label>
-                  <select
+<SelectDropdown
                     value={editForm.teamId}
-                    onChange={(e) => setEditForm({ ...editForm, teamId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">None</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm({ ...editForm, teamId: val })}
+                    options={[{ value: '', label: 'None' }, ...teams.map((t) => ({ value: t.id, label: t.name }))]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Designation</label>
@@ -881,19 +875,16 @@ export function EmployeeDetailsPage() {
                   <label className="block font-semibold text-slate-600 mb-1">
                     Employment Type
                   </label>
-                  <select
+<SelectDropdown
                     value={editForm.employmentType}
-                    onChange={(e) =>
-                      setEditForm({
-                        ...editForm,
-                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
-                      })
+                    onChange={(val) =>
+                      setEditForm({ ...editForm, employmentType: val as 'FULL_TIME' | 'INTERN' })
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                  >
-                    <option value="FULL_TIME">Full-Time</option>
-                    <option value="INTERN">Intern</option>
-                  </select>
+                    options={[
+                      { value: 'FULL_TIME', label: 'Full-Time' },
+                      { value: 'INTERN', label: 'Intern' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">

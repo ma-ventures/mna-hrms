@@ -24,6 +24,7 @@ import { useAuth } from '../auth';
 import { employeesApi } from '../employees/employees.api';
 import type { EmployeeRecord } from '../employees/types';
 import { leaveApi } from './leave.api';
+import { LeaveRequestDetailPanel, type LeaveRequestActions } from './LeaveRequestDetailPanel';
 import type {
   ApprovalDecision,
   LeaveBalance,
@@ -62,7 +63,7 @@ const LEAVE_TYPE_META: Record<
     bg: 'bg-orange-50 border-orange-200',
   },
   WFH: {
-    label: 'Work From Home (No Cut)',
+    label: 'Work From Home (No LOP)',
     accent: 'text-sky-700',
     bg: 'bg-sky-50 border-sky-200',
   },
@@ -197,10 +198,12 @@ export function LeaveManagement() {
   const [loadedFilter, setLoadedFilter] = useState<'ALL' | LeaveStatus | null>(null);
   // Request opened from a notification link (?request=<id>), highlighted for a few seconds.
   const [focusId, setFocusId] = useState<string | null>(null);
+
   const focusIdRef = useRef<string | null>(null);
   useEffect(() => {
     focusIdRef.current = focusId;
   }, [focusId]);
+
   const [searchParams] = useSearchParams();
   // Set (a new value per click) only when a notification opened this page (see openNotification).
   const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
@@ -577,6 +580,42 @@ export function LeaveManagement() {
   } | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
+  // What the signed-in person can do with a request (used by its row and its side panel).
+  const actionsFor = (req: LeaveRequest): LeaveRequestActions => {
+    const isOwn = req.userId === user?.id;
+    const mayAct = !isOwn || user?.role === 'SUPER_ADMIN';
+    return {
+      showTeamLeadActions:
+        req.status === 'PENDING' && req.teamLeadStatus === 'PENDING' && canActAsTeamLead && mayAct,
+      showHrActions:
+        req.status === 'PENDING' &&
+        req.teamLeadStatus === 'APPROVED' &&
+        req.hrStatus === 'PENDING' &&
+        canActAsHr &&
+        mayAct,
+      // Pending requests, and approved leave that has not started yet.
+      showCancel:
+        isOwn &&
+        (req.status === 'PENDING' ||
+          (req.status === 'APPROVED' && req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0])),
+    };
+  };
+
+  // A click anywhere on a request opens it, except on its own buttons.
+  const openFromRow = (e: ReactMouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    setOpenId(id);
+  };
+  const openFromKey = (e: ReactKeyboardEvent, id: string) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setOpenId(id);
+    }
+  };
+  const openReq = openId ? requests.find((r) => r.id === openId) ?? null : null;
+  const closePanel = useCallback(() => setOpenId(null), []);
+
   const handleStageDecision = (
     req: LeaveRequest,
     stage: 'TEAM_LEAD' | 'HR',
@@ -915,26 +954,7 @@ export function LeaveManagement() {
               </div>
             ) : (
               visibleRequests.map((req) => {
-                const isOwn = req.userId === user?.id;
-                const showTeamLeadActions =
-                  req.status === 'PENDING' &&
-                  req.teamLeadStatus === 'PENDING' &&
-                  canActAsTeamLead &&
-                  (!isOwn || user?.role === 'SUPER_ADMIN');
-
-                const showHrActions =
-                  req.status === 'PENDING' &&
-                  req.teamLeadStatus === 'APPROVED' &&
-                  req.hrStatus === 'PENDING' &&
-                  canActAsHr &&
-                  (!isOwn || user?.role === 'SUPER_ADMIN');
-
-                // Pending requests, and approved leave that has not started yet.
-                const showCancel =
-                  isOwn &&
-                  (req.status === 'PENDING' ||
-                    (req.status === 'APPROVED' &&
-                      req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0]));
+                const { showTeamLeadActions, showHrActions, showCancel } = actionsFor(req);
                 const meta = LEAVE_TYPE_META[req.leaveType];
                 const cancelledEarly =
                   req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' && req.hrStatus === 'PENDING';
@@ -945,7 +965,12 @@ export function LeaveManagement() {
                   <div key={req.id} data-request-id={req.id}>
                   {/* Phones: a compact card. */}
                   <div
-                    className={`sm:hidden px-3.5 py-3 space-y-2.5 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${req.user.name}'s leave request`}
+                    onClick={(e) => openFromRow(e, req.id)}
+                    onKeyDown={(e) => openFromKey(e, req.id)}
+                    className={`sm:hidden px-3.5 py-3 space-y-2.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
                     <div className="flex items-center gap-2.5">
                       <PersonPhoto
@@ -964,6 +989,7 @@ export function LeaveManagement() {
                       <span className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(req.status)}`}>
                         {req.status.charAt(0) + req.status.slice(1).toLowerCase()}
                       </span>
+                      <ChevronRight aria-hidden className="shrink-0 -ml-1 w-4 h-4 text-slate-300 dark:text-slate-600" />
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap text-[12px]">
@@ -1052,31 +1078,36 @@ export function LeaveManagement() {
 
                   {/* Tablets and up: the full row. */}
                   <div
-                    className={`hidden sm:flex p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${req.user.name}'s leave request`}
+                    onClick={(e) => openFromRow(e, req.id)}
+                    onKeyDown={(e) => openFromKey(e, req.id)}
+                    className={`group hidden sm:flex cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">
+                    <div className="lg:flex-1 space-y-1.5 min-w-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-bold text-slate-900 mr-1">
                           {req.user.name}
                         </span>
-                        <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap font-mono text-slate-500 bg-slate-100 border-slate-100">
                           {req.user.employeeId}
                         </span>
                         {req.user.team?.name && (
-                          <span className="text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                          <span className="inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap text-slate-600 bg-slate-100 border-slate-100">
                             {req.user.team.name}
                           </span>
                         )}
                         {req.totalDays <= 0 && req.leaveType === 'LOP' ? (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded border bg-sky-50 border-sky-200 text-sky-700">
+                          <span className="inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap font-semibold bg-sky-50 border-sky-200 text-sky-700">
                             No LOP (Holiday / Off)
                           </span>
                         ) : (
-                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${meta.bg} ${meta.accent}`}>
+                          <span className={`inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap font-semibold ${meta.bg} ${meta.accent}`}>
                             {meta.label}
                           </span>
                         )}
-                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(req.status)}`}>
+                        <span className={`inline-flex h-6 items-center px-2.5 rounded-full border text-[11px] leading-none font-bold ${statusBadge(req.status)}`}>
                           {req.status}
                         </span>
                       </div>
@@ -1085,7 +1116,7 @@ export function LeaveManagement() {
                         {formatDate(req.startDate)} &rarr; {formatDate(req.endDate)} ({req.totalDays}{' '}
                         {req.totalDays === 1 ? 'day' : 'days'})
                       </div>
-                      <p className="text-xs text-slate-500 break-words">Reason: {req.reason}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 break-words leading-relaxed"><span className="text-slate-400">Reason:</span> {req.reason}</p>
 
                       {/* Dual-Stage Approval Badges */}
                       {req.status === 'CANCELLED' &&
@@ -1097,7 +1128,7 @@ export function LeaveManagement() {
                       ) : (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus)}`}
+                          className={`inline-flex h-6 items-center gap-1 text-[11px] leading-none font-semibold px-2.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus)}`}
                         >
                           <ShieldCheck className="w-3 h-3" />
                           Team Lead:{' '}
@@ -1107,7 +1138,7 @@ export function LeaveManagement() {
                           {req.teamLeadApprovedBy ? ` (${req.teamLeadApprovedBy.name})` : ''}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.hrStatus === 'PENDING' ? 'CANCELLED' : req.hrStatus)}`}
+                          className={`inline-flex h-6 items-center gap-1 text-[11px] leading-none font-semibold px-2.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.hrStatus === 'PENDING' ? 'CANCELLED' : req.hrStatus)}`}
                         >
                           <ShieldCheck className="w-3 h-3" />
                           HR:{' '}
@@ -1179,6 +1210,11 @@ export function LeaveManagement() {
                         </button>
                       )}
                     </div>
+                    {/* Hint that the row opens. */}
+                    <ChevronRight
+                      aria-hidden
+                      className="hidden lg:block shrink-0 -ml-1 w-5 h-5 text-slate-300 dark:text-slate-600 transition-colors group-hover:text-[#072b53] dark:group-hover:text-slate-300 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1"
+                    />
                   </div>
                   </div>
                 );
@@ -2118,6 +2154,36 @@ export function LeaveManagement() {
             </div>
           </div>
         </div>
+      )}
+
+      {openReq && (
+        <LeaveRequestDetailPanel
+          req={openReq}
+          typeLabel={
+            openReq.totalDays <= 0 && openReq.leaveType === 'LOP'
+              ? 'No LOP (Holiday / Off)'
+              : LEAVE_TYPE_META[openReq.leaveType].label
+          }
+          typeClasses={
+            openReq.totalDays <= 0 && openReq.leaveType === 'LOP'
+              ? 'bg-sky-50 border-sky-200 text-sky-700'
+              : `${LEAVE_TYPE_META[openReq.leaveType].bg} ${LEAVE_TYPE_META[openReq.leaveType].accent}`
+          }
+          statusClasses={statusBadge(openReq.status)}
+          photos={[idPhotos.get(openReq.userId), bioPhotos.get(openReq.userId)]}
+          actions={actionsFor(openReq)}
+          busy={actionBusyId === openReq.id}
+          // Close first so the confirm dialog is not hidden behind the panel.
+          onDecision={(stage, decision) => {
+            setOpenId(null);
+            handleStageDecision(openReq, stage, decision);
+          }}
+          onCancel={() => {
+            setOpenId(null);
+            handleCancel(openReq.id);
+          }}
+          onClose={closePanel}
+        />
       )}
 
       <ConfirmDialog

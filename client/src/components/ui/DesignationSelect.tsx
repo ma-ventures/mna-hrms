@@ -5,6 +5,7 @@ import type { DesignationItem } from '../../modules/settings/types';
 import { employeesApi } from '../../modules/employees/employees.api';
 import type { DepartmentOption } from '../../modules/employees/types';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { SelectDropdown, type SelectOption } from './SelectDropdown';
 
 const ADD_NEW = '__add_new__';
 
@@ -56,8 +57,11 @@ interface DesignationSelectProps {
   departmentId?: string | null;
   /** Used instead of departmentId when only a name or code is known, e.g. "SALES". */
   departmentName?: string;
+  /** Classes for the text box shown while adding a new designation. */
   className?: string;
   required?: boolean;
+  /** Red outline, e.g. a required field left empty. */
+  invalid?: boolean;
 }
 
 /**
@@ -71,7 +75,7 @@ export default function DesignationSelect({
   departmentId,
   departmentName,
   className = '',
-  required,
+  invalid = false,
 }: DesignationSelectProps) {
   const [items, setItems] = useState<DesignationItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
@@ -181,31 +185,29 @@ export default function DesignationSelect({
     );
   }
 
+  // Grouped as Sales, Digital, HR, then General; the group shows as a badge. A title the
+  // person holds that is not in the list (older records) stays visible so it is not lost.
+  const options: SelectOption[] = [
+    ...(value.trim() && !inList ? [{ value, label: value, badge: 'Not in list' }] : []),
+    ...groups.flatMap(([dept, list]) => list.map((d) => ({ value: d.title, label: d.title, badge: dept }))),
+    { value: ADD_NEW, label: '+ Add new designation…' },
+  ];
+
   return (
-    <select
+    <SelectDropdown
       value={value}
-      required={required}
-      onChange={(e) => {
-        if (e.target.value === ADD_NEW) {
+      onChange={(next) => {
+        if (next === ADD_NEW) {
           setAdding(true);
           return;
         }
-        onChange(e.target.value);
+        onChange(next);
       }}
-      className={className}
-    >
-      <option value="">-- Select Designation --</option>
-      {value.trim() && !inList && <option value={value}>{value}</option>}
-      {groups.map(([dept, list]) => (
-        <optgroup key={dept} label={dept}>
-          {list.map((d) => (
-            <option key={d.id} value={d.title}>
-              {d.title}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-      <option value={ADD_NEW}>+ Add new designation…</option>
-    </select>
+      options={options}
+      placeholder="Select designation"
+      searchable
+      searchPlaceholder="Search designations..."
+      invalid={invalid}
+    />
   );
 }
