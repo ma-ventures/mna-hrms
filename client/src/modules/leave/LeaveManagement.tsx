@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -198,6 +207,8 @@ export function LeaveManagement() {
   const [loadedFilter, setLoadedFilter] = useState<'ALL' | LeaveStatus | null>(null);
   // Request opened from a notification link (?request=<id>), highlighted for a few seconds.
   const [focusId, setFocusId] = useState<string | null>(null);
+  // The request open in the side panel.
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const focusIdRef = useRef<string | null>(null);
   useEffect(() => {
