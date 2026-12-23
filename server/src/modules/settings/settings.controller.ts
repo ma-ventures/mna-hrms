@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -14,6 +15,7 @@ import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import { QueryUsersDto } from './dto/query-users.dto.js';
 import { UpdateUserAccessDto } from './dto/update-user-access.dto.js';
 import { UpsertDesignationDto } from './dto/upsert-designation.dto.js';
 import { UpsertOrgUnitDto } from './dto/upsert-org-unit.dto.js';
@@ -29,9 +31,9 @@ export class SettingsController {
 
   // Users & Access
   @Get('users')
-  @ApiOperation({ summary: 'List all users with role, team, and status' })
-  listUsers() {
-    return this.settingsService.listUsers();
+  @ApiOperation({ summary: 'List users with role, team, and status (one page when page or limit is given)' })
+  listUsers(@Query() query: QueryUsersDto) {
+    return this.settingsService.listUsers(query);
   }
 
   @Patch('users/:id/access')

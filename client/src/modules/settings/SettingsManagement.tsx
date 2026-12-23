@@ -1,7 +1,9 @@
+import { Pagination } from '../../components/ui/Pagination';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
+import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import {
   Briefcase,
   Building2,
@@ -28,6 +30,9 @@ import type {
   ShiftSettingItem,
 } from './types';
 
+/** Users shown per page in the Users & Access tab. */
+const USER_PAGE_SIZE = 10;
+
 type TabId = 'users' | 'rbac' | 'org' | 'designations' | 'shifts';
 
 export function SettingsManagement() {
@@ -36,7 +41,7 @@ export function SettingsManagement() {
 
   const [activeTab, setActiveTab] = useState<TabId>('users');
   const [loading, setLoading] = useState(true);
-  const { refreshing, refresh } = useRefresh(() => loadAll());
+  const { refreshing, refresh } = useRefresh(() => reloadWithUsers());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,6 +55,12 @@ export function SettingsManagement() {
   const [shifts, setShifts] = useState<ShiftSettingItem[]>([]);
 
   const [userSearch, setUserSearch] = useState('');
+  const debouncedUserSearch = useDebouncedValue(userSearch.trim());
+  const [userPage, setUserPage] = useState(1);
+  // Users matching the search, and every user (for the tab label).
+  const [userTotal, setUserTotal] = useState(0);
+  const [allUsersTotal, setAllUsersTotal] = useState(0);
+  const [usersLoading, setUsersLoading] = useState(true);
 
   // RBAC Editor State
   const [selectedRoleId, setSelectedRoleId] = useState<string>('');
@@ -87,14 +98,12 @@ export function SettingsManagement() {
     setLoading(true);
     setError(null);
     try {
-      const [uRes, dRes, tRes, desRes, sRes] = await Promise.all([
-        settingsApi.listUsers(),
+      const [dRes, tRes, desRes, sRes] = await Promise.all([
         settingsApi.listDepartments(),
         settingsApi.listTeams(),
         settingsApi.listDesignations(),
         settingsApi.listShifts(),
       ]);
-      setUsers(uRes);
       setDepartments(dRes);
       setTeams(tRes);
       setDesignations(desRes);
@@ -124,6 +133,31 @@ export function SettingsManagement() {
     void loadAll();
   }, [loadAll]);
 
+  // One page of users from the server, for the current page and search.
+  const loadUsers = useCallback(async () => {
+    setUsersLoading(true);
+    try {
+      const res = await settingsApi.listUsersPage({
+        page: userPage,
+        limit: USER_PAGE_SIZE,
+        search: debouncedUserSearch || undefined,
+      });
+      setUsers(res.data);
+      setUserTotal(res.total);
+      setAllUsersTotal(res.allUsers);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load users');
+    } finally {
+      setUsersLoading(false);
+    }
+  }, [userPage, debouncedUserSearch]);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
+
+  const reloadWithUsers = () => Promise.all([loadAll(), loadUsers()]);
+
   const selectedRole = useMemo(
     () => roles.find((r) => r.id === selectedRoleId) ?? null,
     [roles, selectedRoleId],
@@ -138,17 +172,6 @@ export function SettingsManagement() {
     }
     return Array.from(grouped.entries());
   }, [permissions]);
-
-  const filteredUsers = useMemo(() => {
-    const q = userSearch.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.employeeId.toLowerCase().includes(q),
-    );
-  }, [users, userSearch]);
 
   const selectRole = (role: RoleDefinitionItem) => {
     setSelectedRoleId(role.id);
@@ -218,7 +241,7 @@ export function SettingsManagement() {
       await settingsApi.assignUserRole(userId, roleId);
       setNotice('User role updated.');
       notifySuccess('User role updated.');
-      await loadAll();
+      await reloadWithUsers();
     } catch (err: any) {
       const msg = err?.message || 'Failed to assign user role';
       setError(msg);
@@ -238,7 +261,7 @@ export function SettingsManagement() {
       await settingsApi.updateUserAccess(userId, payload);
       setNotice('User access updated.');
       notifySuccess('User access updated.');
-      await loadAll();
+      await reloadWithUsers();
     } catch (err: any) {
       const msg = err?.message || 'Failed to update user access';
       setError(msg);
@@ -491,7 +514,7 @@ export function SettingsManagement() {
         <div className="px-3 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
           {(
             [
-              { id: 'users', label: `Users & Access (${users.length})`, short: `Users (${users.length})`, icon: Users, show: true },
+              { id: 'users', label: `Users & Access (${allUsersTotal})`, short: `Users (${allUsersTotal})`, icon: Users, show: true },
               { id: 'rbac', label: `RBAC Permissions (${roles.length})`, short: `RBAC (${roles.length})`, icon: Shield, show: isSuperAdmin },
               { id: 'org', label: `Departments & Teams (${departments.length}/${teams.length})`, short: `Depts & Teams`, icon: Building2, show: true },
               { id: 'designations', label: `Designations (${designations.length})`, short: `Designations`, icon: Briefcase, show: true },
@@ -529,7 +552,11 @@ export function SettingsManagement() {
                   type="text"
                   placeholder="Search user name, email, or EMP ID..."
                   value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
+                  onChange={(e) => {
+                    setUserSearch(e.target.value);
+                    // A new search starts again from the first page.
+                    setUserPage(1);
+                  }}
                   className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs"
                 />
               </div>
@@ -537,7 +564,7 @@ export function SettingsManagement() {
 
             {/* Phone cards */}
             <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-              {loading && filteredUsers.length === 0 ? (
+              {usersLoading && users.length === 0 ? (
                 [1, 2, 3].map((i) => (
                   <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
                     <div className="h-3.5 w-36 rounded skeleton-shimmer" />
@@ -545,10 +572,10 @@ export function SettingsManagement() {
                     <div className="h-8 w-full rounded skeleton-shimmer" />
                   </div>
                 ))
-              ) : filteredUsers.length === 0 ? (
+              ) : users.length === 0 ? (
                 <p className="py-10 text-center text-xs text-slate-500">No users found.</p>
               ) : (
-                filteredUsers.map((u) => (
+                users.map((u) => (
                   <div key={u.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
                     <div className="p-3 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -591,10 +618,16 @@ export function SettingsManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {loading && filteredUsers.length === 0 ? (
+                  {usersLoading && users.length === 0 ? (
                     <TableSkeleton rows={6} cols={4} />
+                  ) : users.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-10 text-center text-xs text-slate-500">
+                        No users found.
+                      </td>
+                    </tr>
                   ) : (
-                    filteredUsers.map((u) => (
+                    users.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">
@@ -614,6 +647,13 @@ export function SettingsManagement() {
                 </tbody>
               </table>
             </div>
+
+            <Pagination
+              total={userTotal}
+              page={userPage}
+              pageSize={USER_PAGE_SIZE}
+              onPageChange={setUserPage}
+            />
           </div>
         )}
 
