@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import type { AttendanceMasterRecord } from '../types';
+import { istToday } from './DailyPresenceBoard';
 
 interface AttendanceHeatmapProps {
   records: AttendanceMasterRecord[];
@@ -117,6 +118,12 @@ export function AttendanceHeatmap({
   const [selectedMonth, setSelectedMonth] = useState(String(CURRENT_MONTH));
   const [selectedYear, setSelectedYear] = useState(String(CURRENT_YEAR));
 
+  // A picked date belongs to one month; picking another month or year drops it, so the
+  // table below never shows a day the calendar no longer shows.
+  const clearSelectedDate = () => {
+    if (selectedDate) onSelectDate?.(null, selectedUserId);
+  };
+
   useEffect(() => {
     onMonthChange?.(monthRange(Number(selectedYear), Number(selectedMonth)));
   }, [selectedYear, selectedMonth, onMonthChange]);
@@ -199,7 +206,15 @@ export function AttendanceHeatmap({
                   searchable
                   searchPlaceholder="Search employee..."
                   value={selectedUserId}
-                  onChange={setSelectedUserId}
+                  onChange={(id) => {
+                    setSelectedUserId(id);
+                    // Picking a person opens their day today: back to this month, with
+                    // today selected, so the table below shows that person's today.
+                    const today = istToday();
+                    setSelectedYear(today.slice(0, 4));
+                    setSelectedMonth(String(Number(today.slice(5, 7)) - 1));
+                    onSelectDate?.(today, id);
+                  }}
                   className="col-span-2 sm:w-56"
                   options={employees.map((e) => ({
                     value: e.id,
@@ -210,13 +225,19 @@ export function AttendanceHeatmap({
               )}
               <SelectDropdown
                 value={selectedMonth}
-                onChange={setSelectedMonth}
+                onChange={(m) => {
+                  setSelectedMonth(m);
+                  clearSelectedDate();
+                }}
                 className="sm:w-36"
                 options={MONTH_OPTIONS}
               />
               <SelectDropdown
                 value={selectedYear}
-                onChange={setSelectedYear}
+                onChange={(y) => {
+                  setSelectedYear(y);
+                  clearSelectedDate();
+                }}
                 className="sm:w-24"
                 options={YEAR_OPTIONS}
               />
