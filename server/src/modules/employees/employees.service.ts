@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -14,20 +15,33 @@ import {
 import { randomInt } from 'crypto';
 import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE } from '../../core/config/app.config.js';
+import { normalizePhone } from '../../shared/validators/phone.validator.js';
 import bcrypt from 'bcryptjs';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { assertCanAssignRole, isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { BiometricPhotosService } from '../../shared/storage/biometric-photos.service.js';
 import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
-import type { QueryEmployeesDto } from './dto/query-employees.dto.js';
+import type { EmployeeSort, QueryEmployeesDto } from './dto/query-employees.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import type { UploadDocumentDto } from './dto/upload-document.dto.js';
+
+/**
+ * Orders employee IDs by their number, so MNA9 comes before MNA10 whatever the
+ * zero-padding; IDs without a number fall back to a natural text order.
+ */
+export function compareEmployeeIds(a: string, b: string): number {
+  const numA = parseInt(a.replace(/\D/g, ''), 10);
+  const numB = parseInt(b.replace(/\D/g, ''), 10);
+  if (!Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) return numA - numB;
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+}
 
 const DEFAULT_LEAVE_ALLOCATIONS: Array<{ leaveType: LeaveType; days: number }> = [
   { leaveType: LeaveType.CASUAL, days: 0 },
@@ -70,6 +84,7 @@ export class EmployeesService {
     private readonly mailService: MailService,
     private readonly notificationsService: NotificationsService,
     private readonly s3Storage: S3StorageService,
+    private readonly biometricPhotos: BiometricPhotosService,
   ) {}
 
   async getDirectoryMeta() {
@@ -88,6 +103,7 @@ export class EmployeesService {
    * Salary & KYC numbers are strictly masked unless SUPER_ADMIN, HR_ADMIN, or self.
    */
   async findAll(currentUser: AuthenticatedUser, query: QueryEmployeesDto) {
+    await this.biometricPhotos.ensureFresh();
     const scopeWhere = await this.buildDirectoryWhere(currentUser);
     const search = query.search?.trim();
 
@@ -120,6 +136,8 @@ export class EmployeesService {
         ...statusWhere,
         ...(scopeWhere.user as Prisma.UserWhereInput | undefined),
         ...(query.teamId ? { teamId: query.teamId } : {}),
+        // The live directory lists real employees only (MNA IDs); development shows test accounts too.
+        ...(query.realOnly === '1' ? { employeeId: { startsWith: 'MNA' } } : {}),
         ...(search
           ? {
               OR: [
@@ -136,19 +154,32 @@ export class EmployeesService {
     if (query.page !== undefined || query.limit !== undefined) {
       const page = Math.max(1, query.page ?? 1);
       const limit = Math.min(100, Math.max(1, query.limit ?? 10));
-      const [rows, total] = await Promise.all([
+      const [rows, total, everyone] = await Promise.all([
+        this.findDirectoryPage(where, query.sortBy ?? 'default', (page - 1) * limit, limit),
+        this.prisma.employee.count({ where }),
+        // Everyone matching the filters (not just this page), for the directory's number cards.
         this.prisma.employee.findMany({
           where,
-          include: EMPLOYEE_INCLUDE,
-          orderBy: { user: { employeeId: 'asc' } },
-          skip: (page - 1) * limit,
-          take: limit,
+          select: {
+            departmentId: true,
+            kycVerified: true,
+            user: { select: { teamId: true } },
+            documents: { where: { isVerified: false }, select: { id: true }, take: 1 },
+          },
         }),
-        this.prisma.employee.count({ where }),
       ]);
       return {
         data: rows.map((emp) => this.sanitizeEmployee(emp, currentUser)),
         total,
+        summary: {
+          departments: new Set(everyone.map((e) => e.departmentId).filter(Boolean)).size,
+          teams: new Set(everyone.map((e) => e.user.teamId).filter(Boolean)).size,
+          // Same rule as the dashboard's "KYC" count: people whose KYC is not verified yet.
+          kycPending: everyone.filter((e) => !e.kycVerified).length,
+          // People with an uploaded document HR has not checked yet (even if their KYC was
+          // already marked verified, a newer file still needs a look).
+          kycAwaitingReview: everyone.filter((e) => e.documents.length > 0).length,
+        },
         page,
         limit,
         totalPages: Math.max(1, Math.ceil(total / limit)),
@@ -164,6 +195,48 @@ export class EmployeesService {
     return rows.map((emp) => this.sanitizeEmployee(emp, currentUser));
   }
 
+  /**
+   * One page of the directory, sorted across everyone who matches before it is cut.
+   * The database sorts by name itself. Employee IDs must sort by their number
+   * (MNA9 before MNA10), which it cannot do, so for those only the matching IDs are
+   * read, sorted here, and the full rows fetched for this page alone.
+   */
+  private async findDirectoryPage(
+    where: Prisma.EmployeeWhereInput,
+    sortBy: EmployeeSort,
+    skip: number,
+    take: number,
+  ) {
+    if (sortBy === 'empId_asc' || sortBy === 'empId_desc') {
+      const keys = await this.prisma.employee.findMany({
+        where,
+        select: { id: true, user: { select: { employeeId: true } } },
+      });
+      const direction = sortBy === 'empId_asc' ? 1 : -1;
+      keys.sort(
+        (a, b) =>
+          direction * compareEmployeeIds(a.user.employeeId, b.user.employeeId) ||
+          a.id.localeCompare(b.id),
+      );
+      const pageIds = keys.slice(skip, skip + take).map((k) => k.id);
+      if (pageIds.length === 0) return [];
+      const rows = await this.prisma.employee.findMany({
+        where: { id: { in: pageIds } },
+        include: EMPLOYEE_INCLUDE,
+      });
+      const position = new Map(pageIds.map((id, i) => [id, i]));
+      return rows.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+    }
+
+    const orderBy: Prisma.EmployeeOrderByWithRelationInput[] =
+      sortBy === 'name_asc' || sortBy === 'name_desc'
+        ? [{ user: { name: sortBy === 'name_asc' ? 'asc' : 'desc' } }]
+        : [{ user: { employeeId: 'asc' } }];
+    // id breaks ties so nobody shows on two pages or none.
+    orderBy.push({ id: 'asc' });
+    return this.prisma.employee.findMany({ where, include: EMPLOYEE_INCLUDE, orderBy, skip, take });
+  }
+
   async getMyProfile(userId: string, currentUser: AuthenticatedUser) {
     const employee = await this.prisma.employee.findUnique({
       where: { userId },
@@ -172,6 +245,7 @@ export class EmployeesService {
     if (!employee) {
       throw new NotFoundException('Employee profile not found');
     }
+    await this.biometricPhotos.ensureFresh();
     return this.sanitizeEmployee(employee, currentUser);
   }
 
@@ -186,6 +260,7 @@ export class EmployeesService {
     }
 
     await this.assertCanViewEmployee(employee, currentUser);
+    await this.biometricPhotos.ensureFresh();
     return this.sanitizeEmployee(employee, currentUser);
   }
 
@@ -225,6 +300,8 @@ export class EmployeesService {
       throw new ConflictException('Employee with this mobile number already exists');
     }
 
+    const jobTitle = await this.requireDesignation(dto.jobTitle);
+
     const targetRole = (dto.role ?? AppRole.EMPLOYEE) as unknown as Role;
     const roleDef = await this.prisma.roleDefinition.findUnique({
       where: { name: targetRole },
@@ -256,7 +333,7 @@ export class EmployeesService {
         data: {
           userId: user.id,
           departmentId: dto.departmentId,
-          jobTitle: dto.jobTitle,
+          jobTitle,
           employmentType: dto.employmentType || 'FULL_TIME',
           hireDate: dto.hireDate ? new Date(dto.hireDate) : new Date(),
           salary: dto.salary,
@@ -320,6 +397,9 @@ export class EmployeesService {
     // Dispatch HRMS login credentials email in the background so UI responds immediately
     if (this.mailService.isConfigured()) {
       const subject = 'Your Mark Anthony Ventures HRMS Login Credentials';
+      // CLIENT_URL is the web app address: localhost in development, the live
+      // site once deployed, so the link is right without changing code.
+      const loginUrl = `${(process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '')}/login`;
       const text = `Dear ${created.user.name},
 
 Welcome to Mark Anthony Ventures! Your employee account has been created.
@@ -328,6 +408,8 @@ Here are your login credentials for the HRMS portal:
 - Employee ID: ${created.user.employeeId}
 - Email: ${created.user.email}
 - Password: ${plainPassword}
+
+Sign in here: ${loginUrl}
 
 You can change your password anytime after logging in once (via Forgot Password) to maintain your personal privacy. If you choose not to change it, you can continue using these credentials without any problem.
 
@@ -370,6 +452,14 @@ Mark Anthony Ventures`;
       <td style="${valueCell} border-bottom: 0;"><span style="display: inline-block; padding: 4px 12px; border: 1px dashed #072b53; border-radius: 6px; background: #ffffff; font-family: 'Courier New', Courier, monospace; font-size: 18px; letter-spacing: 3px;">${esc(plainPassword)}</span></td>
     </tr>
   </table>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 8px 0;">
+    <tr>
+      <td style="border-radius: 8px; background: #072b53;">
+        <a href="${esc(loginUrl)}" target="_blank" style="display: inline-block; padding: 12px 28px; font-size: 14px; font-weight: 700; color: #ffffff; text-decoration: none; border-radius: 8px;">Login to HRMS</a>
+      </td>
+    </tr>
+  </table>
+  <p style="margin: 0 0 20px 0; font-size: 12px; line-height: 1.6; color: #64748b;">Or open this link: <a href="${esc(loginUrl)}" target="_blank" style="color: #072b53;">${esc(loginUrl)}</a></p>
   <p style="${para}">You can change your password anytime after logging in once (via Forgot Password) to maintain your personal privacy. If you choose not to change it, you can continue using these credentials without any problem.</p>
   <p style="${para}">Best regards,<br>Shilpa Kumari.P<br>Head of Human Resource /Finance<br>Mark Anthony Ventures</p>
 </body>
@@ -408,6 +498,39 @@ Mark Anthony Ventures`;
     return created;
   }
 
+  /**
+   * A job title must be an active designation in Master Settings → Designations, so the
+   * Designations page always lists every title people hold. Returns the list's spelling,
+   * or null for no title.
+   */
+  private async requireDesignation(title: string | null | undefined): Promise<string | null> {
+    const t = title?.trim().replace(/\s+/g, ' ');
+    if (!t) return null;
+    const found = await this.prisma.designation.findFirst({
+      where: { title: t, isActive: true },
+      select: { title: true },
+    });
+    if (!found) {
+      throw new BadRequestException(
+        `"${t}" is not a designation in Master Settings → Designations. Add it there (or pick one from the list), then save again.`,
+      );
+    }
+    return found.title;
+  }
+
+  /** Excel import: a title not in Master Settings yet is added there (linked to the row's department). */
+  private async ensureDesignation(title: string | null | undefined, departmentId?: string | null) {
+    const t = title?.trim().replace(/\s+/g, ' ');
+    if (!t) return null;
+    const found = await this.prisma.designation.findFirst({ where: { title: t }, select: { title: true, isActive: true } });
+    if (found) {
+      if (!found.isActive) await this.prisma.designation.update({ where: { title: found.title }, data: { isActive: true } });
+      return found.title;
+    }
+    await this.prisma.designation.create({ data: { title: t, departmentId: departmentId || null } });
+    return t;
+  }
+
   async updateEmployee(
     id: string,
     dto: UpdateEmployeeDto,
@@ -439,12 +562,21 @@ Mark Anthony Ventures`;
         dto.departmentId !== undefined ||
         dto.teamId !== undefined ||
         dto.jobTitle !== undefined ||
+        dto.employmentType !== undefined ||
         dto.photoUrl !== undefined)
     ) {
       throw new ForbiddenException(
-        'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, salary, or ID photo',
+        'Only HR Admin, HR Coordinator, or SuperAdmin can modify role, department, team, job title, employment type, salary, or ID photo',
       );
     }
+
+    // A new title must come from Master Settings → Designations; an unchanged one is kept as is.
+    const newJobTitle =
+      dto.jobTitle === undefined
+        ? undefined
+        : (dto.jobTitle ?? '').trim().toLowerCase() === (employee.jobTitle ?? '').trim().toLowerCase()
+          ? employee.jobTitle
+          : await this.requireDesignation(dto.jobTitle);
 
     if (dto.role !== undefined && dto.role !== (employee.user.role as unknown as AppRole)) {
       assertCanAssignRole(currentUser.role, dto.role, employee.user.role);
@@ -490,7 +622,7 @@ Mark Anthony Ventures`;
       this.s3Storage.isConfigured()
     ) {
       resolvedPhotoUrl = await this.s3Storage.uploadDataUrl(
-        `id-cards/${employee.user.employeeId || employee.id}`,
+        `employees/photos/${employee.user.employeeId || employee.id}`,
         resolvedPhotoUrl,
       );
     }
@@ -520,7 +652,7 @@ Mark Anthony Ventures`;
         where: { id: employee.id },
         data: {
           ...(dto.departmentId !== undefined ? { departmentId: dto.departmentId } : {}),
-          ...(dto.jobTitle !== undefined ? { jobTitle: dto.jobTitle } : {}),
+          ...(dto.jobTitle !== undefined ? { jobTitle: newJobTitle } : {}),
           ...(dto.employmentType !== undefined ? { employmentType: dto.employmentType } : {}),
           ...(dto.salary !== undefined ? { salary: dto.salary } : {}),
           ...(dto.gender !== undefined ? { gender: dto.gender } : {}),
@@ -574,7 +706,7 @@ Mark Anthony Ventures`;
     return this.sanitizeEmployee(updated, currentUser);
   }
 
-  async archiveEmployee(id: string, actorUserId: string, meta: RequestMeta) {
+  async archiveEmployee(id: string, actorUserId: string, meta: RequestMeta, actorRole?: string) {
     const employee = await this.prisma.employee.findFirst({
       where: { OR: [{ id }, { userId: id }] },
       include: { user: true },
@@ -586,6 +718,10 @@ Mark Anthony Ventures`;
 
     if (employee.userId === actorUserId) {
       throw new ForbiddenException('You cannot archive your own account');
+    }
+
+    if (actorRole !== AppRole.SUPER_ADMIN && isPrivilegedRole(employee.user.role)) {
+      throw new ForbiddenException('Only a Super Admin can archive a Super Admin or HR Admin');
     }
 
     await this.prisma.user.update({
@@ -881,10 +1017,13 @@ Mark Anthony Ventures`;
       currentUser.role === AppRole.SUPER_ADMIN ||
       currentUser.role === AppRole.HR_ADMIN ||
       emp.userId === currentUser.id;
+    // Signed S3 link to the biometric device photo (null when there is none).
+    const user = { ...emp.user, biometricPhotoUrl: this.biometricPhotos.urlFor(emp.user.employeeId) };
 
     if (canViewSensitive) {
       return {
         ...emp,
+        user,
         aadhaarNumber: emp.aadhaarNumber
           ? this.maskValue(emp.aadhaarNumber)
           : null,
@@ -893,6 +1032,7 @@ Mark Anthony Ventures`;
 
     return {
       ...emp,
+      user,
       salary: null,
       bankAccountNumber: null,
       bankIfsc: null,
@@ -1061,7 +1201,7 @@ Mark Anthony Ventures`;
     const updated = await this.prisma.employee.update({
       where: { id },
       data: {
-        jobTitle: dto.jobTitle.trim(),
+        jobTitle: (await this.requireDesignation(dto.jobTitle)) ?? emp.jobTitle,
         salary: Number(dto.salary),
         employmentType: 'FULL_TIME',
       },
@@ -1209,6 +1349,15 @@ Mark Anthony Ventures`;
         errors.push(`${empId} (${email}): hire date "${row.hireDate}" is not a valid date (use YYYY-MM-DD)`);
         continue;
       }
+      // Phone numbers are 10 digits everywhere (same rule as the create-employee form).
+      const phone = normalizePhone(String(row.phone ?? '').trim()) as string;
+      if (phone && !/^\d{10}$/.test(phone)) {
+        skipped++;
+        errors.push(`${empId} (${email}): phone "${row.phone}" must be a 10-digit number`);
+        continue;
+      }
+
+      const importTitle = await this.ensureDesignation(row.jobTitle, departmentId);
 
       try {
         await this.prisma.$transaction(async (tx) => {
@@ -1217,7 +1366,7 @@ Mark Anthony Ventures`;
               employeeId: empId,
               email,
               name: fullName,
-              phone: row.phone?.trim() || null,
+              phone: phone || null,
               role,
               roleId: roleIdByName.get(role) ?? null,
               passwordHash,
@@ -1230,7 +1379,7 @@ Mark Anthony Ventures`;
             data: {
               userId: user.id,
               departmentId: departmentId || null,
-              jobTitle: row.jobTitle?.trim() || null,
+              jobTitle: importTitle,
               employmentType: (row.employmentType || 'FULL_TIME').toUpperCase() === 'INTERN' ? 'INTERN' : 'FULL_TIME',
               salary: row.salary ? Number(row.salary) : null,
               hireDate,

@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
+import { CountUp } from '../../../components/ui/CountUp';
 import {
   ArrowLeft,
   ArrowRight,
@@ -62,7 +63,7 @@ export function FinalAssessmentPage() {
       </div>
 
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-2xl border border-[#1e3a8a] bg-gradient-to-br from-[#072b53] via-[#0f3d75] to-[#1e3a8a] p-6 text-white shadow-lg sm:p-8">
+      <section className="relative overflow-hidden rounded-lg border border-[#1e3a8a] bg-gradient-to-br from-[#072b53] via-[#0f3d75] to-[#1e3a8a] p-6 text-white shadow-lg sm:p-8">
         <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full border border-white/10" />
         <div className="pointer-events-none absolute -right-6 -top-10 h-44 w-44 rounded-full border border-white/10" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" />
@@ -140,7 +141,7 @@ export function FinalAssessmentPage() {
       </section>
 
       {/* Details */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
+      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
         <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#1e3a8a] dark:text-blue-400">
           Before you begin
         </p>
@@ -159,12 +160,12 @@ export function FinalAssessmentPage() {
         </div>
 
         {lastAttempt && (
-          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40">
             <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400">
               Latest attempt
             </span>
             <span className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {lastAttempt.score}%
+              <CountUp value={`${lastAttempt.score}%`} />
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[9.5px] font-bold ${

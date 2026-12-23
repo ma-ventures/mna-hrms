@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { MailService } from '../../shared/mail/mail.service.js';
 import { AuthService } from './auth.service.js';
+import type { AuthSessionService } from './auth-session.service.js';
 
 describe('AuthService', () => {
   let service: AuthService;
@@ -20,6 +21,10 @@ describe('AuthService', () => {
     };
     offboardingRequest: {
       findFirst: ReturnType<typeof vi.fn>;
+    };
+    inductionLearningState: {
+      findUnique: ReturnType<typeof vi.fn>;
+      upsert: ReturnType<typeof vi.fn>;
     };
   };
   let jwtService: {
@@ -46,6 +51,10 @@ describe('AuthService', () => {
       offboardingRequest: {
         findFirst: vi.fn().mockResolvedValue(null),
       },
+      inductionLearningState: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockResolvedValue({}),
+      },
     };
     jwtService = {
       signAsync: vi.fn().mockResolvedValue('signed-jwt-token'),
@@ -63,6 +72,13 @@ describe('AuthService', () => {
         isConfigured: vi.fn().mockReturnValue(false),
         sendMail: vi.fn(),
       } as unknown as MailService,
+      // Behaves as if the auth_sessions table doesn't exist: legacy single-session path.
+      {
+        create: vi.fn().mockResolvedValue(false),
+        rotate: vi.fn().mockResolvedValue(false),
+        end: vi.fn().mockResolvedValue(false),
+        endAll: vi.fn().mockResolvedValue(false),
+      } as unknown as AuthSessionService,
     );
   });
 
@@ -95,6 +111,180 @@ describe('AuthService', () => {
         actionType: 'LOGIN',
       }),
     );
+  });
+
+  describe('first sign-in flag (welcome tour)', () => {
+    const userWith = async (lastLoginAt: Date | null) => ({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'new@markanthony.in',
+      name: 'New Joiner',
+      passwordHash: await bcrypt.hash('Secret@123', 4),
+      role: Role.EMPLOYEE,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+      lastLoginAt,
+    });
+
+    it('marks the login of someone who never signed in before', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(null));
+      prisma.user.update.mockResolvedValue({});
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(result.user.firstLogin).toBe(true);
+    });
+
+    it('leaves it off once they have signed in before', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(new Date('2026-12-01T09:00:00Z')));
+      prisma.user.update.mockResolvedValue({});
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(result.user.firstLogin).toBeUndefined();
+    });
+
+    it('starts the induction on the first sign-in and holds the user on it', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(null));
+      prisma.user.update.mockResolvedValue({});
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { welcomeVideoCompleted: false } });
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(prisma.inductionLearningState.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 'user-1' }, update: {} }),
+      );
+      expect(result.user.inductionPending).toBe(true);
+    });
+
+    it('starts it for team leads and HR too (for their Employee View), but never for Super Admin', async () => {
+      prisma.user.update.mockResolvedValue({});
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { welcomeVideoCompleted: false } });
+      for (const role of [Role.TEAM_LEADER, Role.HR_ADMIN, Role.HR_COORDINATOR]) {
+        prisma.inductionLearningState.upsert.mockClear();
+        prisma.user.findUnique.mockResolvedValue({ ...(await userWith(null)), role });
+        const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+        expect(prisma.inductionLearningState.upsert).toHaveBeenCalled();
+        expect(result.user.inductionPending).toBe(true);
+      }
+      prisma.inductionLearningState.upsert.mockClear();
+      prisma.user.findUnique.mockResolvedValue({ ...(await userWith(null)), role: Role.SUPER_ADMIN });
+      const admin = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(prisma.inductionLearningState.upsert).not.toHaveBeenCalled();
+      expect(admin.user.inductionPending).toBeUndefined();
+    });
+
+    it('does not start an induction for someone who signed in before', async () => {
+      prisma.user.findUnique.mockResolvedValue(await userWith(new Date('2026-12-01T09:00:00Z')));
+      prisma.user.update.mockResolvedValue({});
+      const result = await service.login({ email: 'new@markanthony.in', password: 'Secret@123' }, {});
+      expect(prisma.inductionLearningState.upsert).not.toHaveBeenCalled();
+      expect(result.user.inductionPending).toBeUndefined();
+    });
+  });
+
+  describe('inductionPending on the profile', () => {
+    const profileUser = {
+      id: 'user-1',
+      email: 'new@markanthony.in',
+      employeeId: 'EMP-001',
+      name: 'New Joiner',
+      role: AppRole.EMPLOYEE,
+      permissions: [],
+    };
+    const complete = {
+      welcomeVideoCompleted: true,
+      chapters: Object.fromEntries(
+        [...Array.from({ length: 18 }, (_, i) => i + 1), 21].map((n) => [String(n), { completed: true }]),
+      ),
+    };
+
+    it('is set while the induction is not finished', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { ...complete, chapters: {} } });
+      expect((await service.getProfile(profileUser)).inductionPending).toBe(true);
+    });
+
+    it('is cleared once the Grand Final Quiz is passed', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: complete });
+      const profile = await service.getProfile(profileUser);
+      expect(profile.inductionPending).toBeUndefined();
+      expect(profile.inductionCompletionUnseen).toBeUndefined();
+    });
+
+    it('flags a Super Admin completion until its completion screen has been seen', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({
+        state: { ...complete, manualCompletion: { byUserId: 'admin-1', at: '2026-12-19T10:00:00.000Z' } },
+      });
+      const unseen = await service.getProfile(profileUser);
+      expect(unseen.inductionPending).toBeUndefined();
+      expect(unseen.inductionCompletionUnseen).toBe(true);
+
+      prisma.inductionLearningState.findUnique.mockResolvedValue({
+        state: {
+          ...complete,
+          manualCompletion: { byUserId: 'admin-1', at: '2026-12-19T10:00:00.000Z', seenAt: '2026-12-19T11:00:00.000Z' },
+        },
+      });
+      expect((await service.getProfile(profileUser)).inductionCompletionUnseen).toBeUndefined();
+    });
+
+    it('is set for HR with an unfinished induction (shown in their Employee View), never for Super Admin', async () => {
+      prisma.inductionLearningState.findUnique.mockResolvedValue({ state: { ...complete, chapters: {} } });
+      expect((await service.getProfile({ ...profileUser, role: AppRole.HR_ADMIN })).inductionPending).toBe(true);
+      expect((await service.getProfile({ ...profileUser, role: AppRole.SUPER_ADMIN })).inductionPending).toBeUndefined();
+    });
+
+    it('is never set for employees who never started an induction', async () => {
+      expect((await service.getProfile(profileUser)).inductionPending).toBeUndefined();
+    });
+  });
+
+  describe('single-device sign-in', () => {
+    const activeUser = async () => ({
+      id: 'user-1',
+      employeeId: 'EMP-001',
+      email: 'admin@markanthony.in',
+      name: 'Super Admin',
+      passwordHash: await bcrypt.hash('Secret@123', 4),
+      role: Role.SUPER_ADMIN,
+      employmentStatus: EmploymentStatus.ACTIVE,
+      isArchived: false,
+    });
+    const withSessions = () => {
+      const sessions = {
+        create: vi.fn().mockResolvedValue(true),
+        endOthers: vi.fn().mockResolvedValue(undefined),
+      };
+      const svc = new AuthService(
+        prisma as unknown as PrismaService,
+        jwtService as unknown as JwtService,
+        auditService as unknown as AuditService,
+        { isConfigured: vi.fn().mockReturnValue(false), sendMail: vi.fn() } as unknown as MailService,
+        sessions as unknown as AuthSessionService,
+      );
+      return { svc, sessions };
+    };
+    const saved = process.env.SINGLE_DEVICE_LOGIN;
+    afterEach(() => {
+      if (saved === undefined) delete process.env.SINGLE_DEVICE_LOGIN;
+      else process.env.SINGLE_DEVICE_LOGIN = saved;
+    });
+
+    it('signing in ends the other devices and ties both tokens to the new session', async () => {
+      delete process.env.SINGLE_DEVICE_LOGIN;
+      prisma.user.findUnique.mockResolvedValue(await activeUser());
+      prisma.user.update.mockResolvedValue({});
+      const { svc, sessions } = withSessions();
+      await svc.login({ email: 'admin@markanthony.in', password: 'Secret@123' }, {});
+      const sessionId = sessions.create.mock.calls[0][3];
+      expect(sessionId).toEqual(expect.any(String));
+      expect(sessions.endOthers).toHaveBeenCalledWith('user-1', sessionId);
+      const payloads = jwtService.signAsync.mock.calls.slice(-2).map((c) => c[0] as { sid?: string });
+      expect(payloads.every((pl) => pl.sid === sessionId)).toBe(true);
+    });
+
+    it('SINGLE_DEVICE_LOGIN=false keeps the other devices signed in', async () => {
+      process.env.SINGLE_DEVICE_LOGIN = 'false';
+      prisma.user.findUnique.mockResolvedValue(await activeUser());
+      prisma.user.update.mockResolvedValue({});
+      const { svc, sessions } = withSessions();
+      await svc.login({ email: 'admin@markanthony.in', password: 'Secret@123' }, {});
+      expect(sessions.endOthers).not.toHaveBeenCalled();
+    });
   });
 
   it('should reject invalid password with UnauthorizedException', async () => {

@@ -1,6 +1,8 @@
-import { Body, Controller, Get, Param, Patch, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags, ApiOperation } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
+import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { OnboardingService } from './onboarding.service.js';
 import { UpdateChapterProgressDto } from './dto/induction.dto.js';
@@ -29,6 +31,35 @@ export class OnboardingController {
     @Body() dto: SaveInductionLearningStateDto,
   ) {
     return this.onboardingService.saveLearningState(user, dto.state);
+  }
+
+  @Roles(AppRole.SUPER_ADMIN)
+  @Get('induction/users/:userId/status')
+  @ApiOperation({ summary: 'Super Admin: where a person is with the induction' })
+  getInductionStatus(@Param('userId', ParseUUIDPipe) userId: string) {
+    return this.onboardingService.getInductionStatus(userId);
+  }
+
+  @Roles(AppRole.SUPER_ADMIN)
+  @Post('induction/users/:userId/complete')
+  @ApiOperation({ summary: 'Super Admin emergency override: mark a person’s whole induction as passed' })
+  forceCompleteInduction(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.onboardingService.forceCompleteInduction(userId, actor.id, {
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+  }
+
+  @Post('induction/completion-seen')
+  @ApiOperation({
+    summary: 'The signed-in person has seen the "induction completed" screen after a Super Admin override',
+  })
+  markManualCompletionSeen(@CurrentUser() user: AuthenticatedUser) {
+    return this.onboardingService.markManualCompletionSeen(user.id);
   }
 
   @Get('induction/employee')

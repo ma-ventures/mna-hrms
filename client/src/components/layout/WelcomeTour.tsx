@@ -1,0 +1,406 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import type { UserRole } from '../../modules/auth';
+import { onStepPage, TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
+import { wantsHomeTour } from '../../modules/onboarding/firstLogin';
+
+const CARD_WIDTH = 340;
+const CARD_HEIGHT = 220;
+const GAP = 14;
+const MIN_SCREEN_WIDTH = 1024; // the side menu is hidden below this width
+const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
+const SETTLE_MS = 350; // after opening a page: lets its enter animation finish before measuring
+const SAME_PAGE_SETTLE_MS = 40; // same page: only wait for the scroll to apply
+const CLOSE_MS = 180; // matches .tour-closing in index.css
+const MOVE_MS = 340; // matches the spotlight glide in index.css
+
+const storageKey = (userId: string) => `mna_tour_done:${userId}`;
+/** Separate from storageKey: using the Tour button during induction must not use up this tour. */
+const homeTourKey = (userId: string) => `mna_home_tour_done:${userId}`;
+
+type TourMode = 'page' | 'home';
+
+interface Box {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+/** Position of the element, cut to the part that is on screen. */
+function boxOf(el: Element): Box | null {
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return null;
+  const top = Math.max(r.top, 8);
+  const left = Math.max(r.left, 8);
+  const bottom = Math.min(r.bottom, window.innerHeight - 8);
+  const right = Math.min(r.right, window.innerWidth - 8);
+  if (bottom <= top || right <= left) return null;
+  return { top, left, width: right - left, height: bottom - top };
+}
+
+/**
+ * Brings the element into view by scrolling only its own scroll area.
+ * scrollIntoView is avoided because it also moves the whole app shell.
+ */
+function scrollWithin(el: Element) {
+  let area = el.parentElement;
+  while (area) {
+    const overflow = getComputedStyle(area).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && area.scrollHeight > area.clientHeight) break;
+    area = area.parentElement;
+  }
+  if (!area) return;
+  const er = el.getBoundingClientRect();
+  const ar = area.getBoundingClientRect();
+  const offset = er.top - ar.top + area.scrollTop;
+  const tall = er.height > area.clientHeight * 0.7;
+  const top = tall ? offset - 12 : offset - (area.clientHeight - er.height) / 2;
+  area.scrollTo({ top: Math.max(0, top) });
+}
+
+/**
+ * Full-screen shape with a rounded hole over the highlighted element (even-odd fill),
+ * used as the clip-path of the grey layer. The command list is the same for every
+ * hole (a zero-size one included), so the browser can animate between steps.
+ */
+function holePath(spot: { top: number; left: number; width: number; height: number; borderRadius: number }) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const { top: y, left: x, width: w, height: h } = spot;
+  const r = Math.min(spot.borderRadius, w / 2, h / 2);
+  const hole =
+    `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}` +
+    `A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}` +
+    `V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  return `path(evenodd, "M0 0H${vw}V${vh}H0Z${hole}")`;
+}
+
+function cardPosition(box: Box | null): { top: number; left: number } {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let top: number;
+  let left: number;
+  if (!box) {
+    top = vh / 2 - CARD_HEIGHT / 2;
+    left = vw / 2 - CARD_WIDTH / 2;
+  } else if (box.left + box.width + GAP + CARD_WIDTH <= vw) {
+    top = box.top; // right of the element
+    left = box.left + box.width + GAP;
+  } else if (box.top + box.height + GAP + CARD_HEIGHT <= vh) {
+    top = box.top + box.height + GAP; // below it
+    left = box.left + box.width - CARD_WIDTH;
+  } else if (box.top - GAP - CARD_HEIGHT >= 0) {
+    top = box.top - GAP - CARD_HEIGHT; // above it
+    left = box.left + box.width - CARD_WIDTH;
+  } else if (box.left - GAP - CARD_WIDTH >= 0) {
+    top = box.top; // left of it
+    left = box.left - GAP - CARD_WIDTH;
+  } else {
+    top = box.top + box.height - CARD_HEIGHT - 16; // inside its bottom-right corner
+    left = box.left + box.width - CARD_WIDTH - 16;
+  }
+  return {
+    top: Math.max(12, Math.min(top, vh - CARD_HEIGHT - 12)),
+    left: Math.max(12, Math.min(left, vw - CARD_WIDTH - 12)),
+  };
+}
+
+interface WelcomeTourProps {
+  userId: string;
+  firstName: string;
+  /** The role whose pages are on screen (EMPLOYEE while in employee view). */
+  role: UserRole;
+  roleTitle: string;
+  /** Increase this number to start the tour from the top-bar button. */
+  startSignal: number;
+}
+
+/**
+ * Portal walkthrough. It opens by itself only on the user's very first
+ * sign-in, once, showing the main parts of the portal (menu, bell, Tour
+ * button, sign out). After that only the Tour button opens it, and it then
+ * explains the page that is open, in a few steps.
+ */
+export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }: WelcomeTourProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [steps, setSteps] = useState<TourStep[] | null>(null);
+  const [index, setIndex] = useState(0);
+  const [box, setBox] = useState<Box | null>(null);
+  const [ready, setReady] = useState(false);
+  const [isPageTour, setIsPageTour] = useState(false);
+  /** The step the card is showing. It changes only once the next target is found,
+   *  so the old text stays put (dimmed) while the next page loads. */
+  const [shown, setShown] = useState<{ step: TourStep; index: number } | null>(null);
+  const [closing, setClosing] = useState(false);
+  /** True while the spotlight glides: the blur is dropped then, it's too costly to redraw every frame. */
+  const [moving, setMoving] = useState(false);
+  const direction = useRef(1);
+  const startPath = useRef('/dashboard');
+  const pathRef = useRef(location.pathname);
+  pathRef.current = location.pathname;
+
+  const allowed = TOUR_ROLES.includes(role); // automatic tour after the induction only
+
+  const start = useCallback((mode: TourMode) => {
+    const forRole = TOUR_STEPS.filter((s) => tourText(s, role) !== '');
+    const pageOnly = mode === 'page';
+    // Tour button: the steps of the page that is open.
+    const pageSteps = pageOnly ? forRole.filter((s) => !!s.path && onStepPage(s.path, pathRef.current)) : [];
+    // First sign-in, or a page with no steps: the general steps (no page of their own).
+    const general = (s: TourStep) => !s.path && (!s.find || s.find());
+    // After the induction: the general steps with the home page steps in between
+    // (welcome, menu, the dashboard's parts, then bell, Tour button, sign out).
+    const list =
+      mode === 'home'
+        ? forRole.filter((s) => (s.path ? s.path === '/dashboard' : general(s)))
+        : pageSteps.length > 0
+          ? pageSteps
+          : forRole.filter(general);
+    setIsPageTour(pageSteps.length > 0);
+    startPath.current = pathRef.current;
+    direction.current = 1;
+    setIndex(0);
+    setReady(false);
+    setShown(null);
+    setBox(null);
+    setClosing(false);
+    setMoving(false);
+    setSteps(list);
+  }, [role]);
+
+  // Opens by itself once, when a new joiner reaches the dashboard after passing
+  // the induction's Grand Final Quiz (the result page sends HOME_TOUR_STATE).
+  const homeTour = location.pathname === '/dashboard' && wantsHomeTour(location.state);
+  useEffect(() => {
+    if (!homeTour) return;
+    const clearFlag = () =>
+      // Drop the flag from history so a reload or Back does not ask again.
+      navigate(location.pathname + location.search, { replace: true, state: null });
+    if (!allowed || window.innerWidth < MIN_SCREEN_WIDTH || localStorage.getItem(homeTourKey(userId))) {
+      clearFlag();
+      return;
+    }
+    // Wait for the dashboard to load its cards before pointing at them.
+    const timer = window.setTimeout(() => {
+      // Mark it seen as soon as it opens: a reload or closed tab mid-tour
+      // must not bring it back.
+      localStorage.setItem(homeTourKey(userId), '1');
+      clearFlag();
+      start('home');
+    }, 900);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeTour, userId, allowed]);
+
+  useEffect(() => {
+    if (startSignal > 0) start('page'); // the Tour button works for every role
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startSignal]);
+
+  const finish = useCallback(() => {
+    localStorage.setItem(storageKey(userId), '1');
+    setClosing(true); // fade out first, then unmount
+    window.setTimeout(() => {
+      setSteps(null);
+      setIndex(0);
+      setShown(null);
+      setBox(null);
+      setClosing(false);
+      if (pathRef.current !== startPath.current) navigate(startPath.current);
+    }, CLOSE_MS);
+  }, [userId, navigate]);
+
+  const go = useCallback(
+    (delta: number) => {
+      if (!ready) return; // ignore double clicks while the next step loads
+      direction.current = delta;
+      setReady(false);
+      setIndex((i) => i + delta);
+    },
+    [ready],
+  );
+
+  const step = steps ? steps[index] : undefined;
+
+  // Open the step's page, wait for its element, then point at it.
+  useEffect(() => {
+    if (!steps) return;
+    if (!step) {
+      finish(); // walked past either end
+      return;
+    }
+    let cancelled = false;
+    let timer = 0;
+    // A step on a page with a variable part (/employees/:id) is only shown while that page is open.
+    const changesPage = !!step.path && !step.path.includes(':') && !onStepPage(step.path, pathRef.current);
+    if (changesPage) navigate(step.path!);
+
+    const began = Date.now();
+    const show = (el: Element | null) => {
+      if (el) {
+        scrollWithin(el);
+      }
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        setBox(el ? boxOf(el) : null);
+        setMoving(true);
+        window.setTimeout(() => !cancelled && setMoving(false), MOVE_MS);
+        setShown({ step, index });
+        setReady(true);
+      }, el ? (changesPage ? SETTLE_MS : SAME_PAGE_SETTLE_MS) : 0);
+    };
+    const look = () => {
+      if (cancelled) return;
+      if (!step.find) return show(null);
+      const onPage = !step.path || onStepPage(step.path, pathRef.current);
+      const el = onPage ? step.find() : null;
+      if (el) return show(el);
+      if (Date.now() - began < (step.optional ? 2500 : FIND_TIMEOUT_MS)) {
+        timer = window.setTimeout(look, 150);
+      } else if (step.optional) {
+        // Not on this page for this user: drop the step so the count stays right.
+        const back = direction.current < 0;
+        setReady(false);
+        setSteps((list) => (list ? list.filter((s) => s !== step) : list));
+        if (back) setIndex((i) => i - 1);
+      } else {
+        show(null);
+      }
+    };
+    look();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [steps, index]);
+
+  useEffect(() => {
+    if (!steps) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') finish();
+      else if (e.key === 'ArrowRight') go(1);
+      else if (e.key === 'ArrowLeft' && index > 0) go(-1);
+    };
+    const onResize = () => {
+      const el = step?.find?.();
+      setBox(el ? boxOf(el) : null);
+    };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [steps, step, finish, go, index]);
+
+  if (!steps || !step) return null;
+  // Nothing on screen until the first item is found: the layer then fades in with its
+  // hole already on that item. Showing it earlier flashed the whole page undimmed while
+  // the spotlight grew out of the middle of the screen.
+  if (!shown) return null;
+
+  const isFirst = index === 0;
+  const isLast = index >= steps.length - 1;
+  const cardStyle = cardPosition(box);
+  // With no target the spotlight shrinks to a point in the middle, so the whole
+  // screen dims; with one it glides to it. It never unmounts between steps.
+  const spot = box
+    ? { top: box.top - 6, left: box.left - 6, width: box.width + 12, height: box.height + 12, borderRadius: 12 }
+    : { top: window.innerHeight / 2, left: window.innerWidth / 2, width: 0, height: 0, borderRadius: 9999 };
+  const view = shown ?? { step, index };
+  const progress = ((view.index + 1) / steps.length) * 100;
+  const greetView = view.index === 0 && !isPageTour; // name and role only on the first-login tour
+
+  return (
+    <div
+      className={`tour-overlay fixed inset-0 z-[100] ${closing ? 'tour-closing' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Portal tour"
+    >
+      {/* Everything except the highlighted item: darkened, greyed out and softly blurred. */}
+      <div className={`tour-dim absolute inset-0 ${moving ? 'tour-dim-moving' : ''}`} style={{ clipPath: holePath(spot) }} />
+      <div
+        className={`tour-spotlight absolute border-2 pointer-events-none ${
+          box ? (ready ? 'border-amber-400 tour-spotlight-pulse' : 'border-amber-400/40') : 'border-transparent'
+        }`}
+        style={spot}
+      />
+
+      {(
+        <div
+          className="tour-card absolute bg-white dark:bg-[#0f172a] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
+          style={{ ...cardStyle, width: CARD_WIDTH }}
+        >
+          {/* Progress, or a moving bar while the next page loads */}
+          <div className="h-1 bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
+            {ready ? (
+              <div
+                className="h-full bg-amber-400 transition-[width] duration-500 ease-out"
+                style={{ width: `${progress}%` }}
+              />
+            ) : (
+              <div className="tour-loading-bar absolute inset-y-0 w-2/5 bg-amber-400/80 rounded-full" />
+            )}
+          </div>
+
+          <div className={`p-4 transition-opacity duration-200 ${ready ? 'opacity-100' : 'opacity-50'}`}>
+            <div
+              key={view.index}
+              className={direction.current < 0 ? 'tour-content-back' : 'tour-content-next'}
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-amber-600">
+                Step {view.index + 1} of {steps.length}
+              </p>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                {greetView ? `${view.step.title}, ${firstName}` : view.step.title}
+              </h4>
+              {greetView && (
+                <p className="text-xs font-semibold text-[#072b53] dark:text-blue-300 mt-1.5">
+                  You are signed in as {roleTitle}.
+                </p>
+              )}
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                {tourText(view.step, role)}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between mt-4">
+              <button
+                type="button"
+                onClick={finish}
+                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
+              >
+                {isLast ? 'Close' : 'Skip tour'}
+              </button>
+              <div className="flex items-center gap-2">
+                {!isFirst && (
+                  <button
+                    type="button"
+                    onClick={() => go(-1)}
+                    disabled={!ready}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-all hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 disabled:cursor-wait"
+                  >
+                    Back
+                  </button>
+                )}
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => (isLast ? finish() : go(1))}
+                  disabled={!ready}
+                  className="px-3.5 py-1.5 rounded-lg bg-[#072b53] text-white text-xs font-bold cursor-pointer transition-all hover:bg-[#0f3d75] hover:shadow-md active:scale-95 disabled:cursor-wait"
+                >
+                  {isLast ? 'Got it' : 'Next'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

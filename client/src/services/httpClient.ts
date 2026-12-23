@@ -1,8 +1,33 @@
 const LOCAL_API_URL = 'http://localhost:3000';
+
+/**
+ * Dev only: talk to the API on the same host the page was opened from.
+ * The sign-in cookie is SameSite=strict, so a page on localhost calling an API
+ * on 192.168.x.x (or the other way round) never gets the cookie back, and every
+ * reload signed you out. With this, http://localhost:5173 and
+ * http://192.168.0.245:5173 (phone) both work with the same .env.
+ */
+function alignDevHost(url: string): string {
+  if (!import.meta.env.DEV || typeof window === 'undefined' || !url) return url;
+  try {
+    const api = new URL(url);
+    const page = window.location.hostname;
+    const isLocal = (h: string) =>
+      h === 'localhost' || h === '127.0.0.1' || /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h);
+    if (api.hostname !== page && isLocal(api.hostname) && isLocal(page)) {
+      api.hostname = page;
+      return api.toString();
+    }
+  } catch {
+    // not an absolute URL; leave it
+  }
+  return url;
+}
+
 // In a production build a missing VITE_API_BASE_URL means "same origin as the page",
 // never a developer's machine.
-export const API_BASE_URL: string = (
-  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : '')
+export const API_BASE_URL: string = alignDevHost(
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? LOCAL_API_URL : ''),
 ).replace(/\/$/, '');
 const BASE_URL = API_BASE_URL;
 
@@ -15,9 +40,34 @@ interface RequestOptions extends RequestInit {
   _retry?: boolean;
   /** Skip the short-lived GET cache, for endpoints that return a new value on every call. */
   noCache?: boolean;
+  /** Extra data the page can do without: a failure doesn't make pull-to-refresh say "Couldn't refresh". */
+  optional?: boolean;
 }
 
-let refreshPromise: Promise<string | null> | null = null;
+/** An error response from the API, with its HTTP status. */
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+  }
+}
+
+/**
+ * Whether a failure means "the refresh didn't work": network errors, server errors and an
+ * ended session do. "Not found" (e.g. a server without a newer endpoint yet) and "no
+ * permission" don't: retrying won't change them and the rest of the page loaded fine.
+ */
+function countsAsRefreshFailure(error: unknown): boolean {
+  return !(error instanceof HttpError && (error.status === 403 || error.status === 404));
+}
+
+/** Why the session ended, as reported by the server (or 'network' when it couldn't be reached). */
+export type SessionEndReason = 'expired' | 'signed-out' | 'replaced' | 'other-device';
+export type RefreshResult = { token: string | null; reason?: SessionEndReason | 'network' };
+
+let refreshPromise: Promise<RefreshResult> | null = null;
 let inMemoryAccessToken: string | null = null;
 
 export function getAccessToken(): string | null {
@@ -32,7 +82,7 @@ export function clearAccessToken() {
   inMemoryAccessToken = null;
 }
 
-export async function refreshSession(): Promise<string | null> {
+export async function refreshSession(): Promise<RefreshResult> {
   return refreshAccessToken();
 }
 
@@ -51,6 +101,39 @@ function buildCacheKey(endpoint: string, params?: Record<string, string | number
 
 export function invalidateHttpCache() {
   getCache.clear();
+}
+
+// Requests in flight and failures so far, so pull-to-refresh can tell when a page
+// has finished loading and whether anything went wrong.
+let pendingRequests = 0;
+let failedRequests = 0;
+const idleWaiters = new Set<() => void>();
+
+/** Number of requests that have failed since the app started. */
+export function getFailedRequestCount(): number {
+  return failedRequests;
+}
+
+/** Resolves once no request is in flight. */
+export function whenRequestsIdle(): Promise<void> {
+  if (pendingRequests === 0) return Promise.resolve();
+  return new Promise((resolve) => idleWaiters.add(resolve));
+}
+
+async function tracked<T>(run: () => Promise<T>, optional = false): Promise<T> {
+  pendingRequests += 1;
+  try {
+    return await run();
+  } catch (error) {
+    if (!optional && countsAsRefreshFailure(error)) failedRequests += 1;
+    throw error;
+  } finally {
+    pendingRequests -= 1;
+    if (pendingRequests === 0) {
+      idleWaiters.forEach((resolve) => resolve());
+      idleWaiters.clear();
+    }
+  }
 }
 
 async function fetchWithTunnelFallback(
@@ -98,17 +181,17 @@ async function fetchWithTunnelFallback(
   return response;
 }
 
-function clearSessionAndExpire() {
+function clearSessionAndExpire(reason: SessionEndReason = 'expired') {
   getCache.clear();
   inFlightGets.clear();
   inMemoryAccessToken = null;
   localStorage.removeItem('mna_token');
   localStorage.removeItem('mna_refresh_token');
   localStorage.removeItem('mna_user');
-  window.dispatchEvent(new CustomEvent('auth:expired'));
+  window.dispatchEvent(new CustomEvent('auth:expired', { detail: { reason } }));
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+async function refreshAccessToken(): Promise<RefreshResult> {
   if (refreshPromise) {
     return refreshPromise;
   }
@@ -124,7 +207,15 @@ async function refreshAccessToken(): Promise<string | null> {
       });
 
       if (!response.ok) {
-        return null;
+        // 401 = the session really ended; anything else (5xx, proxy error) is treated
+        // like the server being unreachable, so a hiccup doesn't sign anyone out.
+        if (response.status !== 401) return { token: null, reason: 'network' };
+        const body = await response.json().catch(() => null);
+        const reason: SessionEndReason =
+          body?.reason === 'expired' || body?.reason === 'replaced' || body?.reason === 'other-device'
+            ? body.reason
+            : 'signed-out';
+        return { token: null, reason };
       }
 
       const payload = await response.json().catch(() => null);
@@ -137,7 +228,7 @@ async function refreshAccessToken(): Promise<string | null> {
       const refreshedUser = payload?.user || payload?.data?.user;
 
       if (!newAccessToken) {
-        return null;
+        return { token: null, reason: 'signed-out' };
       }
 
       inMemoryAccessToken = newAccessToken;
@@ -151,9 +242,10 @@ async function refreshAccessToken(): Promise<string | null> {
         }),
       );
 
-      return newAccessToken;
+      return { token: newAccessToken };
     } catch {
-      return null;
+      // Network error: the server couldn't be reached.
+      return { token: null, reason: 'network' };
     } finally {
       refreshPromise = null;
     }
@@ -162,9 +254,13 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
-async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  return tracked(() => sendRequest<T>(endpoint, options), options.optional);
+}
+
+async function sendRequest<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = inMemoryAccessToken;
-  const { params, _retry, noCache: _noCache, ...customConfig } = options;
+  const { params, _retry, noCache: _noCache, optional: _optional, ...customConfig } = options;
 
   let qs = '';
   if (params) {
@@ -191,17 +287,23 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     endpoint.includes('/auth/login') || endpoint.includes('/auth/refresh');
 
   if (response.status === 401 && !isAuthEndpoint) {
+    let reason: SessionEndReason = 'expired';
     if (!_retry) {
-      const newToken = await refreshAccessToken();
-      if (newToken) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed.token) {
         return request<T>(endpoint, {
           ...options,
           _retry: true,
         });
       }
+      if (refreshed.reason === 'network') {
+        // Couldn't reach the server to renew the session: keep the user signed in.
+        throw new Error('Could not reach the server. Check your connection and try again.');
+      }
+      reason = refreshed.reason ?? 'expired';
     }
 
-    clearSessionAndExpire();
+    clearSessionAndExpire(reason);
     throw new Error('Session expired. Please log in again.');
   }
 
@@ -210,7 +312,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
   if (!response.ok) {
     const errorMsg =
       data?.message || data?.error || `Request failed with status ${response.status}`;
-    throw new Error(Array.isArray(errorMsg) ? errorMsg[0] : errorMsg);
+    throw new HttpError(Array.isArray(errorMsg) ? errorMsg[0] : errorMsg, response.status);
   }
 
   return data;

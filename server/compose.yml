@@ -1,0 +1,32 @@
+# HRMS API, one container. Keep it at exactly ONE instance: the scheduled jobs
+# (ENABLE_SCHEDULED_JOBS) and the attendance-agent WebSocket state live in memory.
+# Never use --scale / replicas.
+#
+# On the server:  TAG=<git-sha> docker compose up -d
+services:
+  api:
+    image: hrms-api:${TAG:-latest}
+    container_name: hrms-api
+    init: true
+    restart: unless-stopped
+    env_file: /srv/hrms-api/shared/.env
+    # Loopback only. Published ports bypass UFW, so never bind 0.0.0.0 here; nginx proxies to this.
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 700m
+    memswap_limit: 700m
+    cpus: 1.0
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

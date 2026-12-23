@@ -2,6 +2,8 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { X, UserPlus, Users } from 'lucide-react';
 import type { CreateCandidatePayload, RecruitmentDepartment, TeamLeaderSummary } from '../types';
 import { recruitmentApi } from '../recruitment.api';
+import { notifyInfo } from '../../../services/toast';
+import { SUNDAY_MESSAGE } from './SlotPicker';
 
 interface AddCandidateModalProps {
   isOpen: boolean;
@@ -71,6 +73,13 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    // No interviews on Sundays. Someone already at the desk today still registers.
+    const [y, mo, d] = visitDate.split('-').map(Number);
+    const visit = new Date(y, mo - 1, d);
+    if (visit.getDay() === 0 && visit.toDateString() !== new Date().toDateString()) {
+      notifyInfo(SUNDAY_MESSAGE);
+      return;
+    }
     setSubmitting(true);
 
     const matchedTl = teamLeaders.find(
@@ -81,7 +90,7 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
       await onSubmit({
         fullName,
         email,
-        phone,
+        phone: phone ? `+91 ${phone}` : phone,
         department,
         appliedRole,
         visitDate,
@@ -98,16 +107,16 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
+      <div className="flex flex-col h-dvh sm:h-auto sm:max-h-[92vh] bg-white dark:bg-[#0f172a] sm:rounded-lg border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-lg overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-5 bg-white dark:bg-[#0f172a] border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-5 shrink-0 bg-white dark:bg-[#0f172a] border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <UserPlus className="w-5 h-5" />
             </span>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Register Office Walk-In Candidate
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -117,14 +126,15 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+            className="shrink-0 p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-4">
           {/* Department Selection (Strictly 2 Departments: Digital & Sales) */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
@@ -207,14 +217,19 @@ export function AddCandidateModal({ isOpen, onClose, onSubmit }: AddCandidateMod
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                 Phone Number *
               </label>
-              <input
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98765 43210"
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]"
-              />
+              <div className="flex items-center w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus-within:ring-2 focus-within:ring-[#072b53] overflow-hidden">
+                <span className="pl-3.5 pr-2 py-2.5 text-xs font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700 select-none">+91</span>
+                <input
+                  type="tel"
+                  required
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="98765 43210"
+                  className="flex-1 min-w-0 px-3 py-2.5 bg-transparent border-0 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-0"
+                />
+              </div>
             </div>
           </div>
 

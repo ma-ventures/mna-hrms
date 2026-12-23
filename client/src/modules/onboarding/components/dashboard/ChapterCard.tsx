@@ -83,7 +83,7 @@ export function ChapterCard({ chapter, showConnector = true }: ChapterCardProps)
       </span>
 
       <article
-        className={`rounded-2xl border p-4 transition sm:p-5 ${
+        className={`rounded-lg border p-4 transition sm:p-5 ${
           CARD_STYLES[chapter.status]
         } ${chapter.status === 'locked' ? 'opacity-80' : ''} ${
           isFinal ? 'border-[#E2C48E]' : ''
@@ -160,7 +160,7 @@ export function ChapterCard({ chapter, showConnector = true }: ChapterCardProps)
         )}
 
         {chapter.status === 'locked' ? (
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-[#E7E0D8] bg-white/60 px-3 py-2">
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-[#E7E0D8] bg-white/60 px-3 py-2">
             <LockKeyhole className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#A09182]" />
             <p className="text-[10px] font-semibold leading-5 text-[#8A7F74]">
               {meta.helper}

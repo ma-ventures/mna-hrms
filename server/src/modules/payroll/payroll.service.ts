@@ -17,6 +17,10 @@ import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { GeneratePayrollDto } from './dto/generate-payroll.dto.js';
+import {
+  PAYSLIP_DEFAULT_PAGE_SIZE,
+  type QueryPayrollRunDto,
+} from './dto/query-payroll-run.dto.js';
 import type { UpdatePayslipDto } from './dto/update-payslip.dto.js';
 
 const MONTH_NAMES = [
@@ -57,10 +61,15 @@ const PAYSLIP_INCLUDE = {
   },
 } satisfies Prisma.PayslipInclude;
 
-const PAYROLL_RUN_INCLUDE = {
+/** The run and who acted on it, without its payslips. */
+const PAYROLL_RUN_HEADER_INCLUDE = {
   generatedBy: { select: { id: true, name: true, email: true } },
   lockedBy: { select: { id: true, name: true, email: true } },
   paidBy: { select: { id: true, name: true, email: true } },
+} satisfies Prisma.PayrollRunInclude;
+
+const PAYROLL_RUN_INCLUDE = {
+  ...PAYROLL_RUN_HEADER_INCLUDE,
   payslips: {
     include: PAYSLIP_INCLUDE,
     orderBy: { user: { employeeId: 'asc' } },
@@ -125,6 +134,58 @@ export function computePayslipNumbers(
   };
 }
 
+/** Monday (1) is the weekly off for Sales; Sunday (0) for Digital and every other department. */
+function weekOffDayFor(emp: {
+  team?: { name: string } | null;
+  employee?: { department?: { name: string } | null } | null;
+}): number {
+  const deptAndTeam = `${emp.employee?.department?.name ?? ''} ${emp.team?.name ?? ''}`.toLowerCase();
+  return deptAndTeam.includes('sales') ? 1 : 0;
+}
+
+/**
+ * Present / half / LOP days from a month of attendance rows, skipping the weekly
+ * off and company holidays. A half day is 0.5 present + 0.5 LOP.
+ */
+export function countAttendanceDays(
+  rows: Array<{ status: AttendanceStatus; attendanceDate: Date }>,
+  weekOffDay: number,
+  holidaySet: Set<string>,
+) {
+  let presentDays = 0;
+  let halfDays = 0;
+  let lopDays = 0;
+  for (const row of rows) {
+    const dateKey = row.attendanceDate.toISOString().slice(0, 10);
+    if (row.attendanceDate.getUTCDay() === weekOffDay || holidaySet.has(dateKey)) continue;
+    const st = row.status;
+    if (st === AttendanceStatus.PRESENT || st === AttendanceStatus.WFH) {
+      presentDays += 1;
+    } else if (st === AttendanceStatus.HALF_DAY) {
+      halfDays += 1;
+      presentDays += 0.5;
+      lopDays += 0.5;
+    } else if (
+      st === AttendanceStatus.LOP ||
+      st === AttendanceStatus.ABSENT ||
+      st === AttendanceStatus.ON_LEAVE
+    ) {
+      lopDays += 1;
+    }
+  }
+  return { presentDays, halfDays, lopDays };
+}
+
+/**
+ * The attendance rows on or after the joining day (the hire date's calendar day, as the
+ * salary proration reads it). All rows when no hire date is set.
+ */
+export function rowsFromJoining<T extends { attendanceDate: Date }>(rows: T[], hireDate: Date | null): T[] {
+  if (!hireDate) return rows;
+  const joiningKey = hireDate.toISOString().slice(0, 10);
+  return rows.filter((row) => row.attendanceDate.toISOString().slice(0, 10) >= joiningKey);
+}
+
 @Injectable()
 export class PayrollService {
   constructor(
@@ -144,7 +205,56 @@ export class PayrollService {
     });
   }
 
-  async getRunById(runId: string) {
+  /**
+   * A payroll run with one page of its payslips. The run's totals (employees,
+   * gross, deductions, net) always cover the whole run; `payslipsTotal` counts the
+   * payslips that match `search`, for the pager.
+   */
+  async getRunById(runId: string, query: QueryPayrollRunDto = {}) {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? PAYSLIP_DEFAULT_PAGE_SIZE;
+    const run = await this.prisma.payrollRun.findUnique({
+      where: { id: runId },
+      include: PAYROLL_RUN_HEADER_INCLUDE,
+    });
+    if (!run) {
+      throw new NotFoundException('Payroll run not found');
+    }
+
+    const search = query.search?.trim();
+    const where: Prisma.PayslipWhereInput = {
+      payrollRunId: runId,
+      ...(search && {
+        user: {
+          OR: [
+            { name: { contains: search } },
+            { employeeId: { contains: search } },
+            { employee: { is: { jobTitle: { contains: search } } } },
+          ],
+        },
+      }),
+    };
+
+    const [payslips, payslipsTotal, attendanceOutOfSync] = await Promise.all([
+      this.prisma.payslip.findMany({
+        where,
+        include: PAYSLIP_INCLUDE,
+        // id breaks ties so no payslip shows on two pages or none.
+        orderBy: [{ user: { employeeId: 'asc' } }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.payslip.count({ where }),
+      // A draft is a snapshot of attendance taken when it was generated. Tell HR how
+      // many payslips no longer match today's attendance so they can recalculate.
+      run.status === PayrollRunStatus.DRAFT ? this.countPayslipsOutOfSync(run) : 0,
+    ]);
+
+    return { ...run, payslips, payslipsTotal, page, pageSize, attendanceOutOfSync };
+  }
+
+  /** A payroll run with every payslip, for the Excel export. */
+  async getRunForExport(runId: string) {
     const run = await this.prisma.payrollRun.findUnique({
       where: { id: runId },
       include: PAYROLL_RUN_INCLUDE,
@@ -153,6 +263,70 @@ export class PayrollService {
       throw new NotFoundException('Payroll run not found');
     }
     return run;
+  }
+
+  /** Payslips whose present / half / LOP days differ from the current attendance. */
+  private async countPayslipsOutOfSync(run: {
+    id: string;
+    month: number;
+    year: number;
+  }): Promise<number> {
+    const payslips = await this.prisma.payslip.findMany({
+      where: { payrollRunId: run.id },
+      select: {
+        userId: true,
+        presentDays: true,
+        halfDays: true,
+        lopDays: true,
+        lopDaysOverride: true,
+      },
+    });
+    if (payslips.length === 0) return 0;
+    const lastDay = new Date(Date.UTC(run.year, run.month, 0)).getUTCDate();
+    const monthStart = new Date(Date.UTC(run.year, run.month - 1, 1));
+    const monthEnd = new Date(Date.UTC(run.year, run.month - 1, lastDay));
+    const userIds = payslips.map((p) => p.userId);
+    const [users, rows, holidays] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: {
+          id: true,
+          team: { select: { name: true } },
+          employee: { select: { department: { select: { name: true } } } },
+        },
+      }),
+      this.prisma.attendanceMaster.findMany({
+        where: { userId: { in: userIds }, attendanceDate: { gte: monthStart, lte: monthEnd } },
+        select: { userId: true, status: true, attendanceDate: true },
+      }),
+      this.prisma.companyHoliday.findMany({
+        where: { date: { gte: monthStart, lte: monthEnd } },
+        select: { date: true },
+      }),
+    ]);
+    const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const rowsByUser = new Map<string, typeof rows>();
+    for (const r of rows) rowsByUser.set(r.userId, [...(rowsByUser.get(r.userId) ?? []), r]);
+
+    let outOfSync = 0;
+    for (const slip of payslips) {
+      const user = userById.get(slip.userId);
+      const now = countAttendanceDays(
+        rowsByUser.get(slip.userId) ?? [],
+        user ? weekOffDayFor(user) : 0,
+        holidaySet,
+      );
+      if (
+        Number(slip.presentDays) !== now.presentDays ||
+        Number(slip.halfDays) !== now.halfDays ||
+        // A hand-set LOP is meant to differ from attendance; recalculating keeps it anyway.
+        (slip.lopDaysOverride == null && Number(slip.lopDays) !== now.lopDays)
+      ) {
+        outOfSync++;
+      }
+    }
+    return outOfSync;
   }
 
   async getMyPayslips(userId: string) {
@@ -215,6 +389,11 @@ export class PayrollService {
         joiningDate: true,
         relievingDate: true,
         workLocation: true,
+        // Everything the letter itself prints, so the employee's copy matches what HR issued.
+        reportingManager: true,
+        noticePeriodProbation: true,
+        noticePeriodConfirmed: true,
+        salaryPayoutDate: true,
         probationMonths: true,
         ceoName: true,
         ceoTitle: true,
@@ -305,42 +484,25 @@ export class PayrollService {
     const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
 
     const preparedPayslips = employees.map((emp) => {
-      const rows = attendanceByUser.get(emp.id) ?? [];
-      const deptAndTeam = `${emp.employee?.department?.name ?? ''} ${emp.team?.name ?? ''}`.toLowerCase();
-      // Monday (1) is week off for Sales; Sunday (0) is week off for Digital & other departments
-      const weekOffDay = deptAndTeam.includes('sales') ? 1 : 0;
-
-      let presentDays = 0;
-      let halfDays = 0;
-      let lopDays = 0;
-
-      for (const row of rows) {
-        const dateKey = row.attendanceDate.toISOString().slice(0, 10);
-        if (row.attendanceDate.getUTCDay() === weekOffDay || holidaySet.has(dateKey)) {
-          continue;
-        }
-        const st = row.status;
-        if (st === AttendanceStatus.PRESENT || st === AttendanceStatus.WFH) {
-          presentDays += 1;
-        } else if (st === AttendanceStatus.HALF_DAY) {
-          halfDays += 1;
-          presentDays += 0.5;
-          lopDays += 0.5;
-        } else if (
-          st === AttendanceStatus.LOP ||
-          st === AttendanceStatus.ABSENT ||
-          st === AttendanceStatus.ON_LEAVE
-        ) {
-          lopDays += 1;
-        }
-      }
+      const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
+      const weekOffDay = weekOffDayFor(emp);
+      // Attendance counts from the joining day: days before it are never LOP (the
+      // salary is already prorated from the hire date below).
+      const attendance = countAttendanceDays(
+        rowsFromJoining(attendanceByUser.get(emp.id) ?? [], hireDate),
+        weekOffDay,
+        holidaySet,
+      );
+      const { presentDays, halfDays } = attendance;
 
       const prev = existingPayslipByUser.get(emp.id);
+      // HR's manual LOP days survive a recalculation; otherwise LOP comes from attendance.
+      const lopDaysOverride = prev?.lopDaysOverride ?? null;
+      const lopDays = lopDaysOverride ?? attendance.lopDays;
       const bonus = prev?.bonus ?? 0;
       const otherDeductions = prev?.otherDeductions ?? 0;
       const rawMonthlyGross = emp.employee?.salary ?? 0;
       let monthlyGross = new Decimal(rawMonthlyGross || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-      const hireDate = emp.employee?.hireDate ? new Date(emp.employee.hireDate) : null;
       if (hireDate && hireDate > monthStart && workingDaysInMonth > 0) {
         if (hireDate > monthEnd) {
           monthlyGross = new Decimal(0);
@@ -377,6 +539,7 @@ export class PayrollService {
         presentDays,
         halfDays,
         lopDays,
+        lopDaysOverride,
         monthlyGross,
         ...computed,
         bonus,
@@ -442,7 +605,7 @@ export class PayrollService {
 
       return tx.payrollRun.findUniqueOrThrow({
         where: { id: savedRun.id },
-        include: PAYROLL_RUN_INCLUDE,
+        include: PAYROLL_RUN_HEADER_INCLUDE,
       });
     });
 
@@ -486,6 +649,11 @@ export class PayrollService {
     }
 
     const lopDays = dto.lopDays ?? existing.lopDays;
+    // The adjust form always sends LOP days; only a changed value counts as HR overriding attendance.
+    const lopDaysOverride =
+      dto.lopDays !== undefined && dto.lopDays !== existing.lopDays
+        ? dto.lopDays
+        : existing.lopDaysOverride;
     const bonus = dto.bonus ?? existing.bonus;
     const otherDeductions = dto.otherDeductions ?? existing.otherDeductions;
 
@@ -502,6 +670,7 @@ export class PayrollService {
         where: { id: payslipId },
         data: {
           lopDays,
+          lopDaysOverride,
           bonus,
           otherDeductions,
           remarks: dto.remarks !== undefined ? dto.remarks : existing.remarks,
@@ -574,7 +743,7 @@ export class PayrollService {
         lockedById: actorUserId,
         lockedAt: new Date(),
       },
-      include: PAYROLL_RUN_INCLUDE,
+      include: PAYROLL_RUN_HEADER_INCLUDE,
     });
 
     await this.auditService.log({
@@ -607,7 +776,7 @@ export class PayrollService {
         paidById: actorUserId,
         paidAt: new Date(),
       },
-      include: PAYROLL_RUN_INCLUDE,
+      include: PAYROLL_RUN_HEADER_INCLUDE,
     });
 
     await this.auditService.log({
@@ -659,7 +828,7 @@ export class PayrollService {
         isPayslipVisible: visible,
         payslipsReleasedAt: visible ? new Date() : null,
       },
-      include: PAYROLL_RUN_INCLUDE,
+      include: PAYROLL_RUN_HEADER_INCLUDE,
     });
 
     await this.auditService.log({

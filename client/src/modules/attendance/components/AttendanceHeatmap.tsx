@@ -174,7 +174,7 @@ export function AttendanceHeatmap({
   if (!loading && employees.length === 0) return null;
 
   return (
-    <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+    <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -185,11 +185,12 @@ export function AttendanceHeatmap({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Phones: employee search full width, month and year side by side below it. */}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           {loading && employees.length === 0 ? (
             <>
-              <div className="h-9 w-56 rounded-lg skeleton-shimmer" />
-              <div className="h-9 w-40 rounded-lg skeleton-shimmer" />
+              <div className="col-span-2 h-9 sm:w-56 rounded-lg skeleton-shimmer" />
+              <div className="col-span-2 h-9 sm:w-40 rounded-lg skeleton-shimmer" />
             </>
           ) : (
             <>
@@ -199,7 +200,7 @@ export function AttendanceHeatmap({
                   searchPlaceholder="Search employee..."
                   value={selectedUserId}
                   onChange={setSelectedUserId}
-                  className="w-56"
+                  className="col-span-2 sm:w-56"
                   options={employees.map((e) => ({
                     value: e.id,
                     label: e.name,
@@ -210,13 +211,13 @@ export function AttendanceHeatmap({
               <SelectDropdown
                 value={selectedMonth}
                 onChange={setSelectedMonth}
-                className="w-36"
+                className="sm:w-36"
                 options={MONTH_OPTIONS}
               />
               <SelectDropdown
                 value={selectedYear}
                 onChange={setSelectedYear}
-                className="w-24"
+                className="sm:w-24"
                 options={YEAR_OPTIONS}
               />
             </>

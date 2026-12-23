@@ -6,10 +6,20 @@ import { getRequiredEnv } from '../../../core/config/app.config.js';
 import { AppRole } from '../../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import type { AuthenticatedUser, JwtPayload } from '../types/jwt-payload.type.js';
+import { AuthSessionService } from '../auth-session.service.js';
+
+/** A session confirmed active is trusted this long before checking again. */
+const SESSION_CHECK_CACHE_MS = 10_000;
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
-  constructor(private readonly prisma: PrismaService) {
+  /** sessionId -> last time it was confirmed active. */
+  private readonly activeSessions = new Map<string, number>();
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: AuthSessionService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -18,6 +28,21 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<AuthenticatedUser> {
+    // Signed out on this device (or by a newer sign-in elsewhere): refuse right
+    // away instead of letting the 15-minute access token run out. The client then
+    // tries to refresh, gets the reason, and shows the "session ended" screen.
+    if (payload.sid) {
+      const checkedAt = this.activeSessions.get(payload.sid);
+      if (checkedAt === undefined || Date.now() - checkedAt > SESSION_CHECK_CACHE_MS) {
+        if (!(await this.sessions.isActive(payload.sid))) {
+          this.activeSessions.delete(payload.sid);
+          throw new UnauthorizedException('This session has ended. Please sign in again.');
+        }
+        if (this.activeSessions.size > 5000) this.activeSessions.clear();
+        this.activeSessions.set(payload.sid, Date.now());
+      }
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {

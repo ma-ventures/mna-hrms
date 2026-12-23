@@ -22,6 +22,7 @@ describe('PayrollService', () => {
     payslip: {
       findUnique: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
       createMany: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
@@ -45,6 +46,7 @@ describe('PayrollService', () => {
       payslip: {
         findUnique: vi.fn(),
         findMany: vi.fn(),
+        count: vi.fn(),
         deleteMany: vi.fn(),
         createMany: vi.fn(),
         update: vi.fn(),
@@ -191,5 +193,59 @@ describe('PayrollService', () => {
     prisma.payrollRun.update.mockResolvedValueOnce({ id: 'run-1', isPayslipVisible: false });
     await service.setPayslipVisibility('run-1', false, 'hr-1', {});
     expect(notificationsService.notifyUser).not.toHaveBeenCalled();
+  });
+
+  it('returns one page of payslips with the match count, searching by name, ID or job title', async () => {
+    prisma.payrollRun.findUnique.mockResolvedValue({
+      id: 'run-1',
+      month: 12,
+      year: 2026,
+      status: PayrollRunStatus.LOCKED,
+      totalEmployees: 105,
+    });
+    const pageRows = [{ id: 'slip-11' }, { id: 'slip-12' }];
+    prisma.payslip.findMany.mockResolvedValue(pageRows);
+    prisma.payslip.count.mockResolvedValue(12);
+
+    const result = await service.getRunById('run-1', { page: 2, pageSize: 10, search: ' priya ' });
+
+    const args = prisma.payslip.findMany.mock.calls[0][0];
+    expect(args.skip).toBe(10);
+    expect(args.take).toBe(10);
+    expect(args.where).toEqual({
+      payrollRunId: 'run-1',
+      user: {
+        OR: [
+          { name: { contains: 'priya' } },
+          { employeeId: { contains: 'priya' } },
+          { employee: { is: { jobTitle: { contains: 'priya' } } } },
+        ],
+      },
+    });
+    expect(prisma.payslip.count).toHaveBeenCalledWith({ where: args.where });
+    expect(result).toMatchObject({
+      payslips: pageRows,
+      payslipsTotal: 12,
+      page: 2,
+      pageSize: 10,
+      totalEmployees: 105,
+      attendanceOutOfSync: 0,
+    });
+  });
+
+  it('defaults to the first page of 10 payslips', async () => {
+    prisma.payrollRun.findUnique.mockResolvedValue({
+      id: 'run-1',
+      month: 12,
+      year: 2026,
+      status: PayrollRunStatus.PAID,
+    });
+    prisma.payslip.findMany.mockResolvedValue([]);
+    prisma.payslip.count.mockResolvedValue(0);
+
+    await service.getRunById('run-1');
+
+    const args = prisma.payslip.findMany.mock.calls[0][0];
+    expect(args).toMatchObject({ skip: 0, take: 10, where: { payrollRunId: 'run-1' } });
   });
 });

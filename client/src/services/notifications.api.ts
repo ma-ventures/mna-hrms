@@ -17,10 +17,14 @@ export interface NotificationsResponse {
 }
 
 export const notificationsApi = {
-  // Polled every few seconds; a saved copy would delay new notifications by up to 15 seconds.
+  // Polled regularly; a saved copy would delay new notifications.
   list: () => httpClient.get<NotificationsResponse>('/notifications', { noCache: true }),
   markRead: (id: string) =>
     httpClient.patch<{ success: boolean }>(`/notifications/${id}/read`),
   markAllRead: () =>
     httpClient.patch<{ success: boolean }>('/notifications/read-all'),
+
+  /** Phone in a browser tab: ask the server for an "install the app" reminder (it decides if one is due). */
+  appInstallReminder: () =>
+    httpClient.post<{ sent: boolean }>('/notifications/app-install-reminder', {}),
 };

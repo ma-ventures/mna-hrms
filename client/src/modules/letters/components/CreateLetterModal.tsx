@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent, type MouseEvent } from 'react';
 import {
   X,
   FileCheck,
@@ -8,7 +8,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../../services/toast';
+import { isPhone10, toPhone10 } from '../../../utils/phone';
 import { LetterDocument } from './LetterDocument';
+import { ScaledA4 } from './ScaledA4';
 import { lettersApi } from '../letters.api';
 import { recruitmentApi } from '../../recruitment/recruitment.api';
 import { employeesApi } from '../../employees/employees.api';
@@ -38,6 +40,11 @@ interface CreateLetterModalProps {
   initialEmploymentType?: 'FULL_TIME' | 'INTERN' | null;
   onClose: () => void;
   onSuccess: (letter: OfficialLetter) => void;
+}
+
+/** The team lead chosen when the candidate was verified at the interview, if any. */
+function verifiedTeamLead(candidate: Candidate): string {
+  return candidate.teamLeaderName?.trim() || '';
 }
 
 export function CreateLetterModal({
@@ -127,7 +134,39 @@ export function CreateLetterModal({
     return new Date().toISOString().split('T')[0];
   });
   const [workLocation, setWorkLocation] = useState('Bangalore, Karnataka');
-  const [reportingManager, setReportingManager] = useState('');
+  const [reportingManager, setReportingManager] = useState(
+    preSelectedCandidate ? verifiedTeamLead(preSelectedCandidate) : '',
+  );
+  // The team lead chosen when the candidate was verified at the interview: filled in as
+  // the reporting manager by default, and still changeable to any other team lead.
+  const [interviewTeamLead, setInterviewTeamLead] = useState(
+    preSelectedCandidate ? verifiedTeamLead(preSelectedCandidate) : '',
+  );
+  const applyInterviewTeamLead = (cand: Candidate) => {
+    const lead = verifiedTeamLead(cand);
+    setInterviewTeamLead(lead);
+    if (lead) setReportingManager(lead);
+  };
+  // Keeps the interview's team lead selectable even if they are no longer in the team lead list.
+  const reportingManagerMissing =
+    Boolean(reportingManager) && !teamLeads.some((tl) => tl.user?.name === reportingManager);
+  const teamLeadOptions = (
+    <>
+      <option value="">Department Head / Team Lead</option>
+      {reportingManagerMissing && (
+        <option value={reportingManager}>
+          {reportingManager}
+          {reportingManager === interviewTeamLead ? ' · selected at interview' : ''}
+        </option>
+      )}
+      {teamLeads.map((tl) => (
+        <option key={tl.id} value={tl.user?.name || ''}>
+          {tl.user?.name} ({tl.department?.name || 'Team Lead'})
+          {tl.user?.name && tl.user.name === interviewTeamLead ? ' · selected at interview' : ''}
+        </option>
+      ))}
+    </>
+  );
   const [probationMonths, setProbationMonths] = useState(3);
   const [internDuration, setInternDuration] = useState('3');
 
@@ -158,6 +197,32 @@ export function CreateLetterModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicateWarningOpen, setDuplicateWarningOpen] = useState(false);
+
+  // Below the lg breakpoint the studio shows one panel at a time (Details / Preview),
+  // and the A4 page is drawn at its true width and scaled down to fit the screen.
+  const [isCompact, setIsCompact] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+  );
+  const [mobileView, setMobileView] = useState<'form' | 'preview'>('form');
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = () => setIsCompact(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Submitting from the Preview tab: the form is hidden, so the browser cannot show
+  // which required field is missing. Switch back to Details and show it there.
+  const handleSubmitClick = (e: MouseEvent<HTMLButtonElement>) => {
+    const form = document.getElementById('create-letter-form') as HTMLFormElement | null;
+    if (form && isCompact && mobileView !== 'form' && !form.checkValidity()) {
+      e.preventDefault();
+      setMobileView('form');
+      requestAnimationFrame(() => form.reportValidity());
+    }
+  };
 
   // Debounced search for Selected Candidates (Offer Letter)
   useEffect(() => {
@@ -272,6 +337,7 @@ export function CreateLetterModal({
       setRecipientPhone(preSelectedCandidate.phone);
       setDesignation(preSelectedCandidate.appliedRole);
       setDepartment(preSelectedCandidate.department);
+      applyInterviewTeamLead(preSelectedCandidate);
       if (preSelectedCandidate.expectedSalary) {
         const num = Number(preSelectedCandidate.expectedSalary.replace(/[^0-9]/g, ''));
         if (num > 0) {
@@ -309,6 +375,7 @@ export function CreateLetterModal({
     setRecipientPhone(cand.phone);
     setDesignation(cand.appliedRole);
     setDepartment(cand.department);
+    applyInterviewTeamLead(cand);
     if (cand.expectedSalary) {
       const num = Number(cand.expectedSalary.replace(/[^0-9]/g, ''));
       if (num > 0) {
@@ -339,9 +406,19 @@ export function CreateLetterModal({
       return;
     }
 
+    // Show progress at once: the duplicate check below is a network call too.
+    setSubmitting(true);
     try {
-      const existing = await lettersApi.getLetters();
+      // Only this recipient's letters, found by the server: the same email, or the
+      // same employee under any email. Not every letter ever issued.
       const targetEmail = recipientEmail.trim().toLowerCase();
+      const { data: existing } = await lettersApi.getLettersPage({
+        matchEmail: targetEmail,
+        matchEmployeeId: employeeId || undefined,
+        letterType,
+        page: 1,
+        limit: 100,
+      });
       const targetIsIntern = employmentType === 'INTERN';
       const hasDuplicate = (existing || []).some((l) => {
         if (l.status === 'REVOKED' || l.letterType !== letterType) return false;
@@ -355,6 +432,7 @@ export function CreateLetterModal({
         );
       });
       if (hasDuplicate) {
+        setSubmitting(false);
         setDuplicateWarningOpen(true);
         return;
       }
@@ -372,7 +450,8 @@ export function CreateLetterModal({
         letterType,
         recipientName: recipientName.trim(),
         recipientEmail: recipientEmail.trim().toLowerCase(),
-        recipientPhone: recipientPhone.trim() || undefined,
+        // Only a valid 10-digit number is sent; an old malformed one must not block the letter.
+        recipientPhone: isPhone10(toPhone10(recipientPhone)) ? toPhone10(recipientPhone) : undefined,
         designation: designation.trim(),
         department: department.trim(),
         annualGrossCtc: letterType === 'OFFER_LETTER' ? Number(annualGrossCtc) || undefined : undefined,
@@ -409,7 +488,7 @@ export function CreateLetterModal({
       };
 
       const created = await lettersApi.createLetter(payload);
-      notifySuccess(`Official letter ${created.refNumber} created.`);
+      notifySuccess(`Letter ${created.refNumber} created. Now send it by email so the person receives it.`);
       onSuccess(created);
     } catch (err: any) {
       const msg = err?.message || 'Failed to create official letter.';
@@ -459,19 +538,19 @@ export function CreateLetterModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/70 backdrop-blur-xs">
-      <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-7xl h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-slate-900/70 backdrop-blur-xs">
+      <div className="bg-white dark:bg-[#0f172a] sm:rounded-lg border-0 sm:border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-7xl h-dvh sm:h-[92vh] flex flex-col overflow-hidden">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-[#0f172a]">
-          <div className="flex items-center gap-3">
-            <span className="p-2 rounded-xl bg-[#072b53]/10 dark:bg-amber-500/10 text-[#072b53] dark:text-amber-400">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-[#0f172a]">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="p-2 rounded-lg bg-[#072b53]/10 dark:bg-amber-500/10 text-[#072b53] dark:text-amber-400 shrink-0">
               <FileCheck className="w-5 h-5" />
             </span>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                 Official Letter Studio & Releasing
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
                 Generate executive Mark Anthony Ventures letterhead with live preview, dual signatures, and corporate seal.
               </p>
             </div>
@@ -479,20 +558,43 @@ export function CreateLetterModal({
 
           <button
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Close"
+            className="shrink-0 p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Mobile / tablet: switch between the form and the preview */}
+        <div className="lg:hidden shrink-0 px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a]">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 text-xs font-bold">
+            {(['form', 'preview'] as const).map((view) => (
+              <button
+                key={view}
+                type="button"
+                onClick={() => setMobileView(view)}
+                className={`py-1.5 rounded-md transition-colors cursor-pointer ${
+                  mobileView === view
+                    ? 'bg-white dark:bg-slate-800 text-[#072b53] dark:text-amber-400 shadow-xs'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {view === 'form' ? 'Letter Details' : 'Preview'}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Modal Body: Two-Panel Studio */}
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
+        <div className="flex-1 grid grid-cols-1 grid-rows-1 lg:grid-cols-12 min-h-0 overflow-hidden">
           {/* ====================================================
               LEFT PANEL: FORM CONTROLS & DYNAMIC INPUTS (5 cols)
               ==================================================== */}
-          <div className="lg:col-span-5 border-r border-slate-100 dark:border-slate-800 p-6 overflow-y-auto space-y-5 bg-slate-50/50 dark:bg-[#0b1220]">
+          <div
+            className={`${mobileView === 'form' ? 'block' : 'hidden'} lg:block lg:col-span-5 lg:border-r border-slate-100 dark:border-slate-800 p-4 sm:p-6 overflow-y-auto space-y-5 bg-slate-50/50 dark:bg-[#0b1220]`}
+          >
             {error && (
-              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+              <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -500,7 +602,7 @@ export function CreateLetterModal({
 
             {/* Quick Search & Import from Selected Candidates (Offer Letter) */}
             {letterType === 'OFFER_LETTER' && (
-              <div className="relative p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+              <div className="relative p-3.5 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-600" />
@@ -570,7 +672,7 @@ export function CreateLetterModal({
 
             {/* Debounced Search & Import from Employees (Experience / Relieving Letter) */}
             {(letterType === 'EXPERIENCE_LETTER' || letterType === 'RELIEVING_LETTER') && (
-              <div className="relative p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
+              <div className="relative p-3.5 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-600" />
@@ -786,7 +888,7 @@ export function CreateLetterModal({
               </div>
 
               {letterType === 'OFFER_LETTER' && (
-                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
@@ -809,12 +911,7 @@ export function CreateLetterModal({
                         onChange={(e) => setReportingManager(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white"
                       >
-                        <option value="">Department Head / Team Lead</option>
-                        {teamLeads.map((tl) => (
-                          <option key={tl.id} value={tl.user?.name || ''}>
-                            {tl.user?.name} ({tl.department?.name || 'Team Lead'})
-                          </option>
-                        ))}
+                        {teamLeadOptions}
                       </select>
                     </div>
                   </div>
@@ -884,7 +981,7 @@ export function CreateLetterModal({
 
               {/* Remuneration (Simply Gross Salary) */}
               {letterType === 'OFFER_LETTER' && (
-                <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="p-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                       {employmentType === 'INTERN' ? 'Stipend Structure' : 'Gross Salary Structure'}
@@ -1063,12 +1160,7 @@ export function CreateLetterModal({
                           onChange={(e) => setReportingManager(e.target.value)}
                           className="w-full px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#072b53]"
                         >
-                          <option value="">Department Head / Team Lead</option>
-                          {teamLeads.map((tl) => (
-                            <option key={tl.id} value={tl.user?.name || ''}>
-                              {tl.user?.name} ({tl.department?.name || 'Team Lead'})
-                            </option>
-                          ))}
+                          {teamLeadOptions}
                         </select>
                       </div>
                       <div>
@@ -1110,17 +1202,21 @@ export function CreateLetterModal({
           {/* ====================================================
               RIGHT PANEL: REAL-TIME LETTERHEAD PREVIEW (7 cols)
               ==================================================== */}
-          <div className="lg:col-span-7 bg-slate-200/60 dark:bg-slate-950 p-4 sm:p-6 overflow-y-auto flex flex-col items-center">
-            <div className="w-full mb-3 flex items-center justify-between text-xs text-slate-500">
-              <span className="font-bold flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
-                <FileCheck className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
-                Live Letterhead Preview (A4 Dimensions)
+          <div
+            className={`${mobileView === 'preview' ? 'flex' : 'hidden'} lg:flex lg:col-span-7 bg-slate-200/60 dark:bg-slate-950 p-3 sm:p-6 overflow-y-auto flex-col items-center`}
+          >
+            <div className="w-full mb-3 flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span className="font-bold flex items-center gap-1.5 text-slate-700 dark:text-slate-300 min-w-0">
+                <FileCheck className="w-4 h-4 shrink-0 text-[#072b53] dark:text-amber-400" />
+                <span className="truncate">
+                  Live Letterhead Preview<span className="hidden sm:inline"> (A4 Dimensions)</span>
+                </span>
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[10px] text-slate-500 hidden sm:inline">
                   ↕ Scroll to view salary & dual signatures
                 </span>
-                <div className="flex items-center rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900 text-[10px] font-bold">
+                <div className="flex items-center rounded-lg border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-slate-900 text-[10px] font-bold whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => setPreviewScale('85')}
@@ -1148,37 +1244,58 @@ export function CreateLetterModal({
             </div>
 
             {/* Scaled Preview of Document */}
-            <div
-              className="w-full bg-white shadow-xl rounded-sm transition-transform origin-top"
-              style={{
-                transform: previewScale === '85' ? 'scale(0.88)' : 'scale(1)',
-                marginBottom: previewScale === '85' ? '-100px' : '0px',
-              }}
-            >
-              <LetterDocument letter={livePreviewData} showWatermark={true} />
-            </div>
+            {isCompact ? (
+              // Draw the page at true A4 width and scale it to the screen, so the
+              // letterhead keeps its layout instead of being squeezed and clipped.
+              <ScaledA4 zoom={previewScale === '100' ? 'actual' : 'fit'}>
+                <div className="bg-white shadow-xl rounded-sm">
+                  <LetterDocument letter={livePreviewData} showWatermark={true} />
+                </div>
+              </ScaledA4>
+            ) : (
+              <div
+                className="w-full bg-white shadow-xl rounded-sm transition-transform origin-top"
+                style={{
+                  transform: previewScale === '85' ? 'scale(0.88)' : 'scale(1)',
+                  marginBottom: previewScale === '85' ? '-100px' : '0px',
+                }}
+              >
+                <LetterDocument letter={livePreviewData} showWatermark={true} />
+              </div>
+            )}
           </div>
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] flex items-center justify-between shrink-0">
+        <div className="px-4 sm:px-6 py-3 sm:py-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] flex items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="px-3 sm:px-4 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
           >
             Cancel
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="submit"
               form="create-letter-form"
               disabled={submitting}
-              className="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+              onClick={handleSubmitClick}
+              className="px-4 sm:px-6 py-2.5 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <FileCheck className="w-4 h-4 text-amber-400" />
-              {submitting ? 'Generating & Recording...' : 'Issue & Record Official Letter'}
+              <FileCheck className="w-4 h-4 shrink-0 text-amber-400" />
+              {submitting ? (
+                <>
+                  <span className="sm:hidden">Issuing...</span>
+                  <span className="hidden sm:inline">Generating & Recording...</span>
+                </>
+              ) : (
+                <>
+                  <span className="sm:hidden">Issue Letter</span>
+                  <span className="hidden sm:inline">Issue & Record Official Letter</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -1190,7 +1307,7 @@ export function CreateLetterModal({
           onClick={() => setDuplicateWarningOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-amber-800 dark:text-amber-400">

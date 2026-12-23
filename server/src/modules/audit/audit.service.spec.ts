@@ -42,6 +42,20 @@ describe('buildAuditWhere', () => {
     expect(buildAuditWhere({ includeRoutine: true })).toEqual({});
   });
 
+  it('a module section shows its routine events too (e.g. punches, sign-ins)', () => {
+    expect(buildAuditWhere({ module: 'PUNCHES' })).toEqual({
+      AND: [{ OR: [{ actionType: { startsWith: 'PUNCH_' } }, { actionType: { startsWith: 'SITE_PUNCH_' } }] }],
+    });
+    expect(buildAuditWhere({ action: 'PUNCH_IN' })).toEqual({ AND: [{ actionType: 'PUNCH_IN' }] });
+  });
+
+  it('files punches under Punches, not Attendance, and treats them as routine', () => {
+    expect(moduleOf('PUNCH_IN')).toBe('PUNCHES');
+    expect(moduleOf('SITE_PUNCH_OUT')).toBe('PUNCHES');
+    expect(moduleOf('ATTENDANCE_EDITED_BY_HR')).toBe('ATTENDANCE');
+    expect(isRoutineAction('PUNCH_OUT')).toBe(true);
+  });
+
   it('combines module, date range and person search', () => {
     const where = buildAuditWhere({
       includeRoutine: true,
@@ -99,12 +113,14 @@ describe('AuditService', () => {
       count: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
     };
+    user: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: AuditService;
 
   beforeEach(() => {
     prisma = {
       systemAuditLog: { findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn() },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
     };
     service = new AuditService(prisma as unknown as PrismaService);
   });
@@ -129,8 +145,9 @@ describe('AuditService', () => {
     expect(args.take).toBe(25);
     expect(args.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
     expect(args.select.oldValuePayload).toBeUndefined();
-    expect(args.select.newValuePayload).toBeUndefined();
     expect(result).toMatchObject({ total: 51, page: 3, pageSize: 25 });
+    expect(result.items[0]).not.toHaveProperty('newValuePayload');
+    expect(result.items[0]).not.toHaveProperty('newValue');
     expect(result.items[0]).toMatchObject({
       module: 'PAYROLL',
       actorKind: 'USER',
@@ -175,6 +192,37 @@ describe('AuditService', () => {
     expect(entry.newValue).toEqual({ name: 'Ravi', password: '[hidden]' });
     expect(entry.oldValue).toBeNull();
     expect(entry.target).toMatchObject({ name: 'Ravi' });
+  });
+
+  it('names the person from the payload when no target was saved', async () => {
+    const row = (id: string, newValuePayload: unknown) => ({
+      id,
+      createdAt: new Date(),
+      actionType: 'EXPERIENCE_LETTER_GENERATED',
+      ipAddress: null,
+      actorUser: person('u1', 'Asha'),
+      targetUser: null,
+      newValuePayload,
+    });
+    const mayur = { ...person('9f1c2d3e-0000-4000-8000-000000000001', 'Mayur'), employeeId: 'EMP-1' };
+    const amar = { ...person('9f1c2d3e-0000-4000-8000-000000000002', 'Amar'), employeeId: 'EMP-035' };
+    const ravi = { ...person('9f1c2d3e-0000-4000-8000-000000000003', 'Ravi'), email: 'ravi@example.invalid' };
+    prisma.systemAuditLog.findMany.mockResolvedValue([
+      row('a', { employeeId: mayur.id, recipientName: 'Mayur' }),
+      row('b', { employeeId: 'EMP-035', employeeName: 'Amar' }),
+      row('c', { recipientEmail: 'RAVI@example.invalid', recipientName: 'Ravi' }),
+      row('d', { candidateId: 'c1', candidateName: 'Neha' }),
+      row('e', { totalEmployees: 40 }),
+    ]);
+    prisma.systemAuditLog.count.mockResolvedValue(5);
+    prisma.user.findMany.mockResolvedValue([mayur, amar, ravi]);
+
+    const { items } = await service.findLogs({});
+
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+    expect(items.map((i) => i.target?.name ?? null)).toEqual(['Mayur', 'Amar', 'Ravi', 'Neha', null]);
+    expect(items[2].target?.id).toBe(ravi.id);
+    expect(items[3].target).toMatchObject({ id: null, name: 'Neha' });
   });
 
   it('throws NotFoundException for an unknown entry', async () => {

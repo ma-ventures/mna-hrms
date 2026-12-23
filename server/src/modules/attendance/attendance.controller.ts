@@ -27,6 +27,7 @@ import { HardwarePunchDto } from './dto/hardware-punch.dto.js';
 import { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
 import { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
+import { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
 import { SitePunchDto } from './dto/site-punch.dto.js';
 
 @ApiTags('Attendance & Site Visits')
@@ -103,6 +104,19 @@ export class AttendanceController {
   }
 
   @ApiBearerAuth('JWT-auth')
+  @Get('missing')
+  @ApiOperation({
+    summary:
+      'People with no attendance record for a day (startDate, default today), worked out live: on leave, WFH, week off, not in yet, or absent. Read-only; same scope as master.',
+  })
+  getMissingForDay(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: QueryAttendanceDto,
+  ) {
+    return this.attendanceService.getMissingForDay(user, query);
+  }
+
+  @ApiBearerAuth('JWT-auth')
   @Get('site-visits')
   @ApiOperation({ summary: 'List field sales GPS site visits scoped by role' })
   getSiteVisits(
@@ -128,6 +142,18 @@ export class AttendanceController {
     @Req() req: Request,
   ) {
     return this.attendanceService.requestRegularization(user, dto, this.extractMeta(req));
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
+  @Post('hr-edit')
+  @ApiOperation({ summary: "HR corrects an employee's in/out time for a day (recorded as an approved regularization)" })
+  hrEditAttendance(
+    @Body() dto: HrEditAttendanceDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.attendanceService.hrEditAttendance(user, dto, this.extractMeta(req));
   }
 
   @ApiBearerAuth('JWT-auth')
@@ -164,12 +190,19 @@ export class AttendanceController {
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
   @RequirePermissions('attendance:latecomer_control')
   @Post('latecomer-scan')
-  @ApiOperation({ summary: 'Manually trigger 09:45 AM latecomer scan (HR Admin / SuperAdmin)' })
+  @ApiOperation({ summary: 'Manually run the latecomer scan now: flags people past their own start time + grace with no punch (HR Admin / SuperAdmin)' })
   runLatecomerScan(@CurrentUser() actor: AuthenticatedUser, @Req() req: Request) {
     return this.attendanceService.runLatecomerScan({
       actorUserId: actor.id,
       meta: this.extractMeta(req),
     });
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Get('late-policy')
+  @ApiOperation({ summary: "When the signed-in user's first punch counts as late (from .env), plus both groups" })
+  getLatePolicy(@CurrentUser() user: AuthenticatedUser) {
+    return this.attendanceService.getLatePolicy(user.id);
   }
 
   private extractMeta(req: Request): RequestMeta {

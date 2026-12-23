@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handshakeAgentId, verifyAgentKey } from './attendance-agent.gateway.js';
 import { type AgentSocket, AttendanceAgentService, sanitizeSummary } from './attendance-agent.service.js';
 import type { AgentSyncSummary } from './attendance-agent.types.js';
-import { buildDayRecord, istToday, oldestAcceptedDate, parseBatchDays } from './biometric-ingest.js';
+import { buildDayRecord, istToday, oldestAcceptedDate, parseBatchDays, punchMethodFromVerify } from './biometric-ingest.js';
 
 const ingestBiometricDays = vi.fn(async (days: { enroll: string }[]) => ({
   upserted: days.filter((d) => d.enroll !== '999').length,
@@ -223,6 +223,23 @@ describe('parseBatchDays', () => {
     expect(rejected).toHaveLength(7);
   });
 
+  it('keeps a cleaned, capped device name and ignores bad ones', () => {
+    const { days, rejected } = parseBatchDays(
+      [
+        { enroll: '475', date: '2026-12-07', times: ['09:35:00'], name: '  adarash\u0000 ' },
+        { enroll: '476', date: '2026-12-07', times: ['09:40:00'], name: 'x'.repeat(80) },
+        { enroll: '477', date: '2026-12-07', times: ['09:45:00'], name: 42 },
+        { enroll: '478', date: '2026-12-07', times: ['09:50:00'], name: '   ' },
+      ],
+      now,
+    );
+    expect(rejected).toEqual([]);
+    expect(days[0].name).toBe('adarash');
+    expect(days[1].name).toHaveLength(60);
+    expect(days[2]).not.toHaveProperty('name');
+    expect(days[3]).not.toHaveProperty('name');
+  });
+
   it('accepts back to the 1st of the previous month, across a year boundary', () => {
     expect(oldestAcceptedDate('2026-12-07')).toBe('2026-11-01');
     expect(oldestAcceptedDate('2027-01-15')).toBe('2026-12-01');
@@ -238,6 +255,45 @@ describe('parseBatchDays', () => {
     const single = buildDayRecord({ enroll: '1', date: '2026-12-07', times: ['09:40:00'] }, 585);
     expect(single.lastPunchOut).toBeNull();
     expect(single.isLate).toBe(false);
+  });
+});
+
+describe('punch verify method (face / fingerprint)', () => {
+  const today = istToday();
+
+  it('keeps each verify code with its time when the node sorts differently', () => {
+    const { days, rejected } = parseBatchDays([
+      { enroll: '427', date: today, times: ['18:30:00', '08:51:00', '10:16:00'], verify: [1, 20, 1] },
+    ]);
+    expect(rejected).toEqual([]);
+    expect(days[0]!.times).toEqual(['08:51:00', '10:16:00', '18:30:00']);
+    expect(days[0]!.verify).toEqual([20, 1, 1]);
+  });
+
+  it('drops a malformed verify list without rejecting the punches', () => {
+    for (const verify of [[20], ['20', 1], [20, -1], [20, 1.5], 'face']) {
+      const { days, rejected } = parseBatchDays([{ enroll: '427', date: today, times: ['08:51', '10:16'], verify }]);
+      expect(rejected).toEqual([]);
+      expect(days[0]!.verify).toBeUndefined();
+      expect(days[0]!.times).toEqual(['08:51:00', '10:16:00']);
+    }
+  });
+
+  it('labels the first punch as in and the last as out', () => {
+    const rec = buildDayRecord({ enroll: '427', date: '2026-12-18', times: ['08:51:00', '10:16:00'], verify: [20, 1] }, 585);
+    expect(rec.punchInMethod).toBe('FACE');
+    expect(rec.punchOutMethod).toBe('FINGERPRINT');
+    const single = buildDayRecord({ enroll: '427', date: '2026-12-18', times: ['08:51:00'], verify: [20] }, 585);
+    expect(single.punchInMethod).toBe('FACE');
+    expect(single.punchOutMethod).toBeNull();
+    const old = buildDayRecord({ enroll: '427', date: '2026-12-18', times: ['08:51:00', '10:16:00'] }, 585);
+    expect([old.punchInMethod, old.punchOutMethod]).toEqual([null, null]);
+  });
+
+  it('maps device codes to methods', () => {
+    expect([20, 1, 2, 3, 4, 7, 10, 99, undefined].map((c) => punchMethodFromVerify(c))).toEqual([
+      'FACE', 'FINGERPRINT', 'PASSWORD', 'CARD', 'FINGERPRINT', 'FINGERPRINT', null, null, null,
+    ]);
   });
 });
 

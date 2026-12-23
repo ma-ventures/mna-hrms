@@ -15,8 +15,16 @@ export interface User {
   department?: string;
   designation?: string;
   avatar?: string;
+  /** Profile photo (https URL or small data URL); null when not set. */
+  photoUrl?: string | null;
   biometricId?: string;
   isOffboardedGraceAccess?: boolean;
+  /** Set only by the login of the user's very first sign-in. */
+  firstLogin?: boolean;
+  /** A new joiner's induction is under way and not finished: the portal opens only /induction until it is. */
+  inductionPending?: boolean;
+  /** A Super Admin completed the induction for them: show the "induction completed" screen once. */
+  inductionCompletionUnseen?: boolean;
 }
 
 export interface RoleConfig {

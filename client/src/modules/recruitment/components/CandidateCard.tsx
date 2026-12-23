@@ -21,21 +21,24 @@ export function CandidateCard({
   onEvaluateRound,
 }: CandidateCardProps) {
   const statusInfo = STATUS_CONFIG[candidate.status];
+  const arrivedEarly = candidate.interviews?.some(
+    (iv) => iv.status === 'ARRIVED' && /^arrived early/i.test(iv.notes ?? ''),
+  );
 
   return (
     <div
       onClick={() => onOpenDetails(candidate)}
-      className="group relative bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-4 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
+      className="group relative bg-white dark:bg-[#0f172a] rounded-lg border border-slate-300 dark:border-slate-600 p-4 shadow-xs hover:shadow-md hover:border-[#072b53]/50 dark:hover:border-amber-400/50 transition-all cursor-pointer"
     >
       {/* Top Header: Candidate Name, Dept & Visit Date */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-500 transition-colors">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
+            <h4 className="min-w-0 break-words text-xs font-bold text-slate-900 dark:text-white group-hover:text-amber-500 transition-colors">
               {candidate.fullName}
             </h4>
             <span
-              className={`text-[9px] font-black px-1.5 py-0.2 rounded-md uppercase border ${candidate.department === 'DIGITAL'
+              className={`shrink-0 text-[9px] font-black px-1.5 py-0.2 rounded-md uppercase border ${candidate.department === 'DIGITAL'
                   ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
                   : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                 }`}
@@ -44,25 +47,37 @@ export function CandidateCard({
             </span>
           </div>
 
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5" title={candidate.appliedRole}>
             {candidate.appliedRole}
           </p>
+          {candidate.candidateCode && (
+            <p className="mt-1 font-mono text-[9px] font-bold tracking-wide text-slate-400 dark:text-slate-500">
+              {candidate.candidateCode}
+            </p>
+          )}
         </div>
 
-        <span
-          className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border} shrink-0`}
-        >
-          {statusInfo.title}
-        </span>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span
+            className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border}`}
+          >
+            {statusInfo.title}
+          </span>
+          {arrivedEarly && (
+            <span className="inline-flex items-center gap-0.5 text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full border bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+              ⏱ Early
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Visit Date & Experience */}
-      <div className="mt-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
-        <span className="flex items-center gap-1">
+      <div className="mt-2 text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1 shrink-0">
           <Calendar className="w-3 h-3 text-slate-400" />
           Walk-In: <strong className="text-slate-700 dark:text-slate-300">{candidate.visitDate?.split('T')[0] || candidate.visitDate}</strong>
         </span>
-        <span>
+        <span className="min-w-0 truncate" title={candidate.currentCompany || 'Direct'}>
           {candidate.experienceYears} yrs exp &bull; {candidate.currentCompany || 'Direct'}
         </span>
       </div>
@@ -106,8 +121,8 @@ export function CandidateCard({
       )}
 
       {/* Card Actions Footer */}
-      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1">
-        <span className="text-[10px] font-semibold text-slate-400">
+      <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+        <span className="min-w-0 truncate text-[10px] font-semibold text-slate-400">
           Expected: {candidate.expectedSalary || 'N/A'}
         </span>
 

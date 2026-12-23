@@ -9,6 +9,16 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { MailService } from '../../shared/mail/mail.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import type { RequestMeta } from '../auth/auth.service.js';
+import {
+  hasUnseenManualCompletion,
+  isInductionComplete,
+  withInductionForcedComplete,
+} from './induction-completion.js';
+
+/** Where someone is with the induction, as a Super Admin sees it on their profile. */
+export type InductionStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETE';
 
 const LEARNING_CHAPTER_NUMBERS = Array.from(
   { length: 18 },
@@ -176,24 +186,6 @@ function isWelcomeVideoComplete(state: unknown): boolean {
   return isRecord(state) && state.welcomeVideoCompleted === true;
 }
 
-function isInductionComplete(state: unknown): boolean {
-  if (!isRecord(state) || state.welcomeVideoCompleted !== true) {
-    return false;
-  }
-
-  const chapters = state.chapters;
-  if (!isRecord(chapters)) return false;
-
-  const isChapterComplete = (chapterNumber: number) => {
-    const chapter = chapters[String(chapterNumber)];
-    return isRecord(chapter) && chapter.completed === true;
-  };
-
-  return (
-    LEARNING_CHAPTER_NUMBERS.every(isChapterComplete) && isChapterComplete(21)
-  );
-}
-
 @Injectable()
 export class OnboardingService {
   private readonly logger = new Logger(OnboardingService.name);
@@ -202,7 +194,85 @@ export class OnboardingService {
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
     private readonly mailService: MailService,
+    private readonly auditService: AuditService,
   ) {}
+
+  /** The induction status of any user, for the Super Admin's profile view. */
+  async getInductionStatus(userId: string): Promise<{ status: InductionStatus }> {
+    const saved = await this.prisma.inductionLearningState.findUnique({
+      where: { userId },
+      select: { state: true },
+    });
+    if (!saved) return { status: 'NOT_STARTED' };
+    return { status: isInductionComplete(saved.state) ? 'COMPLETE' : 'IN_PROGRESS' };
+  }
+
+  /**
+   * Emergency override, Super Admin only: marks a person's whole induction as passed,
+   * so they are no longer held on it. Keeps their own progress, records who did it in
+   * the state and in the audit log, and sends no "induction completed" message.
+   */
+  async forceCompleteInduction(
+    targetUserId: string,
+    actorUserId: string,
+    meta: RequestMeta,
+  ): Promise<{ status: InductionStatus }> {
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true },
+    });
+    if (!target) throw new NotFoundException('User not found');
+    if (target.role === 'SUPER_ADMIN') {
+      throw new BadRequestException('Super Admin does not take the induction.');
+    }
+
+    const existing = await this.prisma.inductionLearningState.findUnique({
+      where: { userId: targetUserId },
+      select: { state: true },
+    });
+    if (existing && isInductionComplete(existing.state)) return { status: 'COMPLETE' };
+
+    const now = new Date();
+    const state = withInductionForcedComplete(existing?.state ?? null, targetUserId, actorUserId, now) as Prisma.InputJsonValue;
+    await this.prisma.inductionLearningState.upsert({
+      where: { userId: targetUserId },
+      update: { state, completionNotifiedAt: now },
+      create: { userId: targetUserId, state, completionNotifiedAt: now },
+    });
+
+    await this.auditService.log({
+      actorUserId,
+      targetUserId,
+      actionType: 'EMPLOYEE_INDUCTION_FORCE_COMPLETED',
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+      oldValuePayload: { status: existing ? 'IN_PROGRESS' : 'NOT_STARTED' },
+      newValuePayload: { status: 'COMPLETE' },
+    });
+
+    return { status: 'COMPLETE' };
+  }
+
+  /**
+   * The signed-in person has seen the "induction completed" screen that follows a
+   * Super Admin's override, so it is not shown again. Does nothing otherwise.
+   */
+  async markManualCompletionSeen(userId: string): Promise<{ seen: boolean }> {
+    const saved = await this.prisma.inductionLearningState.findUnique({
+      where: { userId },
+      select: { state: true },
+    });
+    if (!saved || !hasUnseenManualCompletion(saved.state) || !isRecord(saved.state)) {
+      return { seen: false };
+    }
+    const manualCompletion = saved.state.manualCompletion as Record<string, unknown>;
+    const state = {
+      ...saved.state,
+      manualCompletion: { ...manualCompletion, seenAt: new Date().toISOString() },
+    } as Prisma.InputJsonValue;
+    await this.prisma.inductionLearningState.update({ where: { userId }, data: { state } });
+    return { seen: true };
+  }
 
   async getLearningState(userId: string) {
     const saved = await this.prisma.inductionLearningState.findUnique({

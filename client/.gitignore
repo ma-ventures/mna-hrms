@@ -31,3 +31,6 @@ dist-ssr
 
 # Induction video asset
 public/induction/*.mp4
+
+# Local HTTPS certificates (mkcert). Never commit the key.
+certs/

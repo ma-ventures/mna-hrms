@@ -1,6 +1,7 @@
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import {
   Briefcase,
   Building2,
@@ -35,6 +36,7 @@ export function SettingsManagement() {
 
   const [activeTab, setActiveTab] = useState<TabId>('users');
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadAll());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -371,13 +373,86 @@ export function SettingsManagement() {
     }
   };
 
+  // Shared by the phone cards and the desktop table.
+  const renderRoleSelect = (u: SettingsUser, widthClass: string) => (
+    <>
+      {isSuperAdmin && roles.length > 0 ? (
+        <SelectDropdown
+          disabled={busy || u.id === user?.id}
+          value={u.roleId ?? roles.find((r) => r.name === u.role)?.id ?? ''}
+          onChange={(val) => void handleAssignUserRole(u.id, val)}
+          className={widthClass}
+          options={roles.map((r) => ({
+            value: r.id,
+            label: `${r.displayName} (${r.name})`,
+          }))}
+        />
+      ) : (
+        <span className="font-semibold text-indigo-700">{u.role}</span>
+      )}
+    </>
+  );
+
+  const renderTeamSelect = (u: SettingsUser, widthClass: string) => (
+    <>
+      <SelectDropdown
+        disabled={busy}
+        value={u.teamId ?? ''}
+        onChange={(val) =>
+          void handleUpdateUserAccess(u.id, {
+            teamId: val || null,
+          })
+        }
+        className={widthClass}
+        options={[
+          { value: '', label: 'No Team' },
+          ...teams.map((t) => ({ value: t.id, label: t.name })),
+        ]}
+      />
+    </>
+  );
+
+  const renderStatusSelect = (u: SettingsUser, widthClass: string) => (
+    <>
+      <SelectDropdown
+        disabled={busy || u.id === user?.id}
+        value={u.employmentStatus}
+        onChange={(val) => {
+          const status = val as SettingsUser['employmentStatus'];
+          void handleUpdateUserAccess(u.id, {
+            employmentStatus: status,
+            isArchived: status === 'ARCHIVED',
+          });
+        }}
+        className={widthClass}
+        options={[
+          { value: 'ACTIVE', label: 'ACTIVE' },
+          { value: 'ON_NOTICE', label: 'ON_NOTICE' },
+          { value: 'INACTIVE', label: 'INACTIVE' },
+          { value: 'ARCHIVED', label: 'ARCHIVED' },
+        ]}
+      />
+    </>
+  );
+
+  const permissionsPanelRef = useRef<HTMLDivElement>(null);
+  // On phones the permissions sit below the role list, so bring them into view.
+  const handleRoleClick = (role: RoleDefinitionItem) => {
+    selectRole(role);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() =>
+        permissionsPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      );
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <Shield className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -391,11 +466,11 @@ export function SettingsManagement() {
 
         <button
           type="button"
-          disabled={loading}
-          onClick={() => void loadAll()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+          disabled={refreshing || loading}
+          onClick={() => void refresh()}
+          className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
       </div>
@@ -413,14 +488,14 @@ export function SettingsManagement() {
 
       {/* Navigation Tabs */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2">
+        <div className="px-3 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
           {(
             [
-              { id: 'users', label: `Users & Access (${users.length})`, icon: Users, show: true },
-              { id: 'rbac', label: `RBAC Permissions (${roles.length})`, icon: Shield, show: isSuperAdmin },
-              { id: 'org', label: `Departments & Teams (${departments.length}/${teams.length})`, icon: Building2, show: true },
-              { id: 'designations', label: `Designations (${designations.length})`, icon: Briefcase, show: true },
-              { id: 'shifts', label: `Shift Grace Periods (${shifts.length})`, icon: Clock, show: true },
+              { id: 'users', label: `Users & Access (${users.length})`, short: `Users (${users.length})`, icon: Users, show: true },
+              { id: 'rbac', label: `RBAC Permissions (${roles.length})`, short: `RBAC (${roles.length})`, icon: Shield, show: isSuperAdmin },
+              { id: 'org', label: `Departments & Teams (${departments.length}/${teams.length})`, short: `Depts & Teams`, icon: Building2, show: true },
+              { id: 'designations', label: `Designations (${designations.length})`, short: `Designations`, icon: Briefcase, show: true },
+              { id: 'shifts', label: `Shift Grace Periods (${shifts.length})`, short: `Shifts (${shifts.length})`, icon: Clock, show: true },
             ] as const
           )
             .filter((t) => t.show)
@@ -431,13 +506,14 @@ export function SettingsManagement() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === tab.id
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === tab.id
                     ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-slate-100'
                     }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
-                  {tab.label}
+                  <span className="sm:hidden">{tab.short}</span>
+                  <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               );
             })}
@@ -446,8 +522,8 @@ export function SettingsManagement() {
         {/* TAB 1: USERS & ACCESS */}
         {activeTab === 'users' && (
           <div>
-            <div className="p-4 border-b border-slate-200/80 dark:border-slate-800">
-              <div className="relative max-w-sm">
+            <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800">
+              <div className="relative sm:max-w-sm">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
@@ -459,7 +535,52 @@ export function SettingsManagement() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Phone cards */}
+            <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
+              {loading && filteredUsers.length === 0 ? (
+                [1, 2, 3].map((i) => (
+                  <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
+                    <div className="h-3.5 w-36 rounded skeleton-shimmer" />
+                    <div className="h-3 w-48 rounded skeleton-shimmer" />
+                    <div className="h-8 w-full rounded skeleton-shimmer" />
+                  </div>
+                ))
+              ) : filteredUsers.length === 0 ? (
+                <p className="py-10 text-center text-xs text-slate-500">No users found.</p>
+              ) : (
+                filteredUsers.map((u) => (
+                  <div key={u.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
+                    <div className="p-3 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-slate-900 dark:text-white">{u.name}</span>
+                        <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                          {u.employeeId}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 break-all">{u.email}</p>
+                    </div>
+                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Role</span>
+                        {renderRoleSelect(u, 'w-full')}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Team</span>
+                          {renderTeamSelect(u, 'w-full')}
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Status</span>
+                          {renderStatusSelect(u, 'w-full')}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
@@ -484,58 +605,9 @@ export function SettingsManagement() {
                         </div>
                         <div className="text-[11px] text-slate-500">{u.email}</div>
                       </td>
-                      <td className="py-3 px-4">
-                        {isSuperAdmin && roles.length > 0 ? (
-                          <SelectDropdown
-                            disabled={busy || u.id === user?.id}
-                            value={u.roleId ?? roles.find((r) => r.name === u.role)?.id ?? ''}
-                            onChange={(val) => void handleAssignUserRole(u.id, val)}
-                            className="w-56"
-                            options={roles.map((r) => ({
-                              value: r.id,
-                              label: `${r.displayName} (${r.name})`,
-                            }))}
-                          />
-                        ) : (
-                          <span className="font-semibold text-indigo-700">{u.role}</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <SelectDropdown
-                          disabled={busy}
-                          value={u.teamId ?? ''}
-                          onChange={(val) =>
-                            void handleUpdateUserAccess(u.id, {
-                              teamId: val || null,
-                            })
-                          }
-                          className="w-40"
-                          options={[
-                            { value: '', label: 'No Team' },
-                            ...teams.map((t) => ({ value: t.id, label: t.name })),
-                          ]}
-                        />
-                      </td>
-                      <td className="py-3 px-4">
-                        <SelectDropdown
-                          disabled={busy || u.id === user?.id}
-                          value={u.employmentStatus}
-                          onChange={(val) => {
-                            const status = val as SettingsUser['employmentStatus'];
-                            void handleUpdateUserAccess(u.id, {
-                              employmentStatus: status,
-                              isArchived: status === 'ARCHIVED',
-                            });
-                          }}
-                          className="w-36"
-                          options={[
-                            { value: 'ACTIVE', label: 'ACTIVE' },
-                            { value: 'ON_NOTICE', label: 'ON_NOTICE' },
-                            { value: 'INACTIVE', label: 'INACTIVE' },
-                            { value: 'ARCHIVED', label: 'ARCHIVED' },
-                          ]}
-                        />
-                      </td>
+                      <td className="py-3 px-4">{renderRoleSelect(u, 'w-56')}</td>
+                      <td className="py-3 px-4">{renderTeamSelect(u, 'w-40')}</td>
+                      <td className="py-3 px-4">{renderStatusSelect(u, 'w-36')}</td>
                     </tr>
                   ))
                   )}
@@ -547,8 +619,8 @@ export function SettingsManagement() {
 
         {/* TAB 2: RBAC ROLES & PERMISSIONS */}
         {activeTab === 'rbac' && isSuperAdmin && (
-          <div className="p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="space-y-3">
+          <div className="p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+            <div className="space-y-3 min-w-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase text-slate-500">Roles</h3>
                 <button
@@ -564,15 +636,15 @@ export function SettingsManagement() {
                 {roles.map((r) => (
                   <div
                     key={r.id}
-                    onClick={() => selectRole(r)}
+                    onClick={() => handleRoleClick(r)}
                     className={`p-3.5 rounded-lg border cursor-pointer transition-colors ${selectedRoleId === r.id
                       ? 'border-slate-900 bg-slate-50'
                       : 'border-slate-200 hover:bg-slate-50'
                       }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-900">{r.displayName}</span>
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900 min-w-0 truncate">{r.displayName}</span>
+                      <span className="shrink-0 max-w-[50%] truncate text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 text-slate-700">
                         {r.name}
                       </span>
                     </div>
@@ -584,11 +656,11 @@ export function SettingsManagement() {
               </div>
             </div>
 
-            <div className="lg:col-span-2 space-y-4">
+            <div ref={permissionsPanelRef} className="lg:col-span-2 space-y-4 min-w-0 scroll-mt-4">
               {selectedRole && (
                 <>
-                  <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3">
-                    <div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-3">
+                    <div className="min-w-0">
                       <h3 className="text-sm font-bold text-slate-900">
                         {selectedRole.displayName} Permissions
                       </h3>
@@ -599,7 +671,7 @@ export function SettingsManagement() {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleSavePermissions()}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                        className="w-full sm:w-auto justify-center shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50"
                       >
                         <Save className="w-3.5 h-3.5" />
                         Save Permissions
@@ -613,11 +685,11 @@ export function SettingsManagement() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     {permissionsByModule.map(([mod, perms]) => (
                       <div
                         key={mod}
-                        className="p-4 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2"
+                        className="p-3 sm:p-4 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2 min-w-0"
                       >
                         <div className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
                           <KeyRound className="w-3 h-3" />
@@ -635,8 +707,8 @@ export function SettingsManagement() {
                               onChange={() => togglePermission(p.id)}
                               className="mt-0.5 rounded border-slate-300"
                             />
-                            <div>
-                              <div className="font-mono text-[11px] font-semibold text-slate-800">
+                            <div className="min-w-0">
+                              <div className="font-mono text-[11px] font-semibold text-slate-800 break-all">
                                 {p.key}
                               </div>
                               {p.description && (
@@ -656,7 +728,7 @@ export function SettingsManagement() {
 
         {/* TAB 3: DEPARTMENTS & TEAMS */}
         {activeTab === 'org' && (
-          <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Departments */}
             <div className="space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Departments</h3>
@@ -680,7 +752,7 @@ export function SettingsManagement() {
                 {departments.map((d) => (
                   <div key={d.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
-                      <div className="font-bold text-slate-900">{d.name}</div>
+                      <div className="font-bold text-slate-900 break-words">{d.name}</div>
                       <div className="text-[11px] text-slate-500">
                         {d._count?.employees ?? 0} employees &bull; {d._count?.designations ?? 0} designations
                       </div>
@@ -694,7 +766,8 @@ export function SettingsManagement() {
                           .then(() => loadAll())
                           .catch((err: any) => setError(err?.message))
                       }
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                      aria-label="Delete"
+                      className="shrink-0 p-2 sm:p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -726,7 +799,7 @@ export function SettingsManagement() {
                 {teams.map((t) => (
                   <div key={t.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
-                      <div className="font-bold text-slate-900">{t.name}</div>
+                      <div className="font-bold text-slate-900 break-words">{t.name}</div>
                       <div className="text-[11px] text-slate-500">{t._count?.users ?? 0} members</div>
                     </div>
                     <button
@@ -738,7 +811,8 @@ export function SettingsManagement() {
                           .then(() => loadAll())
                           .catch((err: any) => setError(err?.message))
                       }
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                      aria-label="Delete"
+                      className="shrink-0 p-2 sm:p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -751,7 +825,7 @@ export function SettingsManagement() {
 
         {/* TAB 4: DESIGNATIONS */}
         {activeTab === 'designations' && (
-          <div className="p-6 space-y-4">
+          <div className="p-3 sm:p-6 space-y-4">
             <form
               onSubmit={(e) => void handleCreateDesignation(e)}
               className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
@@ -814,9 +888,9 @@ export function SettingsManagement() {
                 designations.map((des) => (
                   <div key={des.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
-                      <div className="font-bold text-slate-900">{des.title}</div>
+                      <div className="font-bold text-slate-900 break-words">{des.title}</div>
                       <div className="text-[11px] text-slate-500">
-                        {des.department?.name ?? 'General'} {des.description ? `â€¢ ${des.description}` : ''}
+                        {des.department?.name ?? 'General'} {des.description ? `• ${des.description}` : ''}
                       </div>
                     </div>
                     <button
@@ -828,7 +902,8 @@ export function SettingsManagement() {
                           .then(() => loadAll())
                           .catch((err: any) => setError(err?.message))
                       }
-                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                      aria-label="Delete"
+                      className="shrink-0 p-2 sm:p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -841,12 +916,12 @@ export function SettingsManagement() {
 
         {/* TAB 5: SHIFT & GRACE PERIODS */}
         {activeTab === 'shifts' && (
-          <div className="p-6 space-y-6">
+          <div className="p-3 sm:p-6 space-y-6">
             <form
               onSubmit={(e) => void handleCreateShift(e)}
-              className="p-4 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end text-xs"
+              className="p-3 sm:p-4 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-6 gap-3 items-end text-xs"
             >
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <label className="block font-semibold text-slate-700 mb-1">Shift Name</label>
                 <input
                   required
@@ -876,7 +951,7 @@ export function SettingsManagement() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white"
                 />
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <label className="block font-semibold text-slate-700 mb-1">Grace (mins)</label>
                 <input
                   type="number"
@@ -893,7 +968,7 @@ export function SettingsManagement() {
               <button
                 type="submit"
                 disabled={busy}
-                className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs font-semibold"
+                className="col-span-2 sm:col-span-1 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs font-semibold"
               >
                 Add Shift
               </button>
@@ -905,8 +980,8 @@ export function SettingsManagement() {
                   key={s.id}
                   className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs"
                 >
-                  <div>
-                    <div className="font-bold text-slate-900 flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
                       {s.name}
                       {s.isDefault && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -940,7 +1015,8 @@ export function SettingsManagement() {
                               .then(() => loadAll())
                               .catch((err: any) => setError(err?.message))
                           }
-                          className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
+                          aria-label="Delete"
+                      className="shrink-0 p-2 sm:p-1.5 rounded-lg text-rose-600 hover:bg-rose-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -956,19 +1032,20 @@ export function SettingsManagement() {
 
       {/* Create Custom Role Modal */}
       {roleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">Create Custom Role</h2>
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={(e) => void handleCreateRole(e)} className="p-6 space-y-3 text-xs">
+            <form onSubmit={(e) => void handleCreateRole(e)} className="p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-3 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   Role Key (UPPER_SNAKE_CASE)
@@ -1004,7 +1081,7 @@ export function SettingsManagement() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
                 <button
                   type="button"
                   onClick={() => setRoleModalOpen(false)}

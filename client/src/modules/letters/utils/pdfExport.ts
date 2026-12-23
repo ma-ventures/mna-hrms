@@ -1,5 +1,11 @@
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+// The PDF libraries are large (~600 KB), so they're downloaded only when a PDF is made.
+async function pdfLibraries() {
+  const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
+    import('jspdf'),
+    import('html2canvas'),
+  ]);
+  return { jsPDF, html2canvas };
+}
 
 export async function exportElementToPdfBase64(
   elementId = 'printable-letterhead',
@@ -10,6 +16,7 @@ export async function exportElementToPdfBase64(
   }
 
   // Render element onto canvas at 1.5x resolution for fast, crisp print clarity
+  const { jsPDF, html2canvas } = await pdfLibraries();
   const canvas = await html2canvas(element, {
     scale: 1.5,
     useCORS: true,
@@ -45,6 +52,7 @@ export async function downloadElementAsPdf(
     return;
   }
 
+  const { jsPDF, html2canvas } = await pdfLibraries();
   const canvas = await html2canvas(element, {
     scale: 2,
     useCORS: true,

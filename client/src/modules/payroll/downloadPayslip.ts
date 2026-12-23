@@ -127,7 +127,8 @@ export function buildPayslipHtml(
     html, body { background: #fff; }
     .page { margin: 0; box-shadow: none; border: 0; }
   }
-  @media screen and (max-width: 830px) { .page { zoom: .6; } }
+  @media print { .page { zoom: 1 !important; } }
+  @media screen and (max-width: 830px) { .page { margin: 8px auto; } }
 </style>
 </head>
 <body>
@@ -190,6 +191,17 @@ export function buildPayslipHtml(
     <div>Website: Mark-anthony.in</div>
   </div>
 </div>
+<script>
+(function () {
+  // Scale the page to the screen so phones see the whole slip, not a cropped part.
+  function fit() {
+    var z = Math.min(1, (window.innerWidth - 16) / 794);
+    document.querySelectorAll('.page').forEach(function (p) { p.style.zoom = z < 1 ? String(z) : ''; });
+  }
+  fit();
+  window.addEventListener('resize', fit);
+})();
+</script>
 </body>
 </html>`;
 }
@@ -272,7 +284,8 @@ export function buildOfficialLetterHtml(
   .footer .f1 { font-size: 12pt; font-weight: 700; letter-spacing: .4pt; }
   .footer .f2 { font-size: 11pt; letter-spacing: .15pt; }
   @media print { html, body { background: #fff; } .page { margin: 0; box-shadow: none; } }
-  @media screen and (max-width: 8.8in) { .page { zoom: .6; } }
+  @media print { .page { zoom: 1 !important; } }
+  @media screen and (max-width: 8.8in) { .page { margin: 8px auto; } }
 </style>
 </head>
 <body>
@@ -328,6 +341,17 @@ export function buildOfficialLetterHtml(
     <div class="f2">Website&nbsp; markanthony.in</div>
   </div>
 </div>
+<script>
+(function () {
+  // Scale the page to the screen so phones see the whole slip, not a cropped part.
+  function fit() {
+    var z = Math.min(1, (window.innerWidth - 16) / 816);
+    document.querySelectorAll('.page').forEach(function (p) { p.style.zoom = z < 1 ? String(z) : ''; });
+  }
+  fit();
+  window.addEventListener('resize', fit);
+})();
+</script>
 </body>
 </html>`;
 }

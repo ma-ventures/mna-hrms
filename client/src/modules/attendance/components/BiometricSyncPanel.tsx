@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Fingerprint, RefreshCw } from 'lucide-react';
+import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { notifyError, notifyInfo, notifySuccess } from '../../../services/toast';
 import { attendanceApi } from '../attendance.api';
 import type { BiometricAgentStatus, BiometricSyncSummary } from '../types';
@@ -29,6 +30,7 @@ function describe(s: BiometricSyncSummary): string {
 export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
   const [status, setStatus] = useState<BiometricAgentStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [confirmFull, setConfirmFull] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -47,7 +49,6 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
   }, [refresh]);
 
   const runSync = async (force: boolean) => {
-    if (force && !window.confirm('Re-upload all biometric attendance since the 1st of last month, even days that did not change?')) return;
     setSyncing(true);
     notifyInfo(force ? 'Full resync started on the Windows node…' : 'Fetching new punches from the biometric device…');
     try {
@@ -72,10 +73,11 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
   const busy = syncing || !!status?.syncInProgress;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    // `contents`: the pieces join the page's button grid, so they line up with its other buttons.
+    <div className="contents">
       <span
         title={status?.agent ? `${status.agent.hostname ?? status.agent.agentId} · seen ${timeLabel(status.agent.lastSeenAt)}` : 'The Windows node is not connected to HRMS'}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+        className={`col-span-2 order-first justify-self-start sm:order-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
           online
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
             : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
@@ -86,7 +88,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
       </span>
 
       {last && (
-        <span className="text-[11px] text-slate-500 dark:text-slate-400" title={describe(last)}>
+        <span className="col-span-2 order-first sm:order-none text-[11px] text-slate-500 dark:text-slate-400" title={describe(last)}>
           Last sync {timeLabel(last.finishedAt)}
           {last.ok ? (last.skippedNoChanges ? ' · no new punches' : ` · ${last.upserted ?? 0} updated`) : ' · failed'}
         </span>
@@ -97,7 +99,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         disabled={!online || busy}
         onClick={() => void runSync(false)}
         title={online ? 'Pull new punches from the biometric device now' : 'The Windows node is offline'}
-        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex h-9 items-center justify-center gap-1.5 px-2 sm:px-3.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {busy ? <RefreshCw size={14} className="animate-spin" /> : <Fingerprint size={14} />}
         {busy ? 'Syncing…' : 'Sync from Biometric'}
@@ -105,12 +107,25 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
       <button
         type="button"
         disabled={!online || busy}
-        onClick={() => void runSync(true)}
+        onClick={() => setConfirmFull(true)}
         title="Re-upload everything since the 1st of last month (use after adding a missing employee)"
-        className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        className="inline-flex h-9 items-center justify-center px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Full resync
       </button>
+
+      <ConfirmDialog
+        isOpen={confirmFull}
+        title="Full resync from the biometric device?"
+        message="This re-uploads all biometric attendance since the 1st of last month, including days that did not change. Use it after adding or linking a missing employee."
+        confirmLabel="Start full resync"
+        tone="primary"
+        onConfirm={() => {
+          setConfirmFull(false);
+          void runSync(true);
+        }}
+        onCancel={() => setConfirmFull(false)}
+      />
     </div>
   );
 }

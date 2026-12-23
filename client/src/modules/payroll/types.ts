@@ -79,8 +79,21 @@ export interface PayrollRunSummary {
   paidBy?: PayrollActor | null;
 }
 
-export interface PayrollRunDetail extends PayrollRunSummary {
+/** A run with every payslip, as the Excel export needs it. */
+export interface PayrollRunWithPayslips extends PayrollRunSummary {
   payslips: PayslipItem[];
+}
+
+/**
+ * A run with one page of payslips. The run's totals cover the whole run;
+ * `payslipsTotal` counts the payslips matching the search, for the pager.
+ */
+export interface PayrollRunDetail extends PayrollRunWithPayslips {
+  payslipsTotal: number;
+  page: number;
+  pageSize: number;
+  /** DRAFT only: payslips whose day counts no longer match current attendance. */
+  attendanceOutOfSync?: number;
 }
 
 export interface SendPayslipEmailsResponse {
@@ -103,6 +116,10 @@ export interface OfficialLetterItem {
   joiningDate?: string | null;
   relievingDate?: string | null;
   workLocation?: string | null;
+  reportingManager?: string | null;
+  noticePeriodProbation?: string | null;
+  noticePeriodConfirmed?: string | null;
+  salaryPayoutDate?: string | null;
   probationMonths?: number | null;
   ceoName: string;
   ceoTitle: string;

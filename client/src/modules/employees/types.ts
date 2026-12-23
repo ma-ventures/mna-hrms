@@ -68,6 +68,8 @@ export interface EmployeeRecord {
     employmentStatus: string;
     dateOfJoining?: string | null;
     isArchived: boolean;
+    /** Signed S3 link to the biometric device photo, when one is stored. */
+    biometricPhotoUrl?: string | null;
     teamId?: string | null;
     team?: TeamOption | null;
   };

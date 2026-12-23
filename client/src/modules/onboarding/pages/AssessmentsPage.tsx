@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { CountUp } from '../../../components/ui/CountUp';
 import {
   AlertCircle,
   ArrowRight,
@@ -55,43 +56,43 @@ export function AssessmentsPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E9DED2] bg-white p-4">
+        <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
             <CheckCircle2 className="h-3 w-3 text-[#4F7F61]" />
             Passed
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">{passed}</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]"><CountUp value={passed} /></p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">of {assessments.length} assessments</p>
         </div>
-        <div className="rounded-2xl border border-[#E9DED2] bg-white p-4">
+        <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
             <Clock3 className="h-3 w-3 text-[#B8893A]" />
             Ready now
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">{pending}</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]"><CountUp value={pending} /></p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">awaiting an attempt</p>
         </div>
-        <div className="rounded-2xl border border-[#E9DED2] bg-white p-4">
+        <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
             <RotateCcw className="h-3 w-3 text-[#9A7A45]" />
             Attempts
           </div>
-          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">{summary.totalAttempts}</p>
+          <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]"><CountUp value={summary.totalAttempts} /></p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">saved in your history</p>
         </div>
-        <div className="rounded-2xl border border-[#E9DED2] bg-white p-4">
+        <div className="rounded-lg border border-[#E9DED2] bg-white p-4">
           <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A09182]">
             <Trophy className="h-3 w-3 text-[#B8893A]" />
             Average score
           </div>
           <p className="mt-1.5 text-2xl font-extrabold text-[#3B2314]">
-            {summary.averageScore > 0 ? `${summary.averageScore}%` : '—'}
+            <CountUp value={summary.averageScore > 0 ? `${summary.averageScore}%` : '—'} />
           </p>
           <p className="mt-0.5 text-[10px] text-[#8A7A6C]">best scores across chapters</p>
         </div>
       </div>
 
-      <section className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
+      <section className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
         <div className="flex flex-col gap-2 border-b border-[#F0E7DC] pb-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-extrabold text-[#3B2314]">Assessment roadmap</h2>
@@ -117,7 +118,7 @@ export function AssessmentsPage() {
               >
                 <div className="flex min-w-0 items-start gap-3">
                   <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[10px] font-extrabold ${
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold ${
                       chapter.completed
                         ? 'bg-[#EEF6F0] text-[#356B4A]'
                         : locked
@@ -152,7 +153,7 @@ export function AssessmentsPage() {
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {locked ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D8] bg-[#F7F4F0] px-3 py-2 text-[10px] font-bold text-[#A09182]">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E0D8] bg-[#F7F4F0] px-3 py-2 text-[10px] font-bold text-[#A09182]">
                       <LockKeyhole className="h-3 w-3" />
                       Locked
                     </span>
@@ -202,7 +203,7 @@ export function AssessmentsPage() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
+      <section className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-extrabold text-[#3B2314]">Attempt history</h2>
@@ -234,7 +235,7 @@ export function AssessmentsPage() {
             />
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-2xl border border-[#EFE5D9]">
+          <div className="mt-4 overflow-x-auto rounded-lg border border-[#EFE5D9]">
             <table className="w-full min-w-[620px] border-collapse text-left text-[11px]">
               <thead className="bg-[#FBF5EA] text-[9px] uppercase tracking-[0.1em] text-[#8A6427]">
                 <tr>

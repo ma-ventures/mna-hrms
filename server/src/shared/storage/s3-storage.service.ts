@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 @Injectable()
 export class S3StorageService {
@@ -11,7 +12,9 @@ export class S3StorageService {
   private readonly endpoint = process.env.S3_ENDPOINT?.trim() || '';
   private readonly accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim() || '';
   private readonly secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim() || '';
-  private readonly publicUrl = process.env.S3_PUBLIC_URL?.trim() || '';
+  /** Top-level folder inside the bucket (shared bucket → keep HRMS under its own folder). */
+  private readonly keyBase = process.env.S3_KEY_PREFIX?.trim() || '';
+  private readonly publicUrl =process.env.S3_PUBLIC_URL?.trim() || '';
 
   isConfigured(): boolean {
     return Boolean(this.bucket && this.accessKeyId && this.secretAccessKey);
@@ -31,6 +34,44 @@ export class S3StorageService {
     return this.client;
   }
 
+  /** Full object key for a path inside HRMS's folder (S3_KEY_PREFIX). */
+  keyFor(path: string): string {
+    return [this.keyBase, path]
+      .map((part) => part.replace(/^\/+|\/+$/g, ''))
+      .filter(Boolean)
+      .join('/');
+  }
+
+  /** Every object under a folder (`path` is inside S3_KEY_PREFIX), following pagination. */
+  async listObjects(path: string): Promise<Array<{ key: string; lastModified: number }>> {
+    const prefix = `${this.keyFor(path)}/`;
+    const objects: Array<{ key: string; lastModified: number }> = [];
+    let token: string | undefined;
+    do {
+      const page = await this.getClient().send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }),
+      );
+      for (const item of page.Contents ?? []) {
+        if (item.Key) objects.push({ key: item.Key, lastModified: item.LastModified?.getTime() ?? 0 });
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return objects;
+  }
+
+  /** An object's user metadata (x-amz-meta-*), with lower-case names. */
+  async getMetadata(key: string): Promise<Record<string, string>> {
+    const head = await this.getClient().send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    return head.Metadata ?? {};
+  }
+
+  /** A temporary link to a private object (signed locally, no request to S3). */
+  presignGet(key: string, expiresInSeconds: number): Promise<string> {
+    return getSignedUrl(this.getClient(), new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+      expiresIn: expiresInSeconds,
+    });
+  }
+
   async uploadDataUrl(keyPrefix: string, dataUrl: string): Promise<string> {
     const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(dataUrl.trim());
     if (!match) {
@@ -40,7 +81,13 @@ export class S3StorageService {
     const contentType = match[1];
     const ext = contentType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
     const buffer = Buffer.from(match[2], 'base64');
-    const key = `${keyPrefix.replace(/\/+$/, '')}-${Date.now()}.${ext}`;
+    // Layout: <S3_KEY_PREFIX>/<folder>/<timestamp>.<ext>, e.g.
+    // hrms/employees/photos/EMP001/1796878711031.jpg
+    const folder = [this.keyBase, keyPrefix]
+      .map((part) => part.replace(/^\/+|\/+$/g, ''))
+      .filter(Boolean)
+      .join('/');
+    const key = `${folder}/${Date.now()}.${ext}`;
 
     await this.getClient().send(
       new PutObjectCommand({

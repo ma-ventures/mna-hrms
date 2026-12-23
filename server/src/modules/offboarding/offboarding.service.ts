@@ -15,6 +15,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import { isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import {
   ApproveOffboardingDto,
   CreateOffboardingDto,
@@ -22,6 +23,7 @@ import {
   NocClearanceStatus,
   TerminateEmployeeDto,
   UpdateNocDto,
+  type QueryOffboardingDto,
 } from './dto/offboarding.dto.js';
 
 const NOTICE_DAYS = 30;
@@ -64,6 +66,13 @@ export class OffboardingService {
 
   private isHrOrAdmin(role?: string) {
     return role === 'SUPER_ADMIN' || role === 'HR_ADMIN' || role === 'HR_COORDINATOR';
+  }
+
+  /** Only a Super Admin may offboard a Super Admin or HR Admin. */
+  private assertCanOffboardTarget(currentUser: AuthenticatedUser, targetRole?: string | null) {
+    if (currentUser.role !== 'SUPER_ADMIN' && isPrivilegedRole(targetRole)) {
+      throw new ForbiddenException('Only a Super Admin can offboard a Super Admin or HR Admin.');
+    }
   }
 
   private addDays(date: Date, days: number): Date {
@@ -141,7 +150,7 @@ export class OffboardingService {
     return assignedAssets;
   }
 
-  async listOffboardings(currentUser: AuthenticatedUser, status?: OffboardingStatus) {
+  async listOffboardings(currentUser: AuthenticatedUser, query: QueryOffboardingDto = {}) {
     const isHr = this.isHrOrAdmin(currentUser.role);
     const where: any = {};
 
@@ -164,16 +173,55 @@ export class OffboardingService {
       }
     }
 
-    if (status) {
-      where.status = status;
+    // `view` only ever narrows the role's scope; the AND keeps it from widening it.
+    if (query.view === 'mine') where.AND = [{ userId: currentUser.id }];
+    if (query.view === 'others') where.AND = [{ userId: { not: currentUser.id } }];
+    const inView = { ...where };
+
+    if (query.status) {
+      where.status = query.status;
     }
 
-    const rows = await this.prisma.offboardingRequest.findMany({
-      where,
-      include: OFFBOARDING_INCLUDE,
-      orderBy: { createdAt: 'desc' },
-    });
+    // id breaks ties so no request shows on two pages or none.
+    const orderBy = [{ createdAt: 'desc' as const }, { id: 'asc' as const }];
 
+    if (query.page === undefined && query.limit === undefined) {
+      const rows = await this.prisma.offboardingRequest.findMany({
+        where,
+        include: OFFBOARDING_INCLUDE,
+        orderBy,
+      });
+      return this.withAssignedAssets(rows);
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const [rows, total, pending, inNotice, completed] = await Promise.all([
+      this.prisma.offboardingRequest.findMany({
+        where,
+        include: OFFBOARDING_INCLUDE,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.offboardingRequest.count({ where }),
+      // The number cards count everyone in view, whatever status the list is filtered to.
+      this.prisma.offboardingRequest.count({ where: { ...inView, status: OffboardingStatus.PENDING_APPROVAL } }),
+      this.prisma.offboardingRequest.count({ where: { ...inView, status: OffboardingStatus.IN_NOTICE } }),
+      this.prisma.offboardingRequest.count({ where: { ...inView, status: OffboardingStatus.COMPLETED } }),
+    ]);
+    return {
+      data: await this.withAssignedAssets(rows),
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      summary: { pending, inNotice, completed },
+    };
+  }
+
+  /** Adds each person's still-assigned company assets (for the clearance checklist). */
+  private async withAssignedAssets<T extends { userId: string }>(rows: T[]) {
     if (rows.length === 0) return [];
 
     const userIds = Array.from(new Set(rows.map((r) => r.userId)));
@@ -234,6 +282,9 @@ export class OffboardingService {
     }
     if (targetEmployee.user.role === Role.SUPER_ADMIN) {
       throw new BadRequestException('Offboarding does not apply to SuperAdmin.');
+    }
+    if (targetEmployee.userId !== currentUser.id) {
+      this.assertCanOffboardTarget(currentUser, targetEmployee.user.role);
     }
 
     const existingActive = await this.prisma.offboardingRequest.findFirst({
@@ -320,12 +371,25 @@ Head of Human Resource /Finance
 Mark Anthony Ventures`,
     );
 
+    // This is a resignation, not a termination: tell the employee what happens next.
     await this.notificationsService.notifyUser(created.userId, {
-      title: 'Employment Terminated',
-      message: `Your employment has been terminated effective ${this.formatDateDDMMYYYY(created.lastWorkingDay)}.`,
-      type: 'OFFBOARDING_TERMINATED',
+      title: isHr ? 'Notice Period Started' : 'Resignation Submitted',
+      message: isHr
+        ? `Your offboarding has started. Your 30-day notice period ends on ${this.formatDateDDMMYYYY(created.lastWorkingDay)}.`
+        : 'Your resignation has been sent to HR. You will be notified when HR accepts it and your notice period starts.',
+      type: isHr ? 'OFFBOARDING_STARTED' : 'OFFBOARDING_SUBMITTED',
       link: '/offboarding',
     });
+
+    // An employee's own resignation must reach HR so they can accept it.
+    if (!isHr) {
+      await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], {
+        title: 'New Resignation Request',
+        message: `${created.user.name} (${created.user.employeeId}) has submitted a resignation. Accept it to start the notice period.`,
+        type: 'OFFBOARDING_RESIGNATION',
+        link: '/offboarding?status=PENDING_APPROVAL',
+      });
+    }
 
     return created;
   }
@@ -355,6 +419,7 @@ Mark Anthony Ventures`,
     if (targetEmployee.userId === currentUser.id) {
       throw new BadRequestException('You cannot terminate your own account.');
     }
+    this.assertCanOffboardTarget(currentUser, targetEmployee.user.role);
 
     const effectiveDate = dto.effectiveDate ? new Date(dto.effectiveDate) : new Date();
     const now = new Date();
@@ -492,6 +557,7 @@ Mark Anthony Ventures`;
     if (!existing) {
       throw new NotFoundException('Offboarding request not found.');
     }
+    this.assertCanOffboardTarget(currentUser, existing.user.role);
     if (
       existing.status === OffboardingStatus.COMPLETED ||
       existing.status === OffboardingStatus.WITHDRAWN
@@ -581,6 +647,21 @@ Mark Anthony Ventures`,
     });
     if (!existing) {
       throw new NotFoundException('Offboarding request not found.');
+    }
+    if (currentUser.role === 'TEAM_LEADER') {
+      // Team leads may only verify returned assets, for their own team members, never for themselves.
+      if (dto.checkpoint !== NocCheckpointType.ASSETS || existing.userId === currentUser.id) {
+        throw new ForbiddenException('Team Leads can only clear asset returns for their team members.');
+      }
+      const [actor, target] = await Promise.all([
+        this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { teamId: true } }),
+        this.prisma.user.findUnique({ where: { id: existing.userId }, select: { teamId: true } }),
+      ]);
+      if (!actor?.teamId || actor.teamId !== target?.teamId) {
+        throw new ForbiddenException('Team Leads can only clear asset returns for their team members.');
+      }
+    } else {
+      this.assertCanOffboardTarget(currentUser, existing.user.role);
     }
     if (
       existing.status !== OffboardingStatus.IN_NOTICE &&
@@ -676,6 +757,7 @@ Mark Anthony Ventures`,
     if (!existing) {
       throw new NotFoundException('Offboarding request not found.');
     }
+    this.assertCanOffboardTarget(currentUser, existing.user.role);
     if (existing.status !== OffboardingStatus.IN_NOTICE) {
       throw new BadRequestException('Only active notice-period requests can be completed.');
     }
@@ -744,10 +826,10 @@ Mark Anthony Ventures`,
     );
 
     await this.notificationsService.notifyUser(updated.userId, {
-      title: 'Notice Period / Last Working Day Updated',
-      message: `Your resignation notice has been updated. Last Working Day: ${this.formatDateDDMMYYYY(updated.lastWorkingDay)}.`,
-      type: 'OFFBOARDING_APPROVED',
-      link: '/offboarding',
+      title: 'Offboarding Completed — 7-Day Letter Access',
+      message: `Your offboarding is complete. You have 7 days to download your official letters from the Official Letters tab.`,
+      type: 'OFFBOARDING_COMPLETED',
+      link: '/official-letters',
     });
 
     return updated;
@@ -805,11 +887,14 @@ Mark Anthony Ventures`,
       },
     });
 
+    const withdrawnByOther = updated.userId !== currentUser.id;
     await this.notificationsService.notifyUser(updated.userId, {
-      title: 'Offboarding Completed — 7-Day Letter Access',
-      message: `Your offboarding is complete. You have 7 days to download your official letters from the Official Letters tab.`,
-      type: 'OFFBOARDING_COMPLETED',
-      link: '/official-letters',
+      title: 'Resignation Withdrawn',
+      message: withdrawnByOther
+        ? `Your resignation request has been withdrawn by HR (${currentUser.name}). You remain an active employee.`
+        : 'You have withdrawn your resignation request. You remain an active employee.',
+      type: 'OFFBOARDING_WITHDRAWN',
+      link: '/offboarding',
     });
 
     return updated;

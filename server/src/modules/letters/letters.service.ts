@@ -23,6 +23,44 @@ export class LettersService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  /**
+   * Highest numeric sequence already used under the prefix (e.g. 19 for
+   * MAV/HR/OL/2026/0019). References whose tail is not a plain number, such as
+   * seeded MAV/HR/OL/2026/DEMO-MNA0471, are ignored: sorting the text would put
+   * them last and restart the sequence at 0001.
+   */
+  private async lastRefSequence(refPrefix: string): Promise<number> {
+    const rows = await this.prisma.officialLetter.findMany({
+      where: { refNumber: { startsWith: refPrefix } },
+      select: { refNumber: true },
+    });
+    return rows.reduce((max, { refNumber }) => {
+      const tail = refNumber.slice(refPrefix.length);
+      return /^\d+$/.test(tail) ? Math.max(max, Number(tail)) : max;
+    }, 0);
+  }
+
+  /**
+   * Runs create with the next free reference number. If another letter took
+   * that number in the meantime (unique constraint), tries the following one.
+   */
+  private async withNextRefNumber<T>(
+    refPrefix: string,
+    create: (refNumber: string) => Promise<T>,
+  ): Promise<T> {
+    let seq = (await this.lastRefSequence(refPrefix)) + 1;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await create(`${refPrefix}${String(seq).padStart(4, '0')}`);
+      } catch (error) {
+        const refTaken =
+          error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+        if (!refTaken || attempt >= 5) throw error;
+        seq += 1;
+      }
+    }
+  }
+
   async createLetter(dto: CreateLetterDto, actorUserId?: string, meta?: RequestMeta) {
     const letterType = dto.letterType || LetterType.OFFER_LETTER;
     const year = new Date().getFullYear();
@@ -37,15 +75,6 @@ export class LettersService {
         ? 'RL'
         : 'IL';
     const refPrefix = `MAV/HR/${prefix}/${year}/`;
-    const latest = await this.prisma.officialLetter.findFirst({
-      where: { refNumber: { startsWith: refPrefix } },
-      orderBy: { refNumber: 'desc' },
-      select: { refNumber: true },
-    });
-    const lastSeq = latest?.refNumber
-      ? Number(latest.refNumber.slice(refPrefix.length)) || 0
-      : 0;
-    const refNumber = `${refPrefix}${String(lastSeq + 1).padStart(4, '0')}`;
 
     // Compute annual/monthly gross salary reciprocity
     let annualGross = dto.annualGrossCtc;
@@ -76,52 +105,88 @@ export class LettersService {
       }
     }
 
-    const letter = await this.prisma.officialLetter.create({
-      data: {
-        refNumber,
-        letterType,
-        status: LetterStatus.ISSUED,
-        recipientName: dto.recipientName.trim(),
-        recipientEmail: dto.recipientEmail.trim().toLowerCase(),
-        recipientPhone: dto.recipientPhone?.trim(),
-        designation: dto.designation.trim(),
-        department: dto.department.trim(),
-        annualGrossCtc: annualGross,
-        monthlyGross: monthlyGross,
-        joiningDate,
-        relievingDate,
-        employeeCode: dto.employeeCode?.trim(),
-        recipientGender: dto.recipientGender?.trim(),
-        workLocation: dto.workLocation || 'Bangalore, Karnataka',
-        reportingManager: dto.reportingManager?.trim() || null,
-        probationMonths: dto.probationMonths ?? 3,
-        noticePeriodProbation: dto.noticePeriodProbation?.trim() || '15 days',
-        noticePeriodConfirmed: dto.noticePeriodConfirmed?.trim() || '30 days',
-        salaryPayoutDate: dto.salaryPayoutDate?.trim() || '7th of every month',
-        validUntil,
-        ceoName: dto.ceoName || 'Mark Anthony Fegradoe',
-        ceoTitle: dto.ceoTitle || 'Founder & Chief Executive Officer',
-        headOfHrName: dto.headOfHrName || 'Shilpa Kumari P',
-        headOfHrTitle: dto.headOfHrTitle || 'Head of Finance and Human Resources',
-        customNotes: dto.customNotes,
-        candidateId: dto.candidateId,
-        employeeId: resolvedEmployeeId,
-        createdById: actorUserId,
-      },
-      include: {
-        candidate: {
-          select: {
-            id: true,
-            fullName: true,
-            appliedRole: true,
-            department: true,
+    // Everything but the number and type, shared with the Relieving Letter issued alongside.
+    const letterData = {
+      status: LetterStatus.ISSUED,
+      recipientName: dto.recipientName.trim(),
+      recipientEmail: dto.recipientEmail.trim().toLowerCase(),
+      recipientPhone: dto.recipientPhone?.trim(),
+      designation: dto.designation.trim(),
+      department: dto.department.trim(),
+      annualGrossCtc: annualGross,
+      monthlyGross: monthlyGross,
+      joiningDate,
+      relievingDate,
+      employeeCode: dto.employeeCode?.trim(),
+      recipientGender: dto.recipientGender?.trim(),
+      workLocation: dto.workLocation || 'Bangalore, Karnataka',
+      reportingManager: dto.reportingManager?.trim() || null,
+      probationMonths: dto.probationMonths ?? 3,
+      noticePeriodProbation: dto.noticePeriodProbation?.trim() || '15 days',
+      noticePeriodConfirmed: dto.noticePeriodConfirmed?.trim() || '30 days',
+      salaryPayoutDate: dto.salaryPayoutDate?.trim() || '7th of every month',
+      validUntil,
+      ceoName: dto.ceoName || 'Mark Anthony Fegradoe',
+      ceoTitle: dto.ceoTitle || 'Founder & Chief Executive Officer',
+      headOfHrName: dto.headOfHrName || 'Shilpa Kumari P',
+      headOfHrTitle: dto.headOfHrTitle || 'Head of Finance and Human Resources',
+      customNotes: dto.customNotes,
+      candidateId: dto.candidateId,
+      employeeId: resolvedEmployeeId,
+      createdById: actorUserId,
+    };
+
+    const letter = await this.withNextRefNumber(refPrefix, (refNumber) =>
+      this.prisma.officialLetter.create({
+        data: { ...letterData, refNumber, letterType },
+        include: {
+          candidate: {
+            select: {
+              id: true,
+              fullName: true,
+              appliedRole: true,
+              department: true,
+            },
           },
         },
-      },
-    });
+      }),
+    );
+
+    // An employee's Experience Letter goes out with a Relieving Letter: a separate
+    // document, so it gets its own record and its own RL reference number. Both are
+    // emailed together (sendLetterEmail). Interns get a Completion Certificate only.
+    const relievingLetter =
+      letterType === LetterType.EXPERIENCE_LETTER && !this.isInternLetter(letterData)
+        ? await this.withNextRefNumber(`MAV/HR/RL/${year}/`, (refNumber) =>
+            this.prisma.officialLetter.create({
+              data: { ...letterData, refNumber, letterType: LetterType.RELIEVING_LETTER },
+            }),
+          )
+        : null;
 
     // Form System Audit Log (Strictly Append-Only)
     const actor = actorUserId || (await this.resolveFallbackActorId());
+    const recipientUserId = actor ? await this.findRecipientUserId(letter) : undefined;
+    if (actor && relievingLetter) {
+      await this.auditService.log({
+        actorUserId: actor,
+        targetUserId: recipientUserId,
+        actionType: 'RELIEVING_LETTER_GENERATED',
+        ipAddress: meta?.ipAddress,
+        userAgent: meta?.userAgent,
+        newValuePayload: {
+          letterId: relievingLetter.id,
+          refNumber: relievingLetter.refNumber,
+          letterType: relievingLetter.letterType,
+          recipientName: relievingLetter.recipientName,
+          recipientEmail: relievingLetter.recipientEmail,
+          relievingDate: relievingLetter.relievingDate,
+          employeeCode: relievingLetter.employeeCode,
+          employeeId: relievingLetter.employeeId,
+          issuedWithExperienceLetter: letter.refNumber,
+        },
+      });
+    }
     if (actor) {
       const actionType =
         letterType === LetterType.OFFER_LETTER
@@ -134,6 +199,7 @@ export class LettersService {
 
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: recipientUserId,
         actionType,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -161,7 +227,57 @@ export class LettersService {
       });
     }
 
-    return letter;
+    return {
+      ...letter,
+      pairedRelievingLetter: relievingLetter
+        ? { id: relievingLetter.id, refNumber: relievingLetter.refNumber }
+        : null,
+    };
+  }
+
+  /** Interns get a Completion Certificate instead of Experience + Relieving (same rule as the letter layout). */
+  /** The recipient's user account, so audit entries can name the affected person. */
+  private async findRecipientUserId(letter: {
+    employeeId?: string | null;
+    employeeCode?: string | null;
+    recipientEmail: string;
+  }): Promise<string | undefined> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(letter.employeeId ? [{ employee: { id: letter.employeeId } }] : []),
+          ...(letter.employeeCode ? [{ employeeId: letter.employeeCode }] : []),
+          { email: letter.recipientEmail.toLowerCase() },
+        ],
+      },
+      select: { id: true },
+    });
+    return user?.id;
+  }
+
+  private isInternLetter(l: { probationMonths?: number | null; designation?: string | null }): boolean {
+    return l.probationMonths === 0 || (l.designation || '').toLowerCase().includes('intern');
+  }
+
+  /**
+   * The Relieving Letter issued together with an Experience Letter (createLetter makes
+   * both in one request, the Relieving one right after). Letters from before they were
+   * separate records have none.
+   */
+  private async findPairedRelieving(letter: {
+    letterType: LetterType;
+    recipientEmail: string;
+    createdAt: Date;
+  }) {
+    if (letter.letterType !== LetterType.EXPERIENCE_LETTER) return null;
+    return this.prisma.officialLetter.findFirst({
+      where: {
+        letterType: LetterType.RELIEVING_LETTER,
+        recipientEmail: letter.recipientEmail.toLowerCase(),
+        createdAt: { gte: letter.createdAt, lte: new Date(letter.createdAt.getTime() + 2 * 60 * 1000) },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   async getLetters(filter?: LetterFilterDto, actor?: { role?: string; employeeId?: string | null }) {
@@ -179,15 +295,34 @@ export class LettersService {
       where.status = filter.status;
     }
 
+    // Each extra condition goes in AND, so it can't widen the role scope above.
+    const and: Prisma.OfficialLetterWhereInput[] = [];
+
     if (filter?.search) {
       const q = filter.search.trim();
-      where.OR = [
-        { recipientName: { contains: q } },
-        { recipientEmail: { contains: q } },
-        { refNumber: { contains: q } },
-        { designation: { contains: q } },
-      ];
+      and.push({
+        OR: [
+          { recipientName: { contains: q } },
+          { recipientEmail: { contains: q } },
+          { refNumber: { contains: q } },
+          { designation: { contains: q } },
+        ],
+      });
     }
+
+    // Duplicate check when issuing a letter: same email, or same employee under any email.
+    const matchEmail = filter?.matchEmail?.trim().toLowerCase();
+    const matchEmployeeId = filter?.matchEmployeeId?.trim();
+    if (matchEmail || matchEmployeeId) {
+      and.push({
+        OR: [
+          ...(matchEmail ? [{ recipientEmail: matchEmail }] : []),
+          ...(matchEmployeeId ? [{ employeeId: matchEmployeeId }] : []),
+        ],
+      });
+    }
+
+    if (and.length) where.AND = and;
 
     const include = {
       candidate: {
@@ -220,7 +355,7 @@ export class LettersService {
         this.prisma.officialLetter.count({ where }),
       ]);
       return {
-        data,
+        data: await this.withEmployeeCreated(data),
         total,
         page,
         limit,
@@ -234,6 +369,17 @@ export class LettersService {
       include,
     });
 
+    return this.withEmployeeCreated(letters);
+  }
+
+  /**
+   * Adds isEmployeeCreated: the letter is linked to an employee, or its
+   * recipient's email already belongs to an active employee. The Letters page
+   * uses it to show Onboarded instead of Add to Employee, in the paged list too.
+   */
+  private async withEmployeeCreated<L extends { employeeId: string | null; recipientEmail: string }>(
+    letters: L[],
+  ): Promise<(L & { isEmployeeCreated: boolean })[]> {
     const emails = Array.from(
       new Set(letters.map((l) => l.recipientEmail.toLowerCase()).filter(Boolean)),
     );
@@ -258,7 +404,8 @@ export class LettersService {
       where: { id },
       include: {
         candidate: true,
-        employee: true,
+        // Only identifying fields: the full row holds salary, bank, PAN and Aadhaar.
+        employee: { select: { id: true, userId: true, jobTitle: true } },
         createdBy: {
           select: {
             id: true,
@@ -289,9 +436,15 @@ export class LettersService {
       isEmployeeCreated = Boolean(existingUser && !existingUser.isArchived && existingUser.employee);
     }
 
+    const paired = await this.findPairedRelieving(letter);
+
     return {
       ...letter,
       isEmployeeCreated,
+      // The Relieving Letter emailed with this Experience Letter (its own record and ref).
+      pairedRelievingLetter: paired
+        ? { id: paired.id, refNumber: paired.refNumber, status: paired.status }
+        : null,
     };
   }
 
@@ -307,6 +460,7 @@ export class LettersService {
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: await this.findRecipientUserId(letter),
         actionType: `OFFICIAL_LETTER_${action}`,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -326,7 +480,15 @@ export class LettersService {
   async revokeLetter(id: string, actorUserId?: string, meta?: RequestMeta) {
     const letter = await this.getLetterById(id);
 
-    if (letter.candidateResponse === 'ACCEPTED' || letter.isEmployeeCreated || letter.employeeId) {
+    // Only an offer is locked once accepted or onboarded. Experience letters are
+    // always issued to an employee, so HR can revoke one at any time (e.g. a mistake).
+    const isLeavingLetter =
+      letter.letterType === LetterType.EXPERIENCE_LETTER ||
+      letter.letterType === LetterType.RELIEVING_LETTER;
+    if (
+      !isLeavingLetter &&
+      (letter.candidateResponse === 'ACCEPTED' || letter.isEmployeeCreated || letter.employeeId)
+    ) {
       throw new BadRequestException(
         'Cannot revoke a letter that has already been accepted or onboarded.',
       );
@@ -336,11 +498,19 @@ export class LettersService {
       where: { id },
       data: { status: LetterStatus.REVOKED },
     });
+    // The Relieving Letter issued with an Experience Letter goes with it.
+    if (letter.pairedRelievingLetter && letter.pairedRelievingLetter.status !== LetterStatus.REVOKED) {
+      await this.prisma.officialLetter.update({
+        where: { id: letter.pairedRelievingLetter.id },
+        data: { status: LetterStatus.REVOKED },
+      });
+    }
 
     const actor = actorUserId || (await this.resolveFallbackActorId());
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: await this.findRecipientUserId(letter),
         actionType: 'OFFER_LETTER_REVOKED',
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
@@ -380,8 +550,10 @@ export class LettersService {
     const recipient = dto?.recipientEmail?.trim() || letter.recipientEmail;
     const isExperience = letter.letterType === LetterType.EXPERIENCE_LETTER;
     const isRelieving = letter.letterType === LetterType.RELIEVING_LETTER;
+    const paired = letter.pairedRelievingLetter;
+    const refLabel = paired ? `${letter.refNumber} & ${paired.refNumber}` : letter.refNumber;
     const defaultSubject = isExperience
-      ? `Experience & Relieving Letters — ${letter.recipientName} (Ref: ${letter.refNumber})`
+      ? `Experience & Relieving Letters — ${letter.recipientName} (Ref: ${refLabel})`
       : isRelieving
         ? `Relieving Letter — ${letter.recipientName} (Ref: ${letter.refNumber})`
         : `Formal Offer of Employment: ${letter.designation} — Mark Anthony Ventures (Ref: ${letter.refNumber})`;
@@ -459,6 +631,13 @@ export class LettersService {
         candidateResponse: 'PENDING',
       },
     });
+    // The paired Relieving Letter goes out in this same email.
+    if (paired && paired.status !== LetterStatus.REVOKED) {
+      await this.prisma.officialLetter.update({
+        where: { id: paired.id },
+        data: { emailSentAt: now, emailSentTo: recipient, candidateResponse: 'PENDING' },
+      });
+    }
 
     // Automatically clear Experience & Relieving Letter NOC checkpoint on matching Offboarding
     if (letter.letterType === LetterType.EXPERIENCE_LETTER) {
@@ -475,13 +654,20 @@ export class LettersService {
       });
 
       if (offboarding) {
+        // Credit the HR person who emailed the letter (else whoever issued it).
+        const issuerId = actorUserId || letter.createdById;
+        const issuer = issuerId
+          ? await this.prisma.user.findUnique({ where: { id: issuerId }, select: { name: true } })
+          : null;
         await this.prisma.offboardingRequest.update({
           where: { id: offboarding.id },
           data: {
             hrNocStatus: 'CLEARED',
-            hrClearedBy: 'System (Experience Letter Emailed)',
+            hrClearedBy: issuer?.name || 'HR',
             hrClearedAt: now,
-            hrRemarks: `Experience Letter ${letter.refNumber} issued & emailed`,
+            hrRemarks: paired
+              ? `Experience Letter ${letter.refNumber} & Relieving Letter ${paired.refNumber} issued & emailed`
+              : `Experience Letter ${letter.refNumber} issued & emailed`,
           },
         });
 
@@ -506,16 +692,20 @@ export class LettersService {
     }
 
     const nowIso = now.toISOString();
+    const recipientUserId = await this.findRecipientUserId(letter);
     const actor = actorUserId || (await this.resolveFallbackActorId());
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
-        actionType: 'OFFER_LETTER_EMAILED',
+        targetUserId: recipientUserId,
+        // OFFER_LETTER_EMAILED, EXPERIENCE_LETTER_EMAILED, RELIEVING_LETTER_EMAILED, ...
+        actionType: `${letter.letterType}_EMAILED`,
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,
         newValuePayload: {
           letterId: letter.id,
           refNumber: letter.refNumber,
+          ...(paired ? { pairedRelievingLetterId: paired.id, pairedRelievingRefNumber: paired.refNumber } : {}),
           recipientName: letter.recipientName,
           recipientEmail: recipient,
           subject,
@@ -528,19 +718,12 @@ export class LettersService {
       });
     }
 
-    const targetUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [
-          ...(letter.employeeCode ? [{ employeeId: letter.employeeCode }] : []),
-          { email: letter.recipientEmail.toLowerCase() },
-        ],
-      },
-      select: { id: true },
-    });
-    if (targetUser) {
-      await this.notificationsService.notifyUser(targetUser.id, {
-        title: `Official Letter Issued (${letter.refNumber})`,
-        message: `Your ${letter.letterType === LetterType.EXPERIENCE_LETTER ? 'Experience & Relieving Certificate' : 'Official Letter'} (${letter.refNumber}) has been emailed and is available in Official Letters.`,
+    if (recipientUserId) {
+      await this.notificationsService.notifyUser(recipientUserId, {
+        title: paired ? 'Official Letters Issued' : `Official Letter Issued (${letter.refNumber})`,
+        message: paired
+          ? `Your Experience Letter (${letter.refNumber}) and Relieving Letter (${paired.refNumber}) have been emailed and are available in Official Letters.`
+          : `Your ${isExperience ? 'Experience & Relieving Certificate' : 'Official Letter'} (${letter.refNumber}) has been emailed and is available in Official Letters.`,
         type: 'OFFICIAL_LETTER_ISSUED',
         link: '/official-letters',
       });
@@ -594,6 +777,7 @@ export class LettersService {
     if (actor) {
       await this.auditService.log({
         actorUserId: actor,
+        targetUserId: await this.findRecipientUserId(letter),
         actionType: response === 'ACCEPTED' ? 'OFFER_LETTER_ACCEPTED' : 'OFFER_LETTER_REJECTED',
         ipAddress: meta?.ipAddress,
         userAgent: meta?.userAgent,

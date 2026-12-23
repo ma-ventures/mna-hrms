@@ -18,6 +18,8 @@ interface SelectDropdownProps {
   searchPlaceholder?: string;
   disabled?: boolean;
   className?: string;
+  /** Red outline, e.g. a required field left empty. */
+  invalid?: boolean;
 }
 
 export function SelectDropdown({
@@ -29,6 +31,7 @@ export function SelectDropdown({
   searchPlaceholder = 'Search...',
   disabled = false,
   className = '',
+  invalid = false,
 }: SelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -97,7 +100,7 @@ export function SelectDropdown({
           if (!open) updatePosition();
           setOpen((o) => !o);
         }}
-        className="w-full flex items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-xs text-slate-800 shadow-2xs transition hover:border-slate-400 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className={`w-full flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-left text-xs text-slate-800 shadow-2xs transition hover:border-slate-400 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-900 dark:text-slate-100 ${invalid ? 'border-rose-500 ring-1 ring-rose-500/40' : 'border-slate-300 dark:border-slate-700'}`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
           {selected ? (
@@ -123,7 +126,7 @@ export function SelectDropdown({
           <div
             ref={menuRef}
             style={{ top: coords.top, left: coords.left, width: coords.width }}
-            className="fixed z-[9999] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
+            className="fixed z-[9999] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900"
           >
             {searchable && (
               <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">

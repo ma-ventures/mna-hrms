@@ -37,6 +37,8 @@ export interface OfficialLetter {
   candidateId?: string;
   employeeId?: string;
   isEmployeeCreated?: boolean;
+  /** On an Experience Letter: the Relieving Letter issued with it (own record and ref). */
+  pairedRelievingLetter?: { id: string; refNumber: string; status: LetterStatus } | null;
   emailSentAt?: string;
   emailSentTo?: string;
   candidateResponse?: 'PENDING' | 'ACCEPTED' | 'REJECTED' | string;
@@ -89,6 +91,9 @@ export interface LetterFilter {
   letterType?: LetterType;
   status?: LetterStatus;
   search?: string;
+  /** Duplicate check: letters to exactly this email OR for matchEmployeeId. */
+  matchEmail?: string;
+  matchEmployeeId?: string;
   [key: string]: string | number | boolean | undefined;
 }
 

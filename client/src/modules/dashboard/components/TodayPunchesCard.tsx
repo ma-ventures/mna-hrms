@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Fingerprint, LogIn, LogOut } from 'lucide-react';
+import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
+import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
 
 const REFRESH_MS = 5 * 60_000; // the node syncs every 15 min, so this is plenty
 const TZ = 'Asia/Kolkata';
@@ -21,9 +23,32 @@ function timeLabel(iso?: string | null): string {
 
 function hoursLabel(hours?: number): string {
   if (!hours || hours <= 0) return '';
-  const h = Math.floor(hours);
-  const m = Math.round((hours - h) * 60);
+  const totalMinutes = Math.round(hours * 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
   return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+/**
+ * Total time in office today. With a punch-out: first punch-in to last
+ * punch-out (what payroll uses). Only a punch-in so far: time since then,
+ * ticking, marked "so far".
+ */
+function useTotalToday(rec: AttendanceMasterRecord | undefined) {
+  const [now, setNow] = useState(() => Date.now());
+  const running = Boolean(rec?.firstPunchIn && !rec.lastPunchOut);
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, [running]);
+  if (!rec?.firstPunchIn) return null;
+  if (rec.lastPunchOut) {
+    const fromSpan = (new Date(rec.lastPunchOut).getTime() - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
+    return { label: hoursLabel(rec.totalWorkHours || fromSpan) || '0h 00m', running: false };
+  }
+  const since = (now - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
+  return { label: hoursLabel(since) || '0h 00m', running: true };
 }
 
 /** Latest punch of a record, for "most recent first" ordering. */
@@ -43,28 +68,33 @@ function latestPunch(r: AttendanceMasterRecord): number {
 export function TodayPunchesCard({
   personal,
   userId,
+  excludeSelf = false,
   showSyncStatus,
 }: {
   personal: boolean;
   userId: string;
+  /** Team view: leave the viewer's own punches out of the list. */
+  excludeSelf?: boolean;
   showSyncStatus: boolean;
 }) {
   const navigate = useNavigate();
   const [rows, setRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [sync, setSync] = useState<BiometricAgentStatus | null>(null);
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
 
   const load = useCallback(async () => {
     const today = istToday();
     try {
       const data = await attendanceApi.getMaster({ startDate: today, endDate: today, ...(personal ? { mine: true } : {}) });
-      setRows((data || []).filter((r) => r.firstPunchIn));
+      setRows((data || []).filter((r) => r.firstPunchIn && !(excludeSelf && r.userId === userId)));
     } catch {
       setRows([]);
     }
     if (showSyncStatus) {
       attendanceApi.getBiometricStatus().then(setSync).catch(() => setSync(null));
     }
-  }, [personal, showSyncStatus]);
+  }, [personal, showSyncStatus, excludeSelf, userId]);
 
   useEffect(() => {
     void load();
@@ -78,9 +108,11 @@ export function TodayPunchesCard({
   // The API scopes by the real role (an HR user in Employee View gets
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
+  const total = useTotalToday(mine);
+  const myPhotos = useMyPhotos();
 
   return (
-    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+    <div className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
           <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
@@ -99,25 +131,56 @@ export function TodayPunchesCard({
         <p className="text-xs text-slate-500 py-4 text-center">Loading…</p>
       ) : personal ? (
         mine ? (
+          <div className="flex flex-col gap-2.5">
+          <div className="punch-row-enter flex items-center gap-1">
+            <BiometricAvatar
+              name={mine.user?.name}
+              idPhotoUrl={myPhotos.idPhotoUrl}
+              photoUrl={myPhotos.biometricPhotoUrl ?? biometricPhotoFor(mine.user)}
+              tone={punchTone(mine)}
+            />
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{mine.user?.name}</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">{mine.user?.employeeId}</div>
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
+            <div className="punch-row-enter p-3 rounded-lg bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
               <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold inline-flex items-center gap-1">
                 <LogIn className="w-3 h-3" /> Punch In
               </div>
               <div className="text-lg font-bold text-emerald-900 dark:text-emerald-100">{timeLabel(mine.firstPunchIn)}</div>
-              {mine.isLate && <div className="text-[10px] font-bold text-rose-600 mt-0.5">Late</div>}
+              <div className="flex items-center gap-2 mt-0.5">
+                <PunchMethodBadge method={mine.punchInMethod} variant="label" className="text-emerald-700 dark:text-emerald-300" />
+                {mine.isLate && <span className="text-[10px] font-bold text-rose-600">Late</span>}
+              </div>
             </div>
-            <div className="p-3 rounded-xl bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
+            <div style={{ animationDelay: '80ms' }} className="punch-row-enter p-3 rounded-lg bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
               <div className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">
                 <LogOut className="w-3 h-3" /> Last Punch Out
               </div>
               <div className="text-lg font-bold text-sky-900 dark:text-sky-100">{timeLabel(mine.lastPunchOut)}</div>
-              {hoursLabel(mine.totalWorkHours) && (
-                <div className="text-[10px] font-semibold text-sky-700 dark:text-sky-300 mt-0.5">
-                  {hoursLabel(mine.totalWorkHours)} worked
-                </div>
+              {mine.lastPunchOut && (
+                <PunchMethodBadge method={mine.punchOutMethod} variant="label" className="mt-0.5 text-sky-700 dark:text-sky-300" />
               )}
             </div>
+            {total && (
+              <div style={{ animationDelay: '160ms' }} className="punch-row-enter col-span-2 p-3 rounded-lg bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold inline-flex items-center gap-1">
+                    <Timer className="w-3 h-3" /> Total time today
+                  </div>
+                  <div className="text-[10px] text-indigo-600/80 dark:text-indigo-300/70">
+                    {total.running ? 'Since punch-in (no punch-out yet)' : 'Punch in to last punch out'}
+                  </div>
+                </div>
+                <div className="text-lg font-bold text-indigo-900 dark:text-indigo-100 whitespace-nowrap">
+                  {total.label}
+                  {total.running && <span className="ml-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">so far</span>}
+                </div>
+              </div>
+            )}
+          </div>
           </div>
         ) : (
           <p className="text-xs text-slate-500 py-4 text-center">No punch recorded today yet.</p>
@@ -125,26 +188,48 @@ export function TodayPunchesCard({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : (
-        <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto -mx-1 px-1">
-          {sorted.slice(0, 25).map((r) => (
-            <div key={r.id} className="py-2 flex items-center justify-between gap-3 text-xs">
-              <div className="min-w-0">
-                <div className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</div>
+        // Its own scroll, so everyone who punched is reachable while the dashboard stays one screen tall.
+        <div className="dash-scroll-list flex-1 min-h-0 overflow-y-auto -mr-2 pr-2 divide-y divide-slate-100 dark:divide-slate-800">
+          {sorted.map((r, i) => (
+            <div
+              key={r.id}
+              className="punch-row-enter py-2 flex items-center justify-between gap-3 text-xs"
+              style={{ animationDelay: `${Math.min(i, 15) * 35}ms` }}
+            >
+              <BiometricAvatar
+                name={r.user?.name}
+                idPhotoUrl={idPhotos.get(r.userId)}
+                photoUrl={bioPhotos.get(r.userId) ?? biometricPhotoFor(r.user)}
+                tone={punchTone(r)}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {(r.user?.employee?.department?.name ?? r.user?.team?.name) && (
+                    <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                      {r.user?.employee?.department?.name ?? r.user?.team?.name}
+                    </span>
+                  )}
+                  <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</span>
+                </div>
                 <div className="text-[11px] text-slate-500 truncate">{r.user?.employeeId}</div>
               </div>
               <div className="text-right shrink-0 font-mono text-[11px]">
                 <div className="text-emerald-700 dark:text-emerald-400">
+                  <PunchMethodBadge method={r.punchInMethod} className="mr-1" />
                   In {timeLabel(r.firstPunchIn)}
                   {r.isLate && <span className="ml-1 font-sans font-bold text-rose-600">Late</span>}
                 </div>
-                <div className="text-sky-700 dark:text-sky-400">Out {timeLabel(r.lastPunchOut)}</div>
+                <div className="text-sky-700 dark:text-sky-400">
+                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} className="mr-1" />}
+                  Out {timeLabel(r.lastPunchOut)}
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      <p className="text-[10px] text-slate-400">
+      <p className="text-[10px] text-slate-400 shrink-0 mt-auto">
         {showSyncStatus && sync?.lastSync?.finishedAt
           ? `Biometric last synced ${timeLabel(sync.lastSync.finishedAt)}${sync.online ? '' : ' · node offline'}. `
           : ''}

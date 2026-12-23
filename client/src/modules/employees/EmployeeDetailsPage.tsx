@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,6 +7,7 @@ import {
   Building2,
   Calendar,
   Edit3,
+  GraduationCap,
   Landmark,
   Laptop,
   Mail,
@@ -20,11 +22,18 @@ import {
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
+import DesignationSelect from '../../components/ui/DesignationSelect';
+import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
 import { employeesApi } from './employees.api';
+import { inductionLearningApi, type InductionStatus } from '../onboarding/inductionLearning.api';
 import { EmployeeIdCardStudio } from './EmployeeIdCardStudio';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { PhotoHoverPreview } from '../../components/ui/PhotoHoverPreview';
+import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 import type {
   DepartmentOption,
   EmployeeQrBadge,
@@ -70,6 +79,7 @@ export function EmployeeDetailsPage() {
   const [qrBadge, setQrBadge] = useState<EmployeeQrBadge | null>(null);
   const [assignedAssets, setAssignedAssets] = useState<AssetAssignment[]>([]);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadEmployee());
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'profile' | 'assets' | 'vault' | 'qr'>('profile');
@@ -104,6 +114,24 @@ export function EmployeeDetailsPage() {
   const [kycConfirmOpen, setKycConfirmOpen] = useState(false);
   const [kycBusy, setKycBusy] = useState(false);
 
+  // Super Admin emergency override: complete someone's induction for them.
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const [inductionStatus, setInductionStatus] = useState<InductionStatus | null>(null);
+  const [inductionConfirmOpen, setInductionConfirmOpen] = useState(false);
+  const [inductionBusy, setInductionBusy] = useState(false);
+  const targetUserId = employee?.userId;
+  useEffect(() => {
+    if (!isSuperAdmin || !targetUserId) return;
+    let cancelled = false;
+    inductionLearningApi
+      .getStatusFor(targetUserId)
+      .then((res) => !cancelled && setInductionStatus(res.status))
+      .catch(() => !cancelled && setInductionStatus(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [isSuperAdmin, targetUserId]);
+
   const isHrAdminOrSuper =
     user?.role === 'SUPER_ADMIN' ||
     user?.role === 'HR_ADMIN' ||
@@ -128,7 +156,7 @@ export function EmployeeDetailsPage() {
     setEditForm({
       name: emp.user.name ?? '',
       email: emp.user.email ?? '',
-      phone: emp.user.phone ?? '',
+      phone: toPhone10(emp.user.phone),
       role: emp.user.role,
       departmentId: emp.departmentId ?? '',
       teamId: emp.user.teamId ?? '',
@@ -140,7 +168,7 @@ export function EmployeeDetailsPage() {
       bloodGroup: emp.bloodGroup ?? '',
       address: emp.address ?? '',
       emergencyContactName: emp.emergencyContactName ?? '',
-      emergencyContactPhone: emp.emergencyContactPhone ?? '',
+      emergencyContactPhone: toPhone10(emp.emergencyContactPhone),
       bankName: emp.bankName ?? '',
       bankAccountNumber: emp.bankAccountNumber ?? '',
       bankIfsc: emp.bankIfsc ?? '',
@@ -186,6 +214,13 @@ export function EmployeeDetailsPage() {
   const handleSaveEdit = async (e: FormEvent) => {
     e.preventDefault();
     if (!employee) return;
+    if (
+      (editForm.phone && !isPhone10(editForm.phone)) ||
+      (editForm.emergencyContactPhone && !isPhone10(editForm.emergencyContactPhone))
+    ) {
+      setError('Phone and emergency contact phone must be 10-digit numbers.');
+      return;
+    }
     setSaving(true);
     setError(null);
     setSaveMessage(null);
@@ -276,6 +311,21 @@ export function EmployeeDetailsPage() {
     }
   };
 
+  const handleForceCompleteInduction = async () => {
+    if (!employee) return;
+    setInductionBusy(true);
+    try {
+      const res = await inductionLearningApi.forceCompleteFor(employee.userId);
+      setInductionStatus(res.status);
+      setInductionConfirmOpen(false);
+      notifySuccess(`Induction marked complete for ${employee.user.name}.`);
+    } catch (err) {
+      notifyError(err, 'Failed to complete the induction');
+    } finally {
+      setInductionBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="max-w-6xl mx-auto py-16 text-center text-xs text-slate-500">
@@ -290,24 +340,19 @@ export function EmployeeDetailsPage() {
         <button
           type="button"
           onClick={() => navigate('/employees')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+          className="group inline-flex items-center gap-1.5 w-fit h-7 pl-0.5 pr-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <span className="grid place-items-center w-5.5 h-5.5 rounded-full bg-[#072b53] text-white dark:bg-slate-700">
+            <ArrowLeft className="w-3 h-3 transition-transform group-hover:-translate-x-0.5" />
+          </span>
           Back to Employee Directory
         </button>
-        <div className="p-6 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+        <div className="p-6 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
           {error ?? 'Employee record could not be found.'}
         </div>
       </div>
     );
   }
-
-  const initials = employee.user.name
-    .split(' ')
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
@@ -316,19 +361,23 @@ export function EmployeeDetailsPage() {
         <button
           type="button"
           onClick={() => navigate('/employees')}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white w-fit"
+          className="group inline-flex items-center gap-1.5 w-fit h-7 pl-0.5 pr-2.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Employee Directory
+          <span className="grid place-items-center w-5.5 h-5.5 rounded-full bg-[#072b53] text-white dark:bg-slate-700">
+            <ArrowLeft className="w-3 h-3 transition-transform group-hover:-translate-x-0.5" />
+          </span>
+          <span className="sm:hidden">Back to Directory</span>
+          <span className="hidden sm:inline">Back to Employee Directory</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           <button
             type="button"
-            onClick={() => void loadEmployee()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white dark:bg-[#0f172a] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
+            className="disabled:opacity-60 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white dark:bg-[#0f172a] dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
 
@@ -359,7 +408,8 @@ export function EmployeeDetailsPage() {
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs"
               >
-                Convert to Full-Time (PPO)
+                <span className="sm:hidden">Convert (PPO)</span>
+                <span className="hidden sm:inline">Convert to Full-Time (PPO)</span>
               </button>
               <button
                 type="button"
@@ -378,9 +428,23 @@ export function EmployeeDetailsPage() {
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-50"
               >
-                Reject PPO &amp; Issue Certificate
+                <span className="sm:hidden">Reject PPO</span>
+                <span className="hidden sm:inline">Reject PPO &amp; Issue Certificate</span>
               </button>
             </>
+          )}
+
+          {isSuperAdmin && inductionStatus === 'IN_PROGRESS' && employee.user.role !== 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              disabled={inductionBusy}
+              onClick={() => setInductionConfirmOpen(true)}
+              title="Emergency override: mark this person's whole induction as passed"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 disabled:opacity-50 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              Complete Induction
+            </button>
           )}
 
           {isHrAdminOrSuper && employee.userId !== user?.id && !employee.user.isArchived && (
@@ -409,23 +473,25 @@ export function EmployeeDetailsPage() {
       )}
 
       {/* Profile Hero Header */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
+      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="flex items-center gap-4">
-            {employee.photoUrl ? (
-              <img
-                src={employee.photoUrl}
-                alt={employee.user.name}
-                className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400 shadow-sm shrink-0"
+          <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
+            {/* ID-card photo (set by the employee or HR), else the biometric device photo, else
+                initials. Resting the mouse on a photo shows it larger. */}
+            <PhotoHoverPreview
+              name={employee.user.name}
+              sources={[employee.photoUrl, biometricPhotoFor(employee.user)]}
+            >
+              <PersonPhoto
+                name={employee.user.name}
+                sources={[employee.photoUrl, biometricPhotoFor(employee.user)]}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg border-2 border-amber-400 shadow-sm shrink-0 text-lg sm:text-xl"
+                initialsClassName="bg-[#072b53] text-white"
               />
-            ) : (
-              <div className="w-16 h-16 rounded-2xl bg-[#072b53] text-white flex items-center justify-center font-bold text-xl shadow-sm shrink-0">
-                {initials}
-              </div>
-            )}
-            <div>
+            </PhotoHoverPreview>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+                <h1 className="text-lg sm:text-xl font-bold break-words text-slate-900 dark:text-white tracking-tight">
                   {employee.user.name}
                 </h1>
                 <span className="font-mono text-[11px] font-semibold text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300 px-2 py-0.5 rounded">
@@ -446,10 +512,10 @@ export function EmployeeDetailsPage() {
                 {employee.department?.name ?? 'General'} &bull;{' '}
                 {employee.user.team?.name ?? 'No Team Assigned'}
               </p>
-              <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-slate-600 dark:text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  {employee.user.email}
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-4 mt-2 text-xs text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="break-all">{employee.user.email}</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-slate-400" />
@@ -463,20 +529,20 @@ export function EmployeeDetailsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 shrink-0">
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 shrink-0">
+            <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800">
               <div className="text-[10px] font-semibold uppercase text-slate-400">Monthly Gross</div>
               <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
                 {formatCurrency(employee.salary)}
               </div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
+            <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800">
               <div className="text-[10px] font-semibold uppercase text-slate-400">Joined</div>
               <div className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">
                 {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}
               </div>
             </div>
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
+            <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
               <div className="text-[10px] font-semibold uppercase text-slate-400">KYC Docs</div>
               <div className="mt-0.5">
                 {employee.kycVerified ||
@@ -495,7 +561,7 @@ export function EmployeeDetailsPage() {
         </div>
 
         {/* Section Tabs */}
-        <div className="mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-3 overflow-x-auto">
+        <div className="mt-4 sm:mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 sm:gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
           {(['profile', 'assets', 'vault', 'qr'] as const).map((tab) => {
             const assetCount = Math.max(
               assignedAssets.length,
@@ -506,19 +572,30 @@ export function EmployeeDetailsPage() {
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
-                className={`px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                className={`shrink-0 px-2.5 sm:px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === tab
                     ? 'border-[#072b53] text-[#072b53] dark:border-white dark:text-white'
                     : 'border-transparent text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {tab === 'profile'
-                  ? 'Full Employee Dossier'
-                  : tab === 'assets'
-                    ? `Assigned Assets (${assetCount})`
-                    : tab === 'vault'
-                      ? 'KYC Document Vault'
-                      : 'Digital & Physical ID Card'}
+                <span className="sm:hidden">
+                  {tab === 'profile'
+                    ? 'Profile'
+                    : tab === 'assets'
+                      ? `Assets (${assetCount})`
+                      : tab === 'vault'
+                        ? 'KYC'
+                        : 'ID Card'}
+                </span>
+                <span className="hidden sm:inline">
+                  {tab === 'profile'
+                    ? 'Full Employee Dossier'
+                    : tab === 'assets'
+                      ? `Assigned Assets (${assetCount})`
+                      : tab === 'vault'
+                        ? 'KYC Document Vault'
+                        : 'Digital & Physical ID Card'}
+                </span>
               </button>
             );
           })}
@@ -529,60 +606,60 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && !editing && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Employment & Organization */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Building2 className="w-4 h-4 text-[#072b53]" />
               Employment &amp; Organization
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Employee ID</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Employee ID</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.employeeId}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">System Role</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">System Role</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.role}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Department</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Department</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.department?.name ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Team</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Team</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.team?.name ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Job Title</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Job Title</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.jobTitle ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Hire Date</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1">
+                <dt className="text-slate-500 shrink-0">Hire Date</dt>
+                <dd className="min-w-0 font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
                   {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500">Assigned Asset IDs</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100 text-right">
+                <dt className="text-slate-500 shrink-0">Assigned Asset IDs</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.assignedAssetIds && employee.assignedAssetIds.length > 0
                     ? employee.assignedAssetIds.join(', ')
                     : 'None'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500">Monthly Gross</dt>
-                <dd className="font-bold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Monthly Gross</dt>
+                <dd className="min-w-0 text-right break-words font-bold text-slate-900 dark:text-slate-100">
                   {formatCurrency(employee.salary)}
                 </dd>
               </div>
@@ -590,39 +667,39 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Personal & Emergency Contact */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <UserCheck className="w-4 h-4 text-[#072b53]" />
               Personal &amp; Emergency Contact
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Phone</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Phone</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.user.phone ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Gender</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Gender</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.gender ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Date of Birth</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Date of Birth</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {formatDate(employee.dateOfBirth)}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Blood Group</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Blood Group</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bloodGroup ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Emergency Contact</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100 text-right">
+                <dt className="text-slate-500 shrink-0">Emergency Contact</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.emergencyContactName ?? '—'}
                   {employee.emergencyContactPhone ? ` (${employee.emergencyContactPhone})` : ''}
                 </dd>
@@ -632,7 +709,7 @@ export function EmployeeDetailsPage() {
                   <MapPin className="w-3.5 h-3.5 text-slate-400" />
                   Address
                 </dt>
-                <dd className="font-medium text-slate-800 dark:text-slate-200">
+                <dd className="font-medium text-slate-800 dark:text-slate-200 break-words">
                   {employee.address ?? 'Not provided'}
                 </dd>
               </div>
@@ -640,32 +717,32 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Banking & Statutory KYC */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Landmark className="w-4 h-4 text-[#072b53]" />
               Banking &amp; Statutory KYC
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Bank Name</dt>
-                <dd className="font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Bank Name</dt>
+                <dd className="min-w-0 text-right break-words font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bankName ?? 'Restricted / Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">Account Number</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">Account Number</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bankAccountNumber ?? 'Restricted / Not set'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500">IFSC Code</dt>
-                <dd className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                <dt className="text-slate-500 shrink-0">IFSC Code</dt>
+                <dd className="min-w-0 text-right break-words font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {employee.bankIfsc ?? '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500">Manual KYC Status</dt>
+                <dt className="text-slate-500 shrink-0">Manual KYC Status</dt>
                 <dd>
                   {employee.kycVerified ? (
                     <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
@@ -687,7 +764,7 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && editing && (
         <form
           onSubmit={(e) => void handleSaveEdit(e)}
-          className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-5"
+          className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-5"
         >
           <div className="flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800 pb-3">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -696,7 +773,8 @@ export function EmployeeDetailsPage() {
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              aria-label="Close editor"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
             >
               <X className="w-4 h-4" />
             </button>
@@ -734,8 +812,9 @@ export function EmployeeDetailsPage() {
             <div>
               <label className="block font-semibold text-slate-600 mb-1">Phone</label>
               <input
+                {...phoneInputProps}
                 value={editForm.phone}
-                onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
+                onChange={(e) => setEditForm({ ...editForm, phone: toPhone10(e.target.value) })}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>
@@ -744,64 +823,51 @@ export function EmployeeDetailsPage() {
               <>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Role</label>
-                  <select
+                  <SelectDropdown
                     value={editForm.role}
-                    onChange={(e) => setEditForm({ ...editForm, role: e.target.value as UserRole })}
+                    onChange={(val) => setEditForm({ ...editForm, role: val as UserRole })}
                     disabled={
                       user?.role !== 'SUPER_ADMIN' &&
                       (editForm.role === 'HR_ADMIN' || editForm.role === 'SUPER_ADMIN')
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
-                  >
-                    <option value="EMPLOYEE">EMPLOYEE</option>
-                    <option value="TEAM_LEADER">TEAM_LEADER</option>
-                    <option value="HR_COORDINATOR">HR_COORDINATOR</option>
-                    {/* Only a Super Admin can grant or remove these; others see them read-only. */}
-                    {(user?.role === 'SUPER_ADMIN' ||
+                    options={[
+                      { value: 'EMPLOYEE', label: 'Employee' },
+                      { value: 'TEAM_LEADER', label: 'Team Lead' },
+                      { value: 'HR_COORDINATOR', label: 'HR Coordinator' },
+                      // Only a Super Admin can grant or remove these; others see them read-only.
+                      ...(user?.role === 'SUPER_ADMIN' ||
                       editForm.role === 'HR_ADMIN' ||
-                      editForm.role === 'SUPER_ADMIN') && (
-                      <>
-                        <option value="HR_ADMIN">HR_ADMIN</option>
-                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                      </>
-                    )}
-                  </select>
+                      editForm.role === 'SUPER_ADMIN'
+                        ? [
+                            { value: 'HR_ADMIN', label: 'HR Admin' },
+                            { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Department</label>
-                  <select
+<SelectDropdown
                     value={editForm.departmentId}
-                    onChange={(e) => setEditForm({ ...editForm, departmentId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">None</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm({ ...editForm, departmentId: val })}
+                    options={[{ value: '', label: 'None' }, ...departments.map((d) => ({ value: d.id, label: d.name }))]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">Team</label>
-                  <select
+<SelectDropdown
                     value={editForm.teamId}
-                    onChange={(e) => setEditForm({ ...editForm, teamId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="">None</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setEditForm({ ...editForm, teamId: val })}
+                    options={[{ value: '', label: 'None' }, ...teams.map((t) => ({ value: t.id, label: t.name }))]}
+                  />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-600 mb-1">Job Title</label>
-                  <input
+                  <label className="block font-semibold text-slate-600 mb-1">Designation</label>
+                  <DesignationSelect
                     value={editForm.jobTitle}
-                    onChange={(e) => setEditForm({ ...editForm, jobTitle: e.target.value })}
+                    onChange={(title) => setEditForm({ ...editForm, jobTitle: title })}
+                    departmentId={editForm.departmentId || null}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -809,19 +875,16 @@ export function EmployeeDetailsPage() {
                   <label className="block font-semibold text-slate-600 mb-1">
                     Employment Type
                   </label>
-                  <select
+<SelectDropdown
                     value={editForm.employmentType}
-                    onChange={(e) =>
-                      setEditForm({
-                        ...editForm,
-                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
-                      })
+                    onChange={(val) =>
+                      setEditForm({ ...editForm, employmentType: val as 'FULL_TIME' | 'INTERN' })
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                  >
-                    <option value="FULL_TIME">Full-Time</option>
-                    <option value="INTERN">Intern</option>
-                  </select>
+                    options={[
+                      { value: 'FULL_TIME', label: 'Full-Time' },
+                      { value: 'INTERN', label: 'Intern' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-600 mb-1">
@@ -883,9 +946,10 @@ export function EmployeeDetailsPage() {
                 Emergency Contact Phone
               </label>
               <input
+                {...phoneInputProps}
                 value={editForm.emergencyContactPhone}
                 onChange={(e) =>
-                  setEditForm({ ...editForm, emergencyContactPhone: e.target.value })
+                  setEditForm({ ...editForm, emergencyContactPhone: toPhone10(e.target.value) })
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
@@ -924,7 +988,7 @@ export function EmployeeDetailsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
             <button
               type="button"
               onClick={() => setEditing(false)}
@@ -946,7 +1010,7 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 2: Assigned Assets */}
       {activeTab === 'assets' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs space-y-4">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Laptop className="w-4 h-4 text-[#072b53]" />
@@ -979,7 +1043,62 @@ export function EmployeeDetailsPage() {
           </div>
 
           {assignedAssets.length > 0 ? (
-            <div className="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
+            <>
+            <div className="md:hidden space-y-2.5">
+              {assignedAssets.map((asset) => {
+                const accessories = [
+                  asset.chargerReceived && 'Charger',
+                  asset.mouseReceived && 'Mouse',
+                  asset.keyboardReceived && 'Keyboard',
+                  asset.simCardReceived &&
+                    `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
+                ].filter(Boolean);
+                return (
+                  <div
+                    key={asset.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden"
+                  >
+                    <div className="p-3 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-bold text-amber-800 dark:text-amber-400">
+                          {asset.assetTag}
+                        </div>
+                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {asset.assetType}
+                          {[asset.laptopBrand, asset.model].filter(Boolean).length > 0
+                            ? ` · ${[asset.laptopBrand, asset.model].filter(Boolean).join(' ')}`
+                            : ''}
+                        </div>
+                      </div>
+                      <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                        {asset.status}
+                      </span>
+                    </div>
+                    <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2.5 text-[11px]">
+                      <div className="min-w-0">
+                        <dt className="text-slate-400">Serial No.</dt>
+                        <dd className="font-mono text-slate-700 dark:text-slate-300 break-all">
+                          {asset.serialNumber || '—'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-slate-400">Assigned On</dt>
+                        <dd className="text-slate-700 dark:text-slate-300">
+                          {formatDate(asset.collectedAt || asset.reportDate)}
+                        </dd>
+                      </div>
+                      <div className="col-span-2 min-w-0">
+                        <dt className="text-slate-400">Accessories</dt>
+                        <dd className="text-slate-700 dark:text-slate-300">
+                          {accessories.length > 0 ? accessories.join(', ') : '—'}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hidden md:block overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 dark:bg-slate-900/60 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200/80 dark:border-slate-800">
                   <tr>
@@ -1032,6 +1151,7 @@ export function EmployeeDetailsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           ) : employee.assignedAssetIds && employee.assignedAssetIds.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {employee.assignedAssetIds.map((tag) => (
@@ -1053,8 +1173,8 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 3: Manual KYC Status */}
       {activeTab === 'vault' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-6 shadow-xs">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-lg bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-start gap-3">
               <div
                 className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
@@ -1087,7 +1207,7 @@ export function EmployeeDetailsPage() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0 [&>*]:flex-1 sm:[&>*]:flex-none [&>*]:justify-center">
               {employee.kycVerified ||
               (employee.documents.length > 0 &&
                 employee.documents.every((d) => d.isVerified)) ? (
@@ -1131,6 +1251,20 @@ export function EmployeeDetailsPage() {
         />
       )}
       <ConfirmDialog
+        isOpen={inductionConfirmOpen}
+        title="Complete Induction"
+        message={
+          employee
+            ? `Mark the whole induction as passed for ${employee.user.name} (${employee.user.employeeId})? They will go straight to the dashboard from now on. This is recorded in the audit log.`
+            : 'Mark the induction as passed?'
+        }
+        confirmLabel="Yes, Complete Induction"
+        tone="danger"
+        onConfirm={handleForceCompleteInduction}
+        onCancel={() => setInductionConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
         isOpen={kycConfirmOpen}
         title="Verify Employee KYC"
         message={
@@ -1160,11 +1294,11 @@ export function EmployeeDetailsPage() {
 
       {convertModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setConvertModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1199,7 +1333,7 @@ export function EmployeeDetailsPage() {
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setConvertModalOpen(false)}

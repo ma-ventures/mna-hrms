@@ -8,6 +8,10 @@ import type {
   TeamLeaderSummary,
   HrCoordinatorSummary,
   VerifyCandidatePayload,
+  Interview,
+  InterviewStatus,
+  ScheduleInterviewPayload,
+  UpdateInterviewPayload,
 } from './types';
 
 export const recruitmentApi = {
@@ -33,6 +37,7 @@ export const recruitmentApi = {
     search?: string;
     teamLeaderId?: string;
     teamLeaderName?: string;
+    hideCancelled?: boolean;
     page: number;
     limit: number;
   }): Promise<{
@@ -67,8 +72,9 @@ export const recruitmentApi = {
   },
 
   // 3c. Public QR walk-in self-registration
-  registerWalkIn: async (payload: CreateCandidatePayload): Promise<Candidate> => {
-    return httpClient.post<Candidate>('/recruitment/walk-in', payload);
+  // The public form gets only a confirmation, never the stored candidate.
+  registerWalkIn: async (payload: CreateCandidatePayload): Promise<{ received: true }> => {
+    return httpClient.post<{ received: true }>('/recruitment/walk-in', payload);
   },
 
   // 3d. HR verify walk-in candidate, assign Team Lead & confidential notes, and optionally forward to HR Round
@@ -127,5 +133,39 @@ export const recruitmentApi = {
       `/recruitment/candidates/${candidateId}/status`,
       { status, rejectionReason }
     );
+  },
+
+  // --- Interview tracker ---
+
+  // 7. Schedule an interview (links existing candidate or creates one inline)
+  scheduleInterview: async (payload: ScheduleInterviewPayload): Promise<Interview> => {
+    return httpClient.post<Interview>('/recruitment/interviews', payload);
+  },
+
+  // 8. List interviews in a date range for the calendar
+  getInterviews: async (params?: {
+    from?: string;
+    to?: string;
+    status?: InterviewStatus;
+  }): Promise<Interview[]> => {
+    return httpClient.get<Interview[]>('/recruitment/interviews', { params, noCache: true });
+  },
+
+  // 9. Today's interviews (dashboard card)
+  getTodayInterviews: async (): Promise<{ count: number; items: Interview[] }> => {
+    return httpClient.get('/recruitment/interviews/today', { noCache: true });
+  },
+
+  // 10. Reschedule / change status
+  updateInterview: async (
+    id: string,
+    payload: UpdateInterviewPayload
+  ): Promise<Interview> => {
+    return httpClient.patch<Interview>(`/recruitment/interviews/${id}`, payload);
+  },
+
+  // 11. Mark arrived + start HR round
+  markInterviewArrived: async (id: string): Promise<Interview> => {
+    return httpClient.patch<Interview>(`/recruitment/interviews/${id}/arrive`, {});
   },
 };

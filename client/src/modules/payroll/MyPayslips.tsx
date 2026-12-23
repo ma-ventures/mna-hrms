@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CountUp } from '../../components/ui/CountUp';
+import { useRefresh } from '../../components/ui/useRefresh';
 import {
   Briefcase,
   Download,
@@ -18,6 +20,7 @@ import {
 import { payrollApi } from './payroll.api';
 import { lettersApi } from '../letters/letters.api';
 import { LetterDocument } from '../letters/components/LetterDocument';
+import { ScaledA4 } from '../letters/components/ScaledA4';
 import { downloadElementAsPdf } from '../letters/utils/pdfExport';
 import type { OfficialLetterItem, PayslipItem } from './types';
 import type { OfficialLetter } from '../letters/types';
@@ -50,6 +53,7 @@ export function MyPayslips() {
   const [letters, setLetters] = useState<OfficialLetterItem[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | 'payslips' | 'letters'>('all');
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadDocuments());
   const [error, setError] = useState<string | null>(null);
 
   const [previewSlip, setPreviewSlip] = useState<PayslipItem | null>(null);
@@ -70,6 +74,10 @@ export function MyPayslips() {
     joiningDate: item.joiningDate ?? undefined,
     relievingDate: item.relievingDate ?? undefined,
     workLocation: item.workLocation ?? 'Bangalore, Karnataka',
+    reportingManager: item.reportingManager ?? undefined,
+    noticePeriodProbation: item.noticePeriodProbation ?? undefined,
+    noticePeriodConfirmed: item.noticePeriodConfirmed ?? undefined,
+    salaryPayoutDate: item.salaryPayoutDate ?? undefined,
     probationMonths: item.probationMonths ?? 3,
     ceoName: item.ceoName,
     ceoTitle: item.ceoTitle,
@@ -122,16 +130,40 @@ export function MyPayslips() {
     void loadDocuments();
   }, [loadDocuments]);
 
+  // An Experience Letter now comes with its own Relieving Letter record (own ref),
+  // issued in the same request. Older Experience Letters were one record for both
+  // documents, so they are shown as two cards here. Interns get a Completion
+  // Certificate only. Cards and counts both use this list.
+  const displayedLetters = useMemo(() => {
+    const hasPairedRelieving = (exp: OfficialLetterItem) => {
+      const from = new Date(exp.createdAt).getTime();
+      return letters.some((l) => {
+        if (l.letterType !== 'RELIEVING_LETTER') return false;
+        if (l.recipientEmail.toLowerCase() !== exp.recipientEmail.toLowerCase()) return false;
+        const t = new Date(l.createdAt).getTime();
+        return t >= from && t <= from + 2 * 60 * 1000;
+      });
+    };
+    return letters.flatMap((letter) => {
+      const isIntern =
+        letter.probationMonths === 0 || (letter.designation || '').toLowerCase().includes('intern');
+      if (letter.letterType === 'EXPERIENCE_LETTER' && !isIntern && !hasPairedRelieving(letter)) {
+        return [letter, { ...letter, id: `${letter.id}-relieving`, letterType: 'RELIEVING_LETTER' }];
+      }
+      return [letter];
+    });
+  }, [letters]);
+
   const showPayslips = activeTab === 'all' || activeTab === 'payslips';
   const showLetters = activeTab === 'all' || activeTab === 'letters';
-  const totalCount = payslips.length + letters.length;
+  const totalCount = payslips.length + displayedLetters.length;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <FileText className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -145,11 +177,11 @@ export function MyPayslips() {
 
         <button
           type="button"
-          disabled={loading}
-          onClick={() => void loadDocuments()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 w-fit"
+          disabled={refreshing || loading}
+          onClick={() => void refresh()}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 w-fit"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
           Refresh
         </button>
       </div>
@@ -160,7 +192,7 @@ export function MyPayslips() {
           [
             { key: 'all', label: `All Documents (${totalCount})` },
             { key: 'payslips', label: `Salary Slips (${payslips.length})` },
-            { key: 'letters', label: `Offer & HR Letters (${letters.length})` },
+            { key: 'letters', label: `Offer & HR Letters (${displayedLetters.length})` },
           ] as const
         ).map((tab) => (
           <button
@@ -187,7 +219,7 @@ export function MyPayslips() {
       {loading ? (
         <div className="p-10 text-center text-xs text-slate-500">Loading official letters...</div>
       ) : totalCount === 0 ? (
-        <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-2.5">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-2.5">
           <FileText className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
             No Official Letters Available Yet
@@ -206,34 +238,10 @@ export function MyPayslips() {
                 Offer &amp; HR Letters
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {letters
-                  .flatMap((letter) => {
-                    const isIntern =
-                      letter.probationMonths === 0 ||
-                      (letter.designation || '').toLowerCase().includes('intern');
-                    const hasSeparateRelieving = letters.some(
-                      (l) => l.letterType === 'RELIEVING_LETTER',
-                    );
-                    if (
-                      letter.letterType === 'EXPERIENCE_LETTER' &&
-                      !isIntern &&
-                      !hasSeparateRelieving
-                    ) {
-                      return [
-                        letter,
-                        {
-                          ...letter,
-                          id: `${letter.id}-relieving`,
-                          letterType: 'RELIEVING_LETTER',
-                        },
-                      ];
-                    }
-                    return [letter];
-                  })
-                  .map((letter) => (
+                {displayedLetters.map((letter) => (
                   <div
                     key={letter.id}
-                    className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
+                    className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -303,7 +311,7 @@ export function MyPayslips() {
                 {payslips.map((slip) => (
                   <div
                     key={slip.id}
-                    className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
+                    className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -328,7 +336,7 @@ export function MyPayslips() {
                         </div>
                         <div className="text-lg font-extrabold text-[#072b53] dark:text-white flex items-center justify-end gap-0.5">
                           <IndianRupee className="w-4 h-4" />
-                          {slip.netPay.toLocaleString('en-IN')}
+                          <CountUp value={slip.netPay.toLocaleString('en-IN')} />
                         </div>
                       </div>
                     </div>
@@ -365,7 +373,7 @@ export function MyPayslips() {
       {/* Salary Slip Preview Modal */}
       {previewSlip && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
+          <div className="bg-white rounded-lg border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
             <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-sm font-bold">Mark Anthony Ventures &mdash; Salary Slip</h2>
@@ -418,46 +426,49 @@ export function MyPayslips() {
 
       {/* Official Letter Preview Modal */}
       {previewLetter && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-4xl h-[90vh] flex flex-col overflow-hidden text-slate-900">
-            <div className="px-6 py-3.5 bg-[#072b53] text-white flex items-center justify-between shrink-0">
-              <div>
-                <h2 className="text-sm font-bold">
-                  Mark Anthony Ventures &mdash; {previewLetter.letterType.replace(/_/g, ' ')}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white sm:rounded-lg border-0 sm:border border-slate-200 shadow-xl w-full max-w-4xl h-dvh sm:h-[90vh] flex flex-col overflow-hidden text-slate-900">
+            <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-[#072b53] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold truncate">
+                  <span className="hidden sm:inline">Mark Anthony Ventures &mdash; </span>
+                  {previewLetter.letterType.replace(/_/g, ' ')}
                 </h2>
-                <p className="text-[11px] text-slate-200">
+                <p className="text-[11px] text-slate-200 truncate">
                   Ref: {previewLetter.refNumber} &bull; {previewLetter.status}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
-                    void handleDownloadOfficialLetterPdf(previewLetter, 'employee-preview-letterhead')
-                  }
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
+                  // The off-screen full-size copy, not the on-screen one, which is scaled down on phones.
+                  onClick={() => void handleDownloadOfficialLetterPdf(previewLetter)}
+                  aria-label="Download PDF"
+                  className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download PDF
+                  <span className="hidden sm:inline">Download PDF</span>
+                  <span className="sm:hidden">PDF</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewLetter(null)}
-                  className="p-1 rounded hover:bg-white/15 cursor-pointer"
+                  aria-label="Close"
+                  className="p-1.5 rounded hover:bg-white/15 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 bg-slate-100 flex justify-center">
-              <div className="w-full max-w-[794px]">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-100">
+              <ScaledA4>
                 <LetterDocument
                   id="employee-preview-letterhead"
                   letter={toOfficialLetter(previewLetter)}
                   showWatermark={false}
                 />
-              </div>
+              </ScaledA4>
             </div>
           </div>
         </div>

@@ -221,7 +221,7 @@ export class AttendanceAgentService {
     try {
       const res = parsed.days.length
         ? await this.attendanceService.ingestBiometricDays(parsed.days)
-        : { upserted: 0, unmatchedEnrollNos: [] as string[] };
+        : { upserted: 0, unmatchedEnrollNos: [] as string[], people: [] };
       this.logger.log(
         `punch-batch ${batchId} from ${this.info?.agentId ?? 'agent'}: ${parsed.days.length} day(s), ${res.upserted} written` +
           (res.unmatchedEnrollNos.length ? `, unmatched enroll ${res.unmatchedEnrollNos.join(',')}` : ''),
@@ -231,6 +231,15 @@ export class AttendanceAgentService {
         upserted: res.upserted,
         unmatchedEnrollNos: res.unmatchedEnrollNos.slice(0, 200),
         rejected: parsed.rejected.slice(0, 20),
+        // Names for the node's console; capped so the reply stays well under its 64 KB limit.
+        people: (res.people ?? []).slice(0, 300).map((p) => ({
+          enroll: p.enroll.slice(0, 20),
+          employeeId: p.employeeId.slice(0, 20),
+          name: p.name.slice(0, 60),
+          department: p.department.slice(0, 40),
+          late: p.late,
+          ...(p.regularized ? { regularized: true } : {}),
+        })),
       });
     } catch (err) {
       this.logger.error(`punch-batch ${batchId} failed to write: ${err instanceof Error ? err.message : err}`);

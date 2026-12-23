@@ -75,9 +75,13 @@ export class AuthController {
   ) {
     const token = this.extractRefreshCookie(req) || dto?.refreshToken;
     if (!token) {
-      throw new UnauthorizedException('Refresh token missing');
+      throw new UnauthorizedException({
+        statusCode: 401,
+        message: 'You were signed out. Please sign in again.',
+        reason: 'signed-out',
+      });
     }
-    const result = await this.authService.refreshTokens(token);
+    const result = await this.authService.refreshTokens(token, this.extractMeta(req));
     this.setRefreshCookie(res, result.refreshToken);
     return {
       accessToken: result.accessToken,
@@ -94,15 +98,16 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    const refreshToken = this.extractRefreshCookie(req);
     this.clearRefreshCookie(res);
-    return this.authService.logout(user.id, this.extractMeta(req));
+    return this.authService.logout(user.id, this.extractMeta(req), refreshToken);
   }
 
   @ApiBearerAuth('JWT-auth')
   @Get('me')
   @ApiOperation({ summary: 'Get current authenticated user profile & permissions' })
   @ApiResponse({ status: 200, type: AuthUserViewDto })
-  getProfile(@CurrentUser() user: AuthenticatedUser): AuthUserViewDto {
+  getProfile(@CurrentUser() user: AuthenticatedUser): Promise<AuthUserViewDto> {
     return this.authService.getProfile(user);
   }
 

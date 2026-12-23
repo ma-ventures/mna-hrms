@@ -1,0 +1,95 @@
+name: Deploy server
+
+# On every push to main that touches the backend: test, build the Docker image,
+# ship it to the server over SSH and restart the single container.
+# The SSH key is restricted on the server to /srv/hrms-api/deploy.sh (forced command),
+# which loads the image, recreates the container, waits for "healthy" and rolls back on failure.
+#
+# Required repository secrets:
+#   DEPLOY_SSH_KEY      private key of the restricted deploy key
+#   DEPLOY_HOST         server host / IP
+#   DEPLOY_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>`
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - '.github/workflows/deploy-server.yml'
+      - 'client/public/malogo.png'
+      - 'client/src/assets/hr-stamp.png'
+  workflow_dispatch:
+
+# Only one deploy at a time, and never cancel one halfway through.
+concurrency:
+  group: deploy-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        env:
+          DATABASE_URL: mysql://build:build@localhost:3306/build
+      - run: npx prisma generate
+        env:
+          DATABASE_URL: mysql://build:build@localhost:3306/build
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npx vitest run
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: server/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: hrms-api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Prepare SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Ship image and restart
+        run: |
+          TAG="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          docker tag "hrms-api:${GITHUB_SHA}" "hrms-api:${TAG}"
+          docker save "hrms-api:${TAG}" | gzip | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "root@${{ secrets.DEPLOY_HOST }}" "${TAG}"
+
+      - name: Check public endpoint
+        run: |
+          for i in 1 2 3 4 5; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' https://api-hrms.markanthony.in/ || true)"
+            [ "$code" = 200 ] && echo "GET / -> 200" && exit 0
+            sleep 5
+          done
+          echo "endpoint returned $code" >&2; exit 1

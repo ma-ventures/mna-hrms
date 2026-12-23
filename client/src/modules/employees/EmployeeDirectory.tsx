@@ -1,8 +1,11 @@
-import * as XLSX from 'xlsx';
+import { CountUp } from '../../components/ui/CountUp';
 import { Pagination } from '../../components/ui/Pagination';
 import { TableSkeleton } from '../../components/ui/TableSkeleton';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
+import DesignationSelect from '../../components/ui/DesignationSelect';
+import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -26,6 +29,8 @@ import type {
   EmployeeRecord,
   TeamOption,
 } from './types';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 
 /**
  * Turns a hire date from an import sheet into YYYY-MM-DD.
@@ -51,17 +56,28 @@ function toIsoDate(value: unknown): string | undefined {
 const FILTER_LABEL =
   'block mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
 
+/** A name as saved on the biometric device, tidied for the form: "  SAKSHAM  TALWAR " -> "Saksham Talwar". */
+function tidyDeviceName(raw?: string | null) {
+  const name = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) return '';
+  // Devices usually store names in capitals; mixed-case names are kept as typed.
+  return name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s.'-])(\p{L})/gu, (_, sep, ch) => sep + ch.toUpperCase()) : name;
+}
+
 export function EmployeeDirectory() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, hasPermission } = useAuth();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [totalEmployees, setTotalEmployees] = useState(0);
+  // Number cards: counted over everyone matching the filters, not just the page on screen.
+  const [summary, setSummary] = useState<{ departments: number; teams: number; kycPending: number; kycAwaitingReview: number } | null>(null);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => loadDirectory());
   const [error, setError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
@@ -136,21 +152,31 @@ export function EmployeeDirectory() {
     setLoading(true);
     setError(null);
     try {
+      const params = {
+        search: debouncedSearch || undefined,
+        departmentId: departmentFilter || undefined,
+        teamId: teamFilter || undefined,
+        employmentStatus: statusFilter,
+        page,
+        sortBy,
+        limit: PAGE_SIZE,
+      };
+      // Live site and installed app: real employees only (MNA IDs). Development
+      // (npm run dev) also lists the test and demo accounts. A server from before this
+      // option rejects it, so the list is asked for again without it.
+      const realOnly = import.meta.env.DEV ? {} : { realOnly: '1' as const };
       const [metaRes, listRes] = await Promise.all([
         employeesApi.getMeta(),
-        employeesApi.getPage({
-          search: debouncedSearch || undefined,
-          departmentId: departmentFilter || undefined,
-          teamId: teamFilter || undefined,
-          employmentStatus: statusFilter,
-          page: sortBy === 'default' ? page : 1,
-          limit: sortBy === 'default' ? PAGE_SIZE : 500,
+        employeesApi.getPage({ ...params, ...realOnly }).catch((err) => {
+          if ('realOnly' in realOnly) return employeesApi.getPage(params);
+          throw err;
         }),
       ]);
       setDepartments(metaRes.departments);
       setTeams(metaRes.teams);
       setEmployees(listRes.data);
       setTotalEmployees(listRes.total);
+      setSummary(listRes.summary ?? null);
     } catch (err: any) {
       setError(err?.message || 'Failed to load employee directory');
     } finally {
@@ -166,24 +192,8 @@ export function EmployeeDirectory() {
     void loadDirectory();
   }, [loadDirectory]);
 
-  const displayedEmployees = useMemo(() => {
-    if (sortBy === 'default') return employees;
-    const sorted = [...employees].sort((a, b) => {
-      if (sortBy === 'name_asc') return (a.user?.name || '').localeCompare(b.user?.name || '', undefined, { sensitivity: 'base' });
-      if (sortBy === 'name_desc') return (b.user?.name || '').localeCompare(a.user?.name || '', undefined, { sensitivity: 'base' });
-      const numA = parseInt((a.user?.employeeId || '').replace(/\D/g, ''), 10);
-      const numB = parseInt((b.user?.employeeId || '').replace(/\D/g, ''), 10);
-      const hasNumA = !Number.isNaN(numA);
-      const hasNumB = !Number.isNaN(numB);
-      if (hasNumA && hasNumB && numA !== numB) {
-        return sortBy === 'empId_asc' ? numA - numB : numB - numA;
-      }
-      if (sortBy === 'empId_asc') return (a.user?.employeeId || '').localeCompare(b.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
-      return (b.user?.employeeId || '').localeCompare(a.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
-    });
-    const start = (page - 1) * PAGE_SIZE;
-    return sorted.slice(start, start + PAGE_SIZE);
-  }, [employees, sortBy, page]);
+  // The server sorts the whole list and sends this page only, already in order.
+  const displayedEmployees = employees;
 
   const fillUniquePassword = useCallback(async () => {
     setLoadingPassword(true);
@@ -203,6 +213,20 @@ export function EmployeeDirectory() {
       void fillUniquePassword();
     }
   }, [createOpen, form.password, fillUniquePassword]);
+
+  // Opened from Attendance for an unknown biometric number: the new employee's ID
+  // must be the device's (e.g. MNA0475) so their held punches attach to them. The
+  // name saved on the device (when the node could read it) fills the name; HR checks it.
+  useEffect(() => {
+    const state = location.state as { prefillEmployeeId?: string; prefillName?: string } | null;
+    const employeeId = state?.prefillEmployeeId;
+    if (!employeeId || prefillAppliedRef.current) return;
+    prefillAppliedRef.current = true;
+    const name = tidyDeviceName(state?.prefillName);
+    setCreateError(null);
+    setForm((prev) => ({ ...prev, employeeId, ...(name ? { name } : {}) }));
+    setCreateOpen(true);
+  }, [location.state]);
 
   // Pre-fill Add Employee modal once when navigated from an Accepted Offer Letter
   useEffect(() => {
@@ -231,7 +255,15 @@ export function EmployeeDirectory() {
         salary: prefill.salary || prev.salary,
         departmentId: matchedDept?.id || prev.departmentId,
       }));
+      setCreateError(null);
       setCreateOpen(true);
+      // Same next MNA number the Add Employee button fills in.
+      employeesApi
+        .getNextId()
+        .then((res) =>
+          setForm((prev) => ({ ...prev, employeeId: prev.employeeId || res.employeeId })),
+        )
+        .catch(() => {});
     } else if (matchedDept?.id) {
       setForm((prev) => (prev.departmentId ? prev : { ...prev, departmentId: matchedDept.id }));
     }
@@ -249,6 +281,10 @@ export function EmployeeDirectory() {
   const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setCreateError(null);
+    if ((form.phone && !isPhone10(form.phone)) || (form.emergencyContactPhone && !isPhone10(form.emergencyContactPhone))) {
+      setCreateError('Phone and emergency contact must be 10-digit numbers.');
+      return;
+    }
     setCreating(true);
     try {
       await employeesApi.create({
@@ -267,6 +303,7 @@ export function EmployeeDirectory() {
         emergencyContactName: form.emergencyContactName.trim() || undefined,
         emergencyContactPhone: form.emergencyContactPhone.trim() || undefined,
       });
+      const newEmail = form.email.trim();
       setCreateOpen(false);
       navigate(location.pathname, { replace: true, state: null });
       setForm({
@@ -286,7 +323,7 @@ export function EmployeeDirectory() {
         emergencyContactPhone: '',
       });
       await loadDirectory();
-      notifySuccess('Employee provisioned successfully.');
+      notifySuccess(`Employee added. Their login details are being emailed to ${newEmail}.`);
     } catch (err: any) {
       const msg = err?.message || 'Failed to create employee';
       setCreateError(msg);
@@ -331,13 +368,122 @@ export function EmployeeDirectory() {
     }
   };
 
+  // A click anywhere on a row/card opens the dossier, except on its own buttons
+  // (Assign Assets, Verify KYC, Archive), which keep their own action.
+  const openDossierFromRow = (e: React.MouseEvent<HTMLElement>, empId: string) => {
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    navigate(`/employees/${empId}`);
+  };
+
+  const renderStatusTags = (emp: (typeof displayedEmployees)[number]) => (
+    <>
+      {emp.user.employmentStatus === 'INACTIVE' && (
+        <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+          INACTIVE
+        </span>
+      )}
+      {emp.user.employmentStatus === 'ON_NOTICE' && (
+        <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+          ON NOTICE
+        </span>
+      )}
+    </>
+  );
+
+  // Shared by the phone cards and the desktop table so the actions stay in sync.
+  const renderAssetsCell = (emp: (typeof displayedEmployees)[number]) => (
+    <>
+      {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setAssetModalTarget(emp)}
+              title={`View ${emp.assignedAssetIds.length} assigned asset(s)`}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
+            >
+              Assets Assigned
+            </button>
+          ) : isHrAdminOrSuper ? (
+            <button
+              type="button"
+              onClick={() =>
+                navigate('/assets', {
+                  state: {
+                    prefillAssignEmployee: {
+                      userId: emp.userId,
+                      employeeName: emp.user.name,
+                      employeeCode: emp.user.employeeId,
+                      department: emp.department?.name || 'General',
+                      designation: emp.jobTitle || emp.user.role,
+                      contactNumber: emp.user.phone || '',
+                    },
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+            >
+              Assign Assets
+            </button>
+          ) : (
+            <span className="text-[11px] text-slate-400">&mdash;</span>
+          )}
+    </>
+  );
+
+  const renderKycCell = (emp: (typeof displayedEmployees)[number]) => {
+    const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
+    return (
+      <>
+        {emp.kycVerified || (emp.documents.length > 0 && verifiedCount === emp.documents.length) ? (
+              <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                KYC Verified
+              </span>
+            ) : isHrAdminOrSuper ? (
+              <button
+                type="button"
+                onClick={() => setKycConfirmTarget(emp)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
+              >
+                Verify KYC
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-400 whitespace-nowrap">Pending</span>
+            )}
+      </>
+    );
+  };
+
+  const renderRowActions = (emp: (typeof displayedEmployees)[number]) => (
+    <div className="inline-flex items-center justify-end gap-1.5">
+      <button
+        type="button"
+        onClick={() => navigate(`/employees/${emp.id}`)}
+        title="View Profile"
+        aria-label="View Profile"
+        className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-[#072b53] hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+      >
+        <Eye className="w-4 h-4" />
+      </button>
+      {isHrAdminOrSuper && emp.userId !== user?.id && (
+        <button
+          type="button"
+          onClick={() => void handleArchive(emp)}
+          title="Archive employee"
+          aria-label="Archive employee"
+          className="p-1.5 rounded-lg border border-rose-200/80 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <Users className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -349,14 +495,14 @@ export function EmployeeDirectory() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5">
           <button
             type="button"
-            disabled={loading}
-            onClick={() => void loadDirectory()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
+            className="justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           {isHrAdminOrSuper && (
@@ -367,9 +513,10 @@ export function EmployeeDirectory() {
                   setImportRows([]);
                   setImportOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs text-xs font-bold cursor-pointer"
+                className="justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] hover:bg-slate-50 text-slate-700 dark:text-slate-200 shadow-xs text-xs font-bold cursor-pointer whitespace-nowrap"
               >
-                Import Excel / CSV
+                <span className="sm:hidden">Import</span>
+                <span className="hidden sm:inline">Import Excel / CSV</span>
               </button>
               <button
                 type="button"
@@ -386,7 +533,7 @@ export function EmployeeDirectory() {
                     )
                     .catch(() => {});
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
+                className="col-span-2 sm:col-span-1 justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
               >
                 <Plus className="w-4 h-4 text-amber-400" />
                 Add Employee
@@ -403,40 +550,45 @@ export function EmployeeDirectory() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Visible Headcount</span>
             <Users className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{employees.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={totalEmployees} /></p>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Departments</span>
             <Building2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{departments.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={summary?.departments ?? departments.length} /></p>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
             <span>Teams</span>
             <UserCheck className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{teams.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={summary?.teams ?? teams.length} /></p>
         </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Pending KYC Docs</span>
+        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
+          <div className="flex items-center justify-between gap-2 text-slate-500 text-[11px] sm:text-xs font-semibold">
+            <span>KYC Pending</span>
             <Shield className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{pendingKycCount}</p>
+          <p className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2"><CountUp value={summary?.kycPending ?? pendingKycCount} /></p>
+          {summary && (
+            <p className="mt-1 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+              {summary.kycAwaitingReview} with documents to review
+            </p>
+          )}
         </div>
       </div>
 
       {/* Filters + Table */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
+        <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 space-y-3">
           {/* Search on its own line, with the result count and a reset beside it */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="relative flex-1 min-w-0">
@@ -533,7 +685,80 @@ export function EmployeeDirectory() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Phone cards */}
+        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
+          {loading ? (
+            [1, 2, 3, 4].map((i) => (
+              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full skeleton-shimmer" />
+                  <div className="flex-1 space-y-1.5">
+                    <div className="h-3.5 w-32 rounded skeleton-shimmer" />
+                    <div className="h-3 w-44 rounded skeleton-shimmer" />
+                  </div>
+                </div>
+                <div className="h-3 w-56 rounded skeleton-shimmer" />
+              </div>
+            ))
+          ) : employees.length === 0 ? (
+            <p className="py-10 text-center text-xs text-slate-500">No employees matched your filters.</p>
+          ) : (
+            displayedEmployees.map((emp) => (
+              <div
+                key={emp.id}
+                onClick={(e) => openDossierFromRow(e, emp.id)}
+                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden cursor-pointer active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors"
+              >
+                <div className="p-3 flex items-start gap-3">
+                  <PersonPhoto
+                    name={emp.user.name}
+                    sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+                    className="w-10 h-10 rounded-full shadow-xs text-xs shrink-0"
+                    initialsClassName="bg-[#072b53] text-white"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/employees/${emp.id}`)}
+                      className="block max-w-full text-left text-sm font-bold text-slate-900 dark:text-white hover:text-[#072b53] hover:underline truncate cursor-pointer"
+                    >
+                      {emp.user.name}
+                    </button>
+                    <p className="text-[11px] text-slate-500 truncate">{emp.user.email}</p>
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                        {emp.user.employeeId}
+                      </span>
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {emp.user.role}
+                      </span>
+                      {renderStatusTags(emp)}
+                    </div>
+                  </div>
+                  <div className="shrink-0">{renderRowActions(emp)}</div>
+                </div>
+                <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                  <div className="min-w-0">
+                    <dt className="text-slate-400">Department / Team</dt>
+                    <dd className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {emp.department?.name ?? '—'} · {emp.user.team?.name ?? 'No Team'}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-slate-400">Job Title</dt>
+                    <dd className="font-medium text-slate-800 dark:text-slate-200 truncate">{emp.jobTitle ?? '—'}</dd>
+                  </div>
+                </dl>
+                <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2">
+                  {renderAssetsCell(emp)}
+                  {renderKycCell(emp)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -557,18 +782,21 @@ export function EmployeeDirectory() {
                 </tr>
               ) : (
                 displayedEmployees.map((emp) => {
-                  const verifiedCount = emp.documents.filter((d) => d.isVerified).length;
                   return (
-                    <tr key={emp.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <tr
+                      key={emp.id}
+                      onClick={(e) => openDossierFromRow(e, emp.id)}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                    >
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs flex items-center justify-center font-bold text-[11px]">
-                            {emp.user.name
-                              .split(' ')
-                              .map((p) => p[0])
-                              .slice(0, 2)
-                              .join('')}
-                          </div>
+                          {/* ID-card photo, else the biometric device photo, else initials. */}
+                          <PersonPhoto
+                            name={emp.user.name}
+                            sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+                            className="w-8 h-8 rounded-full shadow-xs text-[11px] shrink-0"
+                            initialsClassName="bg-[#072b53] text-white"
+                          />
                           <div>
                             <div className="font-bold text-slate-900">
                               <button
@@ -581,16 +809,7 @@ export function EmployeeDirectory() {
                               <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded ml-1">
                                 {emp.user.employeeId}
                               </span>
-                              {emp.user.employmentStatus === 'INACTIVE' && (
-                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 ml-1">
-                                  INACTIVE
-                                </span>
-                              )}
-                              {emp.user.employmentStatus === 'ON_NOTICE' && (
-                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 ml-1">
-                                  ON NOTICE
-                                </span>
-                              )}
+                              <span className="inline-flex gap-1 ml-1 align-middle">{renderStatusTags(emp)}</span>
                             </div>
                             <div className="text-[11px] text-slate-500">{emp.user.email}</div>
                           </div>
@@ -598,96 +817,23 @@ export function EmployeeDirectory() {
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="font-medium text-slate-800">
-                          {emp.department?.name ?? 'â€”'}
+                          {emp.department?.name ?? '—'}
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {emp.user.team?.name ?? 'No Team'}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-slate-700">
-                        {emp.jobTitle ?? 'â€”'}
+                        {emp.jobTitle ?? '—'}
                       </td>
                       <td className="py-3.5 px-4">
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
                           {emp.user.role}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => setAssetModalTarget(emp)}
-                            title={`View ${emp.assignedAssetIds.length} assigned asset(s)`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors"
-                          >
-                            Assets Assigned
-                          </button>
-                        ) : isHrAdminOrSuper ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate('/assets', {
-                                state: {
-                                  prefillAssignEmployee: {
-                                    userId: emp.userId,
-                                    employeeName: emp.user.name,
-                                    employeeCode: emp.user.employeeId,
-                                    department: emp.department?.name || 'General',
-                                    designation: emp.jobTitle || emp.user.role,
-                                    contactNumber: emp.user.phone || '',
-                                  },
-                                },
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold whitespace-nowrap cursor-pointer"
-                          >
-                            Assign Assets
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">&mdash;</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        {emp.kycVerified || (emp.documents.length > 0 && verifiedCount === emp.documents.length) ? (
-                          <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                            KYC Verified
-                          </span>
-                        ) : isHrAdminOrSuper ? (
-                          <button
-                            type="button"
-                            onClick={() => setKycConfirmTarget(emp)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
-                          >
-                            Verify KYC
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 whitespace-nowrap">Pending</span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/employees/${emp.id}`)}
-                            title="View Profile"
-                            aria-label="View Profile"
-                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-[#072b53] hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          {isHrAdminOrSuper && emp.userId !== user?.id && (
-                            <button
-                              type="button"
-                              onClick={() => void handleArchive(emp)}
-                              title="Archive employee"
-                              aria-label="Archive employee"
-                              className="p-1.5 rounded-lg border border-rose-200/80 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">{renderAssetsCell(emp)}</td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">{renderKycCell(emp)}</td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">{renderRowActions(emp)}</td>
                     </tr>
                   );
                 })
@@ -705,14 +851,14 @@ export function EmployeeDirectory() {
 
       {importOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setImportOpen(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Import Employees (Excel / CSV)
               </h3>
@@ -730,7 +876,7 @@ export function EmployeeDirectory() {
                   a.click();
                   URL.revokeObjectURL(url);
                 }}
-                className="text-xs font-semibold text-[#072b53] hover:underline"
+                className="self-start sm:self-auto text-xs font-semibold text-[#072b53] dark:text-sky-300 hover:underline"
               >
                 Download Template CSV
               </button>
@@ -745,6 +891,8 @@ export function EmployeeDirectory() {
                 const file = e.target.files?.[0];
                 if (!file) return;
                 const buf = await file.arrayBuffer();
+                // The Excel library is large (~420 KB), so it's downloaded only when importing.
+                const XLSX = await import('xlsx');
                 const wb = XLSX.read(buf, { type: 'array', raw: true });
                 const sheet = wb.Sheets[wb.SheetNames[0]];
                 const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
@@ -772,7 +920,7 @@ export function EmployeeDirectory() {
                 Ready to import {importRows.length} employee(s).
               </div>
             )}
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => setImportOpen(false)}
@@ -813,22 +961,23 @@ export function EmployeeDirectory() {
 
       {/* Add Employee Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-white">
-              <h2 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-none sm:rounded-lg border-0 sm:border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-2xl h-dvh sm:h-auto sm:max-h-[90vh] overflow-y-auto">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 sticky top-0 z-10 bg-white dark:bg-[#0f172a]">
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                 Add New Employee (Auto-Syncs Leave Balances)
               </h2>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleCreateSubmit(e)} className="p-6 space-y-4">
+            <form onSubmit={(e) => void handleCreateSubmit(e)} className="p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4">
               {createError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
                   {createError}
@@ -892,6 +1041,7 @@ export function EmployeeDirectory() {
                       disabled={loadingPassword}
                       onClick={() => void fillUniquePassword()}
                       title="Generate new 6-digit password"
+                      aria-label="Generate new 6-digit password"
                       className="p-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingPassword ? 'animate-spin' : ''}`} />
@@ -902,30 +1052,30 @@ export function EmployeeDirectory() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Role
                   </label>
-                  <select
+<SelectDropdown
                     value={form.role}
-                    onChange={(e) => setForm({ ...form, role: e.target.value as UserRole })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  >
-                    <option value="EMPLOYEE">Employee</option>
-                    <option value="TEAM_LEADER">Team Lead</option>
-                    <option value="HR_COORDINATOR">HR Coordinator</option>
-                    {user?.role === 'SUPER_ADMIN' && (
-                      <>
-                        <option value="HR_ADMIN">HR Admin</option>
-                        <option value="SUPER_ADMIN">SuperAdmin</option>
-                      </>
-                    )}
-                  </select>
+                    onChange={(val) => setForm({ ...form, role: val as UserRole })}
+                    options={[
+                      { value: 'EMPLOYEE', label: 'Employee' },
+                      { value: 'TEAM_LEADER', label: 'Team Lead' },
+                      { value: 'HR_COORDINATOR', label: 'HR Coordinator' },
+                      ...(user?.role === 'SUPER_ADMIN'
+                        ? [
+                            { value: 'HR_ADMIN', label: 'HR Admin' },
+                            { value: 'SUPER_ADMIN', label: 'Super Admin' },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Phone
                   </label>
                   <input
-                    placeholder="+919876543210"
+                    {...phoneInputProps}
                     value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    onChange={(e) => setForm({ ...form, phone: toPhone10(e.target.value) })}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -953,12 +1103,12 @@ export function EmployeeDirectory() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Job Title
+                    Designation
                   </label>
-                  <input
-                    placeholder="Field Sales Executive"
+                  <DesignationSelect
                     value={form.jobTitle}
-                    onChange={(e) => setForm({ ...form, jobTitle: e.target.value })}
+                    onChange={(title) => setForm({ ...form, jobTitle: title })}
+                    departmentId={form.departmentId || null}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -966,19 +1116,16 @@ export function EmployeeDirectory() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Employment Type
                   </label>
-                  <select
+<SelectDropdown
                     value={form.employmentType}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        employmentType: e.target.value as 'FULL_TIME' | 'INTERN',
-                      })
+                    onChange={(val) =>
+                      setForm({ ...form, employmentType: val as 'FULL_TIME' | 'INTERN' })
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                  >
-                    <option value="FULL_TIME">Full-Time</option>
-                    <option value="INTERN">Intern</option>
-                  </select>
+                    options={[
+                      { value: 'FULL_TIME', label: 'Full-Time' },
+                      { value: 'INTERN', label: 'Intern' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1011,17 +1158,17 @@ export function EmployeeDirectory() {
                     Emergency Contact
                   </label>
                   <input
-                    placeholder="+919800000099"
+                    {...phoneInputProps}
                     value={form.emergencyContactPhone}
                     onChange={(e) =>
-                      setForm({ ...form, emergencyContactPhone: e.target.value })
+                      setForm({ ...form, emergencyContactPhone: toPhone10(e.target.value) })
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
@@ -1042,10 +1189,10 @@ export function EmployeeDirectory() {
         </div>
       )}
       {assetModalTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Assigned Assets ({assetModalTarget.assignedAssetIds?.length ?? 0})
                 </h3>
@@ -1056,7 +1203,8 @@ export function EmployeeDirectory() {
               <button
                 type="button"
                 onClick={() => setAssetModalTarget(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1073,7 +1221,7 @@ export function EmployeeDirectory() {
                 ))}
               </div>
             </div>
-            <div className="px-5 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 flex items-center justify-end gap-2">
+            <div className="px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex items-center justify-end gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               {isHrAdminOrSuper && (
                 <button
                   type="button"

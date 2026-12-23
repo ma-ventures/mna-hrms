@@ -19,6 +19,14 @@ type FieldErrors = Partial<
   >
 >;
 
+/**
+ * Capitalises the first letter of every word (after a space or comma) as the
+ * candidate types. Other letters are left as typed, so "CRM" or "McDonald" survive.
+ */
+function capitalizeWords(value: string) {
+  return value.replace(/(^|[\s,])([a-z])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
+
 export function WalkInPublicForm() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -158,7 +166,7 @@ export function WalkInPublicForm() {
 
   return (
     <div className="h-full w-full overflow-y-auto bg-slate-50 flex flex-col items-center px-3 py-4 sm:p-6">
-      <div className="w-full max-w-xl my-auto bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden shrink-0">
+      <div className="w-full max-w-xl my-auto bg-white rounded-lg border border-slate-200 shadow-xl overflow-hidden shrink-0">
         {/* Brand Header (White Mark Anthony Ventures, no HRMS badge) */}
         <div className="bg-[#072b53] px-4 py-3 sm:px-5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -214,11 +222,11 @@ export function WalkInPublicForm() {
                   value={fullName}
                   onChange={(e) => {
                     const onlyChars = e.target.value.replace(/[^a-zA-Z\s]/g, '');
-                    setFullName(onlyChars);
+                    setFullName(capitalizeWords(onlyChars));
                     clearFieldError('fullName');
                   }}
                   placeholder="e.g. Rohan Deshmukh"
-                  className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                  className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                     fieldErrors.fullName
                       ? 'border-rose-400 focus:ring-rose-200'
                       : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -242,7 +250,7 @@ export function WalkInPublicForm() {
                     clearFieldError('email');
                   }}
                   placeholder="rohan@gmail.com"
-                  className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                  className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                     fieldErrors.email
                       ? 'border-rose-400 focus:ring-rose-200'
                       : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -278,7 +286,7 @@ export function WalkInPublicForm() {
                     clearFieldError('phone');
                   }}
                   placeholder="10-digit mobile (6-9...)"
-                  className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                  className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                     fieldErrors.phone
                       ? 'border-rose-400 focus:ring-rose-200'
                       : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -296,7 +304,7 @@ export function WalkInPublicForm() {
                 <button
                   type="button"
                   onClick={() => setDeptDropdownOpen((prev) => !prev)}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#072b53]/20 cursor-pointer"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-800 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#072b53]/20 cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
@@ -312,7 +320,7 @@ export function WalkInPublicForm() {
                 </button>
 
                 {deptDropdownOpen && (
-                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-30 overflow-hidden py-1">
+                  <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-lg shadow-lg z-30 overflow-hidden py-1">
                     {(
                       [
                         { value: 'SALES', label: 'Sales' },
@@ -395,7 +403,7 @@ export function WalkInPublicForm() {
                         expectedSalary: undefined,
                       }));
                     }}
-                    className={`py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    className={`py-2 rounded-lg border text-xs font-bold transition cursor-pointer ${
                       experienceType === 'FRESHER'
                         ? 'bg-[#072b53] text-white border-[#072b53]'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -406,7 +414,7 @@ export function WalkInPublicForm() {
                   <button
                     type="button"
                     onClick={() => setExperienceType('EXPERIENCED')}
-                    className={`py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    className={`py-2 rounded-lg border text-xs font-bold transition cursor-pointer ${
                       experienceType === 'EXPERIENCED'
                         ? 'bg-[#072b53] text-white border-[#072b53]'
                         : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -434,7 +442,7 @@ export function WalkInPublicForm() {
                         clearFieldError('experienceYears');
                       }}
                       placeholder="e.g. 2.5"
-                      className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                      className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                         fieldErrors.experienceYears
                           ? 'border-rose-400 focus:ring-rose-200'
                           : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -456,11 +464,11 @@ export function WalkInPublicForm() {
                       required
                       value={currentCompany}
                       onChange={(e) => {
-                        setCurrentCompany(e.target.value);
+                        setCurrentCompany(capitalizeWords(e.target.value));
                         clearFieldError('currentCompany');
                       }}
                       placeholder="e.g. ABC Realty"
-                      className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                      className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                         fieldErrors.currentCompany
                           ? 'border-rose-400 focus:ring-rose-200'
                           : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -486,7 +494,7 @@ export function WalkInPublicForm() {
                         clearFieldError('currentCtc');
                       }}
                       placeholder="e.g. ₹3,60,000 / yr"
-                      className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                      className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                         fieldErrors.currentCtc
                           ? 'border-rose-400 focus:ring-rose-200'
                           : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -510,7 +518,7 @@ export function WalkInPublicForm() {
                         clearFieldError('expectedSalary');
                       }}
                       placeholder="e.g. ₹4,80,000 / yr"
-                      className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
+                      className={`w-full px-3 py-2 rounded-lg border text-xs sm:text-sm focus:outline-none focus:ring-2 ${
                         fieldErrors.expectedSalary
                           ? 'border-rose-400 focus:ring-rose-200'
                           : 'border-slate-300 focus:ring-[#072b53]/20'
@@ -532,9 +540,9 @@ export function WalkInPublicForm() {
                 <input
                   type="text"
                   value={skillsInput}
-                  onChange={(e) => setSkillsInput(e.target.value)}
+                  onChange={(e) => setSkillsInput(capitalizeWords(e.target.value))}
                   placeholder="e.g. Real Estate Sales, CRM, Negotiation"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#072b53]/20"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#072b53]/20"
                 />
               </div>
             </div>
@@ -542,7 +550,7 @@ export function WalkInPublicForm() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+              className="w-full py-2.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
             >
               {submitting ? (
                 <>

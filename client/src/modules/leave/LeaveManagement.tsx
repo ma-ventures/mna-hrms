@@ -1,7 +1,22 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
+import { CountUp } from '../../components/ui/CountUp';
+import { Pagination } from '../../components/ui/Pagination';
+import { useRefresh } from '../../components/ui/useRefresh';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
+  Clock3,
+  MinusCircle,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -11,11 +26,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth } from '../auth';
 import { employeesApi } from '../employees/employees.api';
 import type { EmployeeRecord } from '../employees/types';
 import { leaveApi } from './leave.api';
+import { LeaveRequestDetailPanel, type LeaveRequestActions } from './LeaveRequestDetailPanel';
 import type {
   ApprovalDecision,
   LeaveBalance,
@@ -54,18 +72,21 @@ const LEAVE_TYPE_META: Record<
     bg: 'bg-orange-50 border-orange-200',
   },
   WFH: {
-    label: 'Work From Home (No Cut)',
+    label: 'Work From Home (No LOP)',
     accent: 'text-sky-700',
     bg: 'bg-sky-50 border-sky-200',
   },
 };
 
-function decisionBadge(decision: ApprovalDecision) {
+function decisionBadge(decision: ApprovalDecision | 'CANCELLED') {
   if (decision === 'APPROVED') {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200';
   }
   if (decision === 'REJECTED') {
     return 'bg-rose-50 text-rose-700 border-rose-200';
+  }
+  if (decision === 'CANCELLED') {
+    return 'bg-slate-50 text-slate-500 border-slate-200';
   }
   return 'bg-amber-50 text-amber-700 border-amber-200';
 }
@@ -75,6 +96,39 @@ function statusBadge(status: LeaveStatus) {
   if (status === 'REJECTED') return 'bg-rose-100 text-rose-800 border-rose-200';
   if (status === 'CANCELLED') return 'bg-slate-100 text-slate-600 border-slate-200';
   return 'bg-amber-100 text-amber-800 border-amber-200';
+}
+
+/** Phones: "22 Dec" (the year only when it isn't this year). */
+function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
+  return d.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+    timeZone: 'UTC',
+  });
+}
+
+/** Phones: one approval step (Team Lead / HR) as a small icon + word. */
+function ApprovalStep({ label, decision, by }: { label: string; decision: ApprovalDecision | 'CANCELLED'; by?: string }) {
+  const tone =
+    decision === 'APPROVED'
+      ? 'text-emerald-700 dark:text-emerald-400'
+      : decision === 'REJECTED'
+        ? 'text-rose-700 dark:text-rose-400'
+        : decision === 'CANCELLED'
+          ? 'text-slate-400'
+          : 'text-amber-700 dark:text-amber-400';
+  const Icon = decision === 'APPROVED' ? CheckCircle2 : decision === 'REJECTED' ? XCircle : decision === 'CANCELLED' ? MinusCircle : Clock3;
+  const word = decision === 'CANCELLED' ? 'Not needed' : decision.charAt(0) + decision.slice(1).toLowerCase();
+  return (
+    <span className={`inline-flex items-center gap-1 min-w-0 ${tone}`} title={by ? `${label}: ${word} (${by})` : undefined}>
+      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <span className="text-slate-500 dark:text-slate-400 font-medium">{label}</span>
+      <span className="font-semibold truncate">{word}</span>
+    </span>
+  );
 }
 
 function formatDate(iso: string) {
@@ -107,6 +161,9 @@ function buildMonthGrid(year: number, month: number) {
   return cells;
 }
 
+/** Leave requests per page; each page is fetched from the server. */
+const REQUEST_PAGE_SIZE = 10;
+
 const MONTH_NAMES = [
   'January',
   'February',
@@ -124,11 +181,19 @@ const MONTH_NAMES = [
 
 export function LeaveManagement() {
   const { user, hasPermission, employeeMode } = useAuth();
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [requestPage, setRequestPage] = useState(1);
+  const [requestTotal, setRequestTotal] = useState(0);
+  const [requestSummary, setRequestSummary] = useState({ pending: 0, approved: 0, approvedLopDays: 0 });
+  // My own PENDING / APPROVED leave, so the apply form can refuse days already booked.
+  const [myBookedRequests, setMyBookedRequests] = useState<LeaveRequest[]>([]);
   const [calendarItems, setCalendarItems] = useState<LeaveRequest[]>([]);
   const [myProfile, setMyProfile] = useState<EmployeeRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const { refreshing, refresh } = useRefresh(() => Promise.all([loadData(), loadHolidays()]));
   const [error, setError] = useState<string | null>(null);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
@@ -138,6 +203,21 @@ export function LeaveManagement() {
       : 'requests',
   );
   const [statusFilter, setStatusFilter] = useState<'ALL' | LeaveStatus>('ALL');
+  // Filter the requests on screen were loaded with (lets the deep link wait for fresh data).
+  const [loadedFilter, setLoadedFilter] = useState<'ALL' | LeaveStatus | null>(null);
+  // Request opened from a notification link (?request=<id>), highlighted for a few seconds.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  // The request open in the side panel.
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  const focusIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    focusIdRef.current = focusId;
+  }, [focusId]);
+
+  const [searchParams] = useSearchParams();
+  // Set (a new value per click) only when a notification opened this page (see openNotification).
+  const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
   const [calendarMonth, setCalendarMonth] = useState(() => new Date().getUTCMonth() + 1);
   const [calendarYear, setCalendarYear] = useState(() => new Date().getUTCFullYear());
   const [calSelectStart, setCalSelectStart] = useState('');
@@ -161,21 +241,56 @@ export function LeaveManagement() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const canActAsTeamLead =
+    !employeeMode &&
+    (user?.role === 'TEAM_LEADER' || user?.role === 'SUPER_ADMIN');
+
+  const canActAsHr =
+    !employeeMode &&
+    (user?.role === 'HR_ADMIN' ||
+      user?.role === 'HR_COORDINATOR' ||
+      user?.role === 'SUPER_ADMIN');
+
+  const isEmployeePortalView = employeeMode || (!canActAsTeamLead && !canActAsHr);
+  const canApplyLeave = isEmployeePortalView && user?.role !== 'SUPER_ADMIN';
+  // Which requests the server sends: my own in the employee view, a Team Lead's team without
+  // their own, everyone in scope for HR.
+  const requestView: 'mine' | 'others' | undefined = isEmployeePortalView
+    ? 'mine'
+    : canActAsTeamLead && user?.role === 'TEAM_LEADER'
+      ? 'others'
+      : undefined;
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const now = new Date();
-      const [balRes, reqRes, calRes, profileRes] = await Promise.all([
+      const [balRes, reqRes, calRes, profileRes, bookedRes] = await Promise.all([
         leaveApi.getMyBalances(now.getUTCFullYear()),
-        leaveApi.getRequests(statusFilter === 'ALL' ? undefined : { status: statusFilter }),
+        leaveApi.getRequestsPage({
+          status: statusFilter === 'ALL' ? undefined : statusFilter,
+          view: requestView,
+          page: requestPage,
+          limit: REQUEST_PAGE_SIZE,
+          // A notification link opens the page that holds that request.
+          focusId: focusIdRef.current ?? undefined,
+        }),
         leaveApi.getCalendar(calendarMonth, calendarYear),
         user?.role !== 'SUPER_ADMIN'
           ? employeesApi.getMyProfile().catch(() => null)
           : Promise.resolve(null),
+        canApplyLeave
+          ? leaveApi.getRequests({ view: 'mine', booked: true }).catch(() => [] as LeaveRequest[])
+          : Promise.resolve([] as LeaveRequest[]),
       ]);
       setBalances(balRes);
-      setRequests(reqRes);
+      setRequests(reqRes.data);
+      setRequestTotal(reqRes.total);
+      setRequestSummary(reqRes.summary);
+      if (reqRes.page !== requestPage) setRequestPage(reqRes.page);
+      setMyBookedRequests(bookedRes);
+      setLoadedFilter(statusFilter);
       setCalendarItems(calRes);
       setMyProfile(profileRes);
     } catch (err: any) {
@@ -183,11 +298,54 @@ export function LeaveManagement() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, calendarMonth, calendarYear]);
+  }, [statusFilter, calendarMonth, calendarYear, requestView, requestPage, canApplyLeave]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    setRequestPage(1);
+  }, [statusFilter, requestView]);
+
+  // Links from notifications: ?status=PENDING&request=<id> or ?tab=calendar.
+  // A link without a tab opens Requests only when it comes from a notification (each click
+  // re-applies it, even to the address already open); the sidebar leaves the tab as it is.
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'calendar' || tab === 'requests') setActiveTab(tab);
+    else if (fromNotification) setActiveTab('requests');
+    const status = searchParams.get('status');
+    const request = searchParams.get('request');
+    if (status && ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'].includes(status)) {
+      setStatusFilter(status as LeaveStatus);
+    } else if (request) {
+      setStatusFilter('ALL');
+    }
+    if (request) {
+      setActiveTab('requests');
+      setFocusId(request);
+    }
+  }, [searchParams, fromNotification]);
+
+  useEffect(() => {
+    if (!focusId || loading || loadedFilter !== statusFilter) return;
+    const el = document.querySelector(`[data-request-id="${focusId}"]`);
+    if (!el) {
+      // Already decided by someone else, so not under PENDING: look in all requests.
+      if (statusFilter !== 'ALL') setStatusFilter('ALL');
+      else setFocusId(null);
+      return;
+    }
+    // Scroll the page area only (scrollIntoView would also move the top bar).
+    const main = document.querySelector('main');
+    if (main) {
+      const top = el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - main.clientHeight / 3;
+      main.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+    const timer = window.setTimeout(() => setFocusId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [focusId, loading, loadedFilter, statusFilter]);
 
   const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
   const holidayMap = useMemo(() => {
@@ -278,15 +436,6 @@ export function LeaveManagement() {
     return list;
   }, [startDate, effectiveEndDate, holidayMap]);
 
-  const myBookedRequests = useMemo(
-    () =>
-      requests.filter(
-        (r) =>
-          r.userId === user?.id && (r.status === 'PENDING' || r.status === 'APPROVED'),
-      ),
-    [requests, user?.id],
-  );
-
   const hasBookedOverlap = useCallback(
     (sDate: string, eDate: string) =>
       myBookedRequests.some(
@@ -295,15 +444,6 @@ export function LeaveManagement() {
     [myBookedRequests],
   );
 
-  const canActAsTeamLead =
-    !employeeMode &&
-    (user?.role === 'TEAM_LEADER' || user?.role === 'SUPER_ADMIN');
-
-  const canActAsHr =
-    !employeeMode &&
-    (user?.role === 'HR_ADMIN' ||
-      user?.role === 'HR_COORDINATOR' ||
-      user?.role === 'SUPER_ADMIN');
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayTitle, setHolidayTitle] = useState('');
   const [holidayBusy, setHolidayBusy] = useState(false);
@@ -339,16 +479,20 @@ export function LeaveManagement() {
       user?.role === 'SUPER_ADMIN' ||
       (hasPermission('leave:approve_all') && user?.role !== 'TEAM_LEADER'));
 
-  const isEmployeePortalView = employeeMode || (!canActAsTeamLead && !canActAsHr);
-  const canApplyLeave = isEmployeePortalView && user?.role !== 'SUPER_ADMIN';
 
-  const visibleRequests = useMemo(() => {
-    if (isEmployeePortalView) return requests.filter((r) => r.userId === user?.id);
-    if (canActAsTeamLead && user?.role === 'TEAM_LEADER') {
-      return requests.filter((r) => r.userId !== user?.id);
+  // The server already sent only the requests this view shows (see requestView).
+  const visibleRequests = requests;
+
+  // Approved salary-cut days this year (LOP + half days; WFH has no cut), the same
+  // rule the server uses for the LOP balance. Own balance in the employee view,
+  // summed over the requests in view for Team Lead / HR.
+  const approvedLopDays = useMemo(() => {
+    if (isEmployeePortalView) {
+      return balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0;
     }
-    return requests;
-  }, [isEmployeePortalView, canActAsTeamLead, requests, user?.id, user?.role]);
+    // Counted by the server over everyone in view, not just this page.
+    return requestSummary.approvedLopDays;
+  }, [isEmployeePortalView, balances, requestSummary]);
 
   const visibleCalendarItems = useMemo(() => {
     if (isEmployeePortalView) return calendarItems.filter((c) => c.userId === user?.id);
@@ -426,7 +570,11 @@ export function LeaveManagement() {
       setCalSelectStart('');
       setCalSelectEnd('');
       await loadData();
-      notifySuccess('Leave request submitted.');
+      notifySuccess(
+        user?.role === 'EMPLOYEE'
+          ? 'Leave request sent to your Team Lead. After their approval it goes to HR. You will get a notification at each step.'
+          : 'Leave request sent to HR for approval. You will get a notification when they decide.',
+      );
     } catch (err: any) {
       const msg = err?.message || 'Failed to submit leave request';
       setFormError(msg);
@@ -442,6 +590,42 @@ export function LeaveManagement() {
     decision: 'APPROVED' | 'REJECTED';
   } | null>(null);
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
+
+  // What the signed-in person can do with a request (used by its row and its side panel).
+  const actionsFor = (req: LeaveRequest): LeaveRequestActions => {
+    const isOwn = req.userId === user?.id;
+    const mayAct = !isOwn || user?.role === 'SUPER_ADMIN';
+    return {
+      showTeamLeadActions:
+        req.status === 'PENDING' && req.teamLeadStatus === 'PENDING' && canActAsTeamLead && mayAct,
+      showHrActions:
+        req.status === 'PENDING' &&
+        req.teamLeadStatus === 'APPROVED' &&
+        req.hrStatus === 'PENDING' &&
+        canActAsHr &&
+        mayAct,
+      // Pending requests, and approved leave that has not started yet.
+      showCancel:
+        isOwn &&
+        (req.status === 'PENDING' ||
+          (req.status === 'APPROVED' && req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0])),
+    };
+  };
+
+  // A click anywhere on a request opens it, except on its own buttons.
+  const openFromRow = (e: ReactMouseEvent, id: string) => {
+    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+    setOpenId(id);
+  };
+  const openFromKey = (e: ReactKeyboardEvent, id: string) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setOpenId(id);
+    }
+  };
+  const openReq = openId ? requests.find((r) => r.id === openId) ?? null : null;
+  const closePanel = useCallback(() => setOpenId(null), []);
 
   const handleStageDecision = (
     req: LeaveRequest,
@@ -464,7 +648,13 @@ export function LeaveManagement() {
         await leaveApi.submitHrDecision(req.id, decision, remarks || undefined);
       }
       await loadData();
-      notifySuccess(`Leave ${decision.toLowerCase()} successfully.`);
+      notifySuccess(
+        decision === 'REJECTED'
+          ? `Leave rejected. ${req.user.name} has been notified.`
+          : stage === 'TEAM_LEAD'
+            ? `Leave approved. It now goes to HR for final approval, and ${req.user.name} has been notified.`
+            : `Leave approved. ${req.user.name} has been notified and their attendance for those days is updated.`,
+      );
     } catch (err: any) {
       const msg = err?.message || 'Failed to update leave approval';
       setError(msg);
@@ -481,13 +671,18 @@ export function LeaveManagement() {
   const confirmCancel = async () => {
     if (!cancelTargetId) return;
     const id = cancelTargetId;
+    const wasApproved = requests.find((r) => r.id === id)?.status === 'APPROVED';
     setCancelTargetId(null);
     setActionBusyId(id);
     setError(null);
     try {
       await leaveApi.cancelLeave(id);
       await loadData();
-      notifySuccess('Leave request cancelled.');
+      notifySuccess(
+        wasApproved
+          ? 'Leave cancelled. HR has been informed.'
+          : 'Leave request cancelled. It no longer waits for approval.',
+      );
     } catch (err: any) {
       const msg = err?.message || 'Failed to cancel leave request';
       setError(msg);
@@ -503,6 +698,26 @@ export function LeaveManagement() {
     () => buildMonthGrid(calendarYear, calendarMonth),
     [calendarYear, calendarMonth],
   );
+
+  // Phone-only agenda under the month grid: the cells are too narrow to show names.
+  const monthAgenda = useMemo(() => {
+    const first = toIsoDate(calendarYear, calendarMonth, 1);
+    const last = toIsoDate(
+      calendarYear,
+      calendarMonth,
+      new Date(Date.UTC(calendarYear, calendarMonth, 0)).getUTCDate(),
+    );
+    const leaves = visibleCalendarItems
+      .filter((i) => i.startDate.slice(0, 10) <= last && i.endDate.slice(0, 10) >= first)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const monthHolidays = holidays
+      .filter((h) => {
+        const d = String(h.date).slice(0, 10);
+        return d >= first && d <= last;
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    return { leaves, holidays: monthHolidays };
+  }, [calendarYear, calendarMonth, visibleCalendarItems, holidays]);
 
   const calSelectedDays = useMemo(() => {
     if (!calSelectStart || !calSelectEnd) return 0;
@@ -559,7 +774,7 @@ export function LeaveManagement() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
+            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <CalendarDays className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -567,18 +782,20 @@ export function LeaveManagement() {
             </h1>
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Requests require both Team Lead and HR approval before finalizing and syncing to Attendance Master.
+            {isEmployeePortalView
+              ? 'Your request goes to your Team Lead first, then to HR for final approval. All leave is unpaid.'
+              : 'Requests require both Team Lead and HR approval before finalizing and syncing to Attendance Master.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
           <button
             type="button"
-            disabled={loading}
-            onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            disabled={refreshing || loading}
+            onClick={() => void refresh()}
+            className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
           {canApplyLeave && (
@@ -588,7 +805,7 @@ export function LeaveManagement() {
                 setFormError(null);
                 setModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4 text-amber-400" />
               Apply Leave
@@ -604,11 +821,11 @@ export function LeaveManagement() {
       )}
 
       {/* LOP Policy Summary Cards */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 ${user?.role === 'SUPER_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-4`}>
+      <div className={`grid grid-cols-2 ${user?.role === 'SUPER_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3 sm:gap-4`}>
         {user?.role !== 'SUPER_ADMIN' && (
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] sm:text-xs font-bold px-2 sm:px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700 truncate">
                 Loss of Pay (LOP)
               </span>
               <span className="text-[11px] font-semibold text-slate-400">
@@ -617,17 +834,21 @@ export function LeaveManagement() {
             </div>
             <div className="mt-4">
               <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                {balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0}
+                {loading ? (
+                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
+                ) : (
+                  <CountUp value={approvedLopDays} />
+                )}
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Approved LOP Days (Salary Deducted)
+                {isEmployeePortalView ? 'Your approved LOP days' : 'Approved LOP days (all staff in view)'} · salary deducted
               </p>
             </div>
           </div>
         )}
 
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
             Pending Requests
           </span>
           <div className="mt-4">
@@ -635,15 +856,15 @@ export function LeaveManagement() {
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
               ) : (
-                visibleRequests.filter((r) => r.status === 'PENDING').length
+                <CountUp value={requestSummary.pending} />
               )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Awaiting TL / HR approval</p>
           </div>
         </div>
 
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
+          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
             Approved Requests
           </span>
           <div className="mt-4">
@@ -651,14 +872,14 @@ export function LeaveManagement() {
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
               ) : (
-                visibleRequests.filter((r) => r.status === 'APPROVED').length
+                <CountUp value={requestSummary.approved} />
               )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Synced to Attendance as LOP</p>
           </div>
         </div>
 
-        <div className="bg-amber-50/60 dark:bg-amber-950/20 rounded-lg border border-amber-200/80 dark:border-amber-800/60 p-5 shadow-xs flex flex-col justify-between">
+        <div className={`${user?.role === 'SUPER_ADMIN' ? 'col-span-2' : 'col-span-2 sm:col-span-1'} lg:col-span-1 bg-amber-50/60 dark:bg-amber-950/20 rounded-lg border border-amber-200/80 dark:border-amber-800/60 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between`}>
           <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
             Leave &amp; Salary Policy
           </span>
@@ -670,39 +891,43 @@ export function LeaveManagement() {
 
       {/* Tabs & Filters */}
       <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2">
+        <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('requests')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === 'requests'
+              className={`justify-center inline-flex items-center px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'requests'
                 ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100'
                 }`}
             >
-              Leave Requests ({visibleRequests.length})
+              <span className="sm:hidden">Requests</span>
+              <span className="hidden sm:inline">Leave Requests</span>
+              &nbsp;({requestTotal})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('calendar')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeTab === 'calendar'
+              className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'calendar'
                 ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100'
                 }`}
             >
-              <CalendarDays className="w-3.5 h-3.5" />
-              Leave Calendar ({visibleCalendarItems.length})
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Calendar</span>
+              <span className="hidden sm:inline">Leave Calendar</span>
+              ({visibleCalendarItems.length})
             </button>
           </div>
 
           {activeTab === 'requests' && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 pb-0.5">
               {(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${statusFilter === st
+                  className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${statusFilter === st
                     ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs border-slate-900'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
@@ -722,7 +947,7 @@ export function LeaveManagement() {
                   {[1, 2, 3].map((i) => (
                     <div
                       key={i}
-                      className="animate-card-enter rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 space-y-2.5"
+                      className="animate-card-enter rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 space-y-2.5"
                     >
                       <div className="flex items-center justify-between">
                         <div className="h-4 w-40 rounded skeleton-shimmer" />
@@ -740,56 +965,160 @@ export function LeaveManagement() {
               </div>
             ) : (
               visibleRequests.map((req) => {
-                const isOwn = req.userId === user?.id;
-                const showTeamLeadActions =
-                  req.status === 'PENDING' &&
-                  req.teamLeadStatus === 'PENDING' &&
-                  canActAsTeamLead &&
-                  (!isOwn || user?.role === 'SUPER_ADMIN');
-
-                const showHrActions =
-                  req.status === 'PENDING' &&
-                  req.teamLeadStatus === 'APPROVED' &&
-                  req.hrStatus === 'PENDING' &&
-                  canActAsHr &&
-                  (!isOwn || user?.role === 'SUPER_ADMIN');
-
-                // Pending requests, and approved leave that has not started yet.
-                const showCancel =
-                  isOwn &&
-                  (req.status === 'PENDING' ||
-                    (req.status === 'APPROVED' &&
-                      req.startDate.slice(0, 10) > new Date().toISOString().split('T')[0]));
+                const { showTeamLeadActions, showHrActions, showCancel } = actionsFor(req);
                 const meta = LEAVE_TYPE_META[req.leaveType];
+                const cancelledEarly =
+                  req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' && req.hrStatus === 'PENDING';
+                const sameDay = req.startDate.slice(0, 10) === req.endDate.slice(0, 10);
+                const busy = actionBusyId === req.id;
 
                 return (
+                  <div key={req.id} data-request-id={req.id}>
+                  {/* Phones: a compact card. */}
                   <div
-                    key={req.id}
-                    className="p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${req.user.name}'s leave request`}
+                    onClick={(e) => openFromRow(e, req.id)}
+                    onKeyDown={(e) => openFromKey(e, req.id)}
+                    className={`sm:hidden px-3.5 py-3 space-y-2.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">
+                    <div className="flex items-center gap-2.5">
+                      <PersonPhoto
+                        name={req.user.name}
+                        sources={[idPhotos.get(req.userId), bioPhotos.get(req.userId)]}
+                        className="shrink-0 w-9 h-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 text-[11px]"
+                        initialsClassName="bg-[#072b53] text-white font-bold"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13.5px] font-bold text-slate-900 dark:text-white truncate">{req.user.name}</div>
+                        <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                          <span className="font-mono">{req.user.employeeId}</span>
+                          {req.user.team?.name ? ` · ${req.user.team.name}` : ''}
+                        </div>
+                      </div>
+                      <span className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(req.status)}`}>
+                        {req.status.charAt(0) + req.status.slice(1).toLowerCase()}
+                      </span>
+                      <ChevronRight aria-hidden className="shrink-0 -ml-1 w-4 h-4 text-slate-300 dark:text-slate-600" />
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap text-[12px]">
+                      {req.totalDays <= 0 && req.leaveType === 'LOP' ? (
+                        <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md border bg-sky-50 border-sky-200 text-sky-700">
+                          No LOP (Holiday / Off)
+                        </span>
+                      ) : (
+                        <span className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md border ${meta.bg} ${meta.accent}`}>
+                          {meta.label}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1 font-semibold text-slate-800 dark:text-slate-200">
+                        <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                        {sameDay
+                          ? formatShortDate(req.startDate)
+                          : `${formatShortDate(req.startDate)} – ${formatShortDate(req.endDate)}`}
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {req.totalDays} {req.totalDays === 1 ? 'day' : 'days'}
+                      </span>
+                    </div>
+
+                    {req.reason && (
+                      <p className="text-[12px] text-slate-600 dark:text-slate-300 border-l-2 border-slate-200 dark:border-slate-700 pl-2 line-clamp-2 break-words">
+                        {req.reason}
+                      </p>
+                    )}
+
+                    {cancelledEarly ? (
+                      <div className="text-[11px] font-medium text-slate-500">Cancelled before any approval.</div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5">
+                        <ApprovalStep
+                          label="TL"
+                          decision={req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus}
+                          by={req.teamLeadApprovedBy?.name}
+                        />
+                        <ChevronRight className="w-3 h-3 shrink-0 text-slate-300 dark:text-slate-600" />
+                        <ApprovalStep
+                          label="HR"
+                          decision={req.status === 'CANCELLED' && req.hrStatus === 'PENDING' ? 'CANCELLED' : req.hrStatus}
+                          by={req.hrApprovedBy?.name}
+                        />
+                      </div>
+                    )}
+
+                    {(showTeamLeadActions || showHrActions || showCancel) && (
+                      <div className="flex items-center gap-2">
+                        {(showTeamLeadActions || showHrActions) && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleStageDecision(req, showHrActions ? 'HR' : 'TEAM_LEAD', 'REJECTED')}
+                              className="flex-1 inline-flex items-center justify-center gap-1 h-8 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 text-xs font-semibold active:bg-rose-50 dark:active:bg-rose-950/40 disabled:opacity-50"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleStageDecision(req, showHrActions ? 'HR' : 'TEAM_LEAD', 'APPROVED')}
+                              className="flex-1 inline-flex items-center justify-center gap-1 h-8 rounded-lg bg-emerald-600 text-white text-xs font-semibold shadow-xs active:bg-emerald-700 disabled:opacity-50"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {showHrActions ? 'HR Approve' : 'TL Approve'}
+                            </button>
+                          </>
+                        )}
+                        {showCancel && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleCancel(req.id)}
+                            className="flex-1 inline-flex items-center justify-center h-8 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold disabled:opacity-50"
+                          >
+                            Cancel request
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Tablets and up: the full row. */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${req.user.name}'s leave request`}
+                    onClick={(e) => openFromRow(e, req.id)}
+                    onKeyDown={(e) => openFromKey(e, req.id)}
+                    className={`group hidden sm:flex cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                  >
+                    <div className="lg:flex-1 space-y-1.5 min-w-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-bold text-slate-900 mr-1">
                           {req.user.name}
                         </span>
-                        <span className="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap font-mono text-slate-500 bg-slate-100 border-slate-100">
                           {req.user.employeeId}
                         </span>
                         {req.user.team?.name && (
-                          <span className="text-[11px] text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                          <span className="inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap text-slate-600 bg-slate-100 border-slate-100">
                             {req.user.team.name}
                           </span>
                         )}
                         {req.totalDays <= 0 && req.leaveType === 'LOP' ? (
-                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded border bg-sky-50 border-sky-200 text-sky-700">
+                          <span className="inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap font-semibold bg-sky-50 border-sky-200 text-sky-700">
                             No LOP (Holiday / Off)
                           </span>
                         ) : (
-                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded border ${meta.bg} ${meta.accent}`}>
+                          <span className={`inline-flex h-6 items-center px-2 rounded-md border text-[11px] leading-none whitespace-nowrap font-semibold ${meta.bg} ${meta.accent}`}>
                             {meta.label}
                           </span>
                         )}
-                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(req.status)}`}>
+                        <span className={`inline-flex h-6 items-center px-2.5 rounded-full border text-[11px] leading-none font-bold ${statusBadge(req.status)}`}>
                           {req.status}
                         </span>
                       </div>
@@ -798,29 +1127,43 @@ export function LeaveManagement() {
                         {formatDate(req.startDate)} &rarr; {formatDate(req.endDate)} ({req.totalDays}{' '}
                         {req.totalDays === 1 ? 'day' : 'days'})
                       </div>
-                      <p className="text-xs text-slate-500">Reason: {req.reason}</p>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 break-words leading-relaxed"><span className="text-slate-400">Reason:</span> {req.reason}</p>
 
                       {/* Dual-Stage Approval Badges */}
+                      {req.status === 'CANCELLED' &&
+                      req.teamLeadStatus === 'PENDING' &&
+                      req.hrStatus === 'PENDING' ? (
+                        <div className="pt-1 text-[11px] font-semibold text-slate-500">
+                          Cancelled by the employee before any approval.
+                        </div>
+                      ) : (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.teamLeadStatus)}`}
+                          className={`inline-flex h-6 items-center gap-1 text-[11px] leading-none font-semibold px-2.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus)}`}
                         >
                           <ShieldCheck className="w-3 h-3" />
-                          Team Lead: {req.teamLeadStatus}
+                          Team Lead:{' '}
+                          {req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING'
+                            ? 'NOT NEEDED'
+                            : req.teamLeadStatus}
                           {req.teamLeadApprovedBy ? ` (${req.teamLeadApprovedBy.name})` : ''}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-md border ${decisionBadge(req.hrStatus)}`}
+                          className={`inline-flex h-6 items-center gap-1 text-[11px] leading-none font-semibold px-2.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.hrStatus === 'PENDING' ? 'CANCELLED' : req.hrStatus)}`}
                         >
                           <ShieldCheck className="w-3 h-3" />
-                          HR: {req.hrStatus}
+                          HR:{' '}
+                          {req.status === 'CANCELLED' && req.hrStatus === 'PENDING'
+                            ? 'NOT NEEDED'
+                            : req.hrStatus}
                           {req.hrApprovedBy ? ` (${req.hrApprovedBy.name})` : ''}
                         </span>
                       </div>
+                      )}
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
                       {showTeamLeadActions && (
                         <>
                           <button
@@ -878,13 +1221,27 @@ export function LeaveManagement() {
                         </button>
                       )}
                     </div>
+                    {/* Hint that the row opens. */}
+                    <ChevronRight
+                      aria-hidden
+                      className="hidden lg:block shrink-0 -ml-1 w-5 h-5 text-slate-300 dark:text-slate-600 transition-colors group-hover:text-[#072b53] dark:group-hover:text-slate-300 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1"
+                    />
+                  </div>
                   </div>
                 );
               })
             )}
+            {!loading && (
+              <Pagination
+                total={requestTotal}
+                page={requestPage}
+                pageSize={REQUEST_PAGE_SIZE}
+                onPageChange={setRequestPage}
+              />
+            )}
           </div>
         ) : (
-          <div className="p-6 space-y-5">
+          <div className="p-3 sm:p-6 space-y-4 sm:space-y-5">
             {/* Calendar Controls & Legend */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -893,10 +1250,11 @@ export function LeaveManagement() {
                   onClick={() => shiftCalendarMonth(-1)}
                   className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 cursor-pointer"
                   title="Previous Month"
+                  aria-label="Previous Month"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white min-w-[140px] text-center">
+                <h3 className="flex-1 sm:flex-none text-sm font-bold text-slate-900 dark:text-white sm:min-w-[140px] text-center">
                   {MONTH_NAMES[calendarMonth - 1]} {calendarYear}
                 </h3>
                 <button
@@ -904,6 +1262,7 @@ export function LeaveManagement() {
                   onClick={() => shiftCalendarMonth(1)}
                   className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 hover:bg-slate-50 cursor-pointer"
                   title="Next Month"
+                  aria-label="Next Month"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -920,7 +1279,11 @@ export function LeaveManagement() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
+                  Today
+                </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                   Approved Leave
@@ -946,7 +1309,7 @@ export function LeaveManagement() {
 
             {/* Selection Action Bar for Employee Leave Application */}
             {canApplyLeave && (
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 {calSelectStart ? (
                   <>
                     <div className="text-xs text-slate-700 dark:text-slate-200">
@@ -963,7 +1326,7 @@ export function LeaveManagement() {
                           : 'Ready to submit.'}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
                       <button
                         type="button"
                         onClick={() => {
@@ -988,31 +1351,32 @@ export function LeaveManagement() {
                   </>
                 ) : (
                   <p className="text-xs text-slate-500">
-                    Click any today or upcoming date on the calendar to select a single day or date interval and apply for leave.
+                    <span className="sm:hidden">Tap today or an upcoming date to pick a day, then tap another to pick a range.</span>
+                    <span className="hidden sm:inline">Click any today or upcoming date on the calendar to select a single day or date interval and apply for leave.</span>
                   </p>
                 )}
               </div>
             )}
 
             {/* 7-Column Month Grid */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
               {canActAsHr && (
-                <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
+                <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                  <span className="col-span-2 text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
                     Announce Holiday:
                   </span>
                   <input
                     type="date"
                     value={holidayDate}
                     onChange={(e) => setHolidayDate(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
+                    className="order-2 sm:order-none w-full sm:w-auto min-w-0 px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
                   />
                   <input
                     type="text"
                     value={holidayTitle}
                     onChange={(e) => setHolidayTitle(e.target.value)}
                     placeholder="Holiday name (e.g. Diwali)"
-                    className="px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs min-w-[180px]"
+                    className="col-span-2 order-1 sm:order-none w-full sm:w-auto min-w-0 sm:min-w-[180px] px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
                   />
                   <button
                     type="button"
@@ -1034,12 +1398,12 @@ export function LeaveManagement() {
                         setHolidayBusy(false);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold"
+                    className="order-3 sm:order-none px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap"
                   >
                     Mark Holiday
                   </button>
                   {holidays.length > 0 && (
-                    <div className="w-full flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
+                    <div className="col-span-2 order-4 sm:order-none w-full flex flex-wrap gap-1.5 pt-1 max-h-24 overflow-y-auto">
                       {holidays.map((h) => (
                         <span
                           key={h.id}
@@ -1049,7 +1413,8 @@ export function LeaveManagement() {
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteHoliday(h)}
-                            className="text-purple-700 hover:text-rose-600 font-bold"
+                            aria-label={`Remove holiday ${h.title}`}
+                            className="text-purple-700 hover:text-rose-600 font-bold px-0.5"
                           >
                             ×
                           </button>
@@ -1063,9 +1428,10 @@ export function LeaveManagement() {
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div
                     key={d}
-                    className="py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500"
+                    className="py-2 text-center text-[10px] sm:text-[11px] font-bold uppercase sm:tracking-wider text-slate-500"
                   >
-                    {d}
+                    <span className="sm:hidden">{d.slice(0, 1)}</span>
+                    <span className="hidden sm:inline">{d}</span>
                   </div>
                 ))}
               </div>
@@ -1075,7 +1441,7 @@ export function LeaveManagement() {
                     return (
                       <div
                         key={`empty-${idx}`}
-                        className="min-h-[92px] bg-slate-50/40 dark:bg-slate-950/30"
+                        className="min-h-[52px] sm:min-h-[92px] bg-slate-50/40 dark:bg-slate-950/30"
                       />
                     );
                   }
@@ -1168,7 +1534,7 @@ export function LeaveManagement() {
                                 ? 'Click to select date for leave'
                                 : undefined
                       }
-                      className={`min-h-[52px] sm:min-h-[92px] p-1 sm:p-2 text-left flex flex-col justify-between transition-colors ${
+                      className={`min-w-0 min-h-[52px] sm:min-h-[92px] p-1 sm:p-2 text-left flex flex-col items-center sm:items-stretch justify-start sm:justify-between transition-colors ${
                         dayHoliday
                           ? 'bg-purple-100/90 dark:bg-purple-950/40 ring-1 ring-inset ring-purple-300'
                           : isSelected
@@ -1186,13 +1552,13 @@ export function LeaveManagement() {
                                     : 'bg-slate-50/50 dark:bg-slate-900/40'
                       } ${canSelect || canViewDayModal ? 'cursor-pointer' : 'cursor-default'}`}
                     >
-                      <div className="flex items-center justify-between w-full">
+                      <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-0.5 w-full">
                         <span
-                          className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                          className={`text-[11px] sm:text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full shrink-0 ${
                             isSelected
                               ? 'bg-[#072b53] text-white'
                               : isToday
-                                ? 'bg-amber-500 text-white'
+                                ? 'bg-cyan-500 text-white'
                                 : isMyWeekOff
                                   ? 'text-violet-700 dark:text-violet-300'
                                   : isPast
@@ -1203,42 +1569,62 @@ export function LeaveManagement() {
                           {day}
                         </span>
                         {myApproved ? (
-                          <span
-                            className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white ${
-                              myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
-                            }`}
-                          >
-                            Approved
-                          </span>
+                          <>
+                            <span
+                              className={`hidden sm:inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white ${
+                                myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
+                              }`}
+                            >
+                              Approved
+                            </span>
+                            <span
+                              className={`sm:hidden w-2 h-2 rounded-full inline-block ${
+                                myApprovedWfh ? 'bg-sky-600' : 'bg-emerald-600'
+                              }`}
+                            />
+                          </>
                         ) : myPending ? (
-                          <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
-                            Pending
-                          </span>
+                          <>
+                            <span className="hidden sm:inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500 text-white">
+                              Pending
+                            </span>
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-amber-500 inline-block" />
+                          </>
                         ) : dayHoliday ? (
                           <>
                             <span className="hidden sm:inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-200 text-purple-900 truncate max-w-full">
                               {dayHoliday.title}
                             </span>
-                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-purple-600 inline-block" />
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-purple-600 inline-block" />
                           </>
                         ) : isMyWeekOff ? (
                           <>
                             <span className="hidden sm:inline-block text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-violet-200/80 text-violet-900 border border-violet-300">
                               Week Off
                             </span>
-                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-violet-500 inline-block" />
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-violet-500 inline-block" />
                           </>
                         ) : orgWeekOffLabel ? (
                           <>
                             <span className="hidden sm:inline-block text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 border border-violet-200">
                               {orgWeekOffLabel}
                             </span>
-                            <span className="sm:hidden mt-1 w-2 h-2 rounded-full bg-violet-400 inline-block" />
+                            <span className="sm:hidden w-2 h-2 rounded-full bg-violet-400 inline-block" />
                           </>
                         ) : null}
                       </div>
 
-                      <div className="space-y-1 mt-1.5 w-full">
+                      {!isEmployeePortalView && dayLeaves.length > 0 && (
+                        <span
+                          className={`sm:hidden mt-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-[18px] text-center text-white ${
+                            dayLeaves.some((l) => l.status === 'PENDING') ? 'bg-amber-500' : 'bg-emerald-600'
+                          }`}
+                        >
+                          {dayLeaves.length}
+                        </span>
+                      )}
+
+                      <div className="hidden sm:block space-y-1 mt-1.5 w-full">
                         {isEmployeePortalView ? (
                           myLeaves.slice(0, 1).map((l) => {
                             const typeLabel =
@@ -1286,26 +1672,88 @@ export function LeaveManagement() {
                 })}
               </div>
             </div>
+
+            {/* Phone agenda: the cells only show dots on small screens */}
+            <div className="sm:hidden space-y-2">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                This month
+              </h4>
+              {monthAgenda.leaves.length === 0 && monthAgenda.holidays.length === 0 ? (
+                <p className="text-xs text-slate-500">No leave or holidays in {MONTH_NAMES[calendarMonth - 1]}.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {monthAgenda.holidays.map((h) => (
+                    <li
+                      key={`h-${h.id}`}
+                      className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-purple-200 bg-purple-50 dark:bg-purple-950/30 dark:border-purple-900/50"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-purple-600 shrink-0" />
+                      <span className="text-xs font-semibold text-purple-900 dark:text-purple-200 truncate flex-1 min-w-0">
+                        {h.title}
+                      </span>
+                      <span className="text-[11px] text-purple-700 dark:text-purple-300 shrink-0">
+                        {formatDate(String(h.date))}
+                      </span>
+                    </li>
+                  ))}
+                  {monthAgenda.leaves.map((l) => {
+                    const dot =
+                      l.status === 'APPROVED'
+                        ? l.leaveType === 'WFH'
+                          ? 'bg-sky-600'
+                          : 'bg-emerald-600'
+                        : 'bg-amber-500';
+                    const sameDay = l.startDate.slice(0, 10) === l.endDate.slice(0, 10);
+                    return (
+                      <li
+                        key={l.id}
+                        className="flex items-start gap-2.5 px-3.5 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs"
+                      >
+                        <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                              {isEmployeePortalView ? LEAVE_TYPE_META[l.leaveType].label : l.user.name}
+                            </span>
+                            <span
+                              className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(l.status)}`}
+                            >
+                              {l.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {formatDate(l.startDate)}
+                            {sameDay ? '' : ` – ${formatDate(l.endDate)}`}
+                            {!isEmployeePortalView ? ` • ${LEAVE_TYPE_META[l.leaveType].label}` : ''}
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       {/* Apply Leave Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-none sm:rounded-lg border-0 sm:border border-slate-200/80 dark:border-slate-800 shadow-2xl w-full max-w-lg h-dvh sm:h-auto sm:max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
               <h2 className="text-sm font-bold text-slate-900">Apply for Leave</h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleApplySubmit(e)} className="p-5 space-y-3.5 overflow-y-auto">
+            <form onSubmit={(e) => void handleApplySubmit(e)} className="flex-1 min-h-0 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-3.5 overflow-y-auto">
               {formError && (
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
                   {formError}
@@ -1316,7 +1764,7 @@ export function LeaveManagement() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Request Type
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {(
                     [
                       { key: 'HALF_DAY', title: 'Half Day', sub: '0.5d salary cut' },
@@ -1334,13 +1782,13 @@ export function LeaveManagement() {
                           if (startDate) setEndDate(startDate);
                         }
                       }}
-                      className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                      className={`p-2 sm:p-2.5 rounded-lg border text-left transition-colors cursor-pointer min-w-0 ${
                         leaveType === opt.key
                           ? 'bg-[#072b53] border-[#072b53] text-white shadow-xs'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      <div className="text-xs font-bold">{opt.title}</div>
+                      <div className="text-[11px] sm:text-xs font-bold leading-tight">{opt.title}</div>
                       <div
                         className={`text-[10px] mt-0.5 ${
                           leaveType === opt.key ? 'text-amber-300' : 'text-slate-500'
@@ -1413,7 +1861,7 @@ export function LeaveManagement() {
               )}
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700">
                     {leaveType === 'HALF_DAY' || durationMode === 'SINGLE'
                       ? 'Select Date'
@@ -1442,7 +1890,7 @@ export function LeaveManagement() {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                   <div className="flex items-center justify-between mb-2">
                     <button
                       type="button"
@@ -1543,7 +1991,7 @@ export function LeaveManagement() {
                               setEndDate(dateStr);
                             }
                           }}
-                          className={`relative h-8 rounded-lg border text-[11px] transition-colors ${!isPast ? 'cursor-pointer' : ''} ${cellCls}`}
+                          className={`relative h-9 sm:h-8 rounded-lg border text-[11px] transition-colors ${!isPast ? 'cursor-pointer' : ''} ${cellCls}`}
                         >
                           {day}
                           {holiday && (
@@ -1576,7 +2024,7 @@ export function LeaveManagement() {
               </div>
 
               {holidaysInSelectedRange.length > 0 && requestedDays > 0 && (
-                <div className="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 px-3.5 py-2 rounded-xl">
+                <div className="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 px-3.5 py-2 rounded-lg">
                   Skipped holiday(s):{' '}
                   <strong>
                     {holidaysInSelectedRange
@@ -1588,13 +2036,13 @@ export function LeaveManagement() {
               )}
 
               {isNonWorkingSelection && (
-                <div className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-2.5 rounded-xl">
+                <div className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3.5 py-2.5 rounded-lg">
                   Selected date(s) fall on a Company Holiday or Weekly Off — no leave application is required.
                 </div>
               )}
 
               {requestedDays > 0 && (
-                <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3.5 py-2 rounded-xl">
+                <div className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3.5 py-2 rounded-lg">
                   {leaveType === 'HALF_DAY'
                     ? `Total Duration: ${requestedDays} ${requestedDays === 1 ? 'day' : 'days'} (${requestedDays * 0.5} day salary deduction)`
                     : leaveType === 'WFH'
@@ -1619,22 +2067,25 @@ export function LeaveManagement() {
                   }
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  After you submit, your Team Lead approves first and then HR. You get a notification at each step.
+                </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || isNonWorkingSelection}
-                  className="px-4 py-2 rounded-xl bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {submitting ? 'Submitting...' : 'Submit Request'}
                 </button>
@@ -1645,10 +2096,10 @@ export function LeaveManagement() {
       )}
       {/* Day Leave Details Modal (TL / HR / Super Admin) */}
       {dayModalData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-              <div>
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-t-xl sm:rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-lg max-h-[85dvh] sm:max-h-none flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-white">
                   Employees on Leave &mdash; {formatDate(dayModalData.dateStr)}
                 </h2>
@@ -1660,16 +2111,17 @@ export function LeaveManagement() {
               <button
                 type="button"
                 onClick={() => setDayModalData(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close"
+                className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
+            <div className="p-4 sm:p-5 flex-1 min-h-0 sm:flex-none sm:max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/70">
               {dayModalData.leaves.map((l) => (
                 <div key={l.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                       <span className="text-xs font-bold text-slate-900 dark:text-white">
                         {l.user.name}
                       </span>
@@ -1695,24 +2147,54 @@ export function LeaveManagement() {
                       </span>
                     </div>
                   </div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 break-words">
                     {formatDate(l.startDate)} &ndash; {formatDate(l.endDate)} ({l.totalDays}d)
                     {l.reason ? ` • ${l.reason}` : ''}
                   </div>
                 </div>
               ))}
             </div>
-            <div className="px-6 py-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 flex justify-end">
+            <div className="px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 flex justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setDayModalData(null)}
-                className="px-4 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2 sm:py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-semibold cursor-pointer"
               >
                 Close
               </button>
             </div>
           </div>
         </div>
+      )}
+
+      {openReq && (
+        <LeaveRequestDetailPanel
+          req={openReq}
+          typeLabel={
+            openReq.totalDays <= 0 && openReq.leaveType === 'LOP'
+              ? 'No LOP (Holiday / Off)'
+              : LEAVE_TYPE_META[openReq.leaveType].label
+          }
+          typeClasses={
+            openReq.totalDays <= 0 && openReq.leaveType === 'LOP'
+              ? 'bg-sky-50 border-sky-200 text-sky-700'
+              : `${LEAVE_TYPE_META[openReq.leaveType].bg} ${LEAVE_TYPE_META[openReq.leaveType].accent}`
+          }
+          statusClasses={statusBadge(openReq.status)}
+          photos={[idPhotos.get(openReq.userId), bioPhotos.get(openReq.userId)]}
+          actions={actionsFor(openReq)}
+          busy={actionBusyId === openReq.id}
+          // Close first so the confirm dialog is not hidden behind the panel.
+          onDecision={(stage, decision) => {
+            setOpenId(null);
+            handleStageDecision(openReq, stage, decision);
+          }}
+          onCancel={() => {
+            setOpenId(null);
+            handleCancel(openReq.id);
+          }}
+          onClose={closePanel}
+        />
       )}
 
       <ConfirmDialog
@@ -1748,17 +2230,17 @@ export function LeaveManagement() {
 
       {holidayModalDate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setHolidayModalDate(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-6 space-y-4"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Mark Company Holiday
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Start Date
@@ -1799,7 +2281,7 @@ export function LeaveManagement() {
                 autoFocus
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
                 type="button"
                 onClick={() => {
@@ -1873,11 +2355,11 @@ export function LeaveManagement() {
 
       {dayInfoModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm p-0 sm:p-4"
           onClick={() => setDayInfoModal(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-3"
+            className="w-full sm:max-w-sm rounded-t-xl sm:rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 space-y-3"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1891,7 +2373,7 @@ export function LeaveManagement() {
               <button
                 type="button"
                 onClick={() => setDayInfoModal(null)}
-                className="px-4 py-2 rounded-lg bg-[#072b53] text-white text-xs font-semibold"
+                className="w-full sm:w-auto px-4 py-2 rounded-lg bg-[#072b53] text-white text-xs font-semibold"
               >
                 Close
               </button>

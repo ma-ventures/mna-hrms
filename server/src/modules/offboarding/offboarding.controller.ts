@@ -1,13 +1,13 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { OffboardingStatus } from '@prisma/client';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import {
   ApproveOffboardingDto,
   CreateOffboardingDto,
+  QueryOffboardingDto,
   TerminateEmployeeDto,
   UpdateNocDto,
 } from './dto/offboarding.dto.js';
@@ -21,11 +21,8 @@ export class OffboardingController {
 
   @Get()
   @ApiOperation({ summary: 'List offboarding requests (HR sees all; employee sees self)' })
-  listOffboardings(
-    @CurrentUser() user: AuthenticatedUser,
-    @Query('status') status?: OffboardingStatus,
-  ) {
-    return this.offboardingService.listOffboardings(user, status);
+  listOffboardings(@CurrentUser() user: AuthenticatedUser, @Query() query: QueryOffboardingDto) {
+    return this.offboardingService.listOffboardings(user, query);
   }
 
   @Post()

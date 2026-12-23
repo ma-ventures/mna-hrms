@@ -20,7 +20,7 @@ export function ChapterRoadmap({
   );
 
   return (
-    <section className="rounded-3xl border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6 lg:p-7">
+    <section className="rounded-lg border border-[#E9DED2] bg-white p-5 shadow-[0_10px_35px_rgba(59,35,20,0.05)] sm:p-6 lg:p-7">
       <div className="flex flex-col gap-4 border-b border-[#F0E7DC] pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex items-center gap-1.5 text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#9A7A45]">
@@ -102,9 +102,9 @@ export function ChapterRoadmap({
         <ChapterCard chapter={finalAssessment} showConnector={false} />
       </div>
 
-      <div className="mt-4 rounded-2xl border border-[#EDE2D6] bg-[#FFFCF7] p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
+      <div className="mt-4 rounded-lg border border-[#EDE2D6] bg-[#FFFCF7] p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
         <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F7F0E4] text-[#9A7A45]">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#F7F0E4] text-[#9A7A45]">
             <BookOpen className="h-4 w-4" />
           </div>
           <div>
@@ -122,7 +122,7 @@ export function ChapterRoadmap({
         </div>
         <Link
           to="/induction/reference"
-          className="mt-3 inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E9DED2] bg-white px-3.5 py-2 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314] sm:mt-0"
+          className="mt-3 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#E9DED2] bg-white px-3.5 py-2 text-[10.5px] font-bold text-[#6E5B4C] transition hover:border-[#C9A46A] hover:text-[#3B2314] sm:mt-0"
         >
           Open reference
           <ArrowRight className="h-3.5 w-3.5 text-[#B8893A]" />

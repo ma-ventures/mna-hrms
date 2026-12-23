@@ -55,7 +55,7 @@ export const PlaceholderLearningRoute: React.FC<PlaceholderLearningRouteProps> =
       </div>
 
       {/* Featured Card */}
-      <div className="bg-white rounded-3xl border border-[#E5DDD5] p-6 sm:p-8 shadow-xs">
+      <div className="bg-white rounded-lg border border-[#E5DDD5] p-6 sm:p-8 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-[#FBF7EE] text-[#8C6D37] border border-[#EBDCB9] text-xs font-bold uppercase tracking-wider">
             <Layers className="w-3.5 h-3.5" />

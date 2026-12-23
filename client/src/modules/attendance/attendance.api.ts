@@ -6,10 +6,25 @@ import type {
   AttendanceStatus,
   BiometricAgentStatus,
   BiometricSyncSummary,
+  DayMissing,
+  UnmappedBiometric,
   SiteVisitRecord,
 } from './types';
 
+export interface LateRule {
+  group: 'sales' | 'default';
+  startLabel: string;
+  graceMinutes: number;
+  /** Last on-time minute, e.g. "9:35 AM". */
+  cutoffLabel: string;
+}
+
 export const attendanceApi = {
+  /** When a first punch counts as late: the signed-in user's rule and both groups'. */
+  getLatePolicy: () =>
+    httpClient.get<{ mine: LateRule; sales: LateRule; default: LateRule }>('/attendance/late-policy'),
+
+
   /** Windows node (biometric agent) connection + last sync. HR roles only. */
   getBiometricStatus: () =>
     httpClient.get<BiometricAgentStatus>('/attendance/biometric/status', { noCache: true }),
@@ -21,12 +36,28 @@ export const attendanceApi = {
       force ? { force: true } : {},
     ),
 
+  /** Device numbers not linked to any employee (HR roles). Applies any that now match. */
+  getUnmappedBiometric: () =>
+    httpClient.get<UnmappedBiometric[]>('/attendance/biometric/unmapped', { noCache: true }),
+
+  /** Link a device number to an employee; their HRMS ID becomes the device's. */
+  mapBiometric: (enroll: string, userId: string) =>
+    httpClient.post<{ name: string; oldEmployeeId: string; employeeId: string; appliedDays: number }>(
+      `/attendance/biometric/unmapped/${encodeURIComponent(enroll)}/map`,
+      { userId },
+    ),
+
+  /** People with no record for a day (on leave, WFH, week off, not in yet, absent): live, read-only. */
+  getMissing: (params: { startDate: string; team?: boolean }) =>
+    httpClient.get<DayMissing>('/attendance/missing', { params, noCache: true, optional: true }),
   getMaster: (params?: {
     startDate?: string;
     endDate?: string;
     status?: AttendanceStatus;
     /** Only my own records, even if my role can see everyone's. */
     mine?: boolean;
+    /** Leave out my own records (a Team Lead's team view). */
+    team?: boolean;
   }) =>
     httpClient.get<AttendanceMasterRecord[]>('/attendance/master', { params }),
 
@@ -34,6 +65,9 @@ export const attendanceApi = {
     startDate?: string;
     endDate?: string;
     status?: AttendanceStatus;
+    /** Only my own records, even if my role can see everyone's. */
+    mine?: boolean;
+    team?: boolean;
     page: number;
     limit: number;
   }) =>
@@ -71,8 +105,17 @@ export const attendanceApi = {
       remarks,
     }),
 
+  /** HR corrects one person's in/out time for a day (saved as an approved regularization). */
+  hrEditAttendance: (payload: {
+    userId: string;
+    attendanceDate: string;
+    inTime?: string;
+    outTime?: string;
+    reason: string;
+  }) => httpClient.post<AttendanceRegularization>('/attendance/hr-edit', payload),
+
   reconcile: (date?: string) =>
-    httpClient.post<{ date: string; reconciledCount: number }>('/attendance/reconcile', undefined, {
+    httpClient.post<{ date: string; reconciledCount: number; finalizedCount: number }>('/attendance/reconcile', undefined, {
       params: date ? { date } : undefined,
     }),
 

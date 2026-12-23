@@ -11,6 +11,11 @@ export interface AttendanceUserSummary {
   role: string;
   team?: { id: string; name: string } | null;
   employee?: { department?: { id: string; name: string } | null } | null;
+  /**
+   * Face photo from the biometric device (not the profile / ID-card photo). Not served yet
+   * (no object storage); the UI shows initials until it is.
+   */
+  biometricPhotoUrl?: string | null;
 }
 
 export interface AttendanceMasterRecord {
@@ -27,6 +32,29 @@ export interface AttendanceMasterRecord {
   status: AttendanceStatus;
   isLate: boolean;
   remarks?: string | null;
+  /** How the biometric verified the first / last punch; null when unknown or entered by HR. */
+  punchInMethod?: PunchMethod | null;
+  punchOutMethod?: PunchMethod | null;
+}
+
+export type PunchMethod = 'FACE' | 'FINGERPRINT' | 'PASSWORD' | 'CARD';
+
+/** Someone with no attendance record for a day, worked out live by the server (GET /attendance/missing). */
+export type MissingState = 'ON_LEAVE' | 'WFH' | 'WEEK_OFF' | 'NOT_IN_YET' | 'ABSENT';
+export interface MissingPerson {
+  user: AttendanceUserSummary;
+  state: MissingState;
+  leaveType: string | null;
+  /** e.g. "09:35 AM": when this person counts as late. */
+  cutoffLabel: string;
+}
+export interface DayMissing {
+  date: string;
+  /** Company holiday name, when the day is one (then nobody is listed). */
+  holiday: string | null;
+  /** The overnight job's day-status thresholds (hours): full day at or above fullDayHours, half day at or above halfDayHours. */
+  rules?: { fullDayHours: number; halfDayHours: number };
+  people: MissingPerson[];
 }
 
 export interface AttendanceRawLog {
@@ -86,6 +114,20 @@ export interface BiometricSyncSummary {
   unmatchedEnrollNos?: string[];
   latestPunchAt?: string | null;
   error?: string;
+}
+
+/** A device enroll number that punched but matches no HRMS employee; its days are held. */
+export interface UnmappedBiometric {
+  enroll: string;
+  /** HRMS ID it maps to: 475 -> MNA0475. */
+  suggestedEmployeeId: string;
+  /** Name stored on the biometric device for this number, if the node could read it. */
+  deviceName: string | null;
+  days: number;
+  firstDate: string;
+  lastDate: string;
+  lastTimes: string[];
+  firstSeenAt: string;
 }
 
 export interface BiometricAgentStatus {

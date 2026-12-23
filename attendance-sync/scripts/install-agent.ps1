@@ -1,6 +1,6 @@
 # Installs the attendance agent on the Windows node (run as Administrator; setup.bat does this).
 #
-#  - "Attendance Agent" shortcut in the All Users Startup folder -> run-agent.bat opens in a
+#  - "Attendance Agent" shortcut in the All Users Startup folder -> open-agent-window.bat opens run-agent.bat in a
 #    visible window at every login (auto-login is enabled on the node), so every log line is
 #    on screen. The window restarts the agent if it ever crashes.
 #  - "Attendance Agent" shortcut on the Public desktop (reopens the window if closed).
@@ -8,8 +8,8 @@
 #    old "Sync Attendance Now" desktop shortcut.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$bat = Join-Path $root "run-agent.bat"
-if (-not (Test-Path $bat)) { throw "run-agent.bat not found in $root" }
+$bat = Join-Path $root "open-agent-window.bat"  # opens run-agent.bat in Windows Terminal if present
+if (-not (Test-Path $bat)) { throw "open-agent-window.bat not found in $root" }
 
 # 1. Remove the superseded hidden scheduled task (it would double-sync).
 if (Get-ScheduledTask -TaskName "Biometric-HRMS-Sync" -ErrorAction SilentlyContinue) {
@@ -36,6 +36,15 @@ Write-Host "[OK] Desktop shortcut: $(New-AgentShortcut $desktop)" -ForegroundCol
 
 $old = Join-Path $desktop "Sync Attendance Now.lnk"
 if (Test-Path $old) { Remove-Item $old -Force; Write-Host "[OK] Removed old 'Sync Attendance Now' shortcut." -ForegroundColor Green }
+
+# 3. Watchdog: restarts the agent if it freezes (paused console) or isn't running. SYSTEM, no window.
+$wd = Join-Path $PSScriptRoot "agent-watchdog.ps1"
+$wdAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$wd`"" -WorkingDirectory $root
+$wdTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2)
+$wdPrincipal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+$wdSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 2)
+Register-ScheduledTask -TaskName "Attendance-Agent-Watchdog" -Action $wdAction -Trigger $wdTrigger -Principal $wdPrincipal -Settings $wdSettings -Force | Out-Null
+Write-Host "[OK] Watchdog task Attendance-Agent-Watchdog (every 2 min; log: logs\watchdog.log)." -ForegroundColor Green
 
 Write-Host ""
 Write-Host "The agent window opens at the next login. To start it now, double-click 'Attendance Agent' on the desktop." -ForegroundColor Cyan

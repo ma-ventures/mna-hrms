@@ -4,6 +4,7 @@ export type AuditModule =
   | 'AUTH'
   | 'ACCESS'
   | 'EMPLOYEES'
+  | 'PUNCHES'
   | 'ATTENDANCE'
   | 'LEAVE'
   | 'PAYROLL'
@@ -26,6 +27,18 @@ export interface AuditPerson {
   role: UserRole;
 }
 
+/**
+ * Who an entry is about. When the entry did not save it, the server works it out from the
+ * details (employee id, code or email); id is null when there is no account (e.g. a candidate).
+ */
+export interface AuditTarget {
+  id: string | null;
+  name: string;
+  email: string | null;
+  employeeId: string | null;
+  role: UserRole | null;
+}
+
 export interface AuditLogItem {
   id: string;
   createdAt: string;
@@ -34,7 +47,7 @@ export interface AuditLogItem {
   isRoutine: boolean;
   actorKind: AuditActorKind;
   actor: AuditPerson | null;
-  target: AuditPerson | null;
+  target: AuditTarget | null;
   ipAddress: string | null;
 }
 
@@ -55,6 +68,8 @@ export interface AuditLogQuery {
   page: number;
   pageSize: number;
   module?: AuditModule;
+  /** One action, e.g. PUNCH_IN. */
+  action?: string;
   search?: string;
   /** ISO 8601 timestamps. */
   from?: string;

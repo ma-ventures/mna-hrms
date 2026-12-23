@@ -13,6 +13,36 @@ export interface BiometricDay {
   enroll: string;
   date: string; // yyyy-MM-dd
   times: string[]; // HH:mm:ss, sorted
+  /** Name stored on the device for this number, when the node could read it. */
+  name?: string;
+  /** Device verify-mode code for each entry of `times` (same order), when the node sent it. */
+  verify?: number[];
+}
+
+/** How a punch was verified, as stored in attendance_master.punchInMethod / punchOutMethod. */
+export type PunchMethod = 'FACE' | 'FINGERPRINT' | 'PASSWORD' | 'CARD';
+
+/**
+ * Device verify-mode codes (FK SDK manual 2.3.7; 20 = face on this CP Plus terminal).
+ * Combined modes (fingerprint + password/card) count as fingerprint.
+ */
+export function punchMethodFromVerify(code: number | undefined): PunchMethod | null {
+  switch (code) {
+    case 20:
+      return 'FACE';
+    case 1:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+      return 'FINGERPRINT';
+    case 2:
+      return 'PASSWORD';
+    case 3:
+      return 'CARD';
+    default:
+      return null;
+  }
 }
 
 export interface BiometricDayRecord {
@@ -23,6 +53,8 @@ export interface BiometricDayRecord {
   lastPunchOut: Date | null;
   totalWorkHours: number;
   isLate: boolean;
+  punchInMethod: PunchMethod | null;
+  punchOutMethod: PunchMethod | null;
 }
 
 export const INGEST_LIMITS = {
@@ -32,6 +64,8 @@ export const INGEST_LIMITS = {
   maxTimesPerDay: 100,
   /** Device enroll numbers are numeric. */
   enrollPattern: /^\d{1,9}$/,
+  /** Device names are short; longer ones are cut. */
+  maxNameLength: 60,
 } as const;
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -96,7 +130,7 @@ export function parseBatchDays(raw: unknown, now = new Date()): ParsedBatch {
       rejected.push('entry is not an object');
       continue;
     }
-    const { enroll, date, times } = item as Record<string, unknown>;
+    const { enroll, date, times, name, verify } = item as Record<string, unknown>;
     const enrollStr = typeof enroll === 'string' ? enroll.trim() : '';
     if (!INGEST_LIMITS.enrollPattern.test(enrollStr)) {
       rejected.push(`bad enroll number "${String(enroll).slice(0, 20)}"`);
@@ -119,23 +153,42 @@ export function parseBatchDays(raw: unknown, now = new Date()): ParsedBatch {
       rejected.push(`${key}: times must be 1..${INGEST_LIMITS.maxTimesPerDay} entries`);
       continue;
     }
-    const normalized: string[] = [];
+    // Verify codes are optional and only labels: a missing or malformed list is dropped, never rejected.
+    const verifyList =
+      Array.isArray(verify) &&
+      verify.length === times.length &&
+      verify.every((v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255)
+        ? (verify as number[])
+        : null;
+    const pairs: { t: string; v?: number }[] = [];
     let bad = false;
-    for (const t of times as unknown[]) {
+    for (const [i, t] of (times as unknown[]).entries()) {
       const m = typeof t === 'string' ? TIME_RE.exec(t) : null;
       if (!m) {
         bad = true;
         break;
       }
-      normalized.push(`${m[1]}:${m[2]}:${m[3] ?? '00'}`);
+      pairs.push({ t: `${m[1]}:${m[2]}:${m[3] ?? '00'}`, ...(verifyList ? { v: verifyList[i] } : {}) });
     }
     if (bad) {
       rejected.push(`${key}: bad punch time`);
       continue;
     }
-    normalized.sort();
+    pairs.sort((a, b) => a.t.localeCompare(b.t));
+    const normalized = pairs.map((p) => p.t);
     seen.add(key);
-    days.push({ enroll: enrollStr, date, times: normalized });
+    // Optional and only a label: control characters removed, length capped, bad values ignored.
+    const cleanName =
+      typeof name === 'string'
+        ? name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, INGEST_LIMITS.maxNameLength)
+        : '';
+    days.push({
+      enroll: enrollStr,
+      date,
+      times: normalized,
+      ...(cleanName ? { name: cleanName } : {}),
+      ...(verifyList ? { verify: pairs.map((p) => p.v!) } : {}),
+    });
   }
   return { days, rejected };
 }
@@ -158,5 +211,58 @@ export function buildDayRecord(day: BiometricDay, lateAfterMinutes: number): Bio
     lastPunchOut,
     totalWorkHours: Math.round((spanMinutes / 60) * 100) / 100,
     isLate: firstMinutes > lateAfterMinutes,
+    punchInMethod: punchMethodFromVerify(day.verify?.[0]),
+    punchOutMethod: lastPunchOut ? punchMethodFromVerify(day.verify?.[day.times.length - 1]) : null,
   };
+}
+
+/** Audit actions for punches (module "Punches" on the audit screen; see audit-catalog.ts). */
+export const PUNCH_IN_ACTION = 'PUNCH_IN';
+export const PUNCH_OUT_ACTION = 'PUNCH_OUT';
+
+export interface DevicePunchAudit {
+  userId: string;
+  actionType: typeof PUNCH_IN_ACTION | typeof PUNCH_OUT_ACTION;
+  at: Date;
+  details: { date: string; time: string; source: string; method: PunchMethod | null; scanOfTheDay: number };
+}
+
+/** Key that identifies one punch in the audit log: person + exact time. */
+export function punchAuditKey(userId: string, at: Date): string {
+  return `${userId}|${at.getTime()}`;
+}
+
+/**
+ * One audit entry per device punch not logged yet. The node re-sends a whole day
+ * whenever it changes, so punches already in `alreadyLogged` are skipped. Only days
+ * from `sinceYmd` on are logged, so the first sync doesn't replay weeks of history.
+ * The device doesn't say in or out: the day's first scan is the punch in, every later
+ * scan a punch out (the last one is the day's final punch out).
+ */
+export function devicePunchAudits(
+  days: { userId: string; day: BiometricDay }[],
+  alreadyLogged: Set<string>,
+  sinceYmd: string,
+): DevicePunchAudit[] {
+  const out: DevicePunchAudit[] = [];
+  for (const { userId, day } of days) {
+    if (day.date < sinceYmd) continue;
+    day.times.forEach((time, i) => {
+      const at = new Date(`${day.date}T${time}${IST_OFFSET}`);
+      if (Number.isNaN(at.getTime()) || alreadyLogged.has(punchAuditKey(userId, at))) return;
+      out.push({
+        userId,
+        actionType: i === 0 ? PUNCH_IN_ACTION : PUNCH_OUT_ACTION,
+        at,
+        details: {
+          date: day.date,
+          time,
+          source: 'Biometric device',
+          method: punchMethodFromVerify(day.verify?.[i]),
+          scanOfTheDay: i + 1,
+        },
+      });
+    });
+  }
+  return out;
 }

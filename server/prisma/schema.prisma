@@ -70,6 +70,7 @@ model User {
   offboardingRequests     OffboardingRequest[]       @relation("OffboardingUser")
   initiatedOffboardings   OffboardingRequest[]       @relation("OffboardingInitiator")
   portalNotifications     PortalNotification[]
+  authSessions            AuthSession[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -322,6 +323,10 @@ model AttendanceMaster {
   status         AttendanceStatus @default(ABSENT)
   isLate         Boolean          @default(false)
   remarks        String?
+  /// How the biometric verified the first / last punch: FACE, FINGERPRINT, PASSWORD, CARD.
+  /// Null when unknown, entered by HR, or from before this was recorded (2026-12-18).
+  punchInMethod  String?          @db.VarChar(20)
+  punchOutMethod String?          @db.VarChar(20)
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
@@ -442,8 +447,18 @@ enum RoundEvaluationResult {
   REJECTED
 }
 
+enum InterviewStatus {
+  SCHEDULED
+  ARRIVED
+  NO_SHOW
+  DONE
+  CANCELLED
+}
+
 model Candidate {
   id                         String                     @id @default(uuid())
+  /// Human-readable tracking code, e.g. MAV/CAND/2026/0042.
+  candidateCode              String?                    @unique
   fullName                   String
   email                      String
   phone                      String
@@ -478,9 +493,37 @@ model Candidate {
   updatedAt                  DateTime                   @updatedAt
   evaluations                RoundEvaluation[]
   officialLetters            OfficialLetter[]
+  interviews                 Interview[]
 
   @@index([teamLeaderId])
   @@map("candidates")
+}
+
+/// A scheduled interview slot for a candidate. One candidate can have many
+/// (reschedules, HR round then MR round). Drives the interview calendar and the
+/// "interviews today" dashboard card.
+model Interview {
+  id          String             @id @default(uuid())
+  candidateId String
+  candidate   Candidate          @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  /// Date & time the candidate is expected (the "coming tomorrow" slot).
+  scheduledAt DateTime
+  round       InterviewRoundType @default(HR_ROUND)
+  status      InterviewStatus    @default(SCHEDULED)
+  /// How the interview was arranged: WALK_IN, ONLINE_PORTAL, PHONE, OTHER.
+  mode        String             @default("WALK_IN")
+  interviewer String?
+  notes       String?
+  /// Set when the candidate actually turns up.
+  arrivedAt   DateTime?
+  createdById String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([scheduledAt])
+  @@index([candidateId])
+  @@index([status])
+  @@map("interviews")
 }
 
 model RoundEvaluation {
@@ -513,6 +556,28 @@ model PortalNotification {
   @@map("portal_notifications")
 }
 
+/// One row per signed-in device (lets one account stay signed in on phone + PC).
+model AuthSession {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256 of the current refresh token.
+  tokenHash     String    @db.VarChar(64)
+  /// sha256 of the previous refresh token, accepted briefly after rotation.
+  prevTokenHash String?   @db.VarChar(64)
+  rotatedAt     DateTime?
+  userAgent     String?   @db.VarChar(255)
+  ipAddress     String?   @db.VarChar(64)
+  createdAt     DateTime  @default(now())
+  lastUsedAt    DateTime  @default(now())
+  expiresAt     DateTime
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([prevTokenHash])
+  @@map("auth_sessions")
+}
+
 enum PunchSource {
   FACIAL_DEVICE
   SITE_VISIT_GPS
@@ -543,6 +608,33 @@ model AttendanceRawLog {
   @@index([userId, rawTimestamp])
   @@index([source])
   @@map("attendance_raw_logs")
+}
+
+// Biometric device days whose enroll number matches no HRMS employee yet.
+// Held here until HR maps the number to an employee (or adds a new one),
+// then written to attendance_master and deleted.
+model UnmappedBiometricDay {
+  id        String   @id @default(uuid())
+  enroll    String   @db.VarChar(20)
+  date      String   @db.VarChar(10) // yyyy-MM-dd, device local day
+  times     Json // HH:mm:ss strings, sorted
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([enroll, date])
+  @@index([enroll])
+  @@map("unmapped_biometric_days")
+}
+
+/// Name stored on the biometric device for each enroll number, as read by the
+/// Windows node. Only used to label numbers HR has to link; HRMS names stay
+/// the source of truth for employees.
+model BiometricDeviceUser {
+  enroll    String   @id @db.VarChar(20) // canonical: digits, no leading zeros
+  name      String   @db.VarChar(60)
+  updatedAt DateTime @updatedAt
+
+  @@map("biometric_device_users")
 }
 
 // Field Sales Site Visits (<= 300m GPS geofence)
@@ -672,6 +764,8 @@ model Payslip {
   presentDays        Float     @default(0)
   halfDays           Int       @default(0)
   lopDays            Float     @default(0)
+  /// LOP days HR set by hand. When set, recalculating the draft keeps it instead of re-reading attendance.
+  lopDaysOverride    Float?
   monthlyGross       Decimal   @default(0) @db.Decimal(12, 2)
   basicPay           Decimal   @default(0) @db.Decimal(12, 2)
   hra                Decimal   @default(0) @db.Decimal(12, 2)
@@ -713,43 +807,43 @@ enum LetterStatus {
 }
 
 model OfficialLetter {
-  id                String       @id @default(uuid())
-  refNumber         String       @unique
-  letterType        LetterType   @default(OFFER_LETTER)
-  status            LetterStatus @default(ISSUED)
-  recipientName     String
-  recipientEmail    String
-  recipientPhone    String?
-  designation       String
-  department        String
-  annualGrossCtc    Decimal?     @db.Decimal(12, 2)
-  monthlyGross      Decimal?     @db.Decimal(12, 2)
-  joiningDate       DateTime?
-  workLocation      String?
-  reportingManager  String?
-  probationMonths   Int?
+  id                    String       @id @default(uuid())
+  refNumber             String       @unique
+  letterType            LetterType   @default(OFFER_LETTER)
+  status                LetterStatus @default(ISSUED)
+  recipientName         String
+  recipientEmail        String
+  recipientPhone        String?
+  designation           String
+  department            String
+  annualGrossCtc        Decimal?     @db.Decimal(12, 2)
+  monthlyGross          Decimal?     @db.Decimal(12, 2)
+  joiningDate           DateTime?
+  workLocation          String?
+  reportingManager      String?
+  probationMonths       Int?
   noticePeriodProbation String?
   noticePeriodConfirmed String?
-  salaryPayoutDate  String?
-  validUntil        DateTime?
-  ceoName           String       @default("Mark Anthony Fegradoe")
-  ceoTitle          String       @default("Founder & Chief Executive Officer")
-  headOfHrName      String       @default("Shilpa Kumari P")
-  headOfHrTitle     String       @default("Head of Finance and Human Resources")
-  customNotes       String?
-  candidateId       String?
-  employeeId        String?
-  createdById       String?
-  employeeCode      String?
-  recipientGender   String?
-  relievingDate     DateTime?
-  emailSentAt       DateTime?
-  emailSentTo       String?
-  candidateResponse String?
-  respondedAt       DateTime?
-  responseRemarks   String?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  salaryPayoutDate      String?
+  validUntil            DateTime?
+  ceoName               String       @default("Mark Anthony Fegradoe")
+  ceoTitle              String       @default("Founder & Chief Executive Officer")
+  headOfHrName          String       @default("Shilpa Kumari P")
+  headOfHrTitle         String       @default("Head of Finance and Human Resources")
+  customNotes           String?
+  candidateId           String?
+  employeeId            String?
+  createdById           String?
+  employeeCode          String?
+  recipientGender       String?
+  relievingDate         DateTime?
+  emailSentAt           DateTime?
+  emailSentTo           String?
+  candidateResponse     String?
+  respondedAt           DateTime?
+  responseRemarks       String?
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
 
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
   employee  Employee?  @relation(fields: [employeeId], references: [id], onDelete: SetNull)

@@ -3,8 +3,127 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/malogo.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- PWA: installable app (manifest is injected at build time by vite-plugin-pwa) -->
+    <meta name="theme-color" content="#072b53" />
+    <meta name="description" content="Attendance, leave, payroll and HR for Mark Anthony Ventures." />
+    <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="MA HRMS" />
     <title>Mark Anthony Ventures | HRMS Portal</title>
+    <!-- Installed app only: a branded screen that continues the phone's launch screen
+         (same navy, gold logo) until the app has checked the sign-in, then fades out.
+         Removed by hideAppSplash() (src/components/pwa/appSplash.ts). -->
+    <style>
+      /* Starts as an exact copy of the phone's own still launch screen (flat navy, logo in the
+         centre). Then the logo fades away, the background, glow and dust come up, and
+         "Welcome to Mark Anthony Ventures HRMS" fades in. */
+      #app-splash {
+        position: fixed; inset: 0; z-index: 2147483647; /* above everything, pop-ups included */
+        display: none; align-items: center; justify-content: center;
+        background: #072b53; /* = manifest background_color and the icon's navy */
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (display-mode: standalone), (display-mode: fullscreen) {
+        #app-splash { display: flex; }
+      }
+      #app-splash .bg {
+        position: absolute; inset: 0; pointer-events: none;
+        background:
+          radial-gradient(120% 90% at 50% 50%, transparent 55%, rgb(2 10 24 / 0.55) 100%),
+          radial-gradient(70% 50% at 50% 50%, #0f4380 0%, #072b53 60%, #041a33 100%);
+        animation: splashFade 0.6s 0.05s ease both;
+      }
+      /* The logo, where the phone's launch screen had it; it fades away. */
+      #app-splash .mark {
+        position: relative; width: 112px; aspect-ratio: 255 / 186;
+        animation: splashMarkOut 0.45s 0.1s cubic-bezier(0.4, 0, 0.2, 1) both;
+      }
+      #app-splash .mark img { display: block; width: 100%; height: auto; }
+      /* Welcome text, centred where the logo was. */
+      #app-splash .welcome {
+        position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+        display: flex; flex-direction: column; align-items: center; gap: 9px; text-align: center; pointer-events: none;
+      }
+      #app-splash .welcome > * { animation: splashTextIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      #app-splash .welcome .hello { color: rgb(255 255 255 / 0.72); font-size: 14px; font-weight: 500; letter-spacing: 0.06em; animation-delay: 0.3s; }
+      #app-splash .welcome .company {
+        color: #fcd34d; font-size: 14px; font-weight: 800; letter-spacing: 0.22em; padding-left: 0.22em;
+        text-shadow: 0 2px 8px rgb(0 0 0 / 0.5), 0 0 18px rgb(251 191 36 / 0.3); animation-delay: 0.4s;
+      }
+      #app-splash .welcome .product { color: rgb(255 255 255 / 0.62); font-size: 11px; font-weight: 600; letter-spacing: 0.5em; padding-left: 0.5em; animation-delay: 0.5s; }
+      #app-splash .bar {
+        position: relative; margin-top: 14px; width: 88px; height: 2px; border-radius: 2px; overflow: hidden;
+        background: rgb(255 255 255 / 0.1); animation-delay: 0.6s;
+      }
+      #app-splash .bar::after {
+        content: ''; position: absolute; inset: 0; width: 45%; border-radius: inherit;
+        background: linear-gradient(90deg, transparent, rgb(251 191 36 / 0.9), transparent);
+        animation: splashBar 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      /* Edges: soft gold / blue glows that slowly breathe, with fine gold dust drifting up
+         through them (kept to the edges by a mask, so the centre stays clean). */
+      #app-splash .dust { position: absolute; inset: 0; overflow: hidden; pointer-events: none; animation: splashFade 0.9s 0.15s ease both; }
+      #app-splash .dust::before {
+        content: ''; position: absolute; inset: -6%;
+        background:
+          radial-gradient(55% 34% at 0% 0%, rgb(251 191 36 / 0.32), rgb(251 191 36 / 0.08) 45%, transparent 72%),
+          radial-gradient(60% 36% at 100% 100%, rgb(251 191 36 / 0.28), rgb(251 191 36 / 0.06) 45%, transparent 72%),
+          radial-gradient(55% 34% at 100% 0%, rgb(56 189 248 / 0.22), transparent 70%),
+          radial-gradient(60% 36% at 0% 100%, rgb(129 140 248 / 0.24), transparent 70%);
+        box-shadow: inset 0 0 90px 10px rgb(251 191 36 / 0.10);
+        animation: splashGlow 6s ease-in-out infinite alternate;
+      }
+      #app-splash .dust::after {
+        content: ''; position: absolute; inset: 0;
+        background-image:
+          radial-gradient(circle at 17px 23px, rgb(253 224 71 / 0.95) 0 1.3px, transparent 2.2px),
+          radial-gradient(circle at 71px 9px, rgb(255 255 255 / 0.7) 0 0.8px, transparent 1.6px),
+          radial-gradient(circle at 143px 101px, rgb(251 191 36 / 0.85) 0 1.6px, transparent 3px),
+          radial-gradient(circle at 39px 137px, rgb(253 230 138 / 0.9) 0 1px, transparent 1.8px),
+          radial-gradient(circle at 211px 57px, rgb(255 255 255 / 0.55) 0 1.1px, transparent 2px),
+          radial-gradient(circle at 97px 191px, rgb(253 224 71 / 0.8) 0 0.9px, transparent 1.7px),
+          radial-gradient(circle at 163px 233px, rgb(251 191 36 / 0.7) 0 1.9px, transparent 3.4px),
+          radial-gradient(circle at 251px 167px, rgb(253 230 138 / 0.85) 0 0.8px, transparent 1.5px);
+        background-size: 103px 167px, 179px 211px, 229px 157px, 137px 251px, 263px 193px, 191px 277px, 241px 307px, 293px 233px;
+        -webkit-mask: radial-gradient(ellipse 62% 54% at 50% 48%, transparent 40%, rgb(0 0 0 / 0.5) 70%, #000 100%);
+        mask: radial-gradient(ellipse 62% 54% at 50% 48%, transparent 40%, rgb(0 0 0 / 0.5) 70%, #000 100%);
+        animation: splashDust 22s linear infinite, splashTwinkle 2.8s ease-in-out infinite alternate;
+      }
+      /* Out-of-focus gold specks in front: bigger, blurred, slower, for depth. */
+      #app-splash .bokeh {
+        position: absolute; inset: 0; pointer-events: none; filter: blur(2.5px);
+        background-image:
+          radial-gradient(circle at 40px 60px, rgb(251 191 36 / 0.45) 0 4px, transparent 7px),
+          radial-gradient(circle at 300px 210px, rgb(253 230 138 / 0.35) 0 6px, transparent 10px),
+          radial-gradient(circle at 150px 380px, rgb(251 191 36 / 0.3) 0 3px, transparent 6px),
+          radial-gradient(circle at 330px 520px, rgb(255 255 255 / 0.18) 0 5px, transparent 9px);
+        background-size: 360px 430px, 410px 470px, 380px 520px, 430px 610px;
+        -webkit-mask: radial-gradient(ellipse 60% 52% at 50% 48%, transparent 50%, #000 95%);
+        mask: radial-gradient(ellipse 60% 52% at 50% 48%, transparent 50%, #000 95%);
+        animation: splashFade 0.9s 0.15s ease both, splashBokeh 30s linear infinite;
+      }
+      /* Leaving: the whole screen eases forward and fades into the app. */
+      #app-splash.is-hidden { opacity: 0; transform: scale(1.04); pointer-events: none; }
+      @keyframes splashMarkOut { from { opacity: 1; transform: none; filter: blur(0); } to { opacity: 0; transform: scale(0.94); filter: blur(4px); } }
+      @keyframes splashTextIn { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } to { opacity: 1; transform: none; filter: blur(0); } }
+      @keyframes splashGlow { from { opacity: 0.7; transform: scale(1); } to { opacity: 1; transform: scale(1.06); } }
+      @keyframes splashDust { from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 0 -167px, 0 -211px, 0 -157px, 0 -251px, 0 -193px, 0 -277px, 0 -307px, 0 -233px; } }
+      @keyframes splashTwinkle { from { opacity: 0.45; } to { opacity: 1; } }
+      @keyframes splashBokeh { from { background-position: 0 0, 0 0, 0 0, 0 0; } to { background-position: 0 -430px, 0 -470px, 0 -520px, 0 -610px; } }
+      @keyframes splashFade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes splashBar { from { transform: translateX(-110%); } to { transform: translateX(240%); } }
+      /* Reduced motion: no drifting or fading in; just the welcome screen. */
+      @media (prefers-reduced-motion: reduce) {
+        #app-splash .bg, #app-splash .welcome > *, #app-splash .bar::after,
+        #app-splash .dust, #app-splash .dust::before, #app-splash .dust::after, #app-splash .bokeh { animation: none; }
+        #app-splash .mark { display: none; }
+        #app-splash.is-hidden { transform: none; }
+      }
+    </style>
     <!-- Google Font: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,6 +133,37 @@
     />
   </head>
   <body>
+    <div id="app-splash" aria-hidden="true">
+      <div class="bg"></div>
+      <div class="dust"></div>
+      <div class="mark"><img src="/malogo.png" alt="" /></div>
+      <div class="welcome">
+        <span class="hello">Welcome to</span>
+        <span class="company">MARK ANTHONY VENTURES</span>
+        <span class="product">HRMS</span>
+        <span class="bar"></span>
+      </div>
+      <div class="bokeh"></div>
+    </div>
+    <script>
+      // When to show it (dropped here before anything is drawn otherwise):
+      //  - only when the app is opened, never on a reload in the same session;
+      //  - on a computer, only when nobody is signed in (it greets the login screen, not a
+      //    signed-in session). Phones show it on every app launch.
+      // ?splash-preview always shows it.
+      (function () {
+        try {
+          if (/[?&]splash-preview/.test(location.search)) return;
+          var computer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+          var signedIn = !!localStorage.getItem('mna_user');
+          if (sessionStorage.getItem('ma-splash-shown') || (computer && signedIn)) {
+            document.getElementById('app-splash').remove();
+          } else {
+            sessionStorage.setItem('ma-splash-shown', '1');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

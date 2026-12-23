@@ -26,6 +26,14 @@ export const appConfig = () => ({
     appKey: process.env.OBSERVE_APP_KEY ?? '',
     appSecret: process.env.OBSERVE_APP_SECRET ?? '',
   },
+  // ZeptoMail over HTTPS. Used instead of SMTP when ZEPTOMAIL_API_KEY is set
+  // (some hosts block outbound SMTP ports; HTTPS on 443 is never blocked).
+  zeptomail: {
+    apiKey: (process.env.ZEPTOMAIL_API_KEY ?? '').trim(),
+    // The region must match the ZeptoMail account (api.zeptomail.in for India, .com, .eu, ...).
+    apiUrl: (process.env.ZEPTOMAIL_API_URL ?? 'https://api.zeptomail.in/v1.1/email').trim(),
+    timeoutMs: Number(process.env.ZEPTOMAIL_TIMEOUT_MS ?? 20_000),
+  },
   smtp: {
     host: (process.env.SMTP_HOST ?? 'smtp.gmail.com').trim(),
     port: Number(process.env.SMTP_PORT ?? 465),

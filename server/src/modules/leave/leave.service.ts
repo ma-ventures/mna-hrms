@@ -16,6 +16,7 @@ import {
 import { todayInAppTimezone } from '../../core/config/app.config.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { currentTeamMemberWhere } from '../../shared/utils/team-member.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { WhatsAppService } from '../notifications/whatsapp.service.js';
@@ -168,9 +169,22 @@ export class LeaveService {
    */
   async getVisibleRequests(currentUser: AuthenticatedUser, query: QueryLeaveDto) {
     const scopeWhere = await this.buildVisibilityWhere(currentUser);
+    // `view` only ever narrows the role's scope; the AND keeps it from widening it.
+    const viewWhere: Prisma.LeaveRequestWhereInput =
+      query.view === 'mine'
+        ? { AND: [{ userId: currentUser.id }] }
+        : query.view === 'others'
+          ? { AND: [{ userId: { not: currentUser.id } }] }
+          : {};
+    const inView: Prisma.LeaveRequestWhereInput = { ...scopeWhere, ...viewWhere };
+
     const where: Prisma.LeaveRequestWhereInput = {
-      ...scopeWhere,
-      ...(query.status ? { status: query.status } : {}),
+      ...inView,
+      ...(query.status
+        ? { status: query.status }
+        : query.booked
+          ? { status: { in: [LeaveStatus.PENDING, LeaveStatus.APPROVED] } }
+          : {}),
       ...(query.leaveType ? { leaveType: query.leaveType } : {}),
       ...(query.year
         ? {
@@ -182,11 +196,64 @@ export class LeaveService {
         : {}),
     };
 
-    return this.prisma.leaveRequest.findMany({
-      where,
-      include: LEAVE_REQUEST_INCLUDE,
-      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-    });
+    // id breaks ties so no request shows on two pages or none.
+    const orderBy: Prisma.LeaveRequestOrderByWithRelationInput[] = [
+      { status: 'asc' },
+      { createdAt: 'desc' },
+      { id: 'asc' },
+    ];
+
+    if (query.page === undefined && query.limit === undefined && !query.focusId) {
+      return this.prisma.leaveRequest.findMany({ where, include: LEAVE_REQUEST_INCLUDE, orderBy });
+    }
+
+    const limit = query.limit ?? 10;
+    let page = query.page ?? 1;
+    if (query.focusId) {
+      // A notification link: open the page that holds that request, if it is in view.
+      const ids = await this.prisma.leaveRequest.findMany({ where, select: { id: true }, orderBy });
+      const index = ids.findIndex((r) => r.id === query.focusId);
+      if (index >= 0) page = Math.floor(index / limit) + 1;
+    }
+
+    const yearStart = new Date(Date.UTC(new Date().getUTCFullYear(), 0, 1));
+    const nextYearStart = new Date(Date.UTC(new Date().getUTCFullYear() + 1, 0, 1));
+    const [data, total, pending, approved, lop] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        where,
+        include: LEAVE_REQUEST_INCLUDE,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.leaveRequest.count({ where }),
+      // The number cards count everyone in view, whatever status the list is filtered to.
+      this.prisma.leaveRequest.count({ where: { ...inView, status: LeaveStatus.PENDING } }),
+      this.prisma.leaveRequest.count({ where: { ...inView, status: LeaveStatus.APPROVED } }),
+      // Salary-cut days approved this year (WFH has no cut), the rule the LOP balance uses.
+      this.prisma.leaveRequest.aggregate({
+        where: {
+          ...inView,
+          status: LeaveStatus.APPROVED,
+          leaveType: { not: LeaveType.WFH },
+          startDate: { gte: yearStart, lt: nextYearStart },
+        },
+        _sum: { totalDays: true },
+      }),
+    ]);
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      summary: {
+        pending,
+        approved,
+        approvedLopDays: Math.max(0, lop._sum.totalDays ?? 0),
+      },
+    };
   }
 
   async getTeamCalendar(currentUser: AuthenticatedUser, month?: number, year?: number) {
@@ -410,7 +477,7 @@ export class LeaveService {
             title: 'New Leave Request (Team Lead Review)',
             message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
             type: 'LEAVE_PENDING',
-            link: '/leave',
+            link: `/leave?status=PENDING&request=${created.id}`,
           }),
         ),
       );
@@ -421,7 +488,7 @@ export class LeaveService {
           title: 'New Leave Request (HR Review)',
           message: `${created.user.name} applied for ${totalDays} day(s) of ${created.leaveType} leave (${dto.startDate} to ${dto.endDate}).`,
           type: 'LEAVE_PENDING',
-          link: '/leave',
+          link: `/leave?status=PENDING&request=${created.id}`,
         },
       );
     }
@@ -586,7 +653,7 @@ export class LeaveService {
           title: 'Approved Leave Cancelled',
           message: `${updated.user.name} cancelled an approved ${updated.leaveType} leave (${from} to ${to}).`,
           type: 'LEAVE_CANCELLED',
-          link: '/leave',
+          link: `/leave?request=${updated.id}`,
         },
       );
     }
@@ -759,7 +826,7 @@ export class LeaveService {
           ? `Your ${leave.leaveType} leave (${range}) was cancelled because the date is now a company holiday. No leave is needed.`
           : `Your ${leave.leaveType} leave (${range}) now counts as ${newTotal} day(s) instead of ${leave.totalDays}, because the company holiday list changed.`,
         type: 'LEAVE_UPDATED',
-        link: '/leave',
+        link: `/leave?request=${leave.id}`,
       });
     }
   }
@@ -922,7 +989,7 @@ export class LeaveService {
         title: `Leave Request Rejected (${stage === 'TEAM_LEAD' ? 'Team Lead' : 'HR'})`,
         message: rejectMsg,
         type: 'LEAVE_REJECTED',
-        link: '/leave',
+        link: `/leave?request=${result.id}`,
       });
       void this.whatsAppService.sendTemplate(
         result.user.phone,
@@ -942,7 +1009,7 @@ export class LeaveService {
         title: 'Leave Request Approved',
         message: approveMsg,
         type: 'LEAVE_APPROVED',
-        link: '/leave',
+        link: `/leave?request=${result.id}`,
       });
       void this.whatsAppService.sendTemplate(
         result.user.phone,
@@ -961,7 +1028,7 @@ export class LeaveService {
         title: 'Leave Approved by Team Lead',
         message: `Your ${result.leaveType} leave request was approved by Team Lead and forwarded to HR for final approval.`,
         type: 'LEAVE_PROGRESS',
-        link: '/leave',
+        link: `/leave?request=${result.id}`,
       });
       await this.notificationsService.notifyRoles(
         [Role.HR_ADMIN, Role.HR_COORDINATOR, Role.SUPER_ADMIN],
@@ -969,7 +1036,7 @@ export class LeaveService {
           title: 'Leave Request Ready for HR Approval',
           message: `${result.user.name}'s ${result.leaveType} leave (${result.totalDays} day(s)) was approved by Team Lead and awaits HR decision.`,
           type: 'LEAVE_PENDING',
-          link: '/leave',
+          link: `/leave?status=PENDING&request=${result.id}`,
         },
       );
     }
@@ -1029,7 +1096,7 @@ export class LeaveService {
         return {
           OR: [
             { userId: currentUser.id },
-            { user: { teamId: actor.teamId, role: Role.EMPLOYEE } },
+            { user: { ...currentTeamMemberWhere(actor.teamId), role: Role.EMPLOYEE } },
           ],
         };
       }
@@ -1065,7 +1132,7 @@ export class LeaveService {
           OR: [
             { userId: currentUser.id },
             {
-              user: { teamId: actor.teamId },
+              user: currentTeamMemberWhere(actor.teamId),
             },
           ],
         };
@@ -1144,7 +1211,7 @@ export class LeaveService {
           title: 'Company Holiday Announced',
           message: `${body.title.trim()} has been marked as a company holiday ${dateText}.`,
           type: 'HOLIDAY_ANNOUNCED',
-          link: '/leave',
+          link: '/leave?tab=calendar',
         }),
       ),
     );
@@ -1164,6 +1231,22 @@ export class LeaveService {
     });
     // The day is a working day again, so leaves across it count it once more.
     await this.resyncLeavesAfterHolidayChange(deleted.date, deleted.date, actorUserId);
+
+    const activeUsers = await this.prisma.user.findMany({
+      where: { isArchived: false },
+      select: { id: true },
+    });
+    const dateText = deleted.date.toISOString().slice(0, 10).split('-').reverse().join('-');
+    await Promise.all(
+      activeUsers.map((u) =>
+        this.notificationsService.notifyUser(u.id, {
+          title: 'Company Holiday Removed',
+          message: `${deleted.title} on ${dateText} is no longer a company holiday. It is a working day now.`,
+          type: 'HOLIDAY_REMOVED',
+          link: '/leave?tab=calendar',
+        }),
+      ),
+    );
     return { success: true };
   }
 }

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsEmail, IsEnum, IsNumber, IsOptional, IsDateString, Min } from 'class-validator';
+import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { RecruitmentDepartment } from '@prisma/client';
 
 export class CreateCandidateDto {
@@ -13,9 +14,10 @@ export class CreateCandidateDto {
   @IsNotEmpty()
   email: string;
 
-  @ApiProperty({ example: '+91 98234 56789' })
+  @ApiProperty({ example: '9823456789' })
   @IsString()
   @IsNotEmpty()
+  @IsPhone10()
   phone: string;
 
   @ApiProperty({

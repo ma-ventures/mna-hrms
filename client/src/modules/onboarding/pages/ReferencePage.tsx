@@ -56,7 +56,7 @@ export function ReferencePage() {
         <p className="mt-2 max-w-2xl text-[13px] leading-6 text-slate-500 dark:text-slate-400">
           {document.summary}
         </p>
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#0f172a]">
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#0f172a]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <p className="text-[10.5px] leading-5 text-slate-500 dark:text-slate-400">
             This is a reference resource. It does not count toward your 18 learning chapters or

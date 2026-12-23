@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../../../../components/ui/BrandLogo';
-import { useAuth } from '../../../auth';
+import { LogoutConfirmDialog } from '../../../../components/ui/LogoutConfirmDialog';
 import { MODULE_GROUPS } from '../../data/chapterCatalog';
 import type {
   ChapterView,
@@ -38,20 +38,16 @@ export function InductionSidebar({
   mobileOpen,
   onCloseMobile,
 }: InductionSidebarProps) {
-  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
+  // Same "Confirm Logout" step as the HRMS sidebar.
+  const [logoutOpen, setLogoutOpen] = useState(false);
 
   useEffect(() => {
     const activeItem = navRef.current?.querySelector<HTMLElement>('[data-active="true"]');
     activeItem?.scrollIntoView({ block: 'nearest' });
   }, [location.pathname, mobileOpen]);
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
 
   const openChapter = (chapterNumber: number) => {
     navigate(`/induction/chapters/${chapterNumber}`);
@@ -150,7 +146,7 @@ export function InductionSidebar({
               aria-current={welcomeActive ? 'page' : undefined}
               className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                 welcomeActive
-                  ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                  ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400'
                   : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
               }`}
             >
@@ -239,7 +235,7 @@ export function InductionSidebar({
                       }
                       className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                         active
-                          ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                          ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400'
                           : locked
                             ? 'cursor-not-allowed opacity-55'
                             : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
@@ -305,7 +301,7 @@ export function InductionSidebar({
               aria-current={finalActive ? 'page' : undefined}
               className={`group flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition ${
                 finalActive
-                  ? 'bg-[#0b2b52] text-white shadow-sm dark:bg-[#1e3a8a]'
+                  ? 'bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400'
                   : !finalLocked
                     ? 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60'
                     : 'cursor-not-allowed opacity-55'
@@ -362,30 +358,34 @@ export function InductionSidebar({
 
         {/* Employee */}
         <div className="shrink-0 border-t border-slate-100 p-3 dark:border-slate-800/80">
-          <div className="flex items-center gap-3 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-800/60">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-[11px] font-black text-white ring-1 ring-slate-200 dark:ring-slate-700">
-              {getInitials(employee.fullName)}
+          {/* Same card as the HRMS sidebar (AppLayout): photo, name, job title, red logout. */}
+          <div className="sidebar-profile rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60 flex items-center gap-3">
+            <div title={employee.fullName} className="shrink-0">
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center text-xs font-black shadow-2xs ring-1 ring-slate-200 dark:ring-slate-700 bg-gradient-to-tr from-[#072b53] to-[#1e40af] text-white">
+                {getInitials(employee.fullName)}
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-bold text-slate-900 dark:text-white">
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] font-bold text-slate-900 dark:text-white truncate leading-tight">
                 {employee.fullName}
-              </p>
-              <p className="truncate text-[10px] font-medium text-slate-500 dark:text-slate-400">
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
                 {employee.designation}
-              </p>
+              </div>
             </div>
             <button
               type="button"
-              onClick={handleLogout}
-              title="Sign out"
-              aria-label="Sign out"
-              className="shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+              onClick={() => setLogoutOpen(true)}
+              title="Logout"
+              aria-label="Logout"
+              className="p-2 rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
       </aside>
+      <LogoutConfirmDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </>
   );
 }

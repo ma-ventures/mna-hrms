@@ -9,7 +9,9 @@ import {
   formatDateTime,
   toValueRows,
 } from './audit.format';
-import type { AuditLogDetail, AuditLogItem, AuditPerson } from './types';
+import type { AuditLogDetail, AuditLogItem, AuditTarget } from './types';
+import { PersonPhoto } from '../../components/ui/PersonPhoto';
+import { useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
 
 interface AuditLogDetailPanelProps {
   /** The row that was clicked; shown at once while the full entry loads. */
@@ -53,6 +55,11 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
   }, [onClose]);
 
   const actor = actorLabel(log);
+  // Faces by user id: the ID-card photo first, then the biometric device photo.
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
+  const photosOf = (person: { id: string | null }) =>
+    person.id ? [idPhotos.get(person.id), bioPhotos.get(person.id)] : [];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -61,9 +68,9 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
         role="dialog"
         aria-modal="true"
         aria-labelledby="audit-detail-title"
-        className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-[#0f172a]"
+        className="relative flex h-full h-dvh w-full sm:max-w-md flex-col bg-white shadow-2xl dark:bg-[#0f172a]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 sm:px-5 py-4 dark:border-slate-800">
           <div className="min-w-0 space-y-1.5">
             <span
               className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${MODULE_BADGE_CLASSES[log.module]}`}
@@ -72,7 +79,7 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
             </span>
             <h2
               id="audit-detail-title"
-              className="text-base font-bold text-slate-900 dark:text-white"
+              className="text-base font-bold text-slate-900 dark:text-white break-words"
             >
               {actionLabel(log.actionType)}
             </h2>
@@ -85,24 +92,28 @@ export function AuditLogDetailPanel({ log, onClose }: AuditLogDetailPanelProps) 
             type="button"
             onClick={onClose}
             aria-label="Close details"
-            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+            className="shrink-0 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 text-xs">
-          <Section title="Who and where">
-            <Field label="Done by" value={actor.name} hint={actor.detail} />
-            {log.actor && <PersonFields person={log.actor} />}
-            <Field label="IP address" value={log.ipAddress ?? '—'} mono />
-            <Field label="Browser" value={detail ? (detail.userAgent ?? '—') : '…'} />
+        <div className="flex-1 space-y-6 overflow-y-auto px-4 sm:px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-xs">
+          <Section title="Done by">
+            {log.actor ? (
+              <>
+                <PersonHeader name={actor.name} hint={actor.detail} sources={photosOf(log.actor)} />
+                <PersonFields person={log.actor} />
+              </>
+            ) : (
+              <Field label="Who" value={actor.name} hint={actor.detail} />
+            )}
             <Field label="Stored action name" value={log.actionType} mono />
           </Section>
 
           {log.target && (
             <Section title="Affected person">
-              <Field label="Name" value={log.target.name} />
+              <PersonHeader name={log.target.name} sources={photosOf(log.target)} />
               <PersonFields person={log.target} />
             </Section>
           )}
@@ -148,7 +159,7 @@ function Field({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[7.5rem_1fr] gap-3">
+    <div className="grid grid-cols-[6.5rem_1fr] sm:grid-cols-[7.5rem_1fr] gap-2 sm:gap-3">
       <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
       <dd className={`min-w-0 break-words text-slate-900 dark:text-slate-100 ${mono ? 'font-mono text-[11px]' : 'font-medium'}`}>
         {value}
@@ -158,11 +169,37 @@ function Field({
   );
 }
 
-function PersonFields({ person }: { person: AuditPerson }) {
+/** The person's face and name, at the top of their section. */
+function PersonHeader({
+  name,
+  hint,
+  sources,
+}: {
+  name: string;
+  hint?: string;
+  sources: (string | null | undefined)[];
+}) {
+  return (
+    <div className="flex items-center gap-3 pb-1">
+      <PersonPhoto
+        name={name}
+        sources={sources}
+        className="h-12 w-12 shrink-0 rounded-full ring-2 ring-slate-200 dark:ring-slate-700 text-sm"
+        missingNote="Image not updated"
+      />
+      <div className="min-w-0">
+        <div className="text-sm font-bold text-slate-900 dark:text-white break-words">{name}</div>
+        {hint && <div className="text-slate-500 dark:text-slate-400">{hint}</div>}
+      </div>
+    </div>
+  );
+}
+
+function PersonFields({ person }: { person: Pick<AuditTarget, 'employeeId' | 'email'> }) {
   return (
     <>
-      <Field label="Employee ID" value={person.employeeId} mono />
-      <Field label="Email" value={person.email} />
+      {person.employeeId && <Field label="Employee ID" value={person.employeeId} mono />}
+      {person.email && <Field label="Email" value={person.email} />}
     </>
   );
 }
@@ -178,8 +215,8 @@ function ValueSection({ title, payload }: { title: string; payload: unknown }) {
           row.multiline ? (
             <div key={row.label} className="space-y-1">
               <dt className="text-slate-500 dark:text-slate-400">{row.label}</dt>
-              <dd>
-                <pre className="max-h-64 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+              <dd className="min-w-0">
+                <pre className="max-h-64 overflow-auto max-w-full whitespace-pre-wrap break-all sm:whitespace-pre sm:break-normal rounded-lg border border-slate-200 bg-slate-50 p-2.5 font-mono text-[11px] text-slate-800 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
                   {row.value}
                 </pre>
               </dd>
