@@ -8,9 +8,22 @@ import type {
   ShiftSettingItem,
 } from './types';
 
+/** A page of users, with the match count and the count of every user. */
+export interface SettingsUsersPage {
+  data: SettingsUser[];
+  total: number;
+  allUsers: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export const settingsApi = {
   // Users
   listUsers: () => httpClient.get<SettingsUser[]>('/settings/users'),
+  /** One page of users; the search (name, email or employee ID) runs on the server. */
+  listUsersPage: (params: { page: number; limit: number; search?: string }) =>
+    httpClient.get<SettingsUsersPage>('/settings/users', { params }),
   updateUserAccess: (
     id: string,
     payload: {

@@ -350,7 +350,7 @@ export function AttendanceManagement() {
       notifySuccess(
         isToday
           ? 'Today reconciled. Half days and absences are finalized after the day ends.'
-          : `${reconcileDate} finalized: ${res.finalizedCount ?? 0} record(s) changed to half day / absent.`,
+          : `${reconcileDate} finalized: ${res.finalizedCount ?? 0} record(s) changed to half day / absent, ${res.absentCount ?? 0} with no punch marked absent.`,
       );
     } catch (err: any) {
       const msg = err?.message || 'Reconciliation failed';

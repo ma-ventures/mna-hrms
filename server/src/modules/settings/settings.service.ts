@@ -5,15 +5,41 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { isPrivilegedRole } from '../../core/utils/role-assignment.js';
+import type { QueryUsersDto } from './dto/query-users.dto.js';
 import type { UpdateUserAccessDto } from './dto/update-user-access.dto.js';
 import type { UpsertDesignationDto } from './dto/upsert-designation.dto.js';
 import type { UpsertOrgUnitDto } from './dto/upsert-org-unit.dto.js';
 import type { UpsertShiftDto } from './dto/upsert-shift.dto.js';
+
+/** What the Users & Access tab shows for each user. */
+const SETTINGS_USER_SELECT = {
+  id: true,
+  employeeId: true,
+  email: true,
+  name: true,
+  phone: true,
+  role: true,
+  roleId: true,
+  employmentStatus: true,
+  isArchived: true,
+  lastLoginAt: true,
+  teamId: true,
+  team: { select: { id: true, name: true } },
+  roleDefinition: { select: { id: true, name: true, displayName: true } },
+  employee: {
+    select: {
+      id: true,
+      jobTitle: true,
+      department: { select: { id: true, name: true } },
+    },
+  },
+} satisfies Prisma.UserSelect;
 
 @Injectable()
 export class SettingsService {
@@ -23,32 +49,50 @@ export class SettingsService {
   ) {}
 
   // ==================== USERS & ACCESS ====================
-  async listUsers() {
-    return this.prisma.user.findMany({
-      select: {
-        id: true,
-        employeeId: true,
-        email: true,
-        name: true,
-        phone: true,
-        role: true,
-        roleId: true,
-        employmentStatus: true,
-        isArchived: true,
-        lastLoginAt: true,
-        teamId: true,
-        team: { select: { id: true, name: true } },
-        roleDefinition: { select: { id: true, name: true, displayName: true } },
-        employee: {
-          select: {
-            id: true,
-            jobTitle: true,
-            department: { select: { id: true, name: true } },
-          },
-        },
-      },
-      orderBy: { employeeId: 'asc' },
-    });
+  /**
+   * Users for the Users & Access tab. With page or limit the answer is one page (and the
+   * search runs here, on name, email or employee ID); without, the full list as before.
+   */
+  async listUsers(query: QueryUsersDto = {}) {
+    const search = query.search?.trim();
+    const where: Prisma.UserWhereInput = search
+      ? {
+          OR: [
+            { name: { contains: search } },
+            { email: { contains: search } },
+            { employeeId: { contains: search } },
+          ],
+        }
+      : {};
+    // id breaks ties so nobody shows on two pages or none.
+    const orderBy: Prisma.UserOrderByWithRelationInput[] = [{ employeeId: 'asc' }, { id: 'asc' }];
+
+    if (query.page === undefined && query.limit === undefined) {
+      return this.prisma.user.findMany({ where, select: SETTINGS_USER_SELECT, orderBy });
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const [data, total, allUsers] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: SETTINGS_USER_SELECT,
+        orderBy,
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.user.count({ where }),
+      // For the tab label, which counts every user whatever the search.
+      search ? this.prisma.user.count() : null,
+    ]);
+    return {
+      data,
+      total,
+      allUsers: allUsers ?? total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    };
   }
 
   async updateUserAccess(
