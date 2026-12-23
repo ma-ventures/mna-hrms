@@ -10,7 +10,10 @@
 # doesn't accept a connection, this stops it; the run-hrms-server.bat loop starts a fresh one
 # 10 s later. If no server process exists, it does nothing (the loop or an update is handling it).
 # Create C:\attendance-sync\.hrms-watchdog-off to pause it (maintenance).
-param([int]$StartupGraceSeconds = 180, [int]$Port = 3000)
+# 2026-12-23: a healthy start takes 3.5-8 min on this PC after a reboot, so a flat 180 s limit
+# killed good starts in a loop. Now: stop a server only if it is frozen (past $FrozenAfterSeconds
+# with under $FrozenCpuSeconds of CPU) or still has no port after $StartupGraceSeconds.
+param([int]$StartupGraceSeconds = 900, [int]$FrozenAfterSeconds = 300, [double]$FrozenCpuSeconds = 2, [int]$Port = 3000)
 
 $root = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $root 'logs'
@@ -38,8 +41,9 @@ if (Test-Port $Port) { exit 0 }
 
 foreach ($s in $servers) {
   $age = ((Get-Date) - $s.CreationDate).TotalSeconds
-  if ($age -lt $StartupGraceSeconds) { continue }
-  $cpu = (Get-Process -Id $s.ProcessId -ErrorAction SilentlyContinue).CPU
+  $cpu = [double](Get-Process -Id $s.ProcessId -ErrorAction SilentlyContinue).CPU
+  $frozen = ($age -ge $FrozenAfterSeconds) -and ($cpu -lt $FrozenCpuSeconds)
+  if (-not $frozen -and $age -lt $StartupGraceSeconds) { continue }
   Write-Log ("Server pid {0} has run {1:N0} s (cpu {2:N1} s) but port {3} is closed. Stopping it so run-hrms-server.bat starts a fresh one." -f $s.ProcessId, $age, $cpu, $Port)
   Stop-Process -Id $s.ProcessId -Force -ErrorAction SilentlyContinue
 }
