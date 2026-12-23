@@ -27,9 +27,20 @@ import { MailService } from '../../shared/mail/mail.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
-import type { QueryEmployeesDto } from './dto/query-employees.dto.js';
+import type { EmployeeSort, QueryEmployeesDto } from './dto/query-employees.dto.js';
 import type { UpdateEmployeeDto } from './dto/update-employee.dto.js';
 import type { UploadDocumentDto } from './dto/upload-document.dto.js';
+
+/**
+ * Orders employee IDs by their number, so MNA9 comes before MNA10 whatever the
+ * zero-padding; IDs without a number fall back to a natural text order.
+ */
+export function compareEmployeeIds(a: string, b: string): number {
+  const numA = parseInt(a.replace(/\D/g, ''), 10);
+  const numB = parseInt(b.replace(/\D/g, ''), 10);
+  if (!Number.isNaN(numA) && !Number.isNaN(numB) && numA !== numB) return numA - numB;
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+}
 
 const DEFAULT_LEAVE_ALLOCATIONS: Array<{ leaveType: LeaveType; days: number }> = [
   { leaveType: LeaveType.CASUAL, days: 0 },
@@ -143,13 +154,7 @@ export class EmployeesService {
       const page = Math.max(1, query.page ?? 1);
       const limit = Math.min(100, Math.max(1, query.limit ?? 10));
       const [rows, total, everyone] = await Promise.all([
-        this.prisma.employee.findMany({
-          where,
-          include: EMPLOYEE_INCLUDE,
-          orderBy: { user: { employeeId: 'asc' } },
-          skip: (page - 1) * limit,
-          take: limit,
-        }),
+        this.findDirectoryPage(where, query.sortBy ?? 'default', (page - 1) * limit, limit),
         this.prisma.employee.count({ where }),
         // Everyone matching the filters (not just this page), for the directory's number cards.
         this.prisma.employee.findMany({
@@ -187,6 +192,48 @@ export class EmployeesService {
     });
 
     return rows.map((emp) => this.sanitizeEmployee(emp, currentUser));
+  }
+
+  /**
+   * One page of the directory, sorted across everyone who matches before it is cut.
+   * The database sorts by name itself. Employee IDs must sort by their number
+   * (MNA9 before MNA10), which it cannot do, so for those only the matching IDs are
+   * read, sorted here, and the full rows fetched for this page alone.
+   */
+  private async findDirectoryPage(
+    where: Prisma.EmployeeWhereInput,
+    sortBy: EmployeeSort,
+    skip: number,
+    take: number,
+  ) {
+    if (sortBy === 'empId_asc' || sortBy === 'empId_desc') {
+      const keys = await this.prisma.employee.findMany({
+        where,
+        select: { id: true, user: { select: { employeeId: true } } },
+      });
+      const direction = sortBy === 'empId_asc' ? 1 : -1;
+      keys.sort(
+        (a, b) =>
+          direction * compareEmployeeIds(a.user.employeeId, b.user.employeeId) ||
+          a.id.localeCompare(b.id),
+      );
+      const pageIds = keys.slice(skip, skip + take).map((k) => k.id);
+      if (pageIds.length === 0) return [];
+      const rows = await this.prisma.employee.findMany({
+        where: { id: { in: pageIds } },
+        include: EMPLOYEE_INCLUDE,
+      });
+      const position = new Map(pageIds.map((id, i) => [id, i]));
+      return rows.sort((a, b) => position.get(a.id)! - position.get(b.id)!);
+    }
+
+    const orderBy: Prisma.EmployeeOrderByWithRelationInput[] =
+      sortBy === 'name_asc' || sortBy === 'name_desc'
+        ? [{ user: { name: sortBy === 'name_asc' ? 'asc' : 'desc' } }]
+        : [{ user: { employeeId: 'asc' } }];
+    // id breaks ties so nobody shows on two pages or none.
+    orderBy.push({ id: 'asc' });
+    return this.prisma.employee.findMany({ where, include: EMPLOYEE_INCLUDE, orderBy, skip, take });
   }
 
   async getMyProfile(userId: string, currentUser: AuthenticatedUser) {

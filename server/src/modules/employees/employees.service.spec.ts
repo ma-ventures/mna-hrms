@@ -5,7 +5,7 @@ import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
-import { EmployeesService } from './employees.service.js';
+import { compareEmployeeIds, EmployeesService } from './employees.service.js';
 
 describe('EmployeesService', () => {
   let service: EmployeesService;
@@ -275,6 +275,46 @@ describe('EmployeesService', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
       expect(auditService.log).not.toHaveBeenCalledWith(
         expect.objectContaining({ actionType: 'EMPLOYEE_EMAIL_CHANGED' }),
+      );
+    });
+  });
+
+  describe('directory sort, applied before paging', () => {
+    const page = (where: object, sortBy: string, skip: number, take: number) =>
+      (service as any).findDirectoryPage(where, sortBy, skip, take);
+
+    it('orders employee IDs by their number, not as text', () => {
+      const ids = ['MNA10', 'MNA0009', 'MNA2', 'TEST'];
+      expect([...ids].sort(compareEmployeeIds)).toEqual(['MNA2', 'MNA0009', 'MNA10', 'TEST']);
+    });
+
+    it('sorts every matching ID, then loads full rows for the requested page only', async () => {
+      prisma.employee.findMany
+        .mockResolvedValueOnce([
+          { id: 'e10', user: { employeeId: 'MNA10' } },
+          { id: 'e2', user: { employeeId: 'MNA2' } },
+          { id: 'e9', user: { employeeId: 'MNA9' } },
+          { id: 'e1', user: { employeeId: 'MNA1' } },
+        ])
+        .mockResolvedValueOnce([{ id: 'e9' }, { id: 'e2' }]);
+
+      const rows = await page({ departmentId: 'd1' }, 'empId_desc', 1, 2);
+
+      expect(prisma.employee.findMany.mock.calls[1][0].where).toEqual({ id: { in: ['e9', 'e2'] } });
+      expect(rows.map((r: { id: string }) => r.id)).toEqual(['e9', 'e2']);
+    });
+
+    it('lets the database sort by name and page, with id as tie-breaker', async () => {
+      prisma.employee.findMany.mockResolvedValueOnce([]);
+
+      await page({}, 'name_desc', 20, 10);
+
+      expect(prisma.employee.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [{ user: { name: 'desc' } }, { id: 'asc' }],
+          skip: 20,
+          take: 10,
+        }),
       );
     });
   });

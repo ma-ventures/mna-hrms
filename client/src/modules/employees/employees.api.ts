@@ -30,6 +30,8 @@ export const employeesApi = {
     employmentStatus?: string;
     page: number;
     limit: number;
+    /** Order of the whole list, applied on the server before paging. */
+    sortBy?: 'default' | 'name_asc' | 'name_desc' | 'empId_asc' | 'empId_desc';
     /** '1': only real employees (MNA IDs). */
     realOnly?: '1';
   }) =>

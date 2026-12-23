@@ -157,8 +157,9 @@ export function EmployeeDirectory() {
         departmentId: departmentFilter || undefined,
         teamId: teamFilter || undefined,
         employmentStatus: statusFilter,
-        page: sortBy === 'default' ? page : 1,
-        limit: sortBy === 'default' ? PAGE_SIZE : 500,
+        page,
+        sortBy,
+        limit: PAGE_SIZE,
       };
       // Live site and installed app: real employees only (MNA IDs). Development
       // (npm run dev) also lists the test and demo accounts. A server from before this
@@ -191,24 +192,8 @@ export function EmployeeDirectory() {
     void loadDirectory();
   }, [loadDirectory]);
 
-  const displayedEmployees = useMemo(() => {
-    if (sortBy === 'default') return employees;
-    const sorted = [...employees].sort((a, b) => {
-      if (sortBy === 'name_asc') return (a.user?.name || '').localeCompare(b.user?.name || '', undefined, { sensitivity: 'base' });
-      if (sortBy === 'name_desc') return (b.user?.name || '').localeCompare(a.user?.name || '', undefined, { sensitivity: 'base' });
-      const numA = parseInt((a.user?.employeeId || '').replace(/\D/g, ''), 10);
-      const numB = parseInt((b.user?.employeeId || '').replace(/\D/g, ''), 10);
-      const hasNumA = !Number.isNaN(numA);
-      const hasNumB = !Number.isNaN(numB);
-      if (hasNumA && hasNumB && numA !== numB) {
-        return sortBy === 'empId_asc' ? numA - numB : numB - numA;
-      }
-      if (sortBy === 'empId_asc') return (a.user?.employeeId || '').localeCompare(b.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
-      return (b.user?.employeeId || '').localeCompare(a.user?.employeeId || '', undefined, { numeric: true, sensitivity: 'base' });
-    });
-    const start = (page - 1) * PAGE_SIZE;
-    return sorted.slice(start, start + PAGE_SIZE);
-  }, [employees, sortBy, page]);
+  // The server sorts the whole list and sends this page only, already in order.
+  const displayedEmployees = employees;
 
   const fillUniquePassword = useCallback(async () => {
     setLoadingPassword(true);

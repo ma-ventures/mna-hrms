@@ -319,7 +319,8 @@ export class RecruitmentService {
               select: { id: true, round: true, status: true, notes: true, arrivedAt: true, scheduledAt: true },
             },
           },
-          orderBy: { createdAt: 'desc' },
+          // id breaks ties so no candidate shows on two pages or none.
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
           skip: (page - 1) * limit,
           take: limit,
         }),
