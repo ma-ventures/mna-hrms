@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser } from '../../core/decorators/current-user.decorator.js';
@@ -7,6 +7,7 @@ import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { GeneratePayrollDto } from './dto/generate-payroll.dto.js';
+import { QueryPayrollRunDto } from './dto/query-payroll-run.dto.js';
 import { TogglePayslipVisibilityDto } from './dto/toggle-payslip-visibility.dto.js';
 import { UpdatePayslipDto } from './dto/update-payslip.dto.js';
 import { PayrollService } from './payroll.service.js';
@@ -38,9 +39,16 @@ export class PayrollController {
 
   @RequirePermissions('payroll:run')
   @Get('runs/:id')
-  @ApiOperation({ summary: 'Get detailed payroll run with employee payslips' })
-  getRun(@Param('id') id: string) {
-    return this.payrollService.getRunById(id);
+  @ApiOperation({ summary: 'Get a payroll run with one page of employee payslips' })
+  getRun(@Param('id') id: string, @Query() query: QueryPayrollRunDto) {
+    return this.payrollService.getRunById(id, query);
+  }
+
+  @RequirePermissions('payroll:run')
+  @Get('runs/:id/export')
+  @ApiOperation({ summary: 'Get a payroll run with every payslip, for the Excel export' })
+  getRunForExport(@Param('id') id: string) {
+    return this.payrollService.getRunForExport(id);
   }
 
   @RequirePermissions('payroll:run')

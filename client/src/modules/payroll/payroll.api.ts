@@ -2,6 +2,7 @@ import { httpClient } from '../../services/httpClient';
 import type {
   OfficialLetterItem,
   PayrollRunDetail,
+  PayrollRunWithPayslips,
   PayrollRunSummary,
   PayslipItem,
 } from './types';
@@ -56,11 +57,24 @@ export const payrollApi = {
   listRuns: () =>
     httpClient.get<PayrollRunSummary[]>('/payroll/runs').then((runs) => runs.map(normalizeRun)),
 
-  getRun: (id: string) =>
-    httpClient.get<PayrollRunDetail>(`/payroll/runs/${id}`).then(normalizeRun),
+  /** One page of the run's payslips; the run's totals still cover every employee. */
+  getRun: (id: string, query: { page: number; pageSize: number; search?: string }) => {
+    const params = new URLSearchParams({
+      page: String(query.page),
+      pageSize: String(query.pageSize),
+    });
+    if (query.search) params.set('search', query.search);
+    return httpClient
+      .get<PayrollRunDetail>(`/payroll/runs/${id}?${params.toString()}`)
+      .then(normalizeRun);
+  },
+
+  /** Every payslip of the run, for the Excel export. */
+  getRunForExport: (id: string) =>
+    httpClient.get<PayrollRunWithPayslips>(`/payroll/runs/${id}/export`).then(normalizeRun),
 
   generateRun: (payload: { month: number; year: number; notes?: string }) =>
-    httpClient.post<PayrollRunDetail>('/payroll/runs/generate', payload).then(normalizeRun),
+    httpClient.post<PayrollRunSummary>('/payroll/runs/generate', payload).then(normalizeRun),
 
   updatePayslip: (
     id: string,
@@ -68,14 +82,14 @@ export const payrollApi = {
   ) => httpClient.patch<PayslipItem>(`/payroll/payslips/${id}`, payload).then(normalizePayslip),
 
   lockRun: (id: string) =>
-    httpClient.patch<PayrollRunDetail>(`/payroll/runs/${id}/lock`).then(normalizeRun),
+    httpClient.patch<PayrollRunSummary>(`/payroll/runs/${id}/lock`).then(normalizeRun),
 
   markPaid: (id: string) =>
-    httpClient.patch<PayrollRunDetail>(`/payroll/runs/${id}/pay`).then(normalizeRun),
+    httpClient.patch<PayrollRunSummary>(`/payroll/runs/${id}/pay`).then(normalizeRun),
 
   setVisibility: (id: string, visible: boolean) =>
     httpClient
-      .patch<PayrollRunDetail>(`/payroll/runs/${id}/visibility`, { visible })
+      .patch<PayrollRunSummary>(`/payroll/runs/${id}/visibility`, { visible })
       .then(normalizeRun),
 
   getMyPayslips: () =>
