@@ -34,6 +34,8 @@ describe('LeaveService', () => {
       findFirst: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
       findMany: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
+      aggregate: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
@@ -107,6 +109,8 @@ describe('LeaveService', () => {
         findFirst: vi.fn(),
         findUnique: vi.fn(),
         findMany: vi.fn(),
+        count: vi.fn(),
+        aggregate: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -578,5 +582,58 @@ describe('LeaveService', () => {
         data: expect.objectContaining({ leaveType: LeaveType.LOP }),
       }),
     );
+  });
+
+  describe('paged leave requests', () => {
+    it("pages on the server, keeps a Team Lead's queue to others, and counts everyone in view", async () => {
+      prisma.user.findUnique.mockResolvedValue({ teamId: 'team-east' });
+      prisma.leaveRequest.findMany.mockResolvedValue([{ id: 'lr-11' }]);
+      prisma.leaveRequest.count
+        .mockResolvedValueOnce(23) // matching the filter
+        .mockResolvedValueOnce(4) // pending in view
+        .mockResolvedValueOnce(9); // approved in view
+      prisma.leaveRequest.aggregate.mockResolvedValue({ _sum: { totalDays: 6.5 } });
+
+      const res = await service.getVisibleRequests(teamLeadUser, {
+        status: LeaveStatus.REJECTED,
+        view: 'others',
+        page: 2,
+        limit: 10,
+      });
+
+      const args = prisma.leaveRequest.findMany.mock.calls[0][0];
+      expect(args).toMatchObject({ skip: 10, take: 10, where: { status: LeaveStatus.REJECTED } });
+      expect(args.where.AND).toEqual([{ userId: { not: 'tl-1' } }]);
+      // The number cards ignore the status filter but keep the view.
+      const pendingWhere = prisma.leaveRequest.count.mock.calls[1][0].where;
+      expect(pendingWhere).toMatchObject({ status: LeaveStatus.PENDING, AND: [{ userId: { not: 'tl-1' } }] });
+      expect(res).toMatchObject({
+        total: 23,
+        page: 2,
+        summary: { pending: 4, approved: 9, approvedLopDays: 6.5 },
+      });
+    });
+
+    it('opens the page that holds a request from a notification link', async () => {
+      prisma.leaveRequest.findMany
+        .mockResolvedValueOnce(Array.from({ length: 25 }, (_, i) => ({ id: `lr-${i}` })))
+        .mockResolvedValueOnce([]);
+      prisma.leaveRequest.count.mockResolvedValue(0);
+      prisma.leaveRequest.aggregate.mockResolvedValue({ _sum: { totalDays: null } });
+
+      const res = await service.getVisibleRequests(hrUser, { limit: 10, focusId: 'lr-21' });
+
+      expect(res).toMatchObject({ page: 3 });
+      expect(prisma.leaveRequest.findMany.mock.calls[1][0]).toMatchObject({ skip: 20, take: 10 });
+    });
+
+    it('still returns the plain list when no page is asked for', async () => {
+      prisma.leaveRequest.findMany.mockResolvedValue([]);
+      const res = await service.getVisibleRequests(employeeUser, { view: 'mine', booked: true });
+      expect(Array.isArray(res)).toBe(true);
+      expect(prisma.leaveRequest.findMany.mock.calls[0][0].where.status).toEqual({
+        in: [LeaveStatus.PENDING, LeaveStatus.APPROVED],
+      });
+    });
   });
 });

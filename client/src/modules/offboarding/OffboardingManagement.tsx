@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
+import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -29,6 +30,9 @@ import type {
   OffboardingRecord,
   OffboardingStatus,
 } from './types';
+
+/** Offboarding records per page; each page is fetched from the server. */
+const RECORD_PAGE_SIZE = 10;
 
 function addDaysISO(dateStr: string, days: number): string {
   const d = dateStr ? new Date(dateStr) : new Date();
@@ -108,6 +112,16 @@ export function OffboardingManagement() {
   const canUpdateNoc = isHr;
 
   const [records, setRecords] = useState<OffboardingRecord[]>([]);
+  const [recordPage, setRecordPage] = useState(1);
+  const [recordTotal, setRecordTotal] = useState(0);
+  const [summary, setSummary] = useState({ pending: 0, inNotice: 0, completed: 0 });
+  // The server scopes by role; the view narrows it: a Team Lead's own view shows the team
+  // only, Employee View only my own.
+  const recordView: 'mine' | 'others' | undefined = isTlPortal
+    ? 'others'
+    : employeeMode
+      ? 'mine'
+      : undefined;
   const [loading, setLoading] = useState(true);
   const { refreshing, refresh } = useRefresh(() => loadOffboardings());
   const [error, setError] = useState<string | null>(null);
@@ -169,20 +183,29 @@ export function OffboardingManagement() {
     try {
       setLoading(true);
       setError(null);
-      const data = await offboardingApi.list(
-        statusFilter === 'ALL' ? undefined : statusFilter,
-      );
-      setRecords(data || []);
+      const res = await offboardingApi.listPage({
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        view: recordView,
+        page: recordPage,
+        limit: RECORD_PAGE_SIZE,
+      });
+      setRecords(res.data || []);
+      setRecordTotal(res.total);
+      setSummary(res.summary);
     } catch (err: any) {
       setError(err?.message || 'Failed to load offboarding records.');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, recordView, recordPage]);
 
   useEffect(() => {
     void loadOffboardings();
   }, [loadOffboardings]);
+
+  useEffect(() => {
+    setRecordPage(1);
+  }, [statusFilter, recordView]);
 
   // Debounced employee search for HR initiating offboarding or termination
   useEffect(() => {
@@ -212,26 +235,10 @@ export function OffboardingManagement() {
     };
   }, [modalOpen, isHr, empQuery]);
 
-  // The server scopes by role, not by view: a Team Lead gets their team's records and
-  // their own. Their own view shows the team only; Employee View shows only their own.
-  // Counts, the empty message and the cards all use this same list.
-  const visibleRecords = useMemo(
-    () =>
-      isTlPortal
-        ? records.filter((r) => r.userId !== user?.id)
-        : employeeMode
-          ? records.filter((r) => r.userId === user?.id)
-          : records,
-    [records, isTlPortal, employeeMode, user?.id],
-  );
-
-  const stats = useMemo(() => {
-    return {
-      pending: visibleRecords.filter((r) => r.status === 'PENDING_APPROVAL').length,
-      inNotice: visibleRecords.filter((r) => r.status === 'IN_NOTICE').length,
-      completed: visibleRecords.filter((r) => r.status === 'COMPLETED').length,
-    };
-  }, [visibleRecords]);
+  // The server already sent only this view's records (see recordView), one page at a time,
+  // and counted every record in view for the number cards.
+  const visibleRecords = records;
+  const stats = summary;
 
   const openModal = (mode: 'RESIGNATION' | 'TERMINATION') => {
     setModalMode(mode);
@@ -920,6 +927,12 @@ export function OffboardingManagement() {
               </div>
             );
           })}
+          <Pagination
+            total={recordTotal}
+            page={recordPage}
+            pageSize={RECORD_PAGE_SIZE}
+            onPageChange={setRecordPage}
+          />
         </div>
       )}
 

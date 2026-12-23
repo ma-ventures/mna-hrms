@@ -133,3 +133,63 @@ describe('OffboardingService.terminateEmployee', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 });
+
+describe('OffboardingService paged list', () => {
+  const findMany = vi.fn();
+  const count = vi.fn();
+  const prisma = {
+    user: { findUnique: vi.fn().mockResolvedValue({ teamId: 'team-east' }) },
+    offboardingRequest: { findMany, count },
+    assetAssignment: { findMany: vi.fn().mockResolvedValue([]) },
+  };
+  const service = new OffboardingService(
+    prisma as unknown as PrismaService,
+    { log: vi.fn() } as unknown as AuditService,
+    { isConfigured: vi.fn().mockReturnValue(false) } as unknown as MailService,
+    { notifyUser: vi.fn() } as unknown as NotificationsService,
+  );
+  const teamLead = { id: 'tl-1', name: 'Rahul', role: AppRole.TEAM_LEADER } as AuthenticatedUser;
+
+  beforeEach(() => {
+    findMany.mockReset();
+    count.mockReset();
+  });
+
+  it("pages on the server, keeps a Team Lead's view to the team, and counts everyone in view", async () => {
+    findMany.mockResolvedValue([{ id: 'off-11', userId: 'emp-3' }]);
+    count
+      .mockResolvedValueOnce(12) // matching the filter
+      .mockResolvedValueOnce(2) // pending approval
+      .mockResolvedValueOnce(5) // in notice
+      .mockResolvedValueOnce(7); // completed
+
+    const res = await service.listOffboardings(teamLead, {
+      status: OffboardingStatus.IN_NOTICE,
+      view: 'others',
+      page: 2,
+      limit: 10,
+    });
+
+    const args = findMany.mock.calls[0][0];
+    expect(args).toMatchObject({ skip: 10, take: 10, where: { status: OffboardingStatus.IN_NOTICE } });
+    expect(args.where.AND).toEqual([{ userId: { not: 'tl-1' } }]);
+    // The number cards ignore the status filter but keep the view.
+    expect(count.mock.calls[1][0].where).toMatchObject({
+      status: OffboardingStatus.PENDING_APPROVAL,
+      AND: [{ userId: { not: 'tl-1' } }],
+    });
+    expect(res).toMatchObject({
+      total: 12,
+      page: 2,
+      summary: { pending: 2, inNotice: 5, completed: 7 },
+      data: [{ id: 'off-11', assignedAssets: [] }],
+    });
+  });
+
+  it('still returns the plain list when no page is asked for (the dashboard to-do card)', async () => {
+    findMany.mockResolvedValue([]);
+    const res = await service.listOffboardings(teamLead, { status: OffboardingStatus.PENDING_APPROVAL });
+    expect(res).toEqual([]);
+    expect(count).not.toHaveBeenCalled();
+  });
+});

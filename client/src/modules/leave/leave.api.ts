@@ -13,8 +13,33 @@ export const leaveApi = {
       params: year ? { year } : undefined,
     }),
 
-  getRequests: (params?: { status?: LeaveStatus; leaveType?: LeaveType; year?: number }) =>
-    httpClient.get<LeaveRequest[]>('/leave/requests', { params }),
+  getRequests: (params?: {
+    status?: LeaveStatus;
+    leaveType?: LeaveType;
+    year?: number;
+    /** 'mine': only my own; 'others': leave out my own (a Team Lead's queue). */
+    view?: 'mine' | 'others';
+    /** Only PENDING and APPROVED (leave that holds days). */
+    booked?: boolean;
+  }) => httpClient.get<LeaveRequest[]>('/leave/requests', { params }),
+
+  /** One page of requests; the summary counts everyone in view, whatever the status filter. */
+  getRequestsPage: (params: {
+    status?: LeaveStatus;
+    view?: 'mine' | 'others';
+    page: number;
+    limit: number;
+    /** Return the page that holds this request instead of `page`. */
+    focusId?: string;
+  }) =>
+    httpClient.get<{
+      data: LeaveRequest[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+      summary: { pending: number; approved: number; approvedLopDays: number };
+    }>('/leave/requests', { params }),
 
   getCalendar: (month?: number, year?: number) =>
     httpClient.get<LeaveRequest[]>('/leave/calendar', {

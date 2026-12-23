@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
+import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -150,6 +151,9 @@ function buildMonthGrid(year: number, month: number) {
   return cells;
 }
 
+/** Leave requests per page; each page is fetched from the server. */
+const REQUEST_PAGE_SIZE = 10;
+
 const MONTH_NAMES = [
   'January',
   'February',
@@ -171,6 +175,11 @@ export function LeaveManagement() {
   const bioPhotos = useBiometricPhotos();
   const [balances, setBalances] = useState<LeaveBalance[]>([]);
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
+  const [requestPage, setRequestPage] = useState(1);
+  const [requestTotal, setRequestTotal] = useState(0);
+  const [requestSummary, setRequestSummary] = useState({ pending: 0, approved: 0, approvedLopDays: 0 });
+  // My own PENDING / APPROVED leave, so the apply form can refuse days already booked.
+  const [myBookedRequests, setMyBookedRequests] = useState<LeaveRequest[]>([]);
   const [calendarItems, setCalendarItems] = useState<LeaveRequest[]>([]);
   const [myProfile, setMyProfile] = useState<EmployeeRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -188,6 +197,10 @@ export function LeaveManagement() {
   const [loadedFilter, setLoadedFilter] = useState<'ALL' | LeaveStatus | null>(null);
   // Request opened from a notification link (?request=<id>), highlighted for a few seconds.
   const [focusId, setFocusId] = useState<string | null>(null);
+  const focusIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    focusIdRef.current = focusId;
+  }, [focusId]);
   const [searchParams] = useSearchParams();
   // Set (a new value per click) only when a notification opened this page (see openNotification).
   const fromNotification = (useLocation().state as { fromNotification?: number } | null)?.fromNotification;
@@ -214,21 +227,55 @@ export function LeaveManagement() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const canActAsTeamLead =
+    !employeeMode &&
+    (user?.role === 'TEAM_LEADER' || user?.role === 'SUPER_ADMIN');
+
+  const canActAsHr =
+    !employeeMode &&
+    (user?.role === 'HR_ADMIN' ||
+      user?.role === 'HR_COORDINATOR' ||
+      user?.role === 'SUPER_ADMIN');
+
+  const isEmployeePortalView = employeeMode || (!canActAsTeamLead && !canActAsHr);
+  const canApplyLeave = isEmployeePortalView && user?.role !== 'SUPER_ADMIN';
+  // Which requests the server sends: my own in the employee view, a Team Lead's team without
+  // their own, everyone in scope for HR.
+  const requestView: 'mine' | 'others' | undefined = isEmployeePortalView
+    ? 'mine'
+    : canActAsTeamLead && user?.role === 'TEAM_LEADER'
+      ? 'others'
+      : undefined;
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const now = new Date();
-      const [balRes, reqRes, calRes, profileRes] = await Promise.all([
+      const [balRes, reqRes, calRes, profileRes, bookedRes] = await Promise.all([
         leaveApi.getMyBalances(now.getUTCFullYear()),
-        leaveApi.getRequests(statusFilter === 'ALL' ? undefined : { status: statusFilter }),
+        leaveApi.getRequestsPage({
+          status: statusFilter === 'ALL' ? undefined : statusFilter,
+          view: requestView,
+          page: requestPage,
+          limit: REQUEST_PAGE_SIZE,
+          // A notification link opens the page that holds that request.
+          focusId: focusIdRef.current ?? undefined,
+        }),
         leaveApi.getCalendar(calendarMonth, calendarYear),
         user?.role !== 'SUPER_ADMIN'
           ? employeesApi.getMyProfile().catch(() => null)
           : Promise.resolve(null),
+        canApplyLeave
+          ? leaveApi.getRequests({ view: 'mine', booked: true }).catch(() => [] as LeaveRequest[])
+          : Promise.resolve([] as LeaveRequest[]),
       ]);
       setBalances(balRes);
-      setRequests(reqRes);
+      setRequests(reqRes.data);
+      setRequestTotal(reqRes.total);
+      setRequestSummary(reqRes.summary);
+      if (reqRes.page !== requestPage) setRequestPage(reqRes.page);
+      setMyBookedRequests(bookedRes);
       setLoadedFilter(statusFilter);
       setCalendarItems(calRes);
       setMyProfile(profileRes);
@@ -237,11 +284,15 @@ export function LeaveManagement() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, calendarMonth, calendarYear]);
+  }, [statusFilter, calendarMonth, calendarYear, requestView, requestPage, canApplyLeave]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    setRequestPage(1);
+  }, [statusFilter, requestView]);
 
   // Links from notifications: ?status=PENDING&request=<id> or ?tab=calendar.
   // A link without a tab opens Requests only when it comes from a notification (each click
@@ -371,15 +422,6 @@ export function LeaveManagement() {
     return list;
   }, [startDate, effectiveEndDate, holidayMap]);
 
-  const myBookedRequests = useMemo(
-    () =>
-      requests.filter(
-        (r) =>
-          r.userId === user?.id && (r.status === 'PENDING' || r.status === 'APPROVED'),
-      ),
-    [requests, user?.id],
-  );
-
   const hasBookedOverlap = useCallback(
     (sDate: string, eDate: string) =>
       myBookedRequests.some(
@@ -388,15 +430,6 @@ export function LeaveManagement() {
     [myBookedRequests],
   );
 
-  const canActAsTeamLead =
-    !employeeMode &&
-    (user?.role === 'TEAM_LEADER' || user?.role === 'SUPER_ADMIN');
-
-  const canActAsHr =
-    !employeeMode &&
-    (user?.role === 'HR_ADMIN' ||
-      user?.role === 'HR_COORDINATOR' ||
-      user?.role === 'SUPER_ADMIN');
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayTitle, setHolidayTitle] = useState('');
   const [holidayBusy, setHolidayBusy] = useState(false);
@@ -432,16 +465,9 @@ export function LeaveManagement() {
       user?.role === 'SUPER_ADMIN' ||
       (hasPermission('leave:approve_all') && user?.role !== 'TEAM_LEADER'));
 
-  const isEmployeePortalView = employeeMode || (!canActAsTeamLead && !canActAsHr);
-  const canApplyLeave = isEmployeePortalView && user?.role !== 'SUPER_ADMIN';
 
-  const visibleRequests = useMemo(() => {
-    if (isEmployeePortalView) return requests.filter((r) => r.userId === user?.id);
-    if (canActAsTeamLead && user?.role === 'TEAM_LEADER') {
-      return requests.filter((r) => r.userId !== user?.id);
-    }
-    return requests;
-  }, [isEmployeePortalView, canActAsTeamLead, requests, user?.id, user?.role]);
+  // The server already sent only the requests this view shows (see requestView).
+  const visibleRequests = requests;
 
   // Approved salary-cut days this year (LOP + half days; WFH has no cut), the same
   // rule the server uses for the LOP balance. Own balance in the employee view,
@@ -450,16 +476,9 @@ export function LeaveManagement() {
     if (isEmployeePortalView) {
       return balances.find((b) => b.leaveType === 'LOP')?.usedDays ?? 0;
     }
-    const year = new Date().getUTCFullYear();
-    return visibleRequests
-      .filter(
-        (r) =>
-          r.status === 'APPROVED' &&
-          r.leaveType !== 'WFH' &&
-          new Date(r.startDate).getUTCFullYear() === year,
-      )
-      .reduce((sum, r) => sum + Math.max(0, r.totalDays), 0);
-  }, [isEmployeePortalView, balances, visibleRequests]);
+    // Counted by the server over everyone in view, not just this page.
+    return requestSummary.approvedLopDays;
+  }, [isEmployeePortalView, balances, requestSummary]);
 
   const visibleCalendarItems = useMemo(() => {
     if (isEmployeePortalView) return calendarItems.filter((c) => c.userId === user?.id);
@@ -787,7 +806,7 @@ export function LeaveManagement() {
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
               ) : (
-                <CountUp value={visibleRequests.filter((r) => r.status === 'PENDING').length} />
+                <CountUp value={requestSummary.pending} />
               )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Awaiting TL / HR approval</p>
@@ -803,7 +822,7 @@ export function LeaveManagement() {
               {loading ? (
                 <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
               ) : (
-                <CountUp value={visibleRequests.filter((r) => r.status === 'APPROVED').length} />
+                <CountUp value={requestSummary.approved} />
               )}
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">Synced to Attendance as LOP</p>
@@ -834,7 +853,7 @@ export function LeaveManagement() {
             >
               <span className="sm:hidden">Requests</span>
               <span className="hidden sm:inline">Leave Requests</span>
-              &nbsp;({visibleRequests.length})
+              &nbsp;({requestTotal})
             </button>
             <button
               type="button"
@@ -1164,6 +1183,14 @@ export function LeaveManagement() {
                   </div>
                 );
               })
+            )}
+            {!loading && (
+              <Pagination
+                total={requestTotal}
+                page={requestPage}
+                pageSize={REQUEST_PAGE_SIZE}
+                onPageChange={setRequestPage}
+              />
             )}
           </div>
         ) : (
