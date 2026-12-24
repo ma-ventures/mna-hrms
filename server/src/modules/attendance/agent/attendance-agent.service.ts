@@ -5,7 +5,8 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { AttendanceService } from '../attendance.service.js';
+import { BiometricPhotosService } from '../../../shared/storage/biometric-photos.service.js';
+import { AttendanceService, canonicalEnroll } from '../attendance.service.js';
 import { isBatchId, parseBatchDays } from './biometric-ingest.js';
 import type { AgentHello, AgentInfo, AgentStatus, AgentSyncSummary } from './attendance-agent.types.js';
 
@@ -21,6 +22,16 @@ const WS_OPEN = 1;
 const MAX_BATCHES_PER_MINUTE = 30;
 /** How long a batchId is remembered, so a captured frame can't be replayed. */
 const BATCH_ID_TTL_MS = 60 * 60_000;
+/** Photos asked for in one batch reply (a new person or two a day is normal). */
+const MAX_PHOTOS_WANTED = 10;
+/** A photo is accepted only for a number the server asked for, within this time. */
+const PHOTO_WANTED_TTL_MS = 60 * 60_000;
+/** After a photo is saved, don't ask for that person again for a day (S3 lists lag behind). */
+const PHOTO_SAVED_QUIET_MS = 24 * 60 * 60_000;
+const MAX_PHOTOS_PER_MINUTE = 20;
+/** The device's enrolment photos are ~3-7 KB JPEGs; anything far bigger is not one. */
+const PHOTO_MAX_BYTES = 150 * 1024;
+const PHOTO_MIN_BYTES = 500;
 
 interface PendingSync {
   requestId: string;
@@ -51,8 +62,16 @@ export class AttendanceAgentService {
   private batchTimes: number[] = [];
   /** Batches are written one at a time, in arrival order. */
   private batchQueue: Promise<void> = Promise.resolve();
+  /** Device number -> the employee whose photo was asked for, and until when it is accepted. */
+  private readonly photosWanted = new Map<string, { employeeId: string; until: number }>();
+  /** Employee ID -> when its photo was saved (not asked for again for a day). */
+  private readonly photosSaved = new Map<string, number>();
+  private photoTimes: number[] = [];
 
-  constructor(private readonly attendanceService: AttendanceService) {}
+  constructor(
+    private readonly attendanceService: AttendanceService,
+    private readonly biometricPhotos?: BiometricPhotosService,
+  ) {}
 
   /** How long HR waits for the node to answer a sync request. */
   syncTimeoutMs = Number(process.env.ATTENDANCE_AGENT_SYNC_TIMEOUT_MS) || 180_000;
@@ -87,7 +106,7 @@ export class AttendanceAgentService {
     this.touch(socket);
     const payload = (data ?? {}) as Record<string, unknown>;
 
-    // Allowlist: only these four events exist. Anything else is dropped.
+    // Allowlist: only these events exist. Anything else is dropped.
     switch (event) {
       case 'hello': {
         const hello = pickHello(payload as unknown as AgentHello);
@@ -125,6 +144,10 @@ export class AttendanceAgentService {
       case 'punch-batch': {
         const batchId = payload.batchId;
         this.batchQueue = this.batchQueue.then(() => this.handlePunchBatch(socket, batchId, payload.days));
+        break;
+      }
+      case 'enroll-photo': {
+        this.batchQueue = this.batchQueue.then(() => this.handleEnrollPhoto(socket, payload));
         break;
       }
       default:
@@ -226,9 +249,13 @@ export class AttendanceAgentService {
         `punch-batch ${batchId} from ${this.info?.agentId ?? 'agent'}: ${parsed.days.length} day(s), ${res.upserted} written` +
           (res.unmatchedEnrollNos.length ? `, unmatched enroll ${res.unmatchedEnrollNos.join(',')}` : ''),
       );
+      const photosWanted = await this.askForPhotos(res.people ?? []);
       reply({
         ok: true,
         upserted: res.upserted,
+        // Device numbers of people in this batch with no face photo in HRMS yet: the node
+        // reads those from the device and sends them back as `enroll-photo`.
+        ...(photosWanted.length ? { photosWanted } : {}),
         unmatchedEnrollNos: res.unmatchedEnrollNos.slice(0, 200),
         rejected: parsed.rejected.slice(0, 20),
         // Names for the node's console; capped so the reply stays well under its 64 KB limit.
@@ -246,6 +273,75 @@ export class AttendanceAgentService {
       // Let the node retry this exact batch on the next sync with a fresh id.
       this.seenBatchIds.delete(batchId);
       reply({ ok: false, error: 'server could not save the batch' });
+    }
+  }
+
+  /** Device numbers (from this batch's people) whose photo HRMS doesn't have yet. */
+  private async askForPhotos(people: Array<{ enroll: string; employeeId: string }>): Promise<string[]> {
+    if (!this.biometricPhotos || !people.length) return [];
+    try {
+      const now = Date.now();
+      for (const [id, at] of this.photosSaved) if (now - at > PHOTO_SAVED_QUIET_MS) this.photosSaved.delete(id);
+      for (const [e, w] of this.photosWanted) if (w.until < now) this.photosWanted.delete(e);
+      const byId = new Map<string, string>();
+      for (const p of people) {
+        const id = p.employeeId?.trim().toUpperCase();
+        const enroll = canonicalEnroll(p.enroll);
+        if (id && /^\d{1,9}$/.test(enroll) && !this.photosSaved.has(id)) byId.set(id, enroll);
+      }
+      const missing = await this.biometricPhotos.withoutPhoto([...byId.keys()]);
+      const wanted: string[] = [];
+      for (const id of missing.slice(0, MAX_PHOTOS_WANTED)) {
+        const enroll = byId.get(id)!;
+        this.photosWanted.set(enroll, { employeeId: id, until: now + PHOTO_WANTED_TTL_MS });
+        wanted.push(enroll);
+      }
+      if (wanted.length) this.logger.log(`Asking the node for face photos of device number(s) ${wanted.join(', ')}.`);
+      return wanted;
+    } catch (err) {
+      this.logger.warn(`Could not check biometric photos: ${err instanceof Error ? err.message : err}`);
+      return [];
+    }
+  }
+
+  /**
+   * A face photo the node read from the device, for a number the server asked for.
+   * Checked (asked for, size, JPEG) and stored in S3 like the manual upload script.
+   */
+  async handleEnrollPhoto(socket: AgentSocket, payload: Record<string, unknown>): Promise<void> {
+    const enroll = typeof payload.enroll === 'string' ? canonicalEnroll(payload.enroll) : '';
+    const reply = (ok: boolean, error?: string) => {
+      if (socket.readyState === WS_OPEN) {
+        socket.send(JSON.stringify({ event: 'enroll-photo-result', data: { enroll: enroll.slice(0, 20), ok, ...(error ? { error } : {}) } }));
+      }
+    };
+    if (this.socket !== socket || !this.biometricPhotos) return reply(false, 'photos are not accepted here');
+    if (!/^\d{1,9}$/.test(enroll)) return reply(false, 'bad device number');
+    const now = Date.now();
+    const wanted = this.photosWanted.get(enroll);
+    if (!wanted || wanted.until < now) return reply(false, 'this photo was not asked for');
+
+    this.photoTimes = this.photoTimes.filter((t) => now - t < 60_000);
+    if (this.photoTimes.length >= MAX_PHOTOS_PER_MINUTE) return reply(false, 'rate limited, retry later');
+    this.photoTimes.push(now);
+
+    const b64 = typeof payload.data === 'string' ? payload.data : '';
+    if (!b64 || b64.length > Math.ceil(PHOTO_MAX_BYTES / 3) * 4 + 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
+      return reply(false, 'photo missing or too big');
+    }
+    const jpeg = Buffer.from(b64, 'base64');
+    const isJpeg = jpeg.length >= PHOTO_MIN_BYTES && jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg[2] === 0xff;
+    if (!isJpeg || jpeg.length > PHOTO_MAX_BYTES) return reply(false, 'not a JPEG photo');
+
+    try {
+      await this.biometricPhotos.saveDevicePhoto(wanted.employeeId, enroll, jpeg);
+      this.photosWanted.delete(enroll);
+      this.photosSaved.set(wanted.employeeId, now);
+      this.logger.log(`Saved the device face photo of ${wanted.employeeId} (device ${enroll}, ${Math.round(jpeg.length / 1024)} KB).`);
+      reply(true);
+    } catch (err) {
+      this.logger.error(`Could not save the face photo of ${wanted.employeeId}: ${err instanceof Error ? err.message : err}`);
+      reply(false, 'server could not save the photo');
     }
   }
 

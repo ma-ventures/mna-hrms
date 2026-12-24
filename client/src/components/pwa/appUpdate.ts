@@ -11,5 +11,13 @@ export function setAppRegistration(reg: ServiceWorkerRegistration) {
  * Called on every refresh, besides the hourly check.
  */
 export function checkForAppUpdate() {
-  if (registration && navigator.onLine) registration.update().catch(() => {});
+  if (!registration || !navigator.onLine) return;
+  lastCheck = Date.now();
+  registration.update().catch(() => {});
+}
+
+let lastCheck = 0;
+/** Coming back to the tab: check again, at most once every 2 minutes (it only re-reads the small sw.js). */
+export function checkForAppUpdateSoon() {
+  if (Date.now() - lastCheck > 2 * 60 * 1000) checkForAppUpdate();
 }

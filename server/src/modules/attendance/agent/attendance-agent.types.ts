@@ -3,11 +3,13 @@
  * `/ws/attendance-agent` WebSocket. Every frame is JSON `{ event, data }`.
  *
  * Server -> agent:  `sync`               { requestId, requestedBy, force }
- *                   `punch-batch-result` { batchId, ok, upserted?, unmatchedEnrollNos?, rejected?, error? }
+ *                   `punch-batch-result` { batchId, ok, upserted?, unmatchedEnrollNos?, rejected?, error?, photosWanted? }
+ *                   `enroll-photo-result` { enroll, ok, error? }
  * Agent  -> server: `hello`              AgentHello
  *                   `punch-batch`        { batchId (uuid), days: [{ enroll, date, times[] }] }
  *                   `sync-result`        { requestId, summary }   (answer to `sync`)
  *                   `sync-report`        { summary }              (scheduled sync finished)
+ *                   `enroll-photo`       { enroll, data (base64 JPEG) }  (only for numbers in photosWanted)
  *
  * The node never touches the database: it uploads raw punch times for the
  * employee-days that changed, and the server validates and writes them.
