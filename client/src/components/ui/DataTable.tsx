@@ -35,6 +35,9 @@ interface DataTableProps<T> {
   resetKey?: Key;
   /** Click anywhere on a row, except on a control inside it. */
   onRowClick?: (row: T) => void;
+  /** The mouse came to rest on a row, or left it (e.g. for a preview card). */
+  onRowEnter?: (el: HTMLTableRowElement, row: T) => void;
+  onRowLeave?: () => void;
 }
 
 /** Headings stay put while the rows scroll; the line is a shadow because borders scroll away. */
@@ -56,6 +59,8 @@ export function DataTable<T>({
   empty,
   resetKey,
   onRowClick,
+  onRowEnter,
+  onRowLeave,
 }: DataTableProps<T>) {
   const openRow = (e: MouseEvent<HTMLElement>, row: T) => {
     if ((e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
@@ -97,6 +102,8 @@ export function DataTable<T>({
                 <tr
                   key={rowKey(row)}
                   onClick={onRowClick ? (e) => openRow(e, row) : undefined}
+                  onMouseEnter={onRowEnter ? (e) => onRowEnter(e.currentTarget, row) : undefined}
+                  onMouseLeave={onRowLeave}
                   className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
                 >
                   {columns.map((c) => (
