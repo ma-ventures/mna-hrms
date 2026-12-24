@@ -8,6 +8,7 @@ import { istToday } from './DailyPresenceBoard';
 import { initials, liveTime } from './LiveAttendanceBoard';
 import { CONTROL, TOOLBAR } from './attendanceUi';
 import { OsmMap, type MapPin } from './OsmMap';
+import { settingsApi } from '../../settings/settings.api';
 
 const REFRESH_MS = 60_000;
 const STALE_MS = 30 * 60_000;
@@ -42,6 +43,30 @@ const machinePunches = (board: LiveBoard | null): LiveRow[] =>
     )
     .sort((a, b) => (b.lastOut ?? b.firstIn ?? '').localeCompare(a.lastOut ?? a.firstIn ?? ''));
 
+/** Office closing time when Settings has no default shift: 6:30 PM. */
+const DEFAULT_OFFICE_END = 18 * 60 + 30;
+
+/** "18:30" -> minutes after midnight, or null. */
+function hhmmToMinutes(v: string | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((v ?? '').trim());
+  return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/** Minutes after midnight right now in India (the office's clock), whatever the viewer's time zone. */
+function istMinutes(now: number): number {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(now)
+    .split(':')
+    .map(Number);
+  return h * 60 + m;
+}
+
+function minutesLabel(total: number): string {
+  const h = Math.floor(total / 60) % 24;
+  const m = total % 60;
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 function ago(iso: string, now: number): string {
   const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
   if (min < 1) return 'just now';
@@ -67,6 +92,25 @@ export function LiveMapPanel() {
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ lat: number; lng: number; key: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Office closing time from Settings > default shift. Until then everyone who punched on the
+  // machine counts as in the office (a machine "out" is often just a step out); the CRM app
+  // already says where its people are, so this is for the office only.
+  const [officeEnd, setOfficeEnd] = useState(DEFAULT_OFFICE_END);
+  useEffect(() => {
+    let live = true;
+    settingsApi
+      .listShifts()
+      .then((shifts) => {
+        const shift = shifts.find((x) => x.isDefault) ?? shifts[0];
+        const end = hhmmToMinutes(shift?.endTime);
+        if (live && end !== null) setOfficeEnd(end);
+      })
+      .catch(() => undefined); // keep 6:30 PM
+    return () => {
+      live = false;
+    };
+  }, []);
+  const officeOpen = istMinutes(now) < officeEnd;
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -110,10 +154,11 @@ export function LiveMapPanel() {
 
   const office = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return machinePunches(board).filter(
-      (r) => !q || r.user.name.toLowerCase().includes(q) || r.user.employeeId.toLowerCase().includes(q),
-    );
-  }, [board, query]);
+    return machinePunches(board)
+      // After closing time, someone whose last punch was a punch-out has gone home.
+      .filter((r) => officeOpen || !r.lastOut || r.lastOut === r.firstIn)
+      .filter((r) => !q || r.user.name.toLowerCase().includes(q) || r.user.employeeId.toLowerCase().includes(q));
+  }, [board, query, officeOpen]);
   const showCrm = show !== 'MACHINE';
   const showOffice = show !== 'CRM';
   const crmShown = showCrm ? shown : [];
@@ -278,6 +323,9 @@ export function LiveMapPanel() {
               >
                 <Building2 className="w-3.5 h-3.5" />
                 {BIOMETRIC_OFFICE.label} · biometric machine
+                <span className="font-medium opacity-60">
+                  {officeOpen ? `· in till ${minutesLabel(officeEnd)}` : '· after hours'}
+                </span>
                 <span className="ml-auto font-semibold opacity-70">{office.length}</span>
               </button>
               {office.map((r) => (
@@ -297,9 +345,10 @@ export function LiveMapPanel() {
                       In {liveTime(r.firstIn)}
                       <PunchMethodBadge method={r.punchInMethod} variant="label" short className="font-medium text-emerald-700 dark:text-emerald-400" />
                     </span>
-                    {r.lastOut && (
+                    {r.lastOut && r.lastOut !== r.firstIn && (
                       <span className="inline-flex items-center gap-1">
-                        Out {liveTime(r.lastOut)}
+                        {/* Before closing time a machine "out" doesn't mean they left. */}
+                        {officeOpen ? 'Last punch' : 'Out'} {liveTime(r.lastOut)}
                         <PunchMethodBadge method={r.punchOutMethod} variant="label" short className="font-medium text-sky-700 dark:text-sky-400" />
                       </span>
                     )}
@@ -366,7 +415,8 @@ export function LiveMapPanel() {
       </div>
       <p className="px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
         Positions come live from the CRM app and are not stored in HRMS; a faded pin is more than 30 minutes old.
-        Biometric punches have no GPS, so they show at the office. Updates every minute.
+        Biometric punches have no GPS, so they show at the office: everyone who punched counts as in the office until{' '}
+        {minutesLabel(officeEnd)} (office hours in Settings), even after a punch-out. Updates every minute.
       </p>
     </div>
   );

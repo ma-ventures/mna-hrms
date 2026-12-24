@@ -8,6 +8,7 @@ import type { Request } from 'express';
 import { AttendanceService } from '../attendance.service.js';
 import { BiometricSyncDto } from '../dto/biometric-sync.dto.js';
 import { MapBiometricDto } from '../dto/map-biometric.dto.js';
+import { BiometricPhotosService } from '../../../shared/storage/biometric-photos.service.js';
 import { AttendanceAgentService } from './attendance-agent.service.js';
 
 const HR_ROLES = [AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR];
@@ -19,6 +20,7 @@ export class AttendanceAgentController {
   constructor(
     private readonly agentService: AttendanceAgentService,
     private readonly attendanceService: AttendanceService,
+    private readonly biometricPhotos: BiometricPhotosService,
   ) {}
 
   @Roles(...HR_ROLES)
@@ -41,8 +43,11 @@ export class AttendanceAgentController {
   @Roles(...HR_ROLES)
   @Get('unmapped')
   @ApiOperation({ summary: 'Device numbers that punched but match no HRMS employee (punches are held)' })
-  unmapped() {
-    return this.attendanceService.listUnmappedBiometric();
+  async unmapped() {
+    const [rows] = await Promise.all([this.attendanceService.listUnmappedBiometric(), this.biometricPhotos.ensureFresh()]);
+    // The device's face photo, stored under the ID the person will get (480 -> MNA0480),
+    // so HR sees who it is and the photo is already there once they are added.
+    return rows.map((r) => ({ ...r, photoUrl: this.biometricPhotos.urlFor(r.suggestedEmployeeId) }));
   }
 
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)

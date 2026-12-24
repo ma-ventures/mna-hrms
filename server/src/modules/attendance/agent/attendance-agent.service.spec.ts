@@ -417,6 +417,21 @@ describe('AttendanceAgentService face photos', () => {
     expect(p.saveDevicePhoto).not.toHaveBeenCalled();
   });
 
+  it('also asks for a recent number not in HRMS, kept under the ID it will get', async () => {
+    const p = { withoutPhoto: vi.fn(async (ids: string[]) => ids), saveDevicePhoto: vi.fn(async () => 'k') };
+    const unmatchedIngestor = { ingestBiometricDays: vi.fn(async () => ({ upserted: 0, unmatchedEnrollNos: ['480', '383'], people: [] })) } as any;
+    const svc = new AttendanceAgentService(unmatchedIngestor, p as any);
+    const sock = fakeSocket();
+    svc.attach(sock);
+    await svc.handlePunchBatch(sock, '7d0e5f0a-1b2c-4d3e-8f4a-5b6c7d8e9f01', [
+      { enroll: '480', date: istToday(), times: ['09:00:00'] },
+      { enroll: '383', date: '2026-11-03', times: ['09:00:00'] }, // left long ago: not asked for
+    ]);
+    expect(sock.sent.at(-1).data.photosWanted).toEqual(['480']);
+    await svc.handleEnrollPhoto(sock, { enroll: '480', data: jpeg.toString('base64') });
+    expect(p.saveDevicePhoto).toHaveBeenCalledWith('MNA0480', '480', jpeg);
+  });
+
   it('asks for nothing when photos are not set up', async () => {
     const svc = new AttendanceAgentService(peopleIngestor);
     const sock = fakeSocket();

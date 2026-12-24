@@ -31,6 +31,7 @@ import { CONTROL, DateNav, DepartmentTag, FootNote, SearchBox, SelectBox, TabStr
 import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
+import { LiveRowCard } from './LiveRowCard';
 
 const TZ = 'Asia/Kolkata';
 const REFRESH_MS = 60_000;
@@ -81,6 +82,16 @@ const CARD_ORDER: LiveState[] = ['IN_OFFICE', 'ON_SITE', 'ON_BREAK', 'PRESENT', 
 const NO_DEPT = 'No department';
 
 /** "App" or "Machine", with a note when an app person's day came from the machine instead. */
+/**
+ * Where today's punches actually came from, for the source filter: a CRM-app person with no
+ * app punch today is on machine punches (fingerprint icon), so they count as machine. With no
+ * punch yet, or an HR correction, it's the person's setting.
+ */
+export function punchSource(row: Pick<LiveRow, 'source' | 'recordSource'>): 'CRM' | 'MACHINE' {
+  if (row.recordSource === 'MACHINE' || row.recordSource === 'CRM') return row.recordSource;
+  return row.source === 'CRM' ? 'CRM' : 'MACHINE';
+}
+
 export function SourceBadge({ row }: { row: Pick<LiveRow, 'source' | 'recordSource'> }) {
   const app = row.source === 'CRM';
   const fallback = app && row.recordSource === 'MACHINE';
@@ -120,7 +131,7 @@ type StatusTab = 'ALL' | LiveState | 'LATE' | 'ISSUES';
 type SortBy = 'LATEST' | 'NAME' | 'STATUS';
 
 /** Size of the person card shown when resting on a row, px. */
-const ROW_CARD_W = 168;
+const ROW_CARD_W = 208;
 
 /** Time of someone's most recent punch (in, out, app check-in or break), 0 when none. */
 function lastPunchMs(r: LiveRow): number {
@@ -286,7 +297,7 @@ export function LiveAttendanceBoard({
     return rows.filter(
       (r) =>
         (dept === 'ALL' || (r.user.department ?? NO_DEPT) === dept) &&
-        (sourceFilter === 'ALL' || r.source === sourceFilter) &&
+        (sourceFilter === 'ALL' || punchSource(r) === sourceFilter) &&
         (!q || r.user.name.toLowerCase().includes(q) || r.user.employeeId.toLowerCase().includes(q)),
     );
   }, [rows, dept, sourceFilter, query]);
@@ -666,22 +677,12 @@ export function LiveAttendanceBoard({
             }}
             className="photo-preview-in pointer-events-none fixed z-[9999] rounded-2xl border border-white/80 bg-white p-2 ring-1 ring-slate-900/5 shadow-[0_2px_4px_rgba(15,23,42,0.06),0_12px_24px_-6px_rgba(15,23,42,0.18),0_32px_56px_-16px_rgba(7,43,83,0.35)] dark:border-slate-700 dark:bg-slate-900 dark:ring-white/5 dark:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_16px_40px_-8px_rgba(0,0,0,0.6)]"
           >
-            <PersonPhoto
-              name={card.row.user.name}
-              sources={[card.row.user.photoUrl, idPhotos.get(card.row.user.id), bioPhotos.get(card.row.user.id)]}
-              className="h-[152px] w-full rounded-xl object-cover text-3xl"
-              initialsClassName="bg-[#072b53] text-white font-bold"
+            <LiveRowCard
+              row={card.row}
+              date={date}
+              photoSources={[card.row.user.photoUrl, idPhotos.get(card.row.user.id), bioPhotos.get(card.row.user.id)]}
+              timeLabel={`In ${liveTime(card.row.firstIn)} · Out ${liveTime(card.row.lastOut)}`}
             />
-            <div className="px-1 pt-2 pb-0.5 space-y-0.5">
-              <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">{card.row.user.name}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {card.row.user.employeeId}
-                {card.row.user.department ? ` · ${card.row.user.department}` : ''}
-              </p>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
-                In {liveTime(card.row.firstIn)} · Out {liveTime(card.row.lastOut)}
-              </p>
-            </div>
           </div>,
           document.body,
         )}

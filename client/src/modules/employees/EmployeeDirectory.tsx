@@ -10,10 +10,12 @@ import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Eye,
   FileUp,
+  Maximize2,
   Plus,
   RefreshCw,
   Search,
@@ -103,6 +105,25 @@ export function EmployeeDirectory() {
   };
 
   const [createOpen, setCreateOpen] = useState(false);
+  /** Face photo from the biometric machine, when Add employee was opened for an unknown device number. */
+  // Set only by the biometric prefill; every other way of opening the form clears it.
+  const [createPhoto, setCreatePhoto] = useState<{ url: string; employeeId: string } | null>(null);
+  const [photoZoom, setPhotoZoom] = useState(false);
+  // A closed form never reopens with the large photo already showing.
+  useEffect(() => {
+    if (!createOpen) setPhotoZoom(false);
+  }, [createOpen]);
+  useEffect(() => {
+    if (!photoZoom) return;
+    // Escape closes the large photo only, not the form under it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      setPhotoZoom(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [photoZoom]);
   const [importOpen, setImportOpen] = useState(false);
   const [importRows, setImportRows] = useState<
     Array<{
@@ -216,7 +237,7 @@ export function EmployeeDirectory() {
   // must be the device's (e.g. MNA0475) so their held punches attach to them. The
   // name saved on the device (when the node could read it) fills the name; HR checks it.
   useEffect(() => {
-    const state = location.state as { prefillEmployeeId?: string; prefillName?: string } | null;
+    const state = location.state as { prefillEmployeeId?: string; prefillName?: string; prefillPhotoUrl?: string } | null;
     const employeeId = state?.prefillEmployeeId;
     if (!employeeId || prefillAppliedRef.current) return;
     prefillAppliedRef.current = true;
@@ -224,6 +245,7 @@ export function EmployeeDirectory() {
     setCreateError(null);
     setForm((prev) => ({ ...prev, employeeId, ...(name ? { name } : {}) }));
     setCreateOpen(true);
+    setCreatePhoto(state?.prefillPhotoUrl ? { url: state.prefillPhotoUrl, employeeId } : null);
   }, [location.state]);
 
   // Pre-fill Add Employee modal once when navigated from an Accepted Offer Letter
@@ -254,6 +276,7 @@ export function EmployeeDirectory() {
         departmentId: matchedDept?.id || prev.departmentId,
       }));
       setCreateError(null);
+      setCreatePhoto(null);
       setCreateOpen(true);
       // Same next MNA number the Add Employee button fills in.
       employeesApi
@@ -499,6 +522,7 @@ export function EmployeeDirectory() {
 
   const openCreate = () => {
     setCreateError(null);
+    setCreatePhoto(null);
     setCreateOpen(true);
     employeesApi
       .getNextId()
@@ -898,6 +922,72 @@ export function EmployeeDirectory() {
                 <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
                   {createError}
                 </div>
+              )}
+
+              {createPhoto && (
+                <div className="animate-card-enter-soft flex items-center gap-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3">
+                  <button
+                    type="button"
+                    onClick={() => setPhotoZoom(true)}
+                    title="View larger"
+                    aria-label="View the photo larger"
+                    className="group relative shrink-0 rounded-xl cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#072b53]"
+                  >
+                    <PersonPhoto
+                      name={form.name}
+                      sources={[createPhoto.url]}
+                      className="w-24 h-32 rounded-xl text-lg object-cover shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 transition-transform duration-200 group-hover:scale-[1.03]"
+                      initialsClassName="bg-[#072b53] text-white"
+                    />
+                    <span className="absolute bottom-1.5 right-1.5 rounded-md bg-slate-900/60 p-1 text-white opacity-80 group-hover:opacity-100">
+                      <Maximize2 className="w-3 h-3" aria-hidden />
+                    </span>
+                  </button>
+                  <div className="min-w-0 text-xs">
+                    <p className="font-bold text-slate-900 dark:text-white">Photo from the biometric machine</p>
+                    {form.employeeId.trim().toUpperCase() === createPhoto.employeeId.toUpperCase() ? (
+                      <p className="mt-0.5 text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Check it's the right person. It's kept with employee no. {createPhoto.employeeId} and shows on
+                        their profile and attendance once you create them.
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 text-amber-700 dark:text-amber-300 leading-relaxed">
+                        This photo belongs to employee no. {createPhoto.employeeId}. With a different ID it won't be
+                        linked (and their punches won't attach either).
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {createPhoto && photoZoom && createPortal(
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Photo from the biometric machine"
+                  className="photo-lightbox fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-slate-950/80 p-4 backdrop-blur-sm cursor-zoom-out"
+                  onClick={() => setPhotoZoom(false)}
+                >
+                  <PersonPhoto
+                    name={form.name}
+                    sources={[createPhoto.url]}
+                    className="photo-lightbox-img w-[min(80vw,22rem)] aspect-[3/4] rounded-3xl object-cover shadow-2xl ring-1 ring-white/20 text-6xl"
+                    initialsClassName="bg-[#072b53] text-white font-bold"
+                  />
+                  <div className="text-center text-white">
+                    <div className="text-sm font-bold">{form.name || 'New employee'}</div>
+                    <div className="text-[11px] text-white/70">{createPhoto.employeeId} · biometric machine photo · tap anywhere to close</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPhotoZoom(false)}
+                    aria-label="Close photo"
+                    className="absolute top-4 right-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>,
+                document.body,
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -95,6 +95,7 @@ export function OsmMap({
   focus,
   circles = [],
   height = 520,
+  controls = true,
 }: {
   pins: MapPin[];
   /** Drawn under the pins and scaled with the zoom. */
@@ -104,6 +105,8 @@ export function OsmMap({
   /** Move the map to this pin when it changes (e.g. picked from the list). */
   focus?: { lat: number; lng: number; key: string } | null;
   height?: number;
+  /** Zoom buttons; off for a small preview map that isn't meant to be moved. */
+  controls?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: height });
@@ -334,6 +337,7 @@ export function OsmMap({
         );
       })}
 
+      {controls && (
       <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow dark:border-slate-700 dark:bg-slate-900">
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)} className="p-1.5 text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
           <Plus className="w-4 h-4" />
@@ -350,6 +354,7 @@ export function OsmMap({
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>
+      )}
       <div aria-hidden className="absolute left-2 bottom-2 pointer-events-none">
         <div className="h-1.5 border-x-2 border-b-2 border-slate-700/80 dark:border-slate-200/80" style={{ width: bar.px }} />
         <span className="block mt-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 [text-shadow:0_0_3px_white] dark:[text-shadow:0_0_3px_black]">

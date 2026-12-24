@@ -6,7 +6,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { BiometricPhotosService } from '../../../shared/storage/biometric-photos.service.js';
-import { AttendanceService, canonicalEnroll } from '../attendance.service.js';
+import { AttendanceService, canonicalEnroll, employeeIdForEnroll } from '../attendance.service.js';
+import { istToday } from './biometric-ingest.js';
 import { isBatchId, parseBatchDays } from './biometric-ingest.js';
 import type { AgentHello, AgentInfo, AgentStatus, AgentSyncSummary } from './attendance-agent.types.js';
 
@@ -249,7 +250,15 @@ export class AttendanceAgentService {
         `punch-batch ${batchId} from ${this.info?.agentId ?? 'agent'}: ${parsed.days.length} day(s), ${res.upserted} written` +
           (res.unmatchedEnrollNos.length ? `, unmatched enroll ${res.unmatchedEnrollNos.join(',')}` : ''),
       );
-      const photosWanted = await this.askForPhotos(res.people ?? []);
+      // Numbers not in HRMS yet that punched in the last couple of days: their photo is kept
+      // under the ID they will get (480 -> MNA0480), for the Add employee form. Old numbers
+      // (people who left) are not asked for.
+      const recentFrom = new Date(Date.parse(`${istToday()}T00:00:00Z`) - 2 * 86_400_000).toISOString().slice(0, 10);
+      const unmatched = new Set(res.unmatchedEnrollNos.map(canonicalEnroll));
+      const newcomers = [
+        ...new Set(parsed.days.filter((d) => unmatched.has(canonicalEnroll(d.enroll)) && d.date >= recentFrom).map((d) => canonicalEnroll(d.enroll))),
+      ].map((enroll) => ({ enroll, employeeId: employeeIdForEnroll(enroll) }));
+      const photosWanted = await this.askForPhotos([...(res.people ?? []), ...newcomers]);
       reply({
         ok: true,
         upserted: res.upserted,
