@@ -355,7 +355,7 @@ export function LettersManagement() {
   );
 
   return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
+    <div className={PAGE_FILL}>
       {/* ====================================================
           PAGE HEADER
           ==================================================== */}

@@ -469,7 +469,7 @@ export function EmployeeDirectory() {
   };
 
   return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
+    <div className={PAGE_FILL}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Employees</h1>
 

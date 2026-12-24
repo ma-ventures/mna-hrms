@@ -471,7 +471,7 @@ export function SettingsManagement() {
 
   return (
     // Users is a table that fills the screen; the other tabs are forms and scroll as a page.
-    <div className={`${activeTab === 'users' ? PAGE_FILL : 'space-y-4'} max-w-7xl mx-auto`}>
+    <div className={activeTab === 'users' ? PAGE_FILL : 'space-y-4'}>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
         <div className="hidden sm:block">

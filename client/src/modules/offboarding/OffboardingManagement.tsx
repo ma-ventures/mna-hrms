@@ -491,7 +491,7 @@ export function OffboardingManagement() {
   };
 
   return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
+    <div className={PAGE_FILL}>
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
         <div className="hidden sm:block">

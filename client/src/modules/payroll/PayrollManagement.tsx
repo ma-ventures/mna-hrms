@@ -655,7 +655,7 @@ export function PayrollManagement() {
   );
 
   return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
+    <div className={PAGE_FILL}>
       {/* Header & Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-4">
         <div className="hidden sm:block min-w-0">
