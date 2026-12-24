@@ -3,7 +3,8 @@ import { useRefresh } from '../../components/ui/useRefresh';
 import { Eye, RefreshCw, ScrollText, Search } from 'lucide-react';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown, type SelectOption } from '../../components/ui/SelectDropdown';
-import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { auditApi } from './audit.api';
 import {
   MODULE_BADGE_CLASSES,
@@ -19,7 +20,6 @@ import type { AuditLogItem, AuditLogPage, AuditModule } from './types';
 const PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 350;
 const ALL_MODULES = 'ALL';
-const COLUMN_COUNT = 6;
 
 /** Section tabs, most-used first. */
 const TABS: (AuditModule | typeof ALL_MODULES)[] = [
@@ -174,9 +174,9 @@ export function AuditLogs() {
   const items = data?.items ?? [];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <ScrollText className="w-5 h-5" />
@@ -201,12 +201,12 @@ export function AuditLogs() {
         </button>
       </div>
 
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <div className={FILL_CARD}>
         {/* Sections */}
         <div
           role="tablist"
           aria-label="Log sections"
-          className="hidden sm:flex gap-1.5 overflow-x-auto px-4 pt-3 pb-2.5 border-b border-slate-200/80 dark:border-slate-800"
+          className="shrink-0 hidden sm:flex gap-1.5 overflow-x-auto px-3 py-2 border-b border-slate-200/80 dark:border-slate-800"
         >
           {TABS.map((tab) => {
             const active = filters.module === tab;
@@ -229,9 +229,9 @@ export function AuditLogs() {
           })}
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="shrink-0 grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2 sm:gap-3 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
           <label className="col-span-2 sm:flex-1 min-w-0 sm:min-w-[14rem] space-y-1">
-            <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+            <span className="max-sm:sr-only block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               Person
             </span>
             <span className="relative block">
@@ -249,7 +249,7 @@ export function AuditLogs() {
 
           {/* Phones: the sections tab row doesn't fit, so it becomes a dropdown. */}
           <div className="sm:hidden min-w-0 space-y-1">
-            <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+            <span className="sr-only">
               Section
             </span>
             <SelectDropdown
@@ -260,7 +260,7 @@ export function AuditLogs() {
           </div>
 
           <div className="min-w-0 sm:w-52 space-y-1">
-            <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+            <span className="max-sm:sr-only block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               Action
             </span>
             <SelectDropdown
@@ -320,103 +320,127 @@ export function AuditLogs() {
           )}
         </div>
 
-        {/* Phone cards */}
-        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40" aria-busy={loading}>
-          {loading && items.length === 0 ? (
-            [1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
-                <div className="h-3.5 w-40 rounded skeleton-shimmer" />
-                <div className="h-3 w-56 rounded skeleton-shimmer" />
-                <div className="h-3 w-32 rounded skeleton-shimmer" />
+        <DataTable
+          label="Audit log entries"
+          rows={error ? [] : items}
+          rowKey={(log) => log.id}
+          loading={loading && items.length === 0}
+          skeletonRows={12}
+          resetKey={data?.page}
+          onRowClick={setSelected}
+          empty={
+            error ? (
+              <>
+                <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+                  {error}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <ScrollText className="w-8 h-8 text-slate-300 mx-auto" aria-hidden />
+                <div className="text-sm font-bold text-slate-800 dark:text-white">No entries found</div>
+                <p>
+                  {filtersActive
+                    ? 'Nothing matches these filters. Try a wider date range or clear the filters.'
+                    : 'Nothing has been recorded yet.'}
+                </p>
               </div>
-            ))
-          ) : error ? (
-            <div className="p-8 text-center">
-              <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-400">
-                {error}
-              </p>
-              <button
-                type="button"
-                onClick={() => void load()}
-                className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                Try again
-              </button>
-            </div>
-          ) : items.length === 0 ? (
-            <div className="p-10 text-center space-y-2">
-              <ScrollText className="w-8 h-8 text-slate-300 mx-auto" aria-hidden />
-              <div className="text-sm font-bold text-slate-800 dark:text-white">No entries found</div>
-              <p className="text-xs text-slate-500">
-                {filtersActive
-                  ? 'Nothing matches these filters. Try a wider date range or clear the filters.'
-                  : 'Nothing has been recorded yet.'}
-              </p>
-            </div>
-          ) : (
-            items.map((log) => <AuditCard key={log.id} log={log} onOpen={setSelected} />)
-          )}
-        </div>
-
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              <tr>
-                <th scope="col" className="py-3 px-4">Date &amp; Time</th>
-                <th scope="col" className="py-3 px-4">Done By</th>
-                <th scope="col" className="py-3 px-4">Action</th>
-                <th scope="col" className="py-3 px-4">Module</th>
-                <th scope="col" className="py-3 px-4">Affected Person</th>
-                <th scope="col" className="py-3 px-4 text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800" aria-busy={loading}>
-              {loading && items.length === 0 ? (
-                <TableSkeleton rows={8} cols={COLUMN_COUNT} />
-              ) : error ? (
-                <tr>
-                  <td colSpan={COLUMN_COUNT} className="p-10 text-center">
-                    <p role="alert" className="text-sm font-semibold text-rose-700 dark:text-rose-400">
-                      {error}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void load()}
-                      className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      Try again
-                    </button>
-                  </td>
-                </tr>
-              ) : items.length === 0 ? (
-                <tr>
-                  <td colSpan={COLUMN_COUNT} className="p-12 text-center space-y-2">
-                    <ScrollText className="w-8 h-8 text-slate-300 mx-auto" aria-hidden />
-                    <div className="text-sm font-bold text-slate-800 dark:text-white">
-                      No entries found
+            )
+          }
+          columns={[
+            {
+              key: 'when',
+              header: <>Date &amp; Time</>,
+              className: `${FROM_MEDIUM} pl-4 pr-2 w-28 @5xl:w-48 text-slate-600 dark:text-slate-400`,
+              cell: (log) => formatDateTime(log.createdAt),
+            },
+            {
+              key: 'actor',
+              header: 'Done By',
+              className: `${FROM_MEDIUM} px-3`,
+              cell: (log) => <ActorName log={log} />,
+            },
+            {
+              key: 'action',
+              header: 'Action',
+              className: 'pl-3 pr-2 @min-[44rem]:px-3',
+              cell: (log) => (
+                <div className="min-w-0 break-words">
+                  <span className="font-semibold text-slate-900 dark:text-white">{actionLabel(log.actionType)}</span>
+                  {/* Narrow table: who, for whom and when, under the action */}
+                  <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="truncate">
+                      By <span className="font-semibold text-slate-700 dark:text-slate-200">{actorLabel(log).name}</span>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      {filtersActive
-                        ? 'Nothing matches these filters. Try a wider date range or clear the filters.'
-                        : 'Nothing has been recorded yet.'}
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                items.map((log) => <AuditRow key={log.id} log={log} onOpen={setSelected} />)
-              )}
-            </tbody>
-          </table>
-        </div>
+                    {log.target && (
+                      <div className="truncate">
+                        For <span className="font-medium text-slate-700 dark:text-slate-200">{log.target.name}</span>{' '}
+                        <span className="font-mono">{log.target.employeeId}</span>
+                      </div>
+                    )}
+                    <div className="truncate">{formatDateTime(log.createdAt)}</div>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              // Holds the View button too while the table is narrow.
+              key: 'module',
+              header: 'Module',
+              className: 'pl-1 pr-3 w-28 @min-[44rem]:px-2 @5xl:w-36',
+              cell: (log) => (
+                <div className="flex flex-col items-start gap-1.5">
+                  <span
+                    className={`inline-block max-w-full truncate rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${MODULE_BADGE_CLASSES[log.module]}`}
+                  >
+                    {MODULE_LABELS[log.module]}
+                  </span>
+                  <div className="@min-[44rem]:hidden">
+                    <ViewButton log={log} onOpen={setSelected} />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'target',
+              header: 'Affected Person',
+              className: `${FROM_MEDIUM} px-3`,
+              cell: (log) =>
+                log.target ? (
+                  <>
+                    <div className="font-medium text-slate-800 dark:text-slate-200 truncate" title={log.target.name}>
+                      {log.target.name}
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-500 truncate">{log.target.employeeId}</div>
+                  </>
+                ) : (
+                  <span className="text-slate-400">—</span>
+                ),
+            },
+            {
+              key: 'details',
+              header: 'Details',
+              className: `${FROM_MEDIUM} pl-1 pr-4 w-24 text-right`,
+              cell: (log) => <ViewButton log={log} onOpen={setSelected} />,
+            },
+          ]}
+        />
 
-        {data && (
-          <Pagination
-            total={data.total}
-            page={data.page}
-            pageSize={data.pageSize}
-            onPageChange={setPage}
-          />
-        )}
+        <Pagination
+          total={data?.total ?? 0}
+          page={data?.page ?? 1}
+          pageSize={data?.pageSize ?? PAGE_SIZE}
+          onPageChange={setPage}
+          compact
+          loading={loading}
+        />
       </div>
 
       {selected && <AuditLogDetailPanel log={selected} onClose={closeDetail} />}
@@ -424,112 +448,33 @@ export function AuditLogs() {
   );
 }
 
-function AuditCard({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogItem) => void }) {
+function ActorName({ log }: { log: AuditLogItem }) {
   const actor = actorLabel(log);
-  const label = actionLabel(log.actionType);
+  return (
+    <>
+      <div
+        className={`font-semibold truncate ${
+          log.actorKind === 'USER' ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400 italic'
+        }`}
+        title={actor.name}
+      >
+        {actor.name}
+      </div>
+      {actor.detail && <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{actor.detail}</div>}
+    </>
+  );
+}
 
+function ViewButton({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogItem) => void }) {
   return (
     <button
       type="button"
       onClick={() => onOpen(log)}
-      aria-label={`View details: ${label}`}
-      className="block w-full text-left text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden active:bg-slate-50 dark:active:bg-slate-800/40 transition-colors cursor-pointer"
+      aria-label={`View details: ${actionLabel(log.actionType)}`}
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
     >
-      <div className="p-3 flex items-start justify-between gap-2">
-        <span className="font-semibold text-slate-900 dark:text-white min-w-0 break-words">{label}</span>
-        <span
-          className={`shrink-0 inline-flex rounded-md border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${MODULE_BADGE_CLASSES[log.module]}`}
-        >
-          {MODULE_LABELS[log.module]}
-        </span>
-      </div>
-      <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-      <div className="text-slate-600 dark:text-slate-300 min-w-0">
-        <span className="text-slate-400">By </span>
-        <span
-          className={
-            log.actorKind === 'USER'
-              ? 'font-semibold text-slate-800 dark:text-slate-100'
-              : 'italic text-slate-500 dark:text-slate-400'
-          }
-        >
-          {actor.name}
-        </span>
-        {actor.detail && <span className="text-slate-500"> ({actor.detail})</span>}
-      </div>
-      {log.target && (
-        <div className="text-slate-600 dark:text-slate-300 min-w-0">
-          <span className="text-slate-400">For </span>
-          <span className="font-medium">{log.target.name}</span>{' '}
-          <span className="font-mono text-[11px] text-slate-500">{log.target.employeeId}</span>
-        </div>
-      )}
-      </div>
-      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-500">{formatDateTime(log.createdAt)}</span>
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#072b53] dark:text-sky-300">
-          <Eye className="w-3.5 h-3.5" aria-hidden />
-          View
-        </span>
-      </div>
+      <Eye className="w-3.5 h-3.5" aria-hidden />
+      View
     </button>
-  );
-}
-
-function AuditRow({ log, onOpen }: { log: AuditLogItem; onOpen: (log: AuditLogItem) => void }) {
-  const actor = actorLabel(log);
-  const label = actionLabel(log.actionType);
-
-  return (
-    <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-        {formatDateTime(log.createdAt)}
-      </td>
-      <td className="py-3.5 px-4">
-        <div
-          className={`font-semibold ${
-            log.actorKind === 'USER'
-              ? 'text-slate-900 dark:text-white'
-              : 'text-slate-500 dark:text-slate-400 italic'
-          }`}
-        >
-          {actor.name}
-        </div>
-        {actor.detail && (
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">{actor.detail}</div>
-        )}
-      </td>
-      <td className="py-3.5 px-4">
-        <span className="font-semibold text-slate-900 dark:text-white">{label}</span>
-      </td>
-      <td className="py-3.5 px-4">
-        <span
-          className={`inline-flex rounded-md border px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${MODULE_BADGE_CLASSES[log.module]}`}
-        >
-          {MODULE_LABELS[log.module]}
-        </span>
-      </td>
-      <td className="py-3.5 px-4">
-        {log.target ? (
-          <>
-            <div className="font-medium text-slate-800 dark:text-slate-200">{log.target.name}</div>
-            <div className="font-mono text-[11px] text-slate-500">{log.target.employeeId}</div>
-          </>
-        ) : (
-          <span className="text-slate-400">—</span>
-        )}
-      </td>
-      <td className="py-3.5 px-4 text-right">
-        <button
-          type="button"
-          onClick={() => onOpen(log)}
-          aria-label={`View details: ${label}`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
-        >
-          <Eye className="w-3.5 h-3.5" aria-hidden />
-          View
-        </button>
-      </td>
-    </tr>
   );
 }

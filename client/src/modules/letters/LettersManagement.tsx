@@ -1,5 +1,6 @@
-import { TableSkeleton } from '../../components/ui/TableSkeleton';
-import { CountUp } from '../../components/ui/CountUp';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -226,7 +227,18 @@ export function LettersManagement() {
     </span>
   );
 
-  // Row actions, shared by the desktop table and the mobile cards.
+  const renderRef = (personLetters: OfficialLetter[]) => (
+    <>
+      <div className="font-mono font-bold text-[#072b53] dark:text-amber-400 break-all">{personLetters[0].refNumber}</div>
+      {personLetters.length > 1 && (
+        <span className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+          {personLetters.length} Letters
+        </span>
+      )}
+    </>
+  );
+
+  // Row actions of the letters table.
   const renderActions = (l: OfficialLetter) => (
     <>
       {!l.emailSentAt && l.status === 'ISSUED' ? (
@@ -343,12 +355,12 @@ export function LettersManagement() {
   );
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto">
+    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
       {/* ====================================================
           PAGE HEADER
           ==================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block min-w-0">
           <div className="flex items-center gap-2.5">
             <span className="shrink-0 p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <FileCheck className="w-5 h-5" />
@@ -388,61 +400,25 @@ export function LettersManagement() {
         </div>
       </div>
 
-      {/* ====================================================
-          METRICS CARDS
-          ==================================================== */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* Total Letters */}
-        <div className="p-4 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Total Letters Issued
-          </span>
-          <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-            <CountUp value={stats.total} />
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Corporate document registry</div>
-        </div>
+      <StatStrip
+        items={[
+          { label: 'Total Letters', short: 'Total', value: stats.total, icon: FileText },
+          { label: 'Offer Letters', short: 'Offers', value: stats.offers, icon: Mail, color: 'text-sky-600', valueClass: 'text-sky-900 dark:text-sky-200' },
+          { label: 'Experience Letters', short: 'Experience', value: stats.experiences, icon: FileCheck, color: 'text-purple-600', valueClass: 'text-purple-900 dark:text-purple-200' },
+          {
+            label: 'Active',
+            value: stats.active,
+            icon: FileCheck,
+            color: 'text-emerald-600',
+            valueClass: 'text-emerald-900 dark:text-emerald-200',
+            note: `${stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 100}% in force`,
+          },
+        ]}
+      />
 
-        {/* Offer Letters */}
-        <div className="p-4 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
-            Offer Letters
-          </span>
-          <div className="mt-2 text-2xl font-black text-sky-900 dark:text-sky-200">
-            <CountUp value={stats.offers} />
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Recruitment appointments</div>
-        </div>
-
-        {/* Experience Letters */}
-        <div className="p-4 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">
-            Experience Letters
-          </span>
-          <div className="mt-2 text-2xl font-black text-purple-900 dark:text-purple-200">
-            <CountUp value={stats.experiences} />
-          </div>
-          <div className="mt-1 text-[11px] text-slate-500">Service certificates</div>
-        </div>
-
-        {/* Active Ratio */}
-        <div className="p-4 rounded-lg bg-white dark:bg-[#0f172a] border border-slate-200 dark:border-slate-800 shadow-2xs">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-            Active &bull; Valid
-          </span>
-          <div className="mt-2 text-2xl font-black text-emerald-900 dark:text-emerald-200">
-            <CountUp value={stats.active} />
-          </div>
-          <div className="mt-1 text-[11px] text-emerald-600 font-semibold">
-            {stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 100}% verified in force
-          </div>
-        </div>
-      </div>
-
-      {/* ====================================================
-          SEARCH & FILTER CONTROLS
-          ==================================================== */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      {/* Search, filters and the letters registry in one card */}
+      <div className={FILL_CARD}>
+      <div className="shrink-0 border-b border-slate-200/80 dark:border-slate-800 p-2 sm:p-3 flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-3">
         {/* Search Input */}
         <div className="relative flex-1 md:max-w-md">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -482,204 +458,127 @@ export function LettersManagement() {
         </div>
       </div>
 
-      {/* ====================================================
-          LETTERS REGISTRY TABLE
-          ==================================================== */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
-        {/* Phones: one card per person instead of a 7-column table */}
-        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-          {loading && filteredLetters.length === 0 ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2 animate-pulse">
-                <div className="h-3 w-1/2 rounded bg-slate-200 dark:bg-slate-800" />
-                <div className="h-3 w-3/4 rounded bg-slate-100 dark:bg-slate-800/60" />
-                <div className="h-3 w-1/3 rounded bg-slate-100 dark:bg-slate-800/60" />
-              </div>
-            ))
-          ) : groupedLetters.length === 0 ? (
-            <div className="px-5 py-12 text-center text-slate-400">
+        <DataTable
+          label="Official letters"
+          rows={groupedLetters}
+          rowKey={(personLetters) => personLetters[0].id}
+          loading={loading && filteredLetters.length === 0}
+          skeletonRows={LETTER_PAGE_SIZE}
+          skeletonClass="h-28 @min-[44rem]:h-14 @5xl:h-10"
+          resetKey={letterPage}
+          onRowClick={setSelectedPersonLetters}
+          empty={
+            <>
               <FileText className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-              <p className="font-semibold text-slate-600 dark:text-slate-300 text-sm">
-                No official letters found
-              </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Generate your first official offer or relieving letter using the button above.
-              </p>
-            </div>
-          ) : (
-            groupedLetters.map((personLetters) => {
-              const l = personLetters[0];
-              return (
-                <div
-                  key={l.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelectedPersonLetters(personLetters)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') setSelectedPersonLetters(personLetters);
-                  }}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
-                >
-                  <div className="px-3 pt-3 flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                        {l.recipientName}
+              <p className="font-semibold text-slate-600 dark:text-slate-300 text-sm">No official letters found</p>
+              <p className="mt-0.5">Generate your first official offer or relieving letter using the button above.</p>
+            </>
+          }
+          columns={[
+            {
+              key: 'ref',
+              header: 'Ref Number',
+              className: `${FROM_WIDE} pl-4 pr-2 w-[17%]`,
+              cell: (personLetters) => renderRef(personLetters),
+            },
+            {
+              key: 'recipient',
+              header: 'Recipient',
+              className: 'pl-3 pr-2 @min-[44rem]:px-4',
+              cell: (personLetters) => {
+                const l = personLetters[0];
+                return (
+                  <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPersonLetters(personLetters)}
+                      title={l.recipientName}
+                      className="block max-w-full truncate text-left font-bold text-slate-900 dark:text-white hover:underline cursor-pointer"
+                    >
+                      {l.recipientName}
+                    </button>
+                    <div className="text-[11px] text-slate-500 truncate" title={l.recipientEmail}>{l.recipientEmail}</div>
+                    <div className="@5xl:hidden mt-0.5 text-[11px]">{renderRef(personLetters)}</div>
+                    <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="truncate">
+                        {l.designation} · {l.department}
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate">{l.recipientEmail}</div>
-                    </div>
-                    <div className="shrink-0">{statusBadge(l)}</div>
-                  </div>
-
-                  <div className="px-3 pt-1.5 pb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-                    <span className="font-mono font-bold text-[#072b53] dark:text-amber-400 break-all">
-                      {l.refNumber}
-                    </span>
-                    {personLetters.length > 1 && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {personLetters.length} Letters
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">Role</div>
-                      <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                        {l.designation}
+                      <div className="truncate">
+                        {l.letterType === 'OFFER_LETTER' && (
+                          <span className="font-semibold">{formatCurrency(l.annualGrossCtc)} / yr · </span>
+                        )}
+                        {formatIssueDate(l.createdAt)}
                       </div>
-                      <div className="text-[10px] text-slate-500 uppercase">{l.department}</div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase text-slate-400">
-                        {l.letterType === 'OFFER_LETTER' ? 'Gross CTC' : 'Issued'}
-                      </div>
-                      {l.letterType === 'OFFER_LETTER' ? (
-                        <>
-                          <div className="font-semibold text-slate-900 dark:text-white">
-                            {formatCurrency(l.annualGrossCtc)} / yr
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            {formatIssueDate(l.createdAt)}
-                          </div>
-                        </>
-                      ) : (
-                        <div className="font-semibold text-slate-700 dark:text-slate-300">
-                          {formatIssueDate(l.createdAt)}
-                        </div>
-                      )}
                     </div>
                   </div>
-
-                  <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2">{renderActions(l)}</div>
+                );
+              },
+            },
+            {
+              key: 'designation',
+              header: <>Designation &amp; Dept</>,
+              className: `${FROM_MEDIUM} px-3 w-[22%] @5xl:w-[16%]`,
+              cell: ([l]) => (
+                <>
+                  <div className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-2" title={l.designation}>
+                    {l.designation}
+                  </div>
+                  <div className="text-[10px] font-bold uppercase text-slate-500 truncate">{l.department}</div>
+                </>
+              ),
+            },
+            {
+              key: 'ctc',
+              header: 'Gross CTC',
+              className: `${FROM_WIDE} px-2 w-32 font-semibold text-slate-900 dark:text-white`,
+              cell: ([l]) =>
+                l.letterType === 'OFFER_LETTER' ? (
+                  <>
+                    <div>{formatCurrency(l.annualGrossCtc)} / yr</div>
+                    <div className="text-[10px] text-slate-500">{formatCurrency(l.monthlyGross)} / mo</div>
+                  </>
+                ) : (
+                  <span className="text-slate-400">N/A</span>
+                ),
+            },
+            {
+              key: 'issued',
+              header: 'Issue Date',
+              className: `${FROM_MEDIUM} px-2 w-28 text-slate-600 dark:text-slate-300`,
+              cell: ([l]) => formatIssueDate(l.createdAt),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              className: `${FROM_MEDIUM} px-2 w-24`,
+              cell: ([l]) => statusBadge(l),
+            },
+            {
+              // Holds the status too while the table is narrow.
+              key: 'actions',
+              header: (
+                <>
+                  <span className="@min-[44rem]:hidden">Status</span>
+                  <span className="hidden @min-[44rem]:inline">Actions</span>
+                </>
+              ),
+              className: 'pl-1.5 pr-2.5 w-[9.5rem] @min-[44rem]:text-right @min-[44rem]:pr-4 @min-[44rem]:w-44',
+              cell: ([l]) => (
+                <div className="flex flex-wrap items-center gap-1.5 @min-[44rem]:justify-end">
+                  <div className="@min-[44rem]:hidden basis-full">{statusBadge(l)}</div>
+                  {renderActions(l)}
                 </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              <tr>
-                <th className="px-5 py-3.5">Ref Number</th>
-                <th className="px-5 py-3.5">Recipient</th>
-                <th className="px-5 py-3.5">Designation &amp; Dept</th>
-                <th className="px-5 py-3.5">Gross CTC</th>
-                <th className="px-5 py-3.5">Issue Date</th>
-                <th className="px-5 py-3.5">Status</th>
-                <th className="px-5 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {loading && filteredLetters.length === 0 ? (
-                <TableSkeleton rows={6} cols={7} />
-              ) : groupedLetters.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-5 py-12 text-center text-slate-400">
-                    <FileText className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                    <p className="font-semibold text-slate-600 dark:text-slate-300 text-sm">
-                      No official letters found
-                    </p>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Generate your first official offer or relieving letter using the button above.
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                groupedLetters.map((personLetters) => {
-                  const l = personLetters[0];
-                  return (
-                  <tr
-                    key={l.id}
-                    onClick={() => setSelectedPersonLetters(personLetters)}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
-                  >
-                    {/* Ref Number */}
-                    <td className="px-5 py-3.5 font-mono font-bold text-[#072b53] dark:text-amber-400">
-                      <div>{l.refNumber}</div>
-                      {personLetters.length > 1 && (
-                        <span className="inline-block mt-1 text-[10px] font-sans font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                          {personLetters.length} Letters Issued
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Recipient */}
-                    <td className="px-5 py-3.5">
-                      <div className="font-bold text-slate-900 dark:text-white">
-                        {l.recipientName}
-                      </div>
-                      <div className="text-[10px] text-slate-400">{l.recipientEmail}</div>
-                    </td>
-
-                    {/* Designation & Dept */}
-                    <td className="px-5 py-3.5">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">
-                        {l.designation}
-                      </div>
-                      <span className="text-[9px] font-black px-1.5 py-0.2 rounded uppercase border border-slate-200 dark:border-slate-700 text-slate-500">
-                        {l.department}
-                      </span>
-                    </td>
-
-                    {/* Gross CTC */}
-                    <td className="px-5 py-3.5 font-semibold text-slate-900 dark:text-white">
-                      {l.letterType === 'OFFER_LETTER' ? (
-                        <div>
-                          <div>{formatCurrency(l.annualGrossCtc)} / yr</div>
-                          <div className="text-[10px] text-slate-400">
-                            {formatCurrency(l.monthlyGross)} / mo
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400">N/A (Certificate)</span>
-                      )}
-                    </td>
-
-                    {/* Issue Date */}
-                    <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">
-                      {formatIssueDate(l.createdAt)}
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-5 py-3.5">{statusBadge(l)}</td>
-
-                    {/* Actions */}
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-2">{renderActions(l)}</div>
-                    </td>
-                  </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+              ),
+            },
+          ]}
+        />
         <Pagination
           total={letterTotal}
           page={letterPage}
           pageSize={LETTER_PAGE_SIZE}
           onPageChange={setLetterPage}
+          compact
+          loading={loading}
         />
       </div>
 

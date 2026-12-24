@@ -1,4 +1,6 @@
-import { CountUp } from '../../components/ui/CountUp';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
@@ -54,27 +56,6 @@ function toIsoDate(value: unknown): string | undefined {
 
 const FILTER_LABEL =
   'sr-only md:not-sr-only md:block xl:sr-only md:mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
-
-/**
- * Table columns. They follow the table's own width (container queries), not the
- * screen's, so an open sidebar is accounted for and nothing scrolls sideways:
- *   narrow (phones)   Employee | Status (assets + KYC) | actions
- *   from 44rem        Employee | Department | Assets | KYC | Actions
- *   from 64rem        + Job title and Role in their own columns
- * Details without a column yet are shown under the name or the department.
- */
-const COL = {
-  employee: 'pl-2.5 pr-1.5 @min-[44rem]:px-4',
-  department: 'hidden @min-[44rem]:table-cell @min-[44rem]:px-4 @min-[44rem]:w-[24%] @5xl:w-[17%]',
-  jobTitle: 'hidden @5xl:table-cell @5xl:px-4 @5xl:w-[13%]',
-  role: 'hidden @5xl:table-cell @5xl:px-3 @5xl:w-40',
-  assets: 'px-1.5 w-[7.75rem] @min-[44rem]:px-2 @min-[44rem]:w-32 @5xl:px-3 @5xl:w-36',
-  kyc: 'hidden @min-[44rem]:table-cell @min-[44rem]:px-2 @min-[44rem]:w-28 @5xl:px-3 @5xl:w-32',
-  actions: 'pl-1 pr-2.5 w-12 @min-[44rem]:px-3 @min-[44rem]:w-24 @5xl:px-4 @5xl:w-28 text-right',
-};
-/** Header cells stay put while the rows scroll; the line is a shadow because borders scroll away. */
-const TH =
-  'sticky top-0 z-10 py-2 bg-slate-50 dark:bg-slate-900 shadow-[inset_0_-1px_0_var(--color-slate-200)] dark:shadow-[inset_0_-1px_0_var(--color-slate-800)]';
 
 /** A name as saved on the biometric device, tidied for the form: "  SAKSHAM  TALWAR " -> "Saksham Talwar". */
 function tidyDeviceName(raw?: string | null) {
@@ -388,13 +369,6 @@ export function EmployeeDirectory() {
     }
   };
 
-  // A click anywhere on a row/card opens the dossier, except on its own buttons
-  // (Assign Assets, Verify KYC, Archive), which keep their own action.
-  const openDossierFromRow = (e: React.MouseEvent<HTMLElement>, empId: string) => {
-    if ((e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
-    navigate(`/employees/${empId}`);
-  };
-
   const renderStatusTags = (emp: (typeof displayedEmployees)[number]) => (
     <>
       {emp.user.employmentStatus === 'INACTIVE' && (
@@ -498,7 +472,7 @@ export function EmployeeDirectory() {
   );
 
   return (
-    <div className="page-fill flex flex-col gap-2.5 sm:gap-4 max-w-7xl mx-auto">
+    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
       {/* Header */}
       <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
         {/* Phones: the top bar already names the page, so the list gets this space */}
@@ -572,12 +546,11 @@ export function EmployeeDirectory() {
         </div>
       )}
 
-      {/* Summary strip: one slim row, so the table gets the height */}
-      <div className="shrink-0 grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-200/80 dark:bg-slate-800 shadow-xs">
-        {[
+      <StatStrip
+        items={[
           { label: 'Visible Headcount', short: 'Headcount', value: totalEmployees, icon: Users, color: 'text-indigo-600' },
           { label: 'Departments', short: 'Depts', value: summary?.departments ?? departments.length, icon: Building2, color: 'text-emerald-600' },
-          { label: 'Teams', short: 'Teams', value: summary?.teams ?? teams.length, icon: UserCheck, color: 'text-amber-600' },
+          { label: 'Teams', value: summary?.teams ?? teams.length, icon: UserCheck, color: 'text-amber-600' },
           {
             label: 'KYC Pending',
             short: 'KYC due',
@@ -586,27 +559,12 @@ export function EmployeeDirectory() {
             color: 'text-rose-600',
             note: summary ? `${summary.kycAwaitingReview} to review` : undefined,
           },
-        ].map(({ label, short, value, icon: Icon, color, note }) => (
-          <div
-            key={label}
-            className="flex flex-col-reverse lg:flex-row items-center justify-center lg:justify-start lg:gap-2 min-w-0 px-1 lg:px-4 py-1.5 lg:py-2 bg-white dark:bg-[#0f172a]"
-          >
-            <Icon className={`hidden lg:block w-4 h-4 shrink-0 ${color}`} />
-            <span className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              <span className="sm:hidden">{short}</span>
-              <span className="hidden sm:inline">{label}</span>
-            </span>
-            <span className="text-base font-extrabold text-slate-900 dark:text-white">
-              <CountUp value={value} />
-            </span>
-            {note && <span className="hidden xl:inline text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">{note}</span>}
-          </div>
-        ))}
-      </div>
+        ]}
+      />
 
       {/* Filters + Table: always fills the height that is left, so the card and the pager
           stay put while a page loads or has few rows; only the rows scroll */}
-      <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+      <div className={FILL_CARD}>
         <div className="shrink-0 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center gap-2 sm:gap-3">
           {/* Search and filters share one line on wide screens and stack below that */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 xl:flex-1 min-w-0">
@@ -704,143 +662,144 @@ export function EmployeeDirectory() {
           </div>
         </div>
 
-        {/* One table for every device. A new page of results starts from the top. */}
-        <div
-          key={page}
-          role="region"
-          aria-label="Employees"
-          tabIndex={0}
-          className="@container flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#072b53]/40"
-        >
-          <table className="w-full table-fixed text-left border-separate border-spacing-0">
-            <thead>
-              <tr className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className={`${TH} ${COL.employee}`}>Employee</th>
-                <th className={`${TH} ${COL.department}`}>Department &amp; Team</th>
-                <th className={`${TH} ${COL.jobTitle}`}>Job Title</th>
-                <th className={`${TH} ${COL.role}`}>Role</th>
-                <th className={`${TH} ${COL.assets}`}>
+        <DataTable
+          label="Employees"
+          rows={displayedEmployees}
+          rowKey={(emp) => emp.id}
+          loading={loading}
+          skeletonRows={PAGE_SIZE}
+          skeletonClass="h-24 @min-[44rem]:h-[3.375rem] @5xl:h-10"
+          resetKey={page}
+          onRowClick={(emp) => navigate(`/employees/${emp.id}`)}
+          empty="No employees matched your filters."
+          columns={[
+            {
+              key: 'employee',
+              header: 'Employee',
+              className: 'pl-2.5 pr-1.5 @min-[44rem]:px-4',
+              cell: (emp) => (
+                <div className="flex items-center gap-2 @min-[44rem]:gap-2.5 min-w-0">
+                  {/* ID-card photo, else the biometric device photo, else initials. */}
+                  <div className="hidden @xs:block shrink-0">
+                    <PersonPhoto
+                      name={emp.user.name}
+                      sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+                      className="w-8 h-8 rounded-full shadow-xs text-[11px] shrink-0"
+                      initialsClassName="bg-[#072b53] text-white"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold text-slate-900">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/employees/${emp.id}`)}
+                        title={emp.user.name}
+                        className="max-w-full truncate text-left hover:text-[#072b53] hover:underline cursor-pointer"
+                      >
+                        {emp.user.name}
+                      </button>
+                      <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {emp.user.employeeId}
+                      </span>
+                      {renderStatusTags(emp)}
+                    </div>
+                    <div className="truncate text-[11px] text-slate-500" title={emp.user.email}>
+                      {emp.user.email}
+                    </div>
+                    {/* Narrow table: the columns that have no room of their own */}
+                    <div className="@min-[44rem]:hidden text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="truncate">
+                        {emp.department?.name ?? '—'} · {emp.user.team?.name ?? 'No Team'}
+                      </div>
+                      <div className="truncate">
+                        <span className="font-semibold text-indigo-700">{emp.user.role}</span>
+                        {emp.jobTitle ? ` · ${emp.jobTitle}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'department',
+              header: <>Department &amp; Team</>,
+              className: `${FROM_MEDIUM} px-4 w-[24%] @5xl:w-[17%]`,
+              cell: (emp) => (
+                <>
+                  <div className="truncate font-medium text-slate-800" title={emp.department?.name}>
+                    {emp.department?.name ?? '—'}
+                  </div>
+                  <div className="truncate text-[11px] text-slate-500" title={emp.user.team?.name}>
+                    {emp.user.team?.name ?? 'No Team'}
+                  </div>
+                  <div className="@5xl:hidden truncate text-[11px] text-slate-500">
+                    <span className="font-semibold text-indigo-700">{emp.user.role}</span>
+                    {emp.jobTitle ? ` · ${emp.jobTitle}` : ''}
+                  </div>
+                </>
+              ),
+            },
+            {
+              key: 'jobTitle',
+              header: 'Job Title',
+              className: `${FROM_WIDE} px-4 w-[13%] text-slate-700`,
+              cell: (emp) => (
+                <div className="line-clamp-2" title={emp.jobTitle ?? undefined}>
+                  {emp.jobTitle ?? '—'}
+                </div>
+              ),
+            },
+            {
+              key: 'role',
+              header: 'Role',
+              className: `${FROM_WIDE} px-3 w-40`,
+              cell: (emp) => (
+                <span
+                  title={emp.user.role}
+                  className="inline-block max-w-full truncate align-middle text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200"
+                >
+                  {emp.user.role}
+                </span>
+              ),
+            },
+            {
+              // Holds KYC too while the table is narrow.
+              key: 'assets',
+              header: (
+                <>
                   <span className="@min-[44rem]:hidden">Status</span>
                   <span className="hidden @min-[44rem]:inline">Assets</span>
-                </th>
-                <th className={`${TH} ${COL.kyc}`}>KYC</th>
-                <th className={`${TH} ${COL.actions}`}>
-                  <span className="sr-only @min-[44rem]:not-sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="text-xs [&>tr:not(:last-child)>td]:border-b [&>tr>td]:border-slate-100 dark:[&>tr>td]:border-slate-800/70">
-              {loading
-                ? Array.from({ length: PAGE_SIZE }, (_, i) => (
-                    <tr key={i}>
-                      {Object.entries(COL).map(([name, cls]) => (
-                        <td key={name} className={`py-2 ${cls}`}>
-                          {/* As tall as a loaded row at each table width */}
-                          <div className="h-24 @min-[44rem]:h-[3.375rem] @5xl:h-10 flex items-center gap-2.5">
-                            {name === 'employee' && (
-                              <div className="hidden @xs:block w-8 h-8 shrink-0 rounded-full skeleton-shimmer" />
-                            )}
-                            <div className="h-3.5 w-4/5 rounded skeleton-shimmer" />
-                          </div>
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                : displayedEmployees.map((emp) => (
-                    <tr
-                      key={emp.id}
-                      onClick={(e) => openDossierFromRow(e, emp.id)}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                    >
-                      <td className={`py-2 ${COL.employee}`}>
-                        <div className="flex items-center gap-2 @min-[44rem]:gap-2.5 min-w-0">
-                          {/* ID-card photo, else the biometric device photo, else initials. */}
-                          <div className="hidden @xs:block shrink-0">
-                            <PersonPhoto
-                              name={emp.user.name}
-                              sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
-                              className="w-8 h-8 rounded-full shadow-xs text-[11px] shrink-0"
-                              initialsClassName="bg-[#072b53] text-white"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold text-slate-900">
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/employees/${emp.id}`)}
-                                title={emp.user.name}
-                                className="max-w-full truncate text-left hover:text-[#072b53] hover:underline cursor-pointer"
-                              >
-                                {emp.user.name}
-                              </button>
-                              <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                                {emp.user.employeeId}
-                              </span>
-                              {renderStatusTags(emp)}
-                            </div>
-                            <div className="truncate text-[11px] text-slate-500" title={emp.user.email}>
-                              {emp.user.email}
-                            </div>
-                            {/* Narrow table: the columns that have no room of their own */}
-                            <div className="@min-[44rem]:hidden text-[11px] text-slate-600 dark:text-slate-300">
-                              <div className="truncate">
-                                {emp.department?.name ?? '—'} · {emp.user.team?.name ?? 'No Team'}
-                              </div>
-                              <div className="truncate">
-                                <span className="font-semibold text-indigo-700">{emp.user.role}</span>
-                                {emp.jobTitle ? ` · ${emp.jobTitle}` : ''}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className={`py-2 ${COL.department}`}>
-                        <div className="truncate font-medium text-slate-800" title={emp.department?.name}>
-                          {emp.department?.name ?? '—'}
-                        </div>
-                        <div className="truncate text-[11px] text-slate-500" title={emp.user.team?.name}>
-                          {emp.user.team?.name ?? 'No Team'}
-                        </div>
-                        <div className="@5xl:hidden truncate text-[11px] text-slate-500">
-                          <span className="font-semibold text-indigo-700">{emp.user.role}</span>
-                          {emp.jobTitle ? ` · ${emp.jobTitle}` : ''}
-                        </div>
-                      </td>
-                      <td className={`py-2 text-slate-700 ${COL.jobTitle}`}>
-                        <div className="line-clamp-2" title={emp.jobTitle ?? undefined}>
-                          {emp.jobTitle ?? '—'}
-                        </div>
-                      </td>
-                      <td className={`py-2 ${COL.role}`}>
-                        <span
-                          title={emp.user.role}
-                          className="inline-block max-w-full truncate align-middle text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200"
-                        >
-                          {emp.user.role}
-                        </span>
-                      </td>
-                      <td className={`py-2 whitespace-nowrap ${COL.assets}`}>
-                        <div className="flex flex-col items-start gap-1.5">
-                          {renderAssetsCell(emp)}
-                          <div className="@min-[44rem]:hidden">{renderKycCell(emp)}</div>
-                        </div>
-                      </td>
-                      <td className={`py-2 whitespace-nowrap ${COL.kyc}`}>{renderKycCell(emp)}</td>
-                      <td className={`py-2 ${COL.actions}`}>{renderRowActions(emp)}</td>
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-          {!loading && employees.length === 0 && (
-            <p className="py-10 text-center text-xs text-slate-500">No employees matched your filters.</p>
-          )}
-        </div>
+                </>
+              ),
+              className: 'px-1.5 w-[7.75rem] whitespace-nowrap @min-[44rem]:px-2 @min-[44rem]:w-32 @5xl:px-3 @5xl:w-36',
+              cell: (emp) => (
+                <div className="flex flex-col items-start gap-1.5">
+                  {renderAssetsCell(emp)}
+                  <div className="@min-[44rem]:hidden">{renderKycCell(emp)}</div>
+                </div>
+              ),
+            },
+            {
+              key: 'kyc',
+              header: 'KYC',
+              className: `${FROM_MEDIUM} px-2 w-28 whitespace-nowrap @5xl:px-3 @5xl:w-32`,
+              cell: renderKycCell,
+            },
+            {
+              key: 'actions',
+              header: <span className="sr-only @min-[44rem]:not-sr-only">Actions</span>,
+              className: 'pl-1 pr-2.5 w-12 text-right @min-[44rem]:px-3 @min-[44rem]:w-24 @5xl:px-4 @5xl:w-28',
+              cell: renderRowActions,
+            },
+          ]}
+        />
         <Pagination
           total={totalEmployees}
           page={page}
           pageSize={PAGE_SIZE}
           onPageChange={setPage}
           compact
+          loading={loading}
         />
       </div>
 

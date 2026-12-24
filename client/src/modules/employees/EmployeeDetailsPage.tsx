@@ -25,6 +25,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
 import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
+import { AssignedAssetsTable } from '../assets/AssignedAssetsTable';
 import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
@@ -1043,115 +1044,9 @@ export function EmployeeDetailsPage() {
           </div>
 
           {assignedAssets.length > 0 ? (
-            <>
-            <div className="md:hidden space-y-2.5">
-              {assignedAssets.map((asset) => {
-                const accessories = [
-                  asset.chargerReceived && 'Charger',
-                  asset.mouseReceived && 'Mouse',
-                  asset.keyboardReceived && 'Keyboard',
-                  asset.simCardReceived &&
-                    `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
-                ].filter(Boolean);
-                return (
-                  <div
-                    key={asset.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden"
-                  >
-                    <div className="p-3 flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-mono text-xs font-bold text-amber-800 dark:text-amber-400">
-                          {asset.assetTag}
-                        </div>
-                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
-                          {asset.assetType}
-                          {[asset.laptopBrand, asset.model].filter(Boolean).length > 0
-                            ? ` · ${[asset.laptopBrand, asset.model].filter(Boolean).join(' ')}`
-                            : ''}
-                        </div>
-                      </div>
-                      <span className="shrink-0 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                        {asset.status}
-                      </span>
-                    </div>
-                    <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2.5 text-[11px]">
-                      <div className="min-w-0">
-                        <dt className="text-slate-400">Serial No.</dt>
-                        <dd className="font-mono text-slate-700 dark:text-slate-300 break-all">
-                          {asset.serialNumber || '—'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-slate-400">Assigned On</dt>
-                        <dd className="text-slate-700 dark:text-slate-300">
-                          {formatDate(asset.collectedAt || asset.reportDate)}
-                        </dd>
-                      </div>
-                      <div className="col-span-2 min-w-0">
-                        <dt className="text-slate-400">Accessories</dt>
-                        <dd className="text-slate-700 dark:text-slate-300">
-                          {accessories.length > 0 ? accessories.join(', ') : '—'}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-                );
-              })}
+            <div className="border border-slate-200/80 dark:border-slate-800 rounded-lg overflow-hidden">
+              <AssignedAssetsTable assets={assignedAssets} />
             </div>
-            <div className="hidden md:block overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-900/60 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200/80 dark:border-slate-800">
-                  <tr>
-                    <th className="py-2.5 px-3">Asset ID</th>
-                    <th className="py-2.5 px-3">Type</th>
-                    <th className="py-2.5 px-3">Brand &amp; Model</th>
-                    <th className="py-2.5 px-3">Serial Number</th>
-                    <th className="py-2.5 px-3">Accessories</th>
-                    <th className="py-2.5 px-3">Assigned On</th>
-                    <th className="py-2.5 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {assignedAssets.map((asset) => {
-                    const accessories = [
-                      asset.chargerReceived && 'Charger',
-                      asset.mouseReceived && 'Mouse',
-                      asset.keyboardReceived && 'Keyboard',
-                      asset.simCardReceived &&
-                        `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
-                    ].filter(Boolean);
-                    return (
-                      <tr key={asset.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-3 font-mono font-bold text-amber-800 whitespace-nowrap">
-                          {asset.assetTag}
-                        </td>
-                        <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {asset.assetType}
-                        </td>
-                        <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
-                          {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || '—'}
-                        </td>
-                        <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-400">
-                          {asset.serialNumber || '—'}
-                        </td>
-                        <td className="py-3 px-3 text-slate-600 dark:text-slate-400">
-                          {accessories.length > 0 ? accessories.join(', ') : '—'}
-                        </td>
-                        <td className="py-3 px-3 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {formatDate(asset.collectedAt || asset.reportDate)}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                            {asset.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            </>
           ) : employee.assignedAssetIds && employee.assignedAssetIds.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               {employee.assignedAssetIds.map((tag) => (

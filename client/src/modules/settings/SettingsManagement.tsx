@@ -1,5 +1,6 @@
 import { Pagination } from '../../components/ui/Pagination';
-import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -396,7 +397,6 @@ export function SettingsManagement() {
     }
   };
 
-  // Shared by the phone cards and the desktop table.
   const renderRoleSelect = (u: SettingsUser, widthClass: string) => (
     <>
       {isSuperAdmin && roles.length > 0 ? (
@@ -470,10 +470,11 @@ export function SettingsManagement() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    // Users is a table that fills the screen; the other tabs are forms and scroll as a page.
+    <div className={`${activeTab === 'users' ? PAGE_FILL : 'space-y-4'} max-w-7xl mx-auto`}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <Shield className="w-5 h-5" />
@@ -510,8 +511,14 @@ export function SettingsManagement() {
       )}
 
       {/* Navigation Tabs */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="px-3 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
+      <div
+        className={
+          activeTab === 'users'
+            ? FILL_CARD
+            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+        }
+      >
+        <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
           {(
             [
               { id: 'users', label: `Users & Access (${allUsersTotal})`, short: `Users (${allUsersTotal})`, icon: Users, show: true },
@@ -544,10 +551,10 @@ export function SettingsManagement() {
 
         {/* TAB 1: USERS & ACCESS */}
         {activeTab === 'users' && (
-          <div>
-            <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800">
+          <>
+            <div className="shrink-0 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
               <div className="relative sm:max-w-sm">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Search user name, email, or EMP ID..."
@@ -562,99 +569,68 @@ export function SettingsManagement() {
               </div>
             </div>
 
-            {/* Phone cards */}
-            <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-              {usersLoading && users.length === 0 ? (
-                [1, 2, 3].map((i) => (
-                  <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2">
-                    <div className="h-3.5 w-36 rounded skeleton-shimmer" />
-                    <div className="h-3 w-48 rounded skeleton-shimmer" />
-                    <div className="h-8 w-full rounded skeleton-shimmer" />
-                  </div>
-                ))
-              ) : users.length === 0 ? (
-                <p className="py-10 text-center text-xs text-slate-500">No users found.</p>
-              ) : (
-                users.map((u) => (
-                  <div key={u.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
-                    <div className="p-3 min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-bold text-slate-900 dark:text-white">{u.name}</span>
+            <DataTable
+              label="Users"
+              rows={users}
+              rowKey={(u) => u.id}
+              loading={usersLoading && users.length === 0}
+              skeletonRows={USER_PAGE_SIZE}
+              skeletonClass="h-32 @min-[44rem]:h-10"
+              resetKey={userPage}
+              empty="No users found."
+              columns={[
+                {
+                  key: 'user',
+                  header: 'User',
+                  className: 'px-3 @min-[44rem]:px-4',
+                  cell: (u) => (
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold text-slate-900 dark:text-white">
+                        <span className="max-w-full truncate" title={u.name}>{u.name}</span>
                         <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                           {u.employeeId}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 break-all">{u.email}</p>
-                    </div>
-                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Role</span>
-                        {renderRoleSelect(u, 'w-full')}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Team</span>
-                          {renderTeamSelect(u, 'w-full')}
-                        </div>
-                        <div className="min-w-0">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Status</span>
-                          {renderStatusSelect(u, 'w-full')}
-                        </div>
+                      <div className="text-[11px] text-slate-500 truncate" title={u.email}>{u.email}</div>
+                      {/* Narrow table: the three pickers go under the name */}
+                      <div className="@min-[44rem]:hidden mt-2 grid grid-cols-2 gap-1.5">
+                        <div className="col-span-2 min-w-0">{renderRoleSelect(u, 'w-full')}</div>
+                        <div className="min-w-0">{renderTeamSelect(u, 'w-full')}</div>
+                        <div className="min-w-0">{renderStatusSelect(u, 'w-full')}</div>
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
-                    <th className="py-3 px-4">User</th>
-                    <th className="py-3 px-4">Role Assignment</th>
-                    <th className="py-3 px-4">Team</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {usersLoading && users.length === 0 ? (
-                    <TableSkeleton rows={6} cols={4} />
-                  ) : users.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-10 text-center text-xs text-slate-500">
-                        No users found.
-                      </td>
-                    </tr>
-                  ) : (
-                    users.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">
-                          {u.name}{' '}
-                          <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                            {u.employeeId}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500">{u.email}</div>
-                      </td>
-                      <td className="py-3 px-4">{renderRoleSelect(u, 'w-56')}</td>
-                      <td className="py-3 px-4">{renderTeamSelect(u, 'w-40')}</td>
-                      <td className="py-3 px-4">{renderStatusSelect(u, 'w-36')}</td>
-                    </tr>
-                  ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  ),
+                },
+                {
+                  key: 'role',
+                  header: 'Role Assignment',
+                  className: `${FROM_MEDIUM} px-2 w-[28%]`,
+                  cell: (u) => renderRoleSelect(u, 'w-full'),
+                },
+                {
+                  key: 'team',
+                  header: 'Team',
+                  className: `${FROM_MEDIUM} px-2 w-[20%]`,
+                  cell: (u) => renderTeamSelect(u, 'w-full'),
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  className: `${FROM_MEDIUM} pl-2 pr-4 w-[18%]`,
+                  cell: (u) => renderStatusSelect(u, 'w-full'),
+                },
+              ]}
+            />
 
             <Pagination
               total={userTotal}
               page={userPage}
               pageSize={USER_PAGE_SIZE}
               onPageChange={setUserPage}
+              compact
+              loading={usersLoading}
             />
-          </div>
+          </>
         )}
 
         {/* TAB 2: RBAC ROLES & PERMISSIONS */}
