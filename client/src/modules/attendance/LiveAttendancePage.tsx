@@ -32,46 +32,39 @@ export function LiveAttendancePage() {
   const view = pathname.startsWith(MAP_PATH) && canSeeMap ? 'map' : 'people';
   if (pathname.startsWith(MAP_PATH) && !canSeeMap) return <Navigate to={LIVE_ATTENDANCE_PATH} replace />;
 
+  const viewSwitch = canSeeMap ? (
+      <div role="tablist" aria-label="View" className="inline-flex h-9 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a]">
+        {(
+          [
+            { key: 'people', label: 'People', icon: List, to: LIVE_ATTENDANCE_PATH },
+            { key: 'map', label: 'Map', icon: MapIcon, to: MAP_PATH },
+          ] as const
+        ).map((t) => {
+          const on = view === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => navigate(t.to)}
+              className={`inline-flex items-center gap-1.5 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                on
+                  ? 'bg-[#072b53] text-white dark:bg-slate-200 dark:text-slate-900'
+                  : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <t.icon className="w-3.5 h-3.5" />
+              <span className="max-sm:sr-only">{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+  ) : null;
+
   return (
     <div className={view === 'people' ? PAGE_FILL : 'space-y-3'}>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div>
-          <h1 className="hidden sm:block text-2xl font-black text-slate-900 dark:text-white">Live attendance</h1>
-          <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
-            {teamOnly ? 'Your team' : 'Everyone'} today, from the CRM app and the office biometrics machine together.
-
-          </p>
-        </div>
-        {canSeeMap && (
-          <div role="tablist" aria-label="View" className="inline-flex h-9 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a]">
-            {(
-              [
-                { key: 'people', label: 'People', icon: List, to: LIVE_ATTENDANCE_PATH },
-                { key: 'map', label: 'Map', icon: MapIcon, to: MAP_PATH },
-              ] as const
-            ).map((t) => {
-              const on = view === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  onClick={() => navigate(t.to)}
-                  className={`inline-flex items-center gap-1.5 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
-                    on
-                      ? 'bg-[#072b53] text-white dark:bg-slate-200 dark:text-slate-900'
-                      : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <t.icon className="w-3.5 h-3.5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <h1 className="sr-only">Live attendance</h1>
 
       <section
         className={
@@ -81,9 +74,12 @@ export function LiveAttendancePage() {
         }
       >
         {view === 'map' ? (
-          <LiveMapPanel />
+          <>
+            <div className="flex justify-end p-2 border-b border-slate-200/80 dark:border-slate-800">{viewSwitch}</div>
+            <LiveMapPanel />
+          </>
         ) : (
-          <LiveAttendanceBoard teamOnly={teamOnly} canEditSettings={canEditSettings} canSeeUnmapped={canSeeUnmapped} />
+          <LiveAttendanceBoard viewSwitch={viewSwitch} teamOnly={teamOnly} canEditSettings={canEditSettings} canSeeUnmapped={canSeeUnmapped} />
         )}
       </section>
     </div>

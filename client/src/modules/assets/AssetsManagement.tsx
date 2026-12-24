@@ -1,5 +1,6 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
-import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu } from '../../components/ui/ActionsMenu';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL, FILL_SCROLL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
@@ -9,14 +10,11 @@ import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle,
   Check,
-  CheckCircle2,
   ChevronDown,
   Download,
   Eye,
   Laptop,
-  PackageCheck,
   Plus,
   Printer,
   RefreshCw,
@@ -53,7 +51,7 @@ function statusBadge(status: AssetStatus) {
 }
 
 /** Inventory rows per page; each page is fetched from the server. */
-const ASSET_PAGE_SIZE = 10;
+const ASSET_PAGE_SIZE = 25;
 
 export function AssetsManagement() {
   const { user, hasPermission, employeeMode } = useAuth();
@@ -291,6 +289,12 @@ export function AssetsManagement() {
       },
     [assets, assetSummary],
   );
+  /** Counts on the status chips. The server counts returned, damaged and lost together, so those have none. */
+  const chipCount: Partial<Record<AssetStatus | 'ALL', number>> = {
+    ALL: stats.total,
+    AVAILABLE: stats.available,
+    ASSIGNED: stats.assigned,
+  };
 
   const handleSelectEmployeeForAssign = (employeeRecordId: string) => {
     const emp = employees.find((e) => e.id === employeeRecordId);
@@ -458,36 +462,16 @@ export function AssetsManagement() {
 
   if (!canManageAssets) {
     return (
-      <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-          <div className="hidden sm:block">
-            <div className="flex items-center gap-2.5">
-              <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-                <Laptop className="w-5 h-5" />
-              </span>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                {isTlPortal ? 'Team Assigned Assets' : 'My Assigned Assets'}
-              </h1>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {isTlPortal
-                ? 'Company IT hardware and accessories currently assigned to your team members.'
-                : 'Company IT hardware and accessories currently assigned to you.'}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
+      <div className={PAGE_FILL}>
+        <h1 className="sr-only">{isTlPortal ? 'Team Assigned Assets' : 'My Assigned Assets'}</h1>
 
         <div className={FILL_CARD}>
+          <div className="shrink-0 px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {isTlPortal ? 'Company items with your team members.' : 'Company items given to you.'}
+            </p>
+            <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
+          </div>
           {loading ? (
             <AssignedAssetsTable assets={[]} loading />
           ) : assets.length === 0 ? (
@@ -675,58 +659,15 @@ export function AssetsManagement() {
   );
 
   return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        <div className="hidden sm:block min-w-0">
-          <div className="flex items-center gap-2.5">
-            <span className="shrink-0 p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <Laptop className="w-5 h-5" />
-            </span>
-            <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Asset Inventory &amp; Collection Reports
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Track all company assets (Assigned &amp; Unassigned), assign hardware to employees, and generate Laptop Collection Reports.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={() => setAddInventoryOpen(true)}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4 text-amber-400" />
-            Add Asset to Inventory
-          </button>
-        </div>
-      </div>
-
-      <StatStrip
-        items={[
-          { label: 'Total Inventory', short: 'Total', value: stats.total, icon: Laptop },
-          { label: 'Unassigned', short: 'In stock', value: stats.available, icon: PackageCheck, color: 'text-emerald-500', valueClass: 'text-emerald-700' },
-          { label: 'Assigned', value: stats.assigned, icon: CheckCircle2, color: 'text-indigo-500', valueClass: 'text-indigo-700' },
-          { label: 'Returned / Dam. / Lost', short: 'Flagged', value: stats.flagged, icon: AlertTriangle, color: 'text-rose-500', valueClass: 'text-rose-600' },
-        ]}
-      />
+    <div className={PAGE_FILL}>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Assets</h1>
 
       {/* Filters & Table */}
       <div className={FILL_CARD}>
-        <div className="shrink-0 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="relative flex-1 lg:max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+        <div className="shrink-0 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="relative flex-1 min-w-[8rem] xl:max-w-xs">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -734,8 +675,15 @@ export function AssetsManagement() {
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs"
             />
           </div>
-          {/* Status chips scroll sideways on phones instead of wrapping into three rows */}
-          <div className="flex items-center gap-1.5 overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0 sm:flex-wrap pb-0.5">
+          <ActionsMenu
+            className="xl:order-last xl:ml-auto"
+            primary={{ label: 'Add Asset', short: 'Add', icon: Plus, onSelect: () => setAddInventoryOpen(true) }}
+            items={[
+              { label: 'Refresh', hint: 'Load the latest list', icon: RefreshCw, iconOnly: true, onSelect: () => void refresh(), disabled: refreshing || loading },
+            ]}
+          />
+          {/* Status chips with their counts; they scroll sideways on phones instead of wrapping */}
+          <div className="max-xl:w-full flex items-center gap-1.5 overflow-x-auto">
             {(['ALL', 'AVAILABLE', 'ASSIGNED', 'RETURNED', 'DAMAGED', 'LOST'] as const).map(
               (st) => (
                 <button
@@ -749,6 +697,7 @@ export function AssetsManagement() {
                   }`}
                 >
                   {st === 'AVAILABLE' ? 'UNASSIGNED' : st}
+                  {chipCount[st] !== undefined && ` (${chipCount[st]})`}
                 </button>
               ),
             )}

@@ -72,7 +72,7 @@ export class SettingsService {
     }
 
     const page = query.page ?? 1;
-    const limit = query.limit ?? 10;
+    const limit = query.limit ?? 25;
     const [data, total, allUsers] = await Promise.all([
       this.prisma.user.findMany({
         where,

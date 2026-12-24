@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
-export const PAYSLIP_DEFAULT_PAGE_SIZE = 10;
+export const PAYSLIP_DEFAULT_PAGE_SIZE = 25;
 export const PAYSLIP_MAX_PAGE_SIZE = 100;
 
 export class QueryPayrollRunDto {

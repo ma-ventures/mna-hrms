@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu } from '../../components/ui/ActionsMenu';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -17,7 +18,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  UserX,
   X,
 } from 'lucide-react';
 import { useAuth } from '../auth';
@@ -33,7 +33,7 @@ import type {
 } from './types';
 
 /** Offboarding records per page; each page is fetched from the server. */
-const RECORD_PAGE_SIZE = 10;
+const RECORD_PAGE_SIZE = 25;
 
 function addDaysISO(dateStr: string, days: number): string {
   const d = dateStr ? new Date(dateStr) : new Date();
@@ -491,67 +491,15 @@ export function OffboardingManagement() {
   };
 
   return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        <div className="hidden sm:block">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <UserX className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Offboarding &amp; NOC Clearance
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {isHr || isTlPortal
-              ? '30-day notice period, direct HR termination, Assets clearance, and Experience Letter release.'
-              : 'Use this page only if you decide to resign. Your last working day is 30 days after the resignation date.'}
-          </p>
-        </div>
+    <div className={PAGE_FILL}>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Offboarding &amp; NOC</h1>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-            title="Refresh Offboarding Records"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          {isHr && (
-            <button
-              type="button"
-              onClick={() => openModal('TERMINATION')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm cursor-pointer"
-            >
-              <AlertTriangle className="w-4 h-4" />
-              Terminate Employee
-            </button>
-          )}
-          {!isHr && !isTlPortal && (
-            <button
-              type="button"
-              onClick={() => openModal('RESIGNATION')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-amber-400" />
-              Submit Resignation
-            </button>
-          )}
-        </div>
-      </div>
-
-      <StatStrip
-        loading={loading}
-        items={[
-          { label: 'Pending HR Approval', short: 'Pending', value: stats.pending, icon: Clock, color: 'text-amber-600', valueClass: 'text-amber-600' },
-          { label: 'In 30-Day Notice', short: 'In notice', value: stats.inNotice, icon: Calendar, color: 'text-[#072b53] dark:text-sky-400', valueClass: 'text-[#072b53] dark:text-sky-400' },
-          { label: 'Completed / Terminated', short: 'Completed', value: stats.completed, icon: CheckCircle2, color: 'text-emerald-600', valueClass: 'text-emerald-600' },
-        ]}
-      />
+      {!isHr && !isTlPortal && (
+        <p className="px-1 text-xs text-slate-500 dark:text-slate-400">
+          Use this page only if you decide to resign. Your last working day is 30 days after the resignation date.
+        </p>
+      )}
 
       {error && (
         <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
@@ -562,13 +510,14 @@ export function OffboardingManagement() {
 
       {/* Filters + records: the card fills the screen, only the records scroll */}
       <div className={FILL_CARD}>
-      <div className="shrink-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="shrink-0 flex items-center gap-2 sm:gap-3 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto">
         {(
           [
             { key: 'ALL', label: 'All Requests' },
-            { key: 'PENDING_APPROVAL', label: 'Pending Approval' },
-            { key: 'IN_NOTICE', label: 'In Notice (30 Days)' },
-            { key: 'COMPLETED', label: 'Completed / Terminated' },
+            { key: 'PENDING_APPROVAL', label: `Pending Approval (${stats.pending})` },
+            { key: 'IN_NOTICE', label: `In Notice (${stats.inNotice})` },
+            { key: 'COMPLETED', label: `Completed / Terminated (${stats.completed})` },
             { key: 'WITHDRAWN', label: 'Withdrawn' },
           ] as const
         ).map((tab) => (
@@ -585,6 +534,29 @@ export function OffboardingManagement() {
             {tab.label}
           </button>
         ))}
+      </div>
+      {isHr && (
+        <button
+          type="button"
+          onClick={() => openModal('TERMINATION')}
+          className="shrink-0 h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm whitespace-nowrap cursor-pointer"
+        >
+          <AlertTriangle className="w-4 h-4" />
+          <span>
+            Terminate<span className="hidden sm:inline"> Employee</span>
+          </span>
+        </button>
+      )}
+      {isHr || isTlPortal ? (
+        <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
+      ) : (
+        <ActionsMenu
+          primary={{ label: 'Submit Resignation', short: 'Resign', icon: Plus, onSelect: () => openModal('RESIGNATION') }}
+          items={[
+            { label: 'Refresh', hint: 'Load the latest records', icon: RefreshCw, iconOnly: true, onSelect: () => void refresh(), disabled: refreshing || loading },
+          ]}
+        />
+      )}
       </div>
 
       <div

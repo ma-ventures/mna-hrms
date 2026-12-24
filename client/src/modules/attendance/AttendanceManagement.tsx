@@ -7,11 +7,12 @@ import { EditAttendanceModal } from './components/EditAttendanceModal';
 import { TabStrip, type StripTab } from './components/attendanceUi';
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Pencil, RefreshCw, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Pencil, X, XCircle } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { useAuth } from '../auth';
 import { attendanceApi, type LateRule } from './attendance.api';
@@ -108,7 +109,7 @@ export function AttendanceManagement() {
   } | null>(null);
   const [masterTotal, setMasterTotal] = useState(0);
   const [masterPage, setMasterPage] = useState(1);
-  const MASTER_PAGE_SIZE = 10;
+  const MASTER_PAGE_SIZE = 25;
   const [rawLogs, setRawLogs] = useState<AttendanceRawLog[]>([]);
   const [siteVisits, setSiteVisits] = useState<SiteVisitRecord[]>([]);
   const [regularizations, setRegularizations] = useState<AttendanceRegularization[]>([]);
@@ -404,19 +405,46 @@ export function AttendanceManagement() {
 
   return (
     <div className={listTab ? PAGE_FILL : 'space-y-3'}>
-      {/* Header: title, one plain line, the actions */}
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
-        <div className="min-w-0">
-          <h1 className="hidden sm:block text-2xl font-black text-slate-900 dark:text-white">Attendance</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            <span className="hidden sm:inline">
-              {reviewerView ? 'Daily records, corrections and the monthly calendar.' : 'Your days, hours and correction requests.'}{' '}
-            </span>
-            {policyLine}
-          </p>
-        </div>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Attendance</h1>
+      {policyLine && <p className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
 
-        <div className="flex flex-wrap items-center gap-2">
+      {canBiometricSync && (
+        <UnmappedBiometricPanel
+          canMap={canMapBiometric}
+          refreshKey={biometricRefresh}
+          focus={searchParams.get('biometric') === 'unmapped'}
+          onMapped={() => {
+            void loadData();
+            void loadDay();
+          }}
+        />
+      )}
+
+      {error && (
+        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-200">
+          {error}
+        </div>
+      )}
+
+      <section
+        className={
+          listTab
+            ? FILL_CARD
+            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+        }
+      >
+        {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
+        <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="min-w-0 max-w-full">
+            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} />
+          </div>
+          {lastCptamsSync && (
+            <span className="hidden min-[1800px]:inline text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              Machine data till {lastCptamsSync}
+            </span>
+          )}
+        <div className="flex flex-wrap items-center gap-2 py-1 ml-auto">
           {canBiometricSync && (
             <BiometricSyncPanel
               onSynced={() => {
@@ -461,53 +489,8 @@ export function AttendanceManagement() {
               Request a correction
             </button>
           )}
+          <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
         </div>
-      </div>
-
-      {canBiometricSync && (
-        <UnmappedBiometricPanel
-          canMap={canMapBiometric}
-          refreshKey={biometricRefresh}
-          focus={searchParams.get('biometric') === 'unmapped'}
-          onMapped={() => {
-            void loadData();
-            void loadDay();
-          }}
-        />
-      )}
-
-      {error && (
-        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium dark:bg-rose-950/30 dark:border-rose-900 dark:text-rose-200">
-          {error}
-        </div>
-      )}
-
-      <section
-        className={
-          listTab
-            ? FILL_CARD
-            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }
-      >
-        <div className="shrink-0 flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
-          <div className="flex-1 min-w-0">
-            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} />
-          </div>
-          {lastCptamsSync && (
-            <span className="hidden md:inline text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              Machine data till {lastCptamsSync}
-            </span>
-          )}
-          <button
-            type="button"
-            title="Refresh"
-            aria-label="Refresh"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-          </button>
         </div>
 
         {activeTab === 'day' && reviewerView && (

@@ -153,7 +153,7 @@ export class EmployeesService {
 
     if (query.page !== undefined || query.limit !== undefined) {
       const page = Math.max(1, query.page ?? 1);
-      const limit = Math.min(100, Math.max(1, query.limit ?? 10));
+      const limit = Math.min(100, Math.max(1, query.limit ?? 25));
       const [rows, total, everyone] = await Promise.all([
         this.findDirectoryPage(where, query.sortBy ?? 'default', (page - 1) * limit, limit),
         this.prisma.employee.count({ where }),

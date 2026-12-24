@@ -1,24 +1,22 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
-import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu } from '../../components/ui/ActionsMenu';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
 import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Building2,
   Eye,
+  FileUp,
   Plus,
   RefreshCw,
   Search,
-  Shield,
   Trash2,
-  UserCheck,
-  Users,
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
@@ -71,10 +69,8 @@ export function EmployeeDirectory() {
   const { user, hasPermission } = useAuth();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [totalEmployees, setTotalEmployees] = useState(0);
-  // Number cards: counted over everyone matching the filters, not just the page on screen.
-  const [summary, setSummary] = useState<{ departments: number; teams: number; kycPending: number; kycAwaitingReview: number } | null>(null);
   const [page, setPage] = useState(1);
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 25;
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [teams, setTeams] = useState<TeamOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -177,7 +173,6 @@ export function EmployeeDirectory() {
       setTeams(metaRes.teams);
       setEmployees(listRes.data);
       setTotalEmployees(listRes.total);
-      setSummary(listRes.summary ?? null);
     } catch (err: any) {
       setError(err?.message || 'Failed to load employee directory');
     } finally {
@@ -270,14 +265,7 @@ export function EmployeeDirectory() {
     }
   }, [location.state, departments]);
 
-  const pendingKycCount = useMemo(
-    () =>
-      employees.reduce(
-        (acc, emp) => acc + emp.documents.filter((d) => !d.isVerified).length,
-        0,
-      ),
-    [employees],
-  );
+
 
   const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -471,74 +459,19 @@ export function EmployeeDirectory() {
     </div>
   );
 
-  return (
-    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
-      {/* Header */}
-      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        {/* Phones: the top bar already names the page, so the list gets this space */}
-        <div className="hidden sm:block">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <Users className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Employee Directory &amp; KYC Vault
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Centralized personnel dossiers, KYC verification vault, and digital QR ID badges.
-          </p>
-        </div>
+  const openCreate = () => {
+    setCreateError(null);
+    setCreateOpen(true);
+    employeesApi
+      .getNextId()
+      .then((res) => setForm((prev) => ({ ...prev, employeeId: prev.employeeId || res.employeeId })))
+      .catch(() => {});
+  };
 
-        <div className="flex items-center gap-2 sm:gap-2.5 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:whitespace-nowrap">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          {isHrAdminOrSuper && (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setImportRows([]);
-                  setImportOpen(true);
-                }}
-                className="justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] hover:bg-slate-50 text-slate-700 dark:text-slate-200 shadow-xs text-xs font-bold cursor-pointer whitespace-nowrap"
-              >
-                <span className="sm:hidden">Import</span>
-                <span className="hidden sm:inline">Import Excel / CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCreateError(null);
-                  setCreateOpen(true);
-                  employeesApi
-                    .getNextId()
-                    .then((res) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        employeeId: prev.employeeId || res.employeeId,
-                      })),
-                    )
-                    .catch(() => {});
-                }}
-                className="justify-center inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold cursor-pointer"
-              >
-                <Plus className="w-4 h-4 text-amber-400" />
-                <span>
-                  Add<span className="max-[359px]:hidden"> Employee</span>
-                </span>
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+  return (
+    <div className={PAGE_FILL}>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Employees</h1>
 
       {error && (
         <div className="shrink-0 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
@@ -546,29 +479,13 @@ export function EmployeeDirectory() {
         </div>
       )}
 
-      <StatStrip
-        items={[
-          { label: 'Visible Headcount', short: 'Headcount', value: totalEmployees, icon: Users, color: 'text-indigo-600' },
-          { label: 'Departments', short: 'Depts', value: summary?.departments ?? departments.length, icon: Building2, color: 'text-emerald-600' },
-          { label: 'Teams', value: summary?.teams ?? teams.length, icon: UserCheck, color: 'text-amber-600' },
-          {
-            label: 'KYC Pending',
-            short: 'KYC due',
-            value: summary?.kycPending ?? pendingKycCount,
-            icon: Shield,
-            color: 'text-rose-600',
-            note: summary ? `${summary.kycAwaitingReview} to review` : undefined,
-          },
-        ]}
-      />
-
       {/* Filters + Table: always fills the height that is left, so the card and the pager
           stay put while a page loads or has few rows; only the rows scroll */}
       <div className={FILL_CARD}>
         <div className="shrink-0 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center gap-2 sm:gap-3">
           {/* Search and filters share one line on wide screens and stack below that */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 xl:flex-1 min-w-0">
-            <div className="relative flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 xl:contents">
+            <div className="relative flex-1 min-w-[8rem] xl:max-w-xs">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -592,16 +509,44 @@ export function EmployeeDirectory() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#072b53] dark:text-sky-300 bg-[#072b53]/5 hover:bg-[#072b53]/10 dark:bg-sky-400/10 cursor-pointer shrink-0"
+                className="max-sm:order-last max-sm:w-full inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#072b53] dark:text-sky-300 bg-[#072b53]/5 hover:bg-[#072b53]/10 dark:bg-sky-400/10 cursor-pointer shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
-                Clear filters ({activeFilterCount})
+                Clear<span className="xl:sr-only"> filters</span> ({activeFilterCount})
               </button>
             )}
+            {/* Set apart from the filters by a line on wide screens */}
+            <div className="shrink-0 xl:order-last xl:ml-auto xl:pl-3 xl:border-l border-slate-200 dark:border-slate-700">
+              {isHrAdminOrSuper ? (
+                <ActionsMenu
+                  primary={{ label: 'Add Employee', short: 'Add', icon: Plus, onSelect: openCreate }}
+                  items={[
+                    {
+                      label: 'Import Excel / CSV',
+                      hint: 'Add many employees from a file',
+                      icon: FileUp,
+                      onSelect: () => {
+                        setImportRows([]);
+                        setImportOpen(true);
+                      },
+                    },
+                    {
+                      label: 'Refresh',
+                      hint: 'Load the latest list',
+                      icon: RefreshCw,
+                      onSelect: () => void refresh(),
+                      disabled: refreshing || loading,
+                    },
+                  ]}
+                />
+              ) : (
+                <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
+              )}
+            </div>
           </div>
 
           {/* Four equal filters; their labels are visually hidden on the single-line layout */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 xl:gap-2 xl:w-[620px] xl:shrink-0">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 xl:gap-2 xl:w-[540px] 2xl:w-[640px] xl:shrink-0">
             <div>
               <label className={FILTER_LABEL}>Department</label>
               <SelectDropdown

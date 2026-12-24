@@ -147,10 +147,13 @@ const PILL: Partial<Record<StatusTab, string>> = {
  * Today refreshes itself every minute; any earlier date can be opened.
  */
 export function LiveAttendanceBoard({
+  viewSwitch,
   teamOnly,
   canEditSettings,
   canSeeUnmapped,
 }: {
+  /** The page's People / Map switch, shown at the end of the status tabs. */
+  viewSwitch?: ReactNode;
   /** A Team Lead's view: their team, not themselves. */
   teamOnly?: boolean;
   /** HR Admin / Super Admin can change someone's office and attendance source. */
@@ -325,10 +328,11 @@ export function LiveAttendanceBoard({
   return (
     <div className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0">
       {/* Status tabs */}
-      <div className="flex items-end gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex-1 min-w-0">
           <TabStrip tabs={tabs} active={tab} onSelect={setTab} size="sm" />
         </div>
+        {viewSwitch}
       </div>
 
       {/* Toolbar */}

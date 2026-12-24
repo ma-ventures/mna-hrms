@@ -42,7 +42,7 @@ export class AssetsService {
 
     if (page !== undefined || limit !== undefined) {
       const safePage = Math.max(1, page ?? 1);
-      const safeLimit = Math.min(100, Math.max(1, limit ?? 10));
+      const safeLimit = Math.min(100, Math.max(1, limit ?? 25));
       const [data, total, byStatus] = await Promise.all([
         this.prisma.assetAssignment.findMany({
           where,

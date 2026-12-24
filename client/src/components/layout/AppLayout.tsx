@@ -504,16 +504,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       title={collapsed ? item.name : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={`sidebar-item relative w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${active
-                          ? 'bg-[#072b53]/[0.08] text-[#072b53] font-semibold dark:bg-slate-800 dark:text-white'
+                          ? `bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400 font-bold ${collapsed ? '' : 'pl-2!'}`
                           : 'font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                         }`}
                     >
-                      {active && (
-                        <span aria-hidden className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[3px] rounded-r-full bg-[#072b53] dark:bg-amber-400" />
-                      )}
                       <div className="flex items-center gap-2.5 truncate">
                         <Icon
-                          className={`w-4 h-4 shrink-0 ${active ? 'text-[#072b53] dark:text-amber-400' : 'text-slate-400 dark:text-slate-500'
+                          className={`w-4 h-4 shrink-0 ${active ? 'text-amber-300' : 'text-slate-400 dark:text-slate-500'
                             }`}
                         />
                         {!collapsed && <span className="truncate">{item.name}</span>}
@@ -522,7 +519,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       {!collapsed && badge && (
                         <span
                           className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md ${active
-                              ? 'bg-white text-[#072b53] dark:bg-slate-700 dark:text-slate-200'
+                              ? 'bg-white/20 text-white'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                             }`}
                         >
@@ -635,12 +632,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <div className="flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
 
         {/* While the notification panel is open: dim and slightly blur the page
-            behind it (the header, z-10, stays sharp above). A tap here closes the
+            behind it. Both sit above anything a page layers itself (table headings, calendar
+            cells: up to z-30) and below the sidebar (z-40); the header stays sharp on top. A tap here closes the
             panel through the outside-click handler. */}
         {notifMounted && (
           <div
             aria-hidden
-            className={`notif-backdrop ${notifOpen ? 'notif-backdrop--in' : 'notif-backdrop--out'} fixed inset-0 z-[9]`}
+            className={`notif-backdrop ${notifOpen ? 'notif-backdrop--in' : 'notif-backdrop--out'} fixed inset-0 z-[35]`}
           />
         )}
 
@@ -653,7 +651,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             if ((e.target as HTMLElement).closest('button, a, input, [data-notif-root]')) return;
             setMobileOpen(true);
           }}
-          className={`app-topbar-h ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200`}>
+          className={`app-topbar-h ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 ${notifMounted ? 'z-[36]' : 'z-10'} shadow-2xs transition-colors duration-200`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
