@@ -469,7 +469,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/assets',
     optional: true,
-    find: parent(btn('UNASSIGNED')),
+    find: parent(btn('UNASSIGNED', 'All assets')),
     title: 'Filter by status',
     text: { HR: 'Filter the list by status; the numbers show how many items are free and how many are with employees. From an item\'s row you assign it to an employee or mark it returned.' },
   },

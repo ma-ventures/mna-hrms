@@ -5,6 +5,7 @@ import { Eye, ScrollText, Search } from 'lucide-react';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown, type SelectOption } from '../../components/ui/SelectDropdown';
 import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
+import { ListCard } from '../../components/ui/ListCard';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { auditApi } from './audit.api';
 import {
@@ -311,6 +312,18 @@ export function AuditLogs() {
           skeletonRows={12}
           resetKey={data?.page}
           onRowClick={setSelected}
+          renderCard={(log) => (
+            <ListCard
+              title={actionLabel(log.actionType)}
+              onOpen={() => setSelected(log)}
+              tags={formatDateTime(log.createdAt)}
+              aside={<ModuleBadge log={log} />}
+              fields={[
+                { label: 'Done by', value: actorLabel(log).name },
+                { label: 'Affected person', value: log.target ? `${log.target.name} (${log.target.employeeId})` : '—' },
+              ]}
+            />
+          )}
           empty={
             error ? (
               <>
@@ -353,43 +366,18 @@ export function AuditLogs() {
             {
               key: 'action',
               header: 'Action',
-              className: 'pl-3 pr-2 @min-[44rem]:px-3',
+              className: 'px-3',
               cell: (log) => (
                 <div className="min-w-0 break-words">
                   <span className="font-semibold text-slate-900 dark:text-white">{actionLabel(log.actionType)}</span>
-                  {/* Narrow table: who, for whom and when, under the action */}
-                  <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <div className="truncate">
-                      By <span className="font-semibold text-slate-700 dark:text-slate-200">{actorLabel(log).name}</span>
-                    </div>
-                    {log.target && (
-                      <div className="truncate">
-                        For <span className="font-medium text-slate-700 dark:text-slate-200">{log.target.name}</span>{' '}
-                        <span className="font-mono">{log.target.employeeId}</span>
-                      </div>
-                    )}
-                    <div className="truncate">{formatDateTime(log.createdAt)}</div>
-                  </div>
                 </div>
               ),
             },
             {
-              // Holds the View button too while the table is narrow.
               key: 'module',
               header: 'Module',
-              className: 'pl-1 pr-3 w-28 @min-[44rem]:px-2 @5xl:w-36',
-              cell: (log) => (
-                <div className="flex flex-col items-start gap-1.5">
-                  <span
-                    className={`inline-block max-w-full truncate rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${MODULE_BADGE_CLASSES[log.module]}`}
-                  >
-                    {MODULE_LABELS[log.module]}
-                  </span>
-                  <div className="@min-[44rem]:hidden">
-                    <ViewButton log={log} onOpen={setSelected} />
-                  </div>
-                </div>
-              ),
+              className: 'px-2 w-28 @5xl:w-36',
+              cell: (log) => <ModuleBadge log={log} />,
             },
             {
               key: 'target',
@@ -445,6 +433,16 @@ function ActorName({ log }: { log: AuditLogItem }) {
       </div>
       {actor.detail && <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{actor.detail}</div>}
     </>
+  );
+}
+
+function ModuleBadge({ log }: { log: AuditLogItem }) {
+  return (
+    <span
+      className={`inline-block max-w-full truncate rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${MODULE_BADGE_CLASSES[log.module]}`}
+    >
+      {MODULE_LABELS[log.module]}
+    </span>
   );
 }
 

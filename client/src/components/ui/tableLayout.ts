@@ -14,3 +14,8 @@ export const FILL_CARD =
 
 /** The scrolling part of a FILL_CARD that is not a DataTable. */
 export const FILL_SCROLL = 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden';
+
+/** A list that is not a DataTable: on phones its rows are cards like ListCard's, on a grey ground. */
+export const PHONE_CARDS = 'max-sm:bg-slate-100/70 dark:max-sm:bg-slate-950/40 max-sm:p-2 max-sm:space-y-2';
+export const PHONE_CARD =
+  'max-sm:rounded-lg max-sm:border max-sm:border-slate-200 dark:max-sm:border-slate-700 max-sm:bg-white dark:max-sm:bg-[#0f172a] max-sm:shadow-xs';

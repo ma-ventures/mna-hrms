@@ -38,7 +38,12 @@ interface DataTableProps<T> {
   /** The mouse came to rest on a row, or left it (e.g. for a preview card). */
   onRowEnter?: (el: HTMLTableRowElement, row: T) => void;
   onRowLeave?: () => void;
+  /** Phones: draws each row as a card (see ListCard) in place of the headings and columns. */
+  renderCard?: (row: T) => ReactNode;
 }
+
+/** Holds the phone card; gone once the columns fit. */
+const CARD_CELL = 'px-2 py-1 @min-[44rem]:hidden';
 
 /** Headings stay put while the rows scroll; the line is a shadow because borders scroll away. */
 const TH =
@@ -61,6 +66,7 @@ export function DataTable<T>({
   onRowClick,
   onRowEnter,
   onRowLeave,
+  renderCard,
 }: DataTableProps<T>) {
   const openRow = (e: MouseEvent<HTMLElement>, row: T) => {
     if ((e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
@@ -76,7 +82,7 @@ export function DataTable<T>({
       className="@container flex-1 min-h-0 overflow-y-auto overflow-x-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#072b53]/40"
     >
       <table className="w-full table-fixed text-left border-separate border-spacing-0">
-        <thead>
+        <thead className={renderCard ? 'hidden @min-[44rem]:table-header-group' : undefined}>
           <tr className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {columns.map((c) => (
               <th key={c.key} scope="col" className={`${TH} ${c.className ?? ''}`}>
@@ -85,10 +91,25 @@ export function DataTable<T>({
             ))}
           </tr>
         </thead>
-        <tbody className="text-xs [&>tr:not(:last-child)>td]:border-b [&>tr>td]:border-slate-100 dark:[&>tr>td]:border-slate-800/70">
+        <tbody
+          className={`text-xs [&>tr>td]:border-slate-100 dark:[&>tr>td]:border-slate-800/70 ${
+            renderCard
+              ? '@max-[44rem]:[&>tr>td:not(:first-child)]:hidden @max-[44rem]:bg-slate-100/70 dark:@max-[44rem]:bg-slate-950/40 @min-[44rem]:[&>tr:not(:last-child)>td]:border-b'
+              : '[&>tr:not(:last-child)>td]:border-b'
+          }`}
+        >
           {loading
             ? Array.from({ length: skeletonRows }, (_, i) => (
                 <tr key={i}>
+                  {renderCard && (
+                    <td className={CARD_CELL}>
+                      <div className="h-28 space-y-3 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-[#0f172a]">
+                        <div className="h-4 w-1/2 rounded skeleton-shimmer" />
+                        <div className="h-3 w-1/3 rounded skeleton-shimmer" />
+                        <div className="h-3 w-4/5 rounded skeleton-shimmer" />
+                      </div>
+                    </td>
+                  )}
                   {columns.map((c) => (
                     <td key={c.key} className={`py-2 ${c.className ?? ''}`}>
                       <div className={`flex items-center ${skeletonClass}`}>
@@ -106,6 +127,7 @@ export function DataTable<T>({
                   onMouseLeave={onRowLeave}
                   className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
                 >
+                  {renderCard && <td className={CARD_CELL}>{renderCard(row)}</td>}
                   {columns.map((c) => (
                     <td key={c.key} className={`py-2 align-middle ${c.className ?? ''}`}>
                       {c.cell(row)}

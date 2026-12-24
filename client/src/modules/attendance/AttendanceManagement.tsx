@@ -6,9 +6,10 @@ import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
 import { TabStrip, type StripTab } from './components/attendanceUi';
 import { DataTable, FROM_MEDIUM, FROM_WIDE, type DataColumn } from '../../components/ui/DataTable';
+import { CardId, ListCard } from '../../components/ui/ListCard';
 import { CalendarDayCard } from './components/CalendarDayCard';
 import { isListedStaff } from './staffFilter';
-import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
+import { FILL_CARD, FILL_SCROLL, PAGE_FILL, PHONE_CARD, PHONE_CARDS } from '../../components/ui/tableLayout';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -415,6 +416,61 @@ export function AttendanceManagement() {
     }
   };
 
+  const renderRecordStatus = (row: AttendanceMasterRecord) => (
+    <div className="flex flex-wrap items-center gap-1">
+      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
+        {STATUS_LABEL[row.status] ?? row.status}
+      </span>
+      {row.isLate && (
+        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+          Late
+        </span>
+      )}
+    </div>
+  );
+
+  const renderRecordEdit = (row: AttendanceMasterRecord) =>
+    canEditRow(row) && (
+      <button
+        type="button"
+        onClick={() => setEditing(row)}
+        title="Edit in/out time"
+        aria-label={`Edit attendance for ${row.user.name}`}
+        className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
+      >
+        <Pencil className="w-3.5 h-3.5" />
+      </button>
+    );
+
+  /** Phones: one day of one person. */
+  const renderRecordCard = (row: AttendanceMasterRecord) => (
+    <ListCard
+      title={row.user.name}
+      tags={
+        <>
+          <CardId>{row.user.employeeId}</CardId>
+          <span>{formatDate(row.attendanceDate)}</span>
+        </>
+      }
+      aside={
+        <div className="flex items-start justify-end gap-1">
+          <div className="[&>div]:justify-end">{renderRecordStatus(row)}</div>
+          {canHrEdit && renderRecordEdit(row)}
+        </div>
+      }
+      fields={[
+        { label: 'First in', value: formatTime(row.firstPunchIn) },
+        { label: 'Last out', value: formatTime(row.lastPunchOut) },
+        { label: 'Hours', value: `${row.totalWorkHours}h` },
+      ]}
+    >
+      <div className="space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400 [&_span]:shrink [&_span]:whitespace-normal">
+        <p className="break-words empty:hidden">{rowNote(row.remarks)}</p>
+        {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && <ExitAlert exit={row.afterExit} compact />}
+      </div>
+    </ListCard>
+  );
+
   // Records table columns (shown under the calendar for the person picked there).
   const recordColumns: DataColumn<AttendanceMasterRecord>[] = [
     {
@@ -426,17 +482,12 @@ export function AttendanceManagement() {
           <p className="font-semibold text-slate-900 dark:text-white truncate" title={row.user.name}>{row.user.name}</p>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
             {row.user.employeeId}
-            <span className="@min-[44rem]:hidden"> · {formatDate(row.attendanceDate)}</span>
-          </p>
-          <p className="@min-[44rem]:hidden text-[11px] text-slate-700 dark:text-slate-200">
-            {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)} ·{' '}
-            <span className="font-semibold">{row.totalWorkHours}h</span>
           </p>
           <p className="@5xl:hidden text-[11px] text-slate-500 dark:text-slate-400 truncate" title={row.remarks ?? undefined}>
             {rowNote(row.remarks)}
           </p>
           {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && (
-            <div className="mt-0.5 [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">
+            <div className="mt-0.5">
               <ExitAlert exit={row.afterExit} compact />
             </div>
           )}
@@ -477,19 +528,8 @@ export function AttendanceManagement() {
     {
       key: 'status',
       header: 'Status',
-      className: 'px-1.5 w-28 @min-[44rem]:px-2 @min-[44rem]:w-36',
-      cell: (row) => (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
-            {STATUS_LABEL[row.status] ?? row.status}
-          </span>
-          {row.isLate && (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-              Late
-            </span>
-          )}
-        </div>
-      ),
+      className: 'px-2 w-36',
+      cell: renderRecordStatus,
     },
     {
       key: 'note',
@@ -507,18 +547,7 @@ export function AttendanceManagement() {
             key: 'actions',
             header: <span className="sr-only">Actions</span>,
             className: 'pl-0 pr-2 w-10 text-right',
-            cell: (row: AttendanceMasterRecord) =>
-              canEditRow(row) && (
-                <button
-                  type="button"
-                  onClick={() => setEditing(row)}
-                  title="Edit in/out time"
-                  aria-label={`Edit attendance for ${row.user.name}`}
-                  className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-              ),
+            cell: renderRecordEdit,
           },
         ]
       : []),
@@ -576,8 +605,8 @@ export function AttendanceManagement() {
       >
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
         <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
-          <div className="min-w-0 max-w-full">
-            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} />
+          <div className="min-w-0 max-w-full max-sm:w-full">
+            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} phoneMenu />
           </div>
           {lastCptamsSync && (
             <span className="hidden min-[1800px]:inline text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -692,6 +721,7 @@ export function AttendanceManagement() {
                 loading={loading && heatmapRecords.length === 0}
                 skeletonRows={6}
                 empty={calendarDate ? 'No record for this day.' : 'Pick a day on the calendar.'}
+                renderCard={renderRecordCard}
                 columns={recordColumns}
               />
             </div>
@@ -705,6 +735,33 @@ export function AttendanceManagement() {
             rowKey={(log) => log.id}
             loading={loading && rawLogs.length === 0}
             empty="No punches yet."
+            renderCard={(log) => (
+              <ListCard
+                title={log.user.name}
+                tags={<CardId>{log.user.employeeId}</CardId>}
+                aside={
+                  <span
+                    className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                      log.direction === 'IN'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300'
+                    }`}
+                  >
+                    {log.direction === 'IN' ? 'In' : 'Out'}
+                  </span>
+                }
+                fields={[
+                  { label: 'When', value: `${formatDate(log.rawTimestamp)}, ${formatTime(log.rawTimestamp)}` },
+                  { label: 'From', value: PUNCH_SOURCE_LABEL[log.source] ?? log.source },
+                ]}
+              >
+                {log.afterExit && (
+                  <div className="[&_span]:shrink [&_span]:whitespace-normal">
+                    <ExitAlert exit={log.afterExit} compact />
+                  </div>
+                )}
+              </ListCard>
+            )}
             columns={[
               {
                 key: 'employee',
@@ -715,10 +772,9 @@ export function AttendanceManagement() {
                     <div className="font-semibold text-slate-900 dark:text-white truncate" title={log.user.name}>{log.user.name}</div>
                     <div className="text-[11px] text-slate-500 truncate">
                       {log.user.employeeId}
-                      <span className="@min-[44rem]:hidden"> · {PUNCH_SOURCE_LABEL[log.source] ?? log.source}</span>
                     </div>
                     {log.afterExit && (
-                      <div className="mt-0.5 [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">
+                      <div className="mt-0.5">
                         <ExitAlert exit={log.afterExit} compact />
                       </div>
                     )}
@@ -728,7 +784,7 @@ export function AttendanceManagement() {
               {
                 key: 'punch',
                 header: 'Punch',
-                className: 'px-2 w-16 @min-[44rem]:w-[15%] font-semibold text-slate-700 dark:text-slate-200',
+                className: 'px-2 w-[15%] font-semibold text-slate-700 dark:text-slate-200',
                 cell: (log) => (log.direction === 'IN' ? 'In' : 'Out'),
               },
               {
@@ -740,7 +796,7 @@ export function AttendanceManagement() {
               {
                 key: 'when',
                 header: 'When',
-                className: 'pl-2 pr-3 w-28 @min-[44rem]:w-[28%] text-slate-500 dark:text-slate-400',
+                className: 'pl-2 pr-3 w-[28%] text-slate-500 dark:text-slate-400',
                 cell: (log) => (
                   <>
                     <span className="whitespace-nowrap">{formatDate(log.rawTimestamp)}</span>{' '}
@@ -759,21 +815,29 @@ export function AttendanceManagement() {
             rowKey={(sv) => sv.id}
             loading={loading && siteVisits.length === 0}
             empty="No site visits yet."
+            renderCard={(sv) => (
+              <ListCard
+                title={sv.user.name}
+                tags={sv.projectName}
+                aside={
+                  <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 first-letter:uppercase">
+                    {String(sv.status).toLowerCase().replace(/_/g, ' ')}
+                  </span>
+                }
+                fields={[
+                  { label: 'In', value: formatTime(sv.checkInTime) },
+                  { label: 'Out', value: formatTime(sv.checkOutTime) },
+                  { label: 'From site', value: `${sv.distanceMeters ?? 0} m` },
+                ]}
+              />
+            )}
             columns={[
               {
                 key: 'employee',
                 header: 'Employee',
                 className: 'pl-3 pr-2',
                 cell: (sv) => (
-                  <>
-                    <div className="font-semibold text-slate-900 dark:text-white truncate" title={sv.user.name}>{sv.user.name}</div>
-                    <div className="@min-[44rem]:hidden text-[11px] text-slate-500 dark:text-slate-400">
-                      <div className="truncate">{sv.projectName}</div>
-                      <div>
-                        {formatTime(sv.checkInTime)} &rarr; {formatTime(sv.checkOutTime)} · {sv.distanceMeters ?? 0} m
-                      </div>
-                    </div>
-                  </>
+                  <div className="font-semibold text-slate-900 dark:text-white truncate" title={sv.user.name}>{sv.user.name}</div>
                 ),
               },
               {
@@ -813,7 +877,7 @@ export function AttendanceManagement() {
         )}
 
         {activeTab === 'regularizations' && (
-          <div className={`${FILL_SCROLL} divide-y divide-slate-100 dark:divide-slate-800/70`}>
+          <div className={`${FILL_SCROLL} ${PHONE_CARDS} sm:divide-y divide-slate-100 dark:divide-slate-800/70`}>
             {regularizations.length === 0 ? (
               <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 No correction requests yet.
@@ -822,7 +886,7 @@ export function AttendanceManagement() {
               regularizations.map((reg) => (
                 <div
                   key={reg.id}
-                  className="px-3 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs"
+                  className={`${PHONE_CARD} max-sm:p-2.5 sm:px-3 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 max-sm:gap-2 text-xs`}
                 >
                   <div>
                     <div className="font-semibold text-slate-900 dark:text-white">

@@ -1,4 +1,5 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { CardId, ListCard } from '../../components/ui/ListCard';
 import { StatStrip } from '../../components/ui/StatStrip';
 import { ActionsMenu, type ActionItem } from '../../components/ui/ActionsMenu';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
@@ -391,7 +392,38 @@ export function PayrollManagement() {
       rowKey={(slip) => slip.id}
       loading={isLoading}
       skeletonRows={PAYSLIP_PAGE_SIZE}
-      skeletonClass="h-24 @min-[44rem]:h-14 @5xl:h-10"
+      skeletonClass="h-14 @5xl:h-10"
+      renderCard={(slip) => (
+        <ListCard
+          title={slip.user.name}
+          tags={
+            <>
+              <CardId>{slip.user.employeeId}</CardId>
+              <span className="min-w-0 truncate">{slip.user.employee?.jobTitle ?? slip.user.role}</span>
+            </>
+          }
+          aside={
+            <>
+              <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">Net pay</div>
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white whitespace-nowrap">{formatINR(slip.netPay)}</div>
+            </>
+          }
+          fields={[
+            { label: 'Gross', value: formatINR(slip.monthlyGross) },
+            { label: `LOP (${slip.lopDays}d)`, value: <span className="text-rose-600">-{formatINR(slip.lopDeduction)}</span> },
+            { label: 'Present / half', value: `${slip.presentDays} / ${slip.halfDays}` },
+            { label: 'Prof. tax', value: <span className="text-rose-600">-{formatINR(slip.professionalTax)}</span> },
+            { label: 'Bonus', value: <span className="text-emerald-700">+{formatINR(slip.bonus)}</span> },
+            { label: 'Other', value: <span className="text-rose-600">-{formatINR(slip.otherDeductions)}</span> },
+          ]}
+          footer={
+            <>
+              {renderPortalBadge()}
+              <div className="ml-auto flex items-center gap-1.5">{renderSlipActions(slip)}</div>
+            </>
+          }
+        />
+      )}
       resetKey={payslipPage}
       empty={
         payslipQuery.trim() ? (
@@ -404,28 +436,20 @@ export function PayrollManagement() {
         {
           key: 'employee',
           header: 'Employee',
-          className: 'pl-3 pr-2 @min-[44rem]:px-4',
+          className: 'px-4',
           cell: (slip) => (
-            <div className="@min-[44rem]:flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               {/* ID first, fixed width: the IDs and the names each line up in a column. */}
-              <span className="hidden @min-[44rem]:inline-block shrink-0 w-[68px] text-center font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded truncate">
+              <span className="inline-block shrink-0 w-[68px] text-center font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded truncate">
                 {slip.user.employeeId}
               </span>
               <div className="min-w-0">
                 <div className="font-bold text-slate-900 dark:text-white truncate" title={slip.user.name}>{slip.user.name}</div>
                 <div className="text-[11px] text-slate-500 truncate">
-                  <span className="@min-[44rem]:hidden font-mono">{slip.user.employeeId} · </span>
                   {slip.user.employee?.jobTitle ?? slip.user.role}
                 </div>
                 {/* Until there is room for a column each */}
                 <div className="@5xl:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                  <div className="@min-[44rem]:hidden">
-                    Gross <span className="font-semibold">{formatINR(slip.monthlyGross)}</span>
-                  </div>
-                  <div className="@min-[44rem]:hidden">
-                    LOP {slip.lopDays}d <span className="text-rose-600">-{formatINR(slip.lopDeduction)}</span>{' '}
-                    <span className="text-slate-400 whitespace-nowrap">(P:{slip.presentDays} H:{slip.halfDays})</span>
-                  </div>
                   <div>
                     PT <span className="text-rose-600">-{formatINR(slip.professionalTax)}</span> · Bonus{' '}
                     <span className="text-emerald-700">+{formatINR(slip.bonus)}</span> · Other{' '}
@@ -481,18 +505,11 @@ export function PayrollManagement() {
           cell: (slip) => `-${formatINR(slip.otherDeductions)}`,
         },
         {
-          // Holds the portal state and the actions too while the table is narrow.
           key: 'net',
           header: 'Net Pay',
-          className: 'pl-1 pr-3 w-28 text-right @min-[44rem]:px-2 @min-[44rem]:w-24',
+          className: 'px-2 w-24 text-right',
           cell: (slip) => (
-            <>
-              <div className="font-extrabold text-slate-900 dark:text-white whitespace-nowrap">{formatINR(slip.netPay)}</div>
-              <div className="@min-[44rem]:hidden mt-1 flex flex-col items-end gap-1.5">
-                {renderPortalBadge()}
-                <div className="flex items-center gap-1.5">{renderSlipActions(slip)}</div>
-              </div>
-            </>
+            <div className="font-extrabold text-slate-900 dark:text-white whitespace-nowrap">{formatINR(slip.netPay)}</div>
           ),
         },
         {
@@ -589,7 +606,7 @@ export function PayrollManagement() {
   const payslipToolbar = (
     <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
       {(activeRun || loading) && (
-      <div className="relative flex-1 min-w-[8rem] sm:flex-none">
+      <div className="relative flex-1 min-w-[7rem] sm:flex-none">
         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
@@ -639,7 +656,7 @@ export function PayrollManagement() {
               title="Attendance changed since this draft was generated, so these payslips no longer match the present / half-day / LOP days. Recalculate before locking."
               className="max-sm:order-1 max-sm:flex-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
             >
-              <strong className="xl:hidden 2xl:inline">Attendance changed: </strong>
+              <strong className="hidden sm:inline xl:hidden 2xl:inline">Attendance changed: </strong>
               {outOfSync} payslip{outOfSync === 1 ? '' : 's'} out of date
             </p>
           )}

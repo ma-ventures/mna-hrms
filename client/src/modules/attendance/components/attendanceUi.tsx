@@ -116,14 +116,30 @@ export function TabStrip<K extends string>({
   active,
   onSelect,
   size = 'md',
+  phoneMenu = false,
 }: {
   tabs: Array<StripTab<K>>;
   active: K;
   onSelect: (k: K) => void;
   size?: 'md' | 'sm';
+  /** Phones show a dropdown instead: for strips with too many tabs to fit. */
+  phoneMenu?: boolean;
 }) {
   return (
-    <div role="tablist" className="flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <>
+    {phoneMenu && (
+      <SelectDropdown
+        ariaLabel="Show"
+        className="sm:hidden py-1.5"
+        buttonClassName="h-9 py-0 font-semibold"
+        menuMinWidth={230}
+        value={active}
+        onChange={(v) => onSelect(v as K)}
+        highlighted={active !== tabs[0]?.key}
+        options={tabs.map((t) => ({ value: t.key, label: t.label, badge: t.count == null ? undefined : t.count.toLocaleString('en-IN') }))}
+      />
+    )}
+    <div role="tablist" className={`${phoneMenu ? 'max-sm:hidden ' : ''}flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
       {tabs.map((t) => {
         const on = t.key === active;
         return (
@@ -157,6 +173,7 @@ export function TabStrip<K extends string>({
         );
       })}
     </div>
+    </>
   );
 }
 
