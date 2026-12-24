@@ -108,7 +108,7 @@ export function DayTimeline({
         {ticks.map((t) => (
           <span
             key={t}
-            className="absolute -translate-x-1/2"
+            className="absolute -translate-x-1/2 whitespace-nowrap"
             style={{ left: pct(t) }}
           >
             {clock(t)}
@@ -235,7 +235,7 @@ export function RecentDays({ userId, date }: { userId: string; date: string }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-5 gap-2 px-4 py-3">
+          <div className="flex flex-wrap gap-2 px-4 py-3">
             <Chip
               label="Present"
               value={summary.present}
@@ -275,7 +275,7 @@ export function RecentDays({ userId, date }: { userId: string; date: string }) {
               return (
                 <li
                   key={day}
-                  className={`grid grid-cols-[6rem_1fr_4.5rem_4.5rem_3.5rem] items-center gap-2 px-4 py-2 ${
+                  className={`grid grid-cols-[6rem_1fr_auto] sm:grid-cols-[6rem_1fr_4.5rem_4.5rem_3.5rem] items-center gap-x-2 gap-y-0.5 px-4 py-2 ${
                     weekend
                       ? "bg-[repeating-linear-gradient(135deg,rgba(148,163,184,0.12)_0_6px,transparent_6px_12px)] dark:bg-[repeating-linear-gradient(135deg,rgba(148,163,184,0.08)_0_6px,transparent_6px_12px)]"
                       : day === date
@@ -324,11 +324,15 @@ export function RecentDays({ userId, date }: { userId: string; date: string }) {
                       <span className="text-slate-400">No record</span>
                     )}
                   </span>
-                  <span className="tabular-nums text-slate-600 dark:text-slate-300">
-                    {shortTime(rec?.firstPunchIn)}
-                  </span>
-                  <span className="tabular-nums text-slate-600 dark:text-slate-300">
-                    {shortTime(rec?.lastPunchOut)}
+                  {/* Phones: in and out share a second line, left out when there were no punches. */}
+                  <span
+                    className={`tabular-nums text-slate-600 dark:text-slate-300 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2 sm:contents ${
+                      rec?.firstPunchIn || rec?.lastPunchOut ? "" : "max-sm:hidden"
+                    }`}
+                  >
+                    <span>{shortTime(rec?.firstPunchIn)}</span>
+                    <span className="sm:hidden"> – </span>
+                    <span>{shortTime(rec?.lastPunchOut)}</span>
                   </span>
                   <span className="tabular-nums text-right font-semibold text-slate-700 dark:text-slate-200">
                     {hrs(rec?.totalWorkHours ?? 0)}
@@ -353,7 +357,7 @@ function Chip({
   tone: string;
 }) {
   return (
-    <div className="rounded-lg bg-slate-50 dark:bg-slate-800/50 px-2 py-2 text-center">
+    <div className="flex-1 basis-[28%] sm:basis-0 rounded-lg bg-slate-50 dark:bg-slate-800/50 px-2 py-2 text-center">
       <p className={`text-sm font-bold tabular-nums ${tone}`}>{value}</p>
       <p className="text-[10px] text-slate-500 dark:text-slate-400">{label}</p>
     </div>

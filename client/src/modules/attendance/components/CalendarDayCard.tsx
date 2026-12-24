@@ -76,14 +76,15 @@ export function CalendarDayCard({
       aria-label={`${user.name}, ${dayLabel}`}
       className="animate-card-enter rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4"
     >
-      <div className="flex items-start gap-4">
+      {/* Phones: a small photo beside the name, and the times across the whole card below */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-rows-[auto_1fr] items-start gap-x-3 sm:gap-x-4">
         <PersonPhoto
           name={user.name}
           sources={[idPhotos.get(user.id), bioPhotos.get(user.id), user.biometricPhotoUrl]}
-          className="w-24 h-24 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-sm dark:ring-slate-700 text-2xl"
+          className="w-14 h-14 sm:w-24 sm:h-24 sm:row-span-2 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-sm dark:ring-slate-700 text-lg sm:text-2xl"
           initialsClassName="bg-[#072b53] text-white font-bold"
         />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">{user.name}</h3>
             {status}
@@ -99,22 +100,22 @@ export function CalendarDayCard({
             {department && <DepartmentTag name={department} />}
             <span>· {dayLabel}</span>
           </p>
-          <dl className="mt-3 grid grid-cols-3 gap-2 max-w-md">
-            <Stat label="First in">
-              {clock(record?.firstPunchIn)}
-              {record?.firstPunchIn && (
-                <PunchMethodBadge method={record.punchInMethod} source={appDay ? 'CRM' : record.source} className="ml-1 opacity-70" />
-              )}
-            </Stat>
-            <Stat label="Last out">
-              {clock(record?.lastPunchOut)}
-              {record?.lastPunchOut && (
-                <PunchMethodBadge method={record.punchOutMethod} source={appDay ? 'CRM' : record.source} className="ml-1 opacity-70" />
-              )}
-            </Stat>
-            <Stat label="Hours">{record?.totalWorkHours ? `${record.totalWorkHours}h` : '—'}</Stat>
-          </dl>
         </div>
+        <dl className="max-sm:col-span-2 mt-3 grid grid-cols-3 gap-2 sm:max-w-md">
+          <Stat label="First in">
+            {clock(record?.firstPunchIn)}
+            {record?.firstPunchIn && (
+              <PunchMethodBadge method={record.punchInMethod} source={appDay ? 'CRM' : record.source} className="ml-1 opacity-70" />
+            )}
+          </Stat>
+          <Stat label="Last out">
+            {clock(record?.lastPunchOut)}
+            {record?.lastPunchOut && (
+              <PunchMethodBadge method={record.punchOutMethod} source={appDay ? 'CRM' : record.source} className="ml-1 opacity-70" />
+            )}
+          </Stat>
+          <Stat label="Hours">{record?.totalWorkHours ? `${record.totalWorkHours}h` : '—'}</Stat>
+        </dl>
       </div>
       <div className="mt-4">
         {spans.length ? (
@@ -131,9 +132,9 @@ export function CalendarDayCard({
 
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-2.5 py-1.5">
+    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 px-2 sm:px-2.5 py-1.5">
       <dt className="text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd className="mt-0.5 flex items-center text-xs font-semibold text-slate-900 dark:text-white tabular-nums">{children}</dd>
+      <dd className="mt-0.5 flex items-center whitespace-nowrap max-[359px]:[&>*]:hidden text-xs font-semibold text-slate-900 dark:text-white tabular-nums">{children}</dd>
     </div>
   );
 }

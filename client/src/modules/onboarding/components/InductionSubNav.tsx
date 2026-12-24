@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Search } from 'lucide-react';
+import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import type { InductionChapter } from '../types/induction.types';
 
 export type InductionTabType =
@@ -59,7 +60,16 @@ export const InductionSubNav: React.FC<InductionSubNavProps> = ({
     <div className="bg-white rounded-lg border border-slate-200/90 p-4 shadow-xs mb-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         {/* Module Sub-tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+        {/* Phones: a dropdown, so no section is cut off; tablets wrap */}
+        <SelectDropdown
+          ariaLabel="Induction section"
+          className="w-full sm:hidden"
+          buttonClassName="h-9 py-0 font-semibold"
+          value={currentTab}
+          onChange={(v) => onTabChange(v as InductionTabType)}
+          options={tabs.map((t) => ({ value: t.id, label: t.label, badge: t.badge }))}
+        />
+        <div className="hidden sm:flex flex-wrap items-center gap-1.5">
           {tabs.map((tab) => {
             const isActive = currentTab === tab.id;
             return (

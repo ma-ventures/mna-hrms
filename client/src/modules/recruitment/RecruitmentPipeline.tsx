@@ -1,5 +1,6 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { ListCard } from '../../components/ui/ListCard';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
@@ -693,28 +694,17 @@ export function RecruitmentPipeline() {
 
         {/* Mobile: pick one stage, see only its candidates — stays compact */}
         <div className="animate-fade-in md:hidden">
-          <div className="flex gap-1.5 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
-            {PIPELINE_COLUMNS.map((colStatus) => {
-              const count = columnTotals[colStatus] ?? filteredCandidates.filter((c) => c.status === colStatus).length;
-              const active = mobileStage === colStatus;
-              return (
-                <button
-                  key={colStatus}
-                  type="button"
-                  onClick={() => setMobileStage(colStatus)}
-                  className={`shrink-0 snap-start inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                    active
-                      ? 'bg-[#072b53] text-white border-[#072b53] dark:bg-amber-400 dark:text-slate-900 dark:border-amber-400'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  <span className={`w-2 h-2 rounded-full ${active ? 'bg-white/80 dark:bg-slate-900/70' : STAGE_DOT[colStatus]}`} />
-                  {STATUS_CONFIG[colStatus].title}
-                  <span className={`text-[10px] font-black px-1.5 rounded-full ${active ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800'}`}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
+          <SelectDropdown
+            ariaLabel="Stage"
+            buttonClassName="h-9 py-0 font-semibold"
+            value={mobileStage}
+            onChange={(v) => setMobileStage(v as typeof mobileStage)}
+            options={PIPELINE_COLUMNS.map((colStatus) => ({
+              value: colStatus,
+              label: STATUS_CONFIG[colStatus].title,
+              badge: String(columnTotals[colStatus] ?? filteredCandidates.filter((c) => c.status === colStatus).length),
+            }))}
+          />
           <div className="mt-2 space-y-3">
             {(() => {
               const stageCands = filteredCandidates.filter((c) => c.status === mobileStage);
@@ -766,12 +756,31 @@ export function RecruitmentPipeline() {
             skeletonRows={CANDIDATE_PAGE_SIZE}
             resetKey={candidatePage}
             onRowClick={setDrawerCandidate}
+            renderCard={(c) => (
+              <ListCard
+                title={c.fullName}
+                onOpen={() => setDrawerCandidate(c)}
+                tags={
+                  <>
+                    {renderDepartment(c)}
+                    <span>{c.phone}</span>
+                  </>
+                }
+                aside={renderCandidateStatus(c)}
+                fields={[
+                  { label: 'Role applied', value: c.appliedRole },
+                  { label: 'Experience', value: `${c.experienceYears} yrs` },
+                  { label: 'Visit date', value: c.visitDate?.split('T')[0] || c.visitDate },
+                ]}
+                footer={renderListAction(c)}
+              />
+            )}
             empty="No candidates found."
             columns={[
               {
                 key: 'candidate',
                 header: 'Candidate',
-                className: 'pl-3 pr-2 @min-[44rem]:px-4',
+                className: 'px-4',
                 cell: (c) => (
                   <div className="min-w-0">
                     <button
@@ -785,15 +794,6 @@ export function RecruitmentPipeline() {
                     <div className="text-[11px] text-slate-500 truncate" title={c.email ?? undefined}>
                       {c.phone}
                       {c.email ? <> &bull; {c.email}</> : null}
-                    </div>
-                    <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                      <div className="truncate">
-                        {c.appliedRole} · {c.experienceYears} yrs
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        {renderDepartment(c)}
-                        {c.visitDate?.split('T')[0] || c.visitDate}
-                      </div>
                     </div>
                   </div>
                 ),
@@ -831,21 +831,10 @@ export function RecruitmentPipeline() {
                 cell: renderCandidateStatus,
               },
               {
-                // Holds the status too while the table is narrow.
                 key: 'actions',
-                header: (
-                  <>
-                    <span className="@min-[44rem]:hidden">Status</span>
-                    <span className="hidden @min-[44rem]:inline">Actions</span>
-                  </>
-                ),
-                className: 'pl-1.5 pr-2.5 w-[10.25rem] @min-[44rem]:text-right @min-[44rem]:pr-4 @min-[44rem]:w-44',
-                cell: (c) => (
-                  <>
-                    <div className="@min-[44rem]:hidden mb-1.5">{renderCandidateStatus(c)}</div>
-                    {renderListAction(c)}
-                  </>
-                ),
+                header: 'Actions',
+                className: 'pl-1.5 pr-4 text-right w-44',
+                cell: renderListAction,
               },
             ]}
           />

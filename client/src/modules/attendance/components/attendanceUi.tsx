@@ -116,11 +116,14 @@ export function TabStrip<K extends string>({
   active,
   onSelect,
   size = 'md',
+  phoneMenu = false,
 }: {
   tabs: Array<StripTab<K>>;
   active: K;
   onSelect: (k: K) => void;
   size?: 'md' | 'sm';
+  /** Phones show a dropdown instead: for strips with too many tabs to fit. */
+  phoneMenu?: boolean;
 }) {
   // One underline that slides to the picked tab (instead of jumping), measured from the tab.
   const list = useRef<HTMLDivElement>(null);
@@ -136,7 +139,20 @@ export function TabStrip<K extends string>({
     return () => ro.disconnect();
   }, [active, tabs]);
   return (
-    <div ref={list} role="tablist" className="relative flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <>
+    {phoneMenu && (
+      <SelectDropdown
+        ariaLabel="Show"
+        className="sm:hidden py-1.5"
+        buttonClassName="h-9 py-0 font-semibold"
+        menuMinWidth={230}
+        value={active}
+        onChange={(v) => onSelect(v as K)}
+        highlighted={active !== tabs[0]?.key}
+        options={tabs.map((t) => ({ value: t.key, label: t.label, badge: t.count == null ? undefined : t.count.toLocaleString('en-IN') }))}
+      />
+    )}
+    <div ref={list} role="tablist" className={`${phoneMenu ? 'max-sm:hidden ' : ''}relative flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
       {tabs.map((t) => {
         const on = t.key === active;
         return (
@@ -174,6 +190,7 @@ export function TabStrip<K extends string>({
         />
       )}
     </div>
+    </>
   );
 }
 

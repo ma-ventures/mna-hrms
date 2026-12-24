@@ -26,6 +26,8 @@ interface SelectDropdownProps {
   highlighted?: boolean;
   /** Extra classes for the button (e.g. a fixed height to match a toolbar). */
   buttonClassName?: string;
+  /** The open list is at least this wide (px), for a narrow button with longer options. */
+  menuMinWidth?: number;
 }
 
 export function SelectDropdown({
@@ -41,6 +43,7 @@ export function SelectDropdown({
   ariaLabel,
   highlighted = false,
   buttonClassName = '',
+  menuMinWidth = 190,
 }: SelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -55,7 +58,7 @@ export function SelectDropdown({
     setCoords({
       top: rect.bottom + 6,
       left: rect.left,
-      width: Math.max(rect.width, 190),
+      width: Math.max(rect.width, menuMinWidth),
     });
   };
 

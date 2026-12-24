@@ -1,4 +1,6 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { CardId, ListCard } from '../../components/ui/ListCard';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL, FILL_SCROLL } from '../../components/ui/tableLayout';
@@ -658,6 +660,53 @@ export function AssetsManagement() {
     </>
   );
 
+  /** Phones: the item, who has it, what came with it. */
+  const renderCard = (asset: AssetAssignment) => {
+    const type = asset.assetType.replace(/_/g, ' ');
+    const model = [asset.laptopBrand, asset.model].filter(Boolean).join(' ');
+    return (
+      <ListCard
+        title={model || type}
+        tags={
+          <>
+            <CardId>{asset.assetTag}</CardId>
+            {model && <span className="text-[10px] font-semibold">{type}</span>}
+          </>
+        }
+        aside={renderAssetStatus(asset)}
+        footer={renderRowActions(asset)}
+      >
+        <div className="space-y-2">
+          <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400 break-all">S/N: {asset.serialNumber || '—'}</div>
+        <div className="flex items-center gap-1.5 min-w-0">
+          {asset.employeeName ? (
+            <>
+              <PersonPhoto
+                name={asset.employeeName}
+                sources={[
+                  asset.userId ? idPhotos.get(asset.userId) : null,
+                  asset.userId ? bioPhotos.get(asset.userId) : null,
+                ]}
+                className="shrink-0 w-6 h-6 rounded-full object-cover text-[9px]"
+                initialsClassName="bg-[#072b53] text-white font-bold"
+              />
+              <div className="min-w-0 text-[11px]">
+                <div className="font-semibold text-slate-900 dark:text-white truncate">{asset.employeeName}</div>
+                <div className="text-slate-500 truncate">
+                  {[asset.employeeCode, asset.department].filter(Boolean).join(' · ')}
+                </div>
+              </div>
+            </>
+          ) : (
+            <span className="text-[11px] italic text-slate-400">In stock</span>
+          )}
+        </div>
+          {renderIncludedItems(asset)}
+        </div>
+      </ListCard>
+    );
+  };
+
   return (
     <div className={PAGE_FILL}>
       {/* The top bar names the page, so the list starts right away. */}
@@ -682,8 +731,30 @@ export function AssetsManagement() {
               { label: 'Refresh', hint: 'Load the latest list', icon: RefreshCw, iconOnly: true, onSelect: () => void refresh(), disabled: refreshing || loading },
             ]}
           />
-          {/* Status chips with their counts; they scroll sideways on phones instead of wrapping */}
-          <div className="max-xl:w-full flex items-center gap-1.5 overflow-x-auto">
+          {/* Status chips with their counts; phones get a dropdown, so no status is cut off */}
+          <SelectDropdown
+            ariaLabel="Status"
+            className="w-full sm:hidden"
+            buttonClassName="h-9 py-0 font-semibold"
+            value={statusFilter}
+            onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+            highlighted={statusFilter !== 'ALL'}
+            options={(
+              [
+                ['ALL', 'All assets'],
+                ['AVAILABLE', 'Unassigned'],
+                ['ASSIGNED', 'Assigned'],
+                ['RETURNED', 'Returned'],
+                ['DAMAGED', 'Damaged'],
+                ['LOST', 'Lost'],
+              ] as const
+            ).map(([value, label]) => ({
+              value,
+              label,
+              badge: chipCount[value] === undefined ? undefined : String(chipCount[value]),
+            }))}
+          />
+          <div className="hidden sm:flex max-xl:w-full items-center gap-1.5 overflow-x-auto">
             {(['ALL', 'AVAILABLE', 'ASSIGNED', 'RETURNED', 'DAMAGED', 'LOST'] as const).map(
               (st) => (
                 <button
@@ -710,7 +781,8 @@ export function AssetsManagement() {
           rowKey={(asset) => asset.id}
           loading={loading}
           skeletonRows={ASSET_PAGE_SIZE}
-          skeletonClass="h-24 @min-[44rem]:h-14 @5xl:h-10"
+          skeletonClass="h-14 @5xl:h-10"
+          renderCard={renderCard}
           resetKey={assetPage}
           empty="No assets found in inventory."
           columns={[
@@ -725,7 +797,7 @@ export function AssetsManagement() {
             {
               key: 'asset',
               header: <>Asset &amp; Serial</>,
-              className: 'pl-3 pr-1.5 @min-[44rem]:px-3',
+              className: 'px-3',
               cell: (asset) => (
                 <div className="min-w-0">
                   <div className="font-semibold text-slate-800 dark:text-slate-200 break-words">
@@ -734,36 +806,10 @@ export function AssetsManagement() {
                     </span>
                     {asset.laptopBrand} {asset.model}
                   </div>
-                  <div className="@min-[44rem]:hidden mt-0.5 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300 truncate">
-                    {asset.assetTag}
-                  </div>
                   <div className="font-mono text-[11px] text-slate-500 truncate" title={asset.serialNumber ?? undefined}>
                     S/N: {asset.serialNumber || '—'}
                   </div>
                   <div className="@5xl:hidden mt-1 empty:hidden">{renderIncludedItems(asset)}</div>
-                  <div className="@min-[44rem]:hidden mt-1.5 flex items-center gap-1.5 min-w-0">
-                    {asset.employeeName ? (
-                      <>
-                        <PersonPhoto
-                          name={asset.employeeName}
-                          sources={[
-                            asset.userId ? idPhotos.get(asset.userId) : null,
-                            asset.userId ? bioPhotos.get(asset.userId) : null,
-                          ]}
-                          className="shrink-0 w-6 h-6 rounded-full object-cover text-[9px]"
-                          initialsClassName="bg-[#072b53] text-white font-bold"
-                        />
-                        <div className="min-w-0 text-[11px]">
-                          <div className="font-semibold text-slate-900 dark:text-white truncate">{asset.employeeName}</div>
-                          <div className="text-slate-500 truncate">
-                            {[asset.employeeCode, asset.department].filter(Boolean).join(' · ')}
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <span className="text-[11px] italic text-slate-400">In stock</span>
-                    )}
-                  </div>
                 </div>
               ),
             },
@@ -801,20 +847,11 @@ export function AssetsManagement() {
               cell: renderAssetStatus,
             },
             {
-              // Holds the status too while the table is narrow.
               key: 'actions',
-              header: (
-                <>
-                  <span className="@min-[44rem]:hidden">Status</span>
-                  <span className="hidden @min-[44rem]:inline">Actions</span>
-                </>
-              ),
-              className: 'pl-1.5 pr-2.5 w-[8.75rem] @min-[44rem]:text-right @min-[44rem]:w-40 @5xl:pr-4 @5xl:w-[17.5rem]',
+              header: 'Actions',
+              className: 'pl-1.5 pr-2.5 text-right w-40 @5xl:pr-4 @5xl:w-[17.5rem]',
               cell: (asset) => (
-                <div className="flex flex-wrap items-center gap-1.5 @min-[44rem]:justify-end">
-                  <div className="@min-[44rem]:hidden basis-full">{renderAssetStatus(asset)}</div>
-                  {renderRowActions(asset)}
-                </div>
+                <div className="flex flex-wrap items-center justify-end gap-1.5">{renderRowActions(asset)}</div>
               ),
             },
           ]}

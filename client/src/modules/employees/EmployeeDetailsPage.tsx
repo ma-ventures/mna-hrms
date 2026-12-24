@@ -562,7 +562,7 @@ export function EmployeeDetailsPage() {
         </div>
 
         {/* Section Tabs */}
-        <div className="mt-4 sm:mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 sm:gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div className="mt-4 sm:mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 max-[359px]:gap-0 sm:gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
           {(['profile', 'assets', 'vault', 'qr'] as const).map((tab) => {
             const assetCount = Math.max(
               assignedAssets.length,
