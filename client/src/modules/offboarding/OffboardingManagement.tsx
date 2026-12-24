@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { RefreshButton } from '../../components/ui/RefreshButton';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -511,7 +512,26 @@ export function OffboardingManagement() {
       {/* Filters + records: the card fills the screen, only the records scroll */}
       <div className={FILL_CARD}>
       <div className="shrink-0 flex items-center gap-2 sm:gap-3 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
-      <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto">
+      {/* Too narrow for all the stages side by side: one dropdown, so none is hidden or cut */}
+      <div className="flex-1 min-w-0 xl:hidden">
+        <SelectDropdown
+          ariaLabel="Stage"
+          className="w-full sm:max-w-64"
+          buttonClassName="h-9 py-0 font-semibold"
+          menuMinWidth={230}
+          value={statusFilter}
+          onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+          highlighted={statusFilter !== 'ALL'}
+          options={[
+            { value: 'ALL', label: 'All Requests' },
+            { value: 'PENDING_APPROVAL', label: 'Pending Approval', badge: String(stats.pending) },
+            { value: 'IN_NOTICE', label: 'In Notice', badge: String(stats.inNotice) },
+            { value: 'COMPLETED', label: 'Completed / Terminated', badge: String(stats.completed) },
+            { value: 'WITHDRAWN', label: 'Withdrawn' },
+          ]}
+        />
+      </div>
+      <div className="hidden xl:flex flex-1 min-w-0 items-center gap-2 overflow-x-auto">
         {(
           [
             { key: 'ALL', label: 'All Requests' },
@@ -541,7 +561,7 @@ export function OffboardingManagement() {
           onClick={() => openModal('TERMINATION')}
           className="shrink-0 h-9 inline-flex items-center gap-1.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm whitespace-nowrap cursor-pointer"
         >
-          <AlertTriangle className="w-4 h-4" />
+          <AlertTriangle className="w-4 h-4 max-[359px]:hidden" />
           <span>
             Terminate<span className="hidden sm:inline"> Employee</span>
           </span>
@@ -606,7 +626,7 @@ export function OffboardingManagement() {
             return (
               <div
                 key={rec.id}
-                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs space-y-3 min-w-0"
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 min-w-0"
               >
                 {/* Header: chips, name, one meta line, then the dates inline */}
                 <div className="min-w-0 space-y-1">
@@ -874,12 +894,13 @@ export function OffboardingManagement() {
                   )}
 
                   {rec.status === 'COMPLETED' && (
-                    <span className="w-full inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span className="w-full flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       Offboarding completed
                       {portalAccessNote(rec.completedAt) && (
-                        <span className="font-normal text-slate-500 dark:text-slate-400">
-                          · {portalAccessNote(rec.completedAt)}
+                        <span className="font-normal text-slate-500 dark:text-slate-400 max-sm:w-full max-sm:pl-5">
+                          <span className="max-sm:hidden">· </span>
+                          <span className="max-sm:inline-block max-sm:first-letter:uppercase">{portalAccessNote(rec.completedAt)}</span>
                         </span>
                       )}
                     </span>

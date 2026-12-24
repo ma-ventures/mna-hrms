@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { RefreshButton } from '../../components/ui/RefreshButton';
-import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
+import { SelectDropdown } from '../../components/ui/SelectDropdown';
+import { FILL_CARD, FILL_SCROLL, PAGE_FILL, PHONE_CARD, PHONE_CARDS } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -827,7 +828,24 @@ export function LeaveManagement() {
           </div>
 
           {activeTab === 'requests' && (
-            <div className="max-lg:order-last max-lg:w-full lg:ml-auto min-w-0 flex items-center gap-1.5 overflow-x-auto">
+            <>
+            {/* Phones: a dropdown, so no status is cut off */}
+            <SelectDropdown
+              ariaLabel="Status"
+              className="order-last w-full sm:hidden"
+              buttonClassName="h-9 py-0 font-semibold"
+              value={statusFilter}
+              onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+              highlighted={statusFilter !== 'ALL'}
+              options={[
+                { value: 'ALL', label: 'All statuses' },
+                { value: 'PENDING', label: 'Pending', badge: String(requestSummary.pending) },
+                { value: 'APPROVED', label: 'Approved', badge: String(requestSummary.approved) },
+                { value: 'REJECTED', label: 'Rejected' },
+                { value: 'CANCELLED', label: 'Cancelled' },
+              ]}
+            />
+            <div className="hidden sm:flex max-lg:order-last max-lg:w-full lg:ml-auto min-w-0 items-center gap-1.5 overflow-x-auto">
               {(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
                 <button
                   key={st}
@@ -845,6 +863,7 @@ export function LeaveManagement() {
                 </button>
               ))}
             </div>
+            </>
           )}
           <div className={`shrink-0 ml-auto ${activeTab === 'requests' ? 'lg:ml-0' : ''}`}>
             {canApplyLeave ? (
@@ -876,7 +895,7 @@ export function LeaveManagement() {
             role="region"
             aria-label="Leave requests"
             tabIndex={0}
-            className={`${FILL_SCROLL} divide-y divide-slate-100 dark:divide-slate-800/70 ${loading ? '' : 'presence-rows'}`}
+            className={`${FILL_SCROLL} ${PHONE_CARDS} sm:divide-y divide-slate-100 dark:divide-slate-800/70 ${loading ? '' : 'presence-rows'}`}
           >
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-500">
@@ -918,7 +937,7 @@ export function LeaveManagement() {
                     aria-label={`Open ${req.user.name}'s leave request`}
                     onClick={(e) => openFromRow(e, req.id)}
                     onKeyDown={(e) => openFromKey(e, req.id)}
-                    className={`sm:hidden px-3.5 py-3 space-y-2.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                    className={`sm:hidden ${PHONE_CARD} p-2.5 space-y-2 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400' : ''}`}
                   >
                     <div className="flex items-center gap-2.5">
                       <PersonPhoto

@@ -70,7 +70,7 @@ export function ActionsMenu({
           onClick={primary.onSelect}
           className={`${MAIN} pl-3 pr-3.5 inline-flex items-center gap-1.5 rounded-l-lg text-xs font-bold whitespace-nowrap disabled:opacity-60`}
         >
-          <primary.icon className="w-4 h-4 text-amber-400" />
+          <primary.icon className="max-[359px]:hidden w-4 h-4 text-amber-400" />
           <span className="sm:hidden">{primary.short ?? primary.label}</span>
           <span className="hidden sm:inline">{primary.label}</span>
         </button>

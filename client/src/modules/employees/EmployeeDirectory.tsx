@@ -1,4 +1,5 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { CardId, ListCard } from '../../components/ui/ListCard';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
@@ -373,7 +374,6 @@ export function EmployeeDirectory() {
     </>
   );
 
-  // Assets has its own column on wide tables and shares one with KYC on phones.
   const renderAssetsCell = (emp: (typeof displayedEmployees)[number]) => (
     <>
       {emp.assignedAssetIds && emp.assignedAssetIds.length > 0 ? (
@@ -436,7 +436,7 @@ export function EmployeeDirectory() {
   };
 
   const renderRowActions = (emp: (typeof displayedEmployees)[number]) => (
-    <div className="inline-flex flex-col @min-[44rem]:flex-row items-center justify-end gap-1.5">
+    <div className="inline-flex items-center justify-end gap-1.5">
       <button
         type="button"
         onClick={() => navigate(`/employees/${emp.id}`)}
@@ -458,6 +458,43 @@ export function EmployeeDirectory() {
         </button>
       )}
     </div>
+  );
+
+  /** Phones: one card per employee: who, then where they work, then what is pending. */
+  const renderCard = (emp: (typeof displayedEmployees)[number]) => (
+    <ListCard
+      photo={
+        <PersonPhoto
+          name={emp.user.name}
+          sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
+          className="w-10 h-10 rounded-full text-xs shrink-0"
+          initialsClassName="bg-[#072b53] text-white"
+        />
+      }
+      title={emp.user.name}
+      onOpen={() => navigate(`/employees/${emp.id}`)}
+      tags={
+        <>
+          <CardId>{emp.user.employeeId}</CardId>
+          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+            {emp.user.role.replace(/_/g, ' ')}
+          </span>
+          {renderStatusTags(emp)}
+        </>
+      }
+      fields={[
+        { label: 'Department', value: emp.department?.name ?? '—' },
+        { label: 'Team', value: emp.user.team?.name ?? 'No Team' },
+        { label: 'Job title', value: emp.jobTitle ?? '—' },
+      ]}
+      footer={
+        <>
+          {renderAssetsCell(emp)}
+          {renderKycCell(emp)}
+          <div className="ml-auto shrink-0 @max-[20rem]:[&_button[title^=View]]:hidden">{renderRowActions(emp)}</div>
+        </>
+      }
+    />
   );
 
   const openCreate = () => {
@@ -614,7 +651,8 @@ export function EmployeeDirectory() {
           rowKey={(emp) => emp.id}
           loading={loading}
           skeletonRows={PAGE_SIZE}
-          skeletonClass="h-24 @min-[44rem]:h-[3.375rem] @5xl:h-10"
+          renderCard={renderCard}
+          skeletonClass="h-[3.375rem] @5xl:h-10"
           resetKey={page}
           onRowClick={(emp) => navigate(`/employees/${emp.id}`)}
           empty="No employees matched your filters."
@@ -622,11 +660,11 @@ export function EmployeeDirectory() {
             {
               key: 'employee',
               header: 'Employee',
-              className: 'pl-2.5 pr-1.5 @min-[44rem]:px-4',
+              className: 'px-4',
               cell: (emp) => (
-                <div className="flex items-center gap-2 @min-[44rem]:gap-2.5 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   {/* ID-card photo, else the biometric device photo, else initials. */}
-                  <div className="hidden @xs:block shrink-0">
+                  <div className="shrink-0">
                     <PersonPhoto
                       name={emp.user.name}
                       sources={[emp.photoUrl, biometricPhotoFor(emp.user)]}
@@ -650,16 +688,6 @@ export function EmployeeDirectory() {
                     </div>
                     <div className="truncate text-[11px] text-slate-500" title={emp.user.email}>
                       {emp.user.email}
-                    </div>
-                    {/* Narrow table: the columns that have no room of their own */}
-                    <div className="@min-[44rem]:hidden text-[11px] text-slate-600 dark:text-slate-300">
-                      <div className="truncate">
-                        {emp.department?.name ?? '—'} · {emp.user.team?.name ?? 'No Team'}
-                      </div>
-                      <div className="truncate">
-                        <span className="font-semibold text-indigo-700">{emp.user.role}</span>
-                        {emp.jobTitle ? ` · ${emp.jobTitle}` : ''}
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -708,21 +736,10 @@ export function EmployeeDirectory() {
               ),
             },
             {
-              // Holds KYC too while the table is narrow.
               key: 'assets',
-              header: (
-                <>
-                  <span className="@min-[44rem]:hidden">Status</span>
-                  <span className="hidden @min-[44rem]:inline">Assets</span>
-                </>
-              ),
-              className: 'px-1.5 w-[7.75rem] whitespace-nowrap @min-[44rem]:px-2 @min-[44rem]:w-32 @5xl:px-3 @5xl:w-36',
-              cell: (emp) => (
-                <div className="flex flex-col items-start gap-1.5">
-                  {renderAssetsCell(emp)}
-                  <div className="@min-[44rem]:hidden">{renderKycCell(emp)}</div>
-                </div>
-              ),
+              header: 'Assets',
+              className: `${FROM_MEDIUM} px-2 w-32 whitespace-nowrap @5xl:px-3 @5xl:w-36`,
+              cell: renderAssetsCell,
             },
             {
               key: 'kyc',
@@ -732,8 +749,8 @@ export function EmployeeDirectory() {
             },
             {
               key: 'actions',
-              header: <span className="sr-only @min-[44rem]:not-sr-only">Actions</span>,
-              className: 'pl-1 pr-2.5 w-12 text-right @min-[44rem]:px-3 @min-[44rem]:w-24 @5xl:px-4 @5xl:w-28',
+              header: 'Actions',
+              className: `${FROM_MEDIUM} px-3 w-24 text-right @5xl:px-4 @5xl:w-28`,
               cell: renderRowActions,
             },
           ]}

@@ -1,4 +1,5 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { ListCard } from '../../components/ui/ListCard';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
@@ -413,7 +414,25 @@ export function LettersManagement() {
           rowKey={(personLetters) => personLetters[0].id}
           loading={loading && filteredLetters.length === 0}
           skeletonRows={LETTER_PAGE_SIZE}
-          skeletonClass="h-28 @min-[44rem]:h-14 @5xl:h-10"
+          skeletonClass="h-14 @5xl:h-10"
+          renderCard={(personLetters) => {
+            const l = personLetters[0];
+            return (
+              <ListCard
+                title={l.recipientName}
+                onOpen={() => setSelectedPersonLetters(personLetters)}
+                tags={renderRef(personLetters)}
+                aside={statusBadge(l)}
+                fields={[
+                  { label: 'Designation', value: l.designation },
+                  { label: 'Department', value: l.department },
+                  ...(l.letterType === 'OFFER_LETTER' ? [{ label: 'Gross CTC', value: `${formatCurrency(l.annualGrossCtc)} / yr` }] : []),
+                  { label: 'Issued', value: formatIssueDate(l.createdAt) },
+                ]}
+                footer={renderActions(l)}
+              />
+            );
+          }}
           resetKey={letterPage}
           onRowClick={setSelectedPersonLetters}
           empty={
@@ -433,7 +452,7 @@ export function LettersManagement() {
             {
               key: 'recipient',
               header: 'Recipient',
-              className: 'pl-3 pr-2 @min-[44rem]:px-4',
+              className: 'px-4',
               cell: (personLetters) => {
                 const l = personLetters[0];
                 return (
@@ -448,17 +467,6 @@ export function LettersManagement() {
                     </button>
                     <div className="text-[11px] text-slate-500 truncate" title={l.recipientEmail}>{l.recipientEmail}</div>
                     <div className="@5xl:hidden mt-0.5 text-[11px]">{renderRef(personLetters)}</div>
-                    <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                      <div className="truncate">
-                        {l.designation} · {l.department}
-                      </div>
-                      <div className="truncate">
-                        {l.letterType === 'OFFER_LETTER' && (
-                          <span className="font-semibold">{formatCurrency(l.annualGrossCtc)} / yr · </span>
-                        )}
-                        {formatIssueDate(l.createdAt)}
-                      </div>
-                    </div>
                   </div>
                 );
               },
@@ -503,21 +511,10 @@ export function LettersManagement() {
               cell: ([l]) => statusBadge(l),
             },
             {
-              // Holds the status too while the table is narrow.
               key: 'actions',
-              header: (
-                <>
-                  <span className="@min-[44rem]:hidden">Status</span>
-                  <span className="hidden @min-[44rem]:inline">Actions</span>
-                </>
-              ),
-              className: 'pl-1.5 pr-2.5 w-[9.5rem] @min-[44rem]:text-right @min-[44rem]:pr-4 @min-[44rem]:w-44',
-              cell: ([l]) => (
-                <div className="flex flex-wrap items-center gap-1.5 @min-[44rem]:justify-end">
-                  <div className="@min-[44rem]:hidden basis-full">{statusBadge(l)}</div>
-                  {renderActions(l)}
-                </div>
-              ),
+              header: 'Actions',
+              className: 'pl-1.5 pr-4 text-right w-44',
+              cell: ([l]) => <div className="flex flex-wrap items-center justify-end gap-1.5">{renderActions(l)}</div>,
             },
           ]}
         />

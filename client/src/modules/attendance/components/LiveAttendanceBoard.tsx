@@ -19,6 +19,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../../components/ui/DataTable';
+import { CardId, ListCard } from '../../../components/ui/ListCard';
 import { notifyError } from '../../../services/toast';
 import { liveApi, type LiveBoard, type LiveRow, type LiveState } from '../live.api';
 import { istToday } from './DailyPresenceBoard';
@@ -361,12 +362,74 @@ export function LiveAttendanceBoard({
       </div>
     );
 
+  const renderState = (r: LiveRow) => {
+    const M = STATE_META[r.state];
+    return isToday && punchOf(r).key === 'out' && r.state === 'PRESENT' ? (
+      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${PUNCHED_OUT_TONE}`}>
+        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+        Punched out
+      </span>
+    ) : (
+      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${M.tone}`}>
+        <span className={`w-1.5 h-1.5 rounded-full ${M.dot} ${isToday && ['IN_OFFICE', 'ON_SITE', 'ON_BREAK'].includes(r.state) ? 'animate-pulse' : ''}`} />
+        {label(r.state)}
+      </span>
+    );
+  };
+
+  /** Phones: who, where they are now, then the day's times. */
+  const renderCard = (r: LiveRow) => {
+    const detail = detailOf(r);
+    return (
+      <ListCard
+        photo={
+          <PersonPhoto
+            name={r.user.name}
+            sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
+            className="w-10 h-10 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700 text-xs"
+            initialsClassName="bg-[#072b53] text-white font-bold"
+          />
+        }
+        title={r.user.name}
+        onOpen={() => {
+          closeCard();
+          setOpen(r);
+        }}
+        tags={
+          <>
+            <SourceIcon row={r} />
+            <CardId>{r.user.employeeId}</CardId>
+            {r.office === 'PUNE' && <span>Pune</span>}
+            {r.user.department && (
+              <span className="flex min-w-0">
+                <DepartmentTag name={r.user.department} />
+              </span>
+            )}
+          </>
+        }
+        aside={renderState(r)}
+        fields={[
+          { label: 'First in', value: renderFirstIn(r) },
+          { label: 'Last out', value: liveTime(r.lastOut) },
+          { label: 'Hours', value: hoursLabel(r.workedMinutes) },
+        ]}
+      >
+        {(detail || hasIssue(r)) && (
+          <div className="space-y-1.5 [&_span]:shrink [&_span]:whitespace-normal">
+            {detail && <p className="text-[11px] text-slate-500 dark:text-slate-400 first-letter:uppercase">{detail}</p>}
+            {renderAlerts(r)}
+          </div>
+        )}
+      </ListCard>
+    );
+  };
+
   return (
     <div className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0">
       {/* Status tabs */}
       <div className="flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex-1 min-w-0">
-          <TabStrip tabs={tabs} active={tab} onSelect={setTab} size="sm" />
+          <TabStrip tabs={tabs} active={tab} onSelect={setTab} size="sm" phoneMenu />
         </div>
         {viewSwitch}
       </div>
@@ -455,6 +518,7 @@ export function LiveAttendanceBoard({
         rowKey={(r) => r.user.id}
         loading={loading && !board}
         skeletonRows={12}
+        renderCard={renderCard}
         onRowClick={(r) => {
           closeCard();
           setOpen(r);
@@ -469,7 +533,7 @@ export function LiveAttendanceBoard({
             className: 'pl-3 pr-2',
             cell: (r) => (
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="hidden @xs:block shrink-0">
+                <span className="shrink-0">
                   <PersonPhoto
                     name={r.user.name}
                     sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
@@ -488,22 +552,17 @@ export function LiveAttendanceBoard({
                   >
                     {r.user.name}
                   </button>
-                  <div className="flex flex-wrap @min-[44rem]:flex-nowrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
+                  <div className="flex items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
                     <SourceIcon row={r} />
-                    <span className="@min-[44rem]:w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
+                    <span className="w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
                     {r.user.department && (
-                      <span className="hidden @min-[44rem]:flex min-w-0">
+                      <span className="flex min-w-0">
                         <DepartmentTag name={r.user.department} />
                       </span>
                     )}
                     {r.office === 'PUNE' && <span className="shrink-0">Pune</span>}
                   </div>
-                  {r.user.department && (
-                    <div className="@min-[44rem]:hidden mt-0.5 flex min-w-0">
-                      <DepartmentTag name={r.user.department} />
-                    </div>
-                  )}
-                  <div className="@5xl:hidden mt-0.5 empty:hidden [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">{renderAlerts(r)}</div>
+                  <div className="@5xl:hidden mt-0.5 empty:hidden">{renderAlerts(r)}</div>
                 </div>
               </div>
             ),
@@ -511,31 +570,15 @@ export function LiveAttendanceBoard({
           {
             key: 'state',
             header: isToday ? 'Right now' : 'Day',
-            className: 'px-1.5 w-[9.5rem] @min-[44rem]:px-3 @min-[44rem]:w-[24%] @5xl:w-[20%]',
+            className: 'px-3 w-[24%] @5xl:w-[20%]',
             cell: (r) => {
-              const M = STATE_META[r.state];
               const detail = detailOf(r);
               return (
                 <div className="min-w-0">
-                  {isToday && punchOf(r).key === 'out' && r.state === 'PRESENT' ? (
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${PUNCHED_OUT_TONE}`}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                      Punched out
-                    </span>
-                  ) : (
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${M.tone}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full ${M.dot} ${isToday && ['IN_OFFICE', 'ON_SITE', 'ON_BREAK'].includes(r.state) ? 'animate-pulse' : ''}`} />
-                      {label(r.state)}
-                    </span>
-                  )}
+                  {renderState(r)}
                   {detail && (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 first-letter:uppercase truncate" title={detail}>
                       {detail}
-                    </p>
-                  )}
-                  {r.firstIn && (
-                    <p className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
-                      In {renderFirstIn(r)} · {hoursLabel(r.workedMinutes)}
                     </p>
                   )}
                 </div>

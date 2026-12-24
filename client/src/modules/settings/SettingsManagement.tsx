@@ -1,6 +1,7 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
+import { CardId, ListCard } from '../../components/ui/ListCard';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -470,6 +471,16 @@ export function SettingsManagement() {
     }
   };
 
+  const tabs = (
+    [
+      { id: 'users', label: `Users & Access (${allUsersTotal})`, icon: Users, show: true },
+      { id: 'rbac', label: `RBAC Permissions (${roles.length})`, icon: Shield, show: isSuperAdmin },
+      { id: 'org', label: `Departments & Teams (${departments.length}/${teams.length})`, icon: Building2, show: true },
+      { id: 'designations', label: `Designations (${designations.length})`, icon: Briefcase, show: true },
+      { id: 'shifts', label: `Shift Grace Periods (${shifts.length})`, icon: Clock, show: true },
+    ] as const
+  ).filter((t) => t.show);
+
   return (
     // Users is a table that fills the screen; the other tabs are forms and scroll as a page.
     <div className={activeTab === 'users' ? PAGE_FILL : 'space-y-4'}>
@@ -496,18 +507,17 @@ export function SettingsManagement() {
         }`}
       >
         <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
-        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
-          {(
-            [
-              { id: 'users', label: `Users & Access (${allUsersTotal})`, short: `Users (${allUsersTotal})`, icon: Users, show: true },
-              { id: 'rbac', label: `RBAC Permissions (${roles.length})`, short: `RBAC (${roles.length})`, icon: Shield, show: isSuperAdmin },
-              { id: 'org', label: `Departments & Teams (${departments.length}/${teams.length})`, short: `Depts & Teams`, icon: Building2, show: true },
-              { id: 'designations', label: `Designations (${designations.length})`, short: `Designations`, icon: Briefcase, show: true },
-              { id: 'shifts', label: `Shift Grace Periods (${shifts.length})`, short: `Shifts (${shifts.length})`, icon: Clock, show: true },
-            ] as const
-          )
-            .filter((t) => t.show)
-            .map((tab) => {
+        {/* Phones: a dropdown, so every section is one tap away */}
+        <SelectDropdown
+          ariaLabel="Settings section"
+          className="flex-1 min-w-0 sm:hidden"
+          buttonClassName="h-9 py-0 font-semibold"
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as typeof activeTab)}
+          options={tabs.map((t) => ({ value: t.id, label: t.label }))}
+        />
+        <div className="hidden sm:flex flex-1 min-w-0 flex-wrap items-center gap-2">
+          {tabs.map((tab) => {
               const Icon = tab.icon;
               return (
                 <button
@@ -520,8 +530,7 @@ export function SettingsManagement() {
                     }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
-                  <span className="sm:hidden">{tab.short}</span>
-                  <span className="hidden sm:inline">{tab.label}</span>
+                  {tab.label}
                 </button>
               );
             })}
@@ -555,14 +564,40 @@ export function SettingsManagement() {
               rowKey={(u) => u.id}
               loading={usersLoading && users.length === 0}
               skeletonRows={USER_PAGE_SIZE}
-              skeletonClass="h-32 @min-[44rem]:h-10"
+              skeletonClass="h-10"
+              renderCard={(u) => (
+                <ListCard
+                  title={u.name}
+                  tags={
+                    <>
+                      <CardId>{u.employeeId}</CardId>
+                      <span className="min-w-0 truncate">{u.email}</span>
+                    </>
+                  }
+                >
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                    <div className="col-span-2 min-w-0 space-y-0.5">
+                      <span>Role</span>
+                      {renderRoleSelect(u, 'w-full')}
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span>Team</span>
+                      {renderTeamSelect(u, 'w-full')}
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <span>Status</span>
+                      {renderStatusSelect(u, 'w-full')}
+                    </div>
+                  </div>
+                </ListCard>
+              )}
               resetKey={userPage}
               empty="No users found."
               columns={[
                 {
                   key: 'user',
                   header: 'User',
-                  className: 'px-3 @min-[44rem]:px-4',
+                  className: 'px-4',
                   cell: (u) => (
                     <div className="min-w-0 @min-[44rem]:flex @min-[44rem]:items-center @min-[44rem]:gap-2.5">
                       <EmployeeIdChip id={u.employeeId} className="hidden @min-[44rem]:inline-block" />

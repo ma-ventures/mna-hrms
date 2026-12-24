@@ -391,8 +391,8 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-4 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-4">
       {/* Toolbar: period on the left, view + actions on the right. Every control is h-9. */}
-      <div className="lg:shrink-0 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="lg:shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div className="max-sm:w-full flex items-center gap-2 min-w-0 sm:shrink-0">
           <div className="inline-flex h-9 min-w-0 items-stretch rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
             <button type="button" onClick={() => navigate('prev')} aria-label="Previous" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
               <ChevronLeft className="w-4 h-4" />
@@ -419,7 +419,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="max-sm:w-full sm:ml-auto flex items-center gap-2">
           <div className="grid grid-cols-4 sm:inline-flex h-9 min-w-0 flex-1 sm:flex-none items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5">
             {viewBtn('month', CalendarIcon, 'Month')}
             {viewBtn('week', Grid3x3, 'Week')}
@@ -438,8 +438,8 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
 
       {/* Search + filters — same h-9 baseline as the toolbar */}
-      <div className="lg:shrink-0 flex flex-col lg:flex-row lg:items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-        <div className="relative w-full lg:w-72 shrink-0">
+      <div className="lg:shrink-0 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap sm:items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="relative w-full sm:w-auto sm:flex-1 lg:flex-none lg:w-72 shrink-0">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             value={search}
@@ -453,7 +453,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto -mx-1 px-1 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible">
+        <div className="hidden sm:flex flex-1 min-w-0 sm:order-last sm:basis-full lg:order-none lg:basis-0 items-center gap-1.5 flex-wrap">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
@@ -470,7 +470,23 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             );
           })}
         </div>
-        <div className="w-full lg:w-36 shrink-0 [&>div>button]:h-9 [&>div>button]:py-0">
+        {/* Phones: status and department side by side */}
+        <div className="w-full sm:w-36 shrink-0 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2 [&>div>button]:h-9 [&>div>button]:py-0">
+          <SelectDropdown
+            ariaLabel="Status"
+            className="sm:hidden min-w-0"
+            value={statusFilter.length === 0 ? 'ALL' : statusFilter.length === 1 ? statusFilter[0] : 'SEVERAL'}
+            onChange={(v) => {
+              if (v !== 'SEVERAL') setStatusFilter(v === 'ALL' ? [] : [v as DisplayKey]);
+            }}
+            highlighted={statusFilter.length > 0}
+            options={[
+              { value: 'ALL', label: 'All statuses' },
+              // Several can be picked on a wider screen (e.g. before turning the phone).
+              ...(statusFilter.length > 1 ? [{ value: 'SEVERAL', label: `${statusFilter.length} statuses` }] : []),
+              ...ALL_STATUSES.map((s) => ({ value: s, label: metaFor(s).label })),
+            ]}
+          />
           <SelectDropdown
             value={deptFilter}
             onChange={(v) => setDeptFilter(v as 'ALL' | RecruitmentDepartment)}
@@ -1051,8 +1067,8 @@ function MonthView({
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col">
       <p className="lg:shrink-0 px-1 pb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-        {/* One line: shorter wording, no wrapping; scrolls sideways on narrow screens. */}
-        <span className="hidden sm:flex flex-nowrap items-center gap-x-3 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* One line on wide screens; wraps on tablets so no label is cut. */}
+        <span className="hidden sm:flex flex-wrap xl:flex-nowrap items-center gap-x-3 gap-y-1 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <span>Click a day to open it · &ldquo;+ more&rdquo; expands it</span>
           <span className="h-3 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
           <span className="inline-flex items-center gap-2">
