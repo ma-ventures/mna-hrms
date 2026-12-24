@@ -24,6 +24,7 @@ import { istToday } from './DailyPresenceBoard';
 import { LiveDayDrawer } from './LiveDayDrawer';
 import { ExitAlert } from './ExitAlert';
 import { isListedStaff } from '../staffFilter';
+
 import { CONTROL, DateNav, FootNote, SearchBox, SelectBox, TabStrip, TOOLBAR, type StripTab } from './attendanceUi';
 import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { Tooltip } from '../../../components/ui/Tooltip';
@@ -313,7 +314,7 @@ export function LiveAttendanceBoard({
   const renderAlerts = (r: LiveRow) =>
     hasIssue(r) && (
       <div className="flex flex-wrap gap-1">
-        {exitedButPunching(r) && <ExitAlert exit={r.afterExit!} />}
+        {exitedButPunching(r) && <ExitAlert exit={r.afterExit!} compact />}
         {r.flags.open > 0 && <Alert tone="rose">{r.flags.open} open flag{r.flags.open > 1 ? 's' : ''}</Alert>}
         {r.outsideFence && <Alert tone="rose">Punched away from site</Alert>}
         {r.autoClosed && <Alert tone="amber">Forgot to check out</Alert>}
@@ -333,8 +334,8 @@ export function LiveAttendanceBoard({
       {/* Toolbar */}
       <div className={TOOLBAR}>
         <DateNav value={date} max={today} onChange={setDate} />
-        {/* Phones: day and refresh, then the search, then both dropdowns side by side. */}
-        <div className="max-sm:order-1 max-sm:w-full flex flex-wrap gap-2 sm:contents max-sm:[&>div]:basis-full max-sm:[&>select]:w-0 max-sm:[&>select]:flex-1">
+        {/* Phones: day and refresh, then the search with the sort order, then both filters. */}
+        <div className="max-sm:order-1 max-sm:w-full max-sm:grid max-sm:grid-cols-2 gap-2 sm:contents max-sm:[&>*]:w-full! max-sm:[&>*]:min-w-0! max-sm:[&>*:first-child]:-order-1 max-sm:[&>*:last-child]:-order-1">
         <SearchBox value={query} onChange={setQuery} placeholder="Search name or employee ID" />
         <SelectBox
           label="Department"
@@ -370,12 +371,12 @@ export function LiveAttendanceBoard({
         </div>
         <div className="ml-auto flex items-center gap-2">
           {updatedAt && (
-            <span className="hidden md:inline text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="hidden 2xl:inline text-[11px] text-slate-500 dark:text-slate-400">
               {isToday && <span className="inline-block w-1.5 h-1.5 mr-1.5 rounded-full bg-emerald-500 animate-pulse align-middle" />}
               Updated {liveTime(updatedAt.toISOString())}
             </span>
           )}
-          <Tooltip content="Refresh now">
+          <Tooltip content={updatedAt ? `Refresh now (updated ${liveTime(updatedAt.toISOString())})` : 'Refresh now'}>
           <button
             type="button"
             aria-label="Refresh"
@@ -418,7 +419,7 @@ export function LiveAttendanceBoard({
           leaveRow();
           setOpen(r);
         }}
-        onRowHover={hoverRow}
+        onRowEnter={hoverRow}
         onRowLeave={leaveRow}
         empty={rows.length ? 'Nobody matches these filters.' : 'No employees to show for this day.'}
         columns={[
@@ -428,12 +429,14 @@ export function LiveAttendanceBoard({
             className: 'pl-3 pr-2',
             cell: (r) => (
               <div className="flex items-center gap-2.5 min-w-0">
-                <PersonPhoto
-                  name={r.user.name}
-                  sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
-                  className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700 text-[11px] hidden @xs:flex"
-                  initialsClassName="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold"
-                />
+                <span className="hidden @xs:block shrink-0">
+                  <PersonPhoto
+                    name={r.user.name}
+                    sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
+                    className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700 text-[11px]"
+                    initialsClassName="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold"
+                  />
+                </span>
                 <div className="min-w-0">
                   <button
                     type="button"
@@ -441,18 +444,26 @@ export function LiveAttendanceBoard({
                       leaveRow();
                       setOpen(r);
                     }}
-                    title={r.user.name}
                     className="block max-w-full truncate text-left font-semibold text-slate-900 dark:text-white cursor-pointer"
                   >
                     {r.user.name}
                   </button>
-                  <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
+                  <div className="flex flex-wrap @min-[44rem]:flex-nowrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
                     <SourceIcon row={r} />
-                    <span className="w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
-                    {r.user.department && <DepartmentTag name={r.user.department} />}
+                    <span className="@min-[44rem]:w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
+                    {r.user.department && (
+                      <span className="hidden @min-[44rem]:flex min-w-0">
+                        <DepartmentTag name={r.user.department} />
+                      </span>
+                    )}
                     {r.office === 'PUNE' && <span className="shrink-0">Pune</span>}
-                  </p>
-                  <div className="@5xl:hidden mt-0.5 empty:hidden">{renderAlerts(r)}</div>
+                  </div>
+                  {r.user.department && (
+                    <div className="@min-[44rem]:hidden mt-0.5 flex min-w-0">
+                      <DepartmentTag name={r.user.department} />
+                    </div>
+                  )}
+                  <div className="@5xl:hidden mt-0.5 empty:hidden [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">{renderAlerts(r)}</div>
                 </div>
               </div>
             ),

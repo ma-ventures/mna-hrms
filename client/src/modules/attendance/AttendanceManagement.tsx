@@ -574,11 +574,6 @@ export function AttendanceManagement() {
                       {row.user.employeeId}
                       <span className="@min-[44rem]:hidden"> · {formatDate(row.attendanceDate)}</span>
                     </p>
-                    {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && (
-                      <div className="mt-0.5">
-                        <ExitAlert exit={row.afterExit} />
-                      </div>
-                    )}
                     <p className="@min-[44rem]:hidden text-[11px] text-slate-700 dark:text-slate-200">
                       {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)} ·{' '}
                       <span className="font-semibold">{row.totalWorkHours}h</span>
@@ -586,6 +581,11 @@ export function AttendanceManagement() {
                     <p className="@5xl:hidden text-[11px] text-slate-500 dark:text-slate-400 truncate" title={row.remarks ?? undefined}>
                       {rowNote(row.remarks)}
                     </p>
+                    {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && (
+                      <div className="mt-0.5 [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">
+                        <ExitAlert exit={row.afterExit} compact />
+                      </div>
+                    )}
                   </div>
                 ),
               },
@@ -670,6 +670,8 @@ export function AttendanceManagement() {
                 : []),
             ]}
           />
+
+
           {!heatmapDateFilter && (
             <Pagination
               total={effectiveMasterTotal}
@@ -703,8 +705,8 @@ export function AttendanceManagement() {
                       <span className="@min-[44rem]:hidden"> · {PUNCH_SOURCE_LABEL[log.source] ?? log.source}</span>
                     </div>
                     {log.afterExit && (
-                      <div className="mt-0.5">
-                        <ExitAlert exit={log.afterExit} />
+                      <div className="mt-0.5 [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">
+                        <ExitAlert exit={log.afterExit} compact />
                       </div>
                     )}
                   </>

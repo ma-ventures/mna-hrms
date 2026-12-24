@@ -35,8 +35,8 @@ interface DataTableProps<T> {
   resetKey?: Key;
   /** Click anywhere on a row, except on a control inside it. */
   onRowClick?: (row: T) => void;
-  /** Pointer entered a row (for hover cards); gets the row element so a card can sit beside it. */
-  onRowHover?: (tr: HTMLTableRowElement, row: T) => void;
+  /** The mouse came to rest on a row, or left it (e.g. for a preview card). */
+  onRowEnter?: (el: HTMLTableRowElement, row: T) => void;
   onRowLeave?: () => void;
 }
 
@@ -59,7 +59,7 @@ export function DataTable<T>({
   empty,
   resetKey,
   onRowClick,
-  onRowHover,
+  onRowEnter,
   onRowLeave,
 }: DataTableProps<T>) {
   const openRow = (e: MouseEvent<HTMLElement>, row: T) => {
@@ -102,7 +102,7 @@ export function DataTable<T>({
                 <tr
                   key={rowKey(row)}
                   onClick={onRowClick ? (e) => openRow(e, row) : undefined}
-                  onMouseEnter={onRowHover ? (e) => onRowHover(e.currentTarget, row) : undefined}
+                  onMouseEnter={onRowEnter ? (e) => onRowEnter(e.currentTarget, row) : undefined}
                   onMouseLeave={onRowLeave}
                   className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors ${onRowClick ? 'cursor-pointer' : ''}`}
                 >

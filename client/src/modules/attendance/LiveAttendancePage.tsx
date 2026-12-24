@@ -39,6 +39,7 @@ export function LiveAttendancePage() {
           <h1 className="hidden sm:block text-2xl font-black text-slate-900 dark:text-white">Live attendance</h1>
           <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
             {teamOnly ? 'Your team' : 'Everyone'} today, from the CRM app and the office biometrics machine together.
+
           </p>
         </div>
         {canSeeMap && (
