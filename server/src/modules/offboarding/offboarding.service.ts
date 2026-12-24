@@ -195,7 +195,7 @@ export class OffboardingService {
     }
 
     const page = query.page ?? 1;
-    const limit = query.limit ?? 10;
+    const limit = query.limit ?? 25;
     const [rows, total, pending, inNotice, completed] = await Promise.all([
       this.prisma.offboardingRequest.findMany({
         where,

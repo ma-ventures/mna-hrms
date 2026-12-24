@@ -1,6 +1,6 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
-import { Tooltip } from '../../components/ui/Tooltip';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
@@ -540,17 +540,7 @@ export function EmployeeDirectory() {
                   ]}
                 />
               ) : (
-                <Tooltip content="Refresh">
-                  <button
-                    type="button"
-                    aria-label="Refresh"
-                    disabled={refreshing || loading}
-                    onClick={() => void refresh()}
-                    className="h-9 w-9 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
-                  </button>
-                </Tooltip>
+                <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
               )}
             </div>
           </div>

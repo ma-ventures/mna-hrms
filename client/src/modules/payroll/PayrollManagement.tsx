@@ -1,5 +1,6 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
 import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu, type ActionItem } from '../../components/ui/ActionsMenu';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
@@ -46,7 +47,7 @@ const MONTHS = [
 ];
 
 /** Payslips per page; each page is fetched from the server. */
-const PAYSLIP_PAGE_SIZE = 10;
+const PAYSLIP_PAGE_SIZE = 25;
 
 function formatINR(amount: number) {
   return new Intl.NumberFormat('en-IN', {
@@ -510,26 +511,85 @@ export function PayrollManagement() {
     />
   );
 
-  const generateButton = (className: string) => (
-    <button
-      type="button"
-      disabled={busy || loading}
-      onClick={() => void handleGenerate()}
-      className={`${className} whitespace-nowrap justify-center items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs disabled:opacity-50`}
-    >
-      {activeRun ? <RefreshCw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-      <span className="sm:hidden">{activeRun ? 'Recalculate' : 'Generate'}</span>
-      <span className="hidden sm:inline">{activeRun ? 'Recalculate Draft' : 'Generate Draft Run'}</span>
-    </button>
-  );
+  /** What can be done with the run now: the next step is the button, the rest sit behind its arrow. */
+  const payrollActions = () => {
+    const refreshItem: ActionItem = {
+      label: 'Refresh',
+      hint: 'Load the latest figures',
+      icon: RefreshCw,
+      iconOnly: true,
+      onSelect: () => void refresh(),
+      disabled: refreshing || loading,
+    };
+    const generate: ActionItem = {
+      label: activeRun ? 'Recalculate Draft' : 'Generate Draft Run',
+      short: activeRun ? 'Recalculate' : 'Generate',
+      icon: activeRun ? RefreshCw : Play,
+      onSelect: () => void handleGenerate(),
+      disabled: busy || loading,
+    };
+    if (!activeRun) return <ActionsMenu primary={generate} items={[refreshItem]} />;
+
+    const lock: ActionItem = {
+      label: 'Lock Payroll',
+      hint: 'Freeze this month before paying',
+      icon: Lock,
+      onSelect: () => void handleLock(),
+      disabled: busy,
+    };
+    const markPaid: ActionItem = {
+      label: 'Mark as Paid',
+      short: 'Mark Paid',
+      icon: CreditCard,
+      onSelect: () => void handleMarkPaid(),
+      disabled: busy,
+    };
+    const visibility: ActionItem = activeRun.isPayslipVisible
+      ? {
+          label: 'Hide from Portal',
+          short: 'Hide',
+          hint: 'Employees no longer see their payslips',
+          icon: EyeOff,
+          onSelect: () => void handleTogglePortalVisibility(),
+          disabled: busy,
+        }
+      : {
+          label: 'Release to Portal',
+          short: 'Release',
+          hint: 'Employees can see their payslips',
+          icon: Eye,
+          onSelect: () => void handleTogglePortalVisibility(),
+          disabled: busy,
+        };
+    const excel: ActionItem[] = canExportExcel
+      ? [
+          {
+            label: 'Download Excel',
+            hint: 'All payslips of this month (.xlsx)',
+            icon: Download,
+            onSelect: () => void handleExportExcel(),
+            disabled: busy,
+          },
+        ]
+      : [];
+
+    if (activeRun.status === 'DRAFT') {
+      return <ActionsMenu primary={generate} items={[...(isSuperAdmin ? [lock] : []), ...excel, refreshItem]} />;
+    }
+    if (activeRun.status === 'LOCKED') {
+      return <ActionsMenu primary={markPaid} items={[visibility, ...excel, refreshItem]} />;
+    }
+    return <ActionsMenu primary={visibility} items={[...excel, refreshItem]} />;
+  };
 
   /** Payslips whose attendance changed after the draft was made. */
   const outOfSync = activeRun?.status === 'DRAFT' ? (activeRun.attendanceOutOfSync ?? 0) : 0;
 
-  /** One row above the payslips: search, where the run stands, and what can be done with it. */
+  /** One row above the payslips: search, month, where the run stands, and what can be done with it. */
   const payslipToolbar = (
     <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
-      <div className="relative flex-1 min-w-0 sm:flex-none">
+      {(activeRun || loading) && (
+      <div className="relative flex-1 min-w-[8rem] sm:flex-none">
         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
@@ -540,7 +600,25 @@ export function PayrollManagement() {
           }}
           placeholder="Search name, employee ID or role"
           aria-label="Search payslips"
-          className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-full sm:w-60"
+          className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-full sm:w-44 2xl:w-60"
+        />
+      </div>
+      )}
+      <div className="max-sm:order-1 max-sm:w-full grid grid-cols-[1fr_6rem] sm:flex items-center gap-2">
+        <SelectDropdown
+          value={String(month)}
+          onChange={(val) => void handleSelectMonthYear(Number(val), year)}
+          className="w-full sm:w-32 min-w-0"
+          options={MONTHS.map((label, idx) => ({ value: String(idx + 1), label }))}
+        />
+        <SelectDropdown
+          value={String(year)}
+          onChange={(val) => void handleSelectMonthYear(month, Number(val))}
+          className="w-24"
+          options={[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => ({
+            value: String(y),
+            label: String(y),
+          }))}
         />
       </div>
       {activeRun && payslipQuery.trim() && (
@@ -552,24 +630,17 @@ export function PayrollManagement() {
         <>
           <span
             title={`${MONTHS[activeRun.month - 1]} ${activeRun.year} cycle`}
-            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(activeRun.status)}`}
+            className={`max-sm:order-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(activeRun.status)}`}
           >
             {activeRun.status}
           </span>
           {outOfSync > 0 && (
             <p
               title="Attendance changed since this draft was generated, so these payslips no longer match the present / half-day / LOP days. Recalculate before locking."
-              className="max-sm:order-1 max-sm:w-full px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+              className="max-sm:order-1 max-sm:flex-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
             >
-              <strong>Attendance changed:</strong> {outOfSync} payslip{outOfSync === 1 ? '' : 's'} out of date.{' '}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleGenerate()}
-                className="hidden sm:inline font-bold underline underline-offset-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
-              >
-                Recalculate
-              </button>
+              <strong className="xl:hidden 2xl:inline">Attendance changed: </strong>
+              {outOfSync} payslip{outOfSync === 1 ? '' : 's'} out of date
             </p>
           )}
           <div className={`hidden items-center gap-1.5 text-[11px] text-slate-500 ${outOfSync > 0 ? '' : '2xl:flex'}`}>
@@ -581,124 +652,18 @@ export function PayrollManagement() {
             <span>&rarr;</span>
             <span className={activeRun.status === 'PAID' ? 'font-bold text-emerald-700 dark:text-emerald-300' : ''}>3. Paid</span>
           </div>
-        <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap max-sm:[&>button]:px-2.5 max-sm:[&_svg]:hidden">
-          {activeRun.status === 'DRAFT' && generateButton('inline-flex sm:!hidden')}
-          {activeRun.status === 'DRAFT' && isSuperAdmin && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleLock()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              Lock Payroll
-            </button>
-          )}
-
-          {activeRun.status === 'LOCKED' && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleMarkPaid()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
-            >
-              <CreditCard className="w-3.5 h-3.5" />
-              Mark as Paid
-            </button>
-          )}
-
-          {(activeRun.status === 'LOCKED' || activeRun.status === 'PAID') && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleTogglePortalVisibility()}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold disabled:opacity-50 ${
-                activeRun.isPayslipVisible
-                  ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800'
-                  : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'
-              }`}
-            >
-              {activeRun.isPayslipVisible ? (
-                <>
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span className="sm:hidden">Hide from Portal</span>
-                  <span className="hidden sm:inline">Hide from Employee Portal</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="w-3.5 h-3.5" />
-                  <span className="sm:hidden">Release to Portal</span>
-                  <span className="hidden sm:inline">Release to Employee Portal</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {canExportExcel && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleExportExcel()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold disabled:opacity-50"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="sm:hidden">Excel</span>
-              <span className="hidden sm:inline">Download Excel (.xlsx)</span>
-            </button>
-          )}
-        </div>
         </>
-      ) : (
-        <div className="w-full sm:w-48 sm:ml-auto h-9 rounded-lg skeleton-shimmer" />
-      )}
+      ) : null}
+      <div className="ml-auto">
+        {loading && !activeRun ? <div className="w-36 sm:w-48 h-9 rounded-lg skeleton-shimmer" /> : payrollActions()}
+      </div>
     </div>
   );
 
   return (
     <div className={PAGE_FILL}>
-      {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-4">
-        <div className="hidden sm:block min-w-0">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <IndianRupee className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Payroll Engine &amp; Automated Payslips
-            </h1>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-[1fr_auto_auto] sm:flex sm:flex-wrap lg:flex-nowrap lg:shrink-0 items-center gap-2 sm:gap-2.5">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="max-sm:order-1 justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            <span className="sr-only sm:not-sr-only">Refresh</span>
-          </button>
-          <SelectDropdown
-            value={String(month)}
-            onChange={(val) => void handleSelectMonthYear(Number(val), year)}
-            className="w-full sm:w-36 min-w-0"
-            options={MONTHS.map((label, idx) => ({ value: String(idx + 1), label }))}
-          />
-
-          <SelectDropdown
-            value={String(year)}
-            onChange={(val) => void handleSelectMonthYear(month, Number(val))}
-            className="w-24"
-            options={[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => ({
-              value: String(y),
-              label: String(y),
-            }))}
-          />
-
-          {(!activeRun || activeRun.status === 'DRAFT') && generateButton(activeRun || loading ? 'hidden sm:inline-flex' : 'inline-flex col-span-3')}
-        </div>
-      </div>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Payroll</h1>
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
@@ -730,7 +695,9 @@ export function PayrollManagement() {
           </div>
         </>
       ) : !activeRun ? (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
+        <div className={FILL_CARD}>
+          {payslipToolbar}
+        <div className="p-10 text-center space-y-3">
           <IndianRupee className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
             No Payroll Run for {MONTHS[month - 1]} {year}
@@ -738,6 +705,7 @@ export function PayrollManagement() {
           <p className="text-xs text-slate-500 max-w-md mx-auto">
             Click <strong>Generate Draft Run</strong> above to compute salaries, LOP attendance deductions, and payslips for all active employees.
           </p>
+        </div>
         </div>
       ) : (
         <>

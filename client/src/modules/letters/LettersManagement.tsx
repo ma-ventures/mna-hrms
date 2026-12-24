@@ -1,5 +1,5 @@
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
-import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
@@ -8,7 +8,6 @@ import { useRefresh } from '../../components/ui/useRefresh';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  FileCheck,
   Plus,
   Search,
   RefreshCw,
@@ -66,7 +65,7 @@ export function LettersManagement() {
   const offboardingRedirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [letterPage, setLetterPage] = useState(1);
   const [letterTotal, setLetterTotal] = useState(0);
-  const LETTER_PAGE_SIZE = 10;
+  const LETTER_PAGE_SIZE = 25;
 
   useEffect(() => {
     if (preSelectedCandidateId) {
@@ -183,15 +182,6 @@ export function LettersManagement() {
       return matchesType && matchesStatus && matchesSearch;
     });
   }, [letters, selectedType, selectedStatus, searchQuery]);
-
-  // Derived Stats
-  const stats = useMemo(() => {
-    const total = letters.length;
-    const offers = letters.filter((l) => l.letterType === 'OFFER_LETTER').length;
-    const experiences = letters.filter((l) => l.letterType === 'EXPERIENCE_LETTER').length;
-    const active = letters.filter((l) => l.status === 'ISSUED').length;
-    return { total, offers, experiences, active };
-  }, [letters]);
 
   const formatCurrency = (amt?: number) => {
     if (!amt && amt !== 0) return '—';
@@ -356,71 +346,14 @@ export function LettersManagement() {
 
   return (
     <div className={PAGE_FILL}>
-      {/* ====================================================
-          PAGE HEADER
-          ==================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        <div className="hidden sm:block min-w-0">
-          <div className="flex items-center gap-2.5">
-            <span className="shrink-0 p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <FileCheck className="w-5 h-5" />
-            </span>
-            <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Official Letters Releasing &amp; Vault
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Automated issuance of Offer and Relieving letters with dual CEO &amp; HR signatures, gross salary, and corporate seal.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-            title="Refresh Letters"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setPreSelectedCandidate(null);
-              setCreateModalOpen(true);
-            }}
-            className="flex-1 sm:flex-none justify-center px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-all shadow-sm flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4 text-amber-400" />
-            Issue Official Letter
-          </button>
-        </div>
-      </div>
-
-      <StatStrip
-        items={[
-          { label: 'Total Letters', short: 'Total', value: stats.total, icon: FileText },
-          { label: 'Offer Letters', short: 'Offers', value: stats.offers, icon: Mail, color: 'text-sky-600', valueClass: 'text-sky-900 dark:text-sky-200' },
-          { label: 'Experience Letters', short: 'Experience', value: stats.experiences, icon: FileCheck, color: 'text-purple-600', valueClass: 'text-purple-900 dark:text-purple-200' },
-          {
-            label: 'Active',
-            value: stats.active,
-            icon: FileCheck,
-            color: 'text-emerald-600',
-            valueClass: 'text-emerald-900 dark:text-emerald-200',
-            note: `${stats.total > 0 ? Math.round((stats.active / stats.total) * 100) : 100}% in force`,
-          },
-        ]}
-      />
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Release Letters</h1>
 
       {/* Search, filters and the letters registry in one card */}
       <div className={FILL_CARD}>
-      <div className="shrink-0 border-b border-slate-200/80 dark:border-slate-800 p-2 sm:p-3 flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-3">
+      <div className="shrink-0 border-b border-slate-200/80 dark:border-slate-800 p-2 sm:p-3 flex flex-wrap items-center gap-2 sm:gap-3">
         {/* Search Input */}
-        <div className="relative flex-1 md:max-w-md">
+        <div className="relative flex-1 min-w-[8rem] xl:max-w-xs">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
@@ -431,8 +364,24 @@ export function LettersManagement() {
           />
         </div>
 
+        <ActionsMenu
+          className="md:order-last md:ml-auto"
+          primary={{
+            label: 'Issue Letter',
+            short: 'Issue',
+            icon: Plus,
+            onSelect: () => {
+              setPreSelectedCandidate(null);
+              setCreateModalOpen(true);
+            },
+          }}
+          items={[
+            { label: 'Refresh', hint: 'Load the latest letters', icon: RefreshCw, iconOnly: true, onSelect: () => void refresh(), disabled: refreshing || loading },
+          ]}
+        />
+
         {/* Filter Dropdowns */}
-        <div className="grid grid-cols-2 md:flex md:items-center gap-2.5">
+        <div className="max-md:w-full grid grid-cols-2 md:flex md:items-center gap-2.5">
           <SelectDropdown
             value={selectedType}
             onChange={(val) => setSelectedType(val as any)}

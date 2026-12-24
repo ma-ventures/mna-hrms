@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { useRefresh } from '../../components/ui/useRefresh';
-import { Eye, RefreshCw, ScrollText, Search } from 'lucide-react';
+import { Eye, ScrollText, Search } from 'lucide-react';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown, type SelectOption } from '../../components/ui/SelectDropdown';
 import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
@@ -175,31 +176,8 @@ export function AuditLogs() {
 
   return (
     <div className={PAGE_FILL}>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        <div className="hidden sm:block">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <ScrollText className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Audit Logs
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            A read-only record of who did what, when and from where. Entries cannot be edited or deleted.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={refreshing || loading}
-          onClick={() => void refresh()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Audit Logs</h1>
 
       <div className={FILL_CARD}>
         {/* Sections */}
@@ -229,9 +207,9 @@ export function AuditLogs() {
           })}
         </div>
 
-        <div className="shrink-0 grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2 sm:gap-3 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
-          <label className="col-span-2 sm:flex-1 min-w-0 sm:min-w-[14rem] space-y-1">
-            <span className="max-sm:sr-only block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+        <div className="shrink-0 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
+          <label className="col-span-2 sm:flex-1 min-w-0 sm:min-w-[12rem] xl:max-w-xs">
+            <span className="sr-only">
               Person
             </span>
             <span className="relative block">
@@ -259,8 +237,8 @@ export function AuditLogs() {
             />
           </div>
 
-          <div className="min-w-0 sm:w-52 space-y-1">
-            <span className="max-sm:sr-only block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+          <div className="min-w-0 sm:w-44">
+            <span className="sr-only">
               Action
             </span>
             <SelectDropdown
@@ -270,7 +248,7 @@ export function AuditLogs() {
             />
           </div>
 
-          <label className="min-w-0 space-y-1">
+          <label className="min-w-0 max-sm:space-y-1 sm:flex sm:items-center sm:gap-1.5">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               From
             </span>
@@ -283,7 +261,7 @@ export function AuditLogs() {
             />
           </label>
 
-          <label className="min-w-0 space-y-1">
+          <label className="min-w-0 max-sm:space-y-1 sm:flex sm:items-center sm:gap-1.5">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               To
             </span>
@@ -298,14 +276,16 @@ export function AuditLogs() {
 
           {/* A section shows everything in it; only "All" leaves out the high-volume events. */}
           {filters.module === ALL_MODULES && !filters.action && (
-            <label className="col-span-2 sm:col-span-1 inline-flex items-center gap-2 py-1 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+            <label
+              title="Include punches, sign-ins and automatic events"
+              className="inline-flex items-center gap-2 py-1 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={filters.includeRoutine}
                 onChange={(e) => updateFilters({ includeRoutine: e.target.checked })}
                 className="h-4 w-4 rounded border-slate-300 accent-[#072b53]"
               />
-              Include punches, sign-ins and automatic events
+              Routine events too
             </label>
           )}
 
@@ -313,11 +293,14 @@ export function AuditLogs() {
             <button
               type="button"
               onClick={clearFilters}
-              className="col-span-2 sm:col-span-1 justify-self-start py-1 sm:py-2 text-xs font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
+              className="justify-self-start py-1 sm:py-2 text-xs font-semibold text-slate-600 underline underline-offset-2 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
             >
               Clear filters
             </button>
           )}
+          <div className="max-sm:col-start-2 justify-self-end sm:ml-auto">
+            <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
+          </div>
         </div>
 
         <DataTable

@@ -343,7 +343,7 @@ export class LettersService {
 
     if (filter?.page !== undefined || filter?.limit !== undefined) {
       const page = Math.max(1, filter.page ?? 1);
-      const limit = Math.min(100, Math.max(1, filter.limit ?? 10));
+      const limit = Math.min(100, Math.max(1, filter.limit ?? 25));
       const [data, total] = await Promise.all([
         this.prisma.officialLetter.findMany({
           where,

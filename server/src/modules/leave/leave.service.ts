@@ -207,7 +207,7 @@ export class LeaveService {
       return this.prisma.leaveRequest.findMany({ where, include: LEAVE_REQUEST_INCLUDE, orderBy });
     }
 
-    const limit = query.limit ?? 10;
+    const limit = query.limit ?? 25;
     let page = query.page ?? 1;
     if (query.focusId) {
       // A notification link: open the page that holds that request, if it is in view.

@@ -11,15 +11,27 @@ export interface ActionItem {
   icon: LucideIcon;
   onSelect: () => void;
   disabled?: boolean;
+  /** Clear from its icon alone: shown without a menu when it is the only other action. */
+  iconOnly?: boolean;
 }
 
 const MAIN = 'bg-[#072b53] hover:bg-[#0a3869] text-white transition-colors cursor-pointer';
 
 /**
  * A page's actions in one small control: the main one is a button of its own, the
- * others sit behind the arrow joined to it.
+ * others sit behind the arrow joined to it. A lone Refresh needs no menu, so it takes
+ * the arrow's place as an icon.
  */
-export function ActionsMenu({ primary, items, className = '' }: { primary: ActionItem; items: ActionItem[]; className?: string }) {
+export function ActionsMenu({
+  primary,
+  items,
+  className = '',
+}: {
+  primary: ActionItem;
+  items: ActionItem[];
+  className?: string;
+}) {
+  const only = items.length === 1 && items[0].iconOnly ? items[0] : null;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -62,6 +74,19 @@ export function ActionsMenu({ primary, items, className = '' }: { primary: Actio
           <span className="sm:hidden">{primary.short ?? primary.label}</span>
           <span className="hidden sm:inline">{primary.label}</span>
         </button>
+        {only ? (
+          <Tooltip content={only.label}>
+            <button
+              type="button"
+              aria-label={only.label}
+              disabled={only.disabled}
+              onClick={only.onSelect}
+              className={`${MAIN} h-full w-9 grid place-items-center rounded-r-lg border-l border-white/20 disabled:opacity-60`}
+            >
+              <only.icon className="w-4 h-4" />
+            </button>
+          </Tooltip>
+        ) : (
         <Tooltip content="More actions">
           <button
             ref={buttonRef}
@@ -75,6 +100,7 @@ export function ActionsMenu({ primary, items, className = '' }: { primary: Actio
             <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
           </button>
         </Tooltip>
+        )}
       </div>
       {open && (
         <div
