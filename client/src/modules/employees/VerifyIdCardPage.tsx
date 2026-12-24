@@ -10,6 +10,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { API_BASE_URL } from '../../services/httpClient';
+import { LazyImage } from '../../components/ui/LazyImage';
 
 interface VerifiedEmployee {
   employeeCode: string;
@@ -128,10 +129,10 @@ export function VerifyIdCardPage() {
             {/* Profile Header */}
             <div className="flex items-center gap-4">
               {data.profileImage ? (
-                <img
+                <LazyImage
                   src={data.profileImage}
                   alt={data.name}
-                  className="w-16 h-16 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                  className="w-16 h-16 rounded-lg border border-slate-200 dark:border-slate-700 shrink-0"
                 />
               ) : (
                 <div className="w-16 h-16 rounded-lg bg-[#072b53] text-amber-300 font-bold text-lg flex items-center justify-center shrink-0">

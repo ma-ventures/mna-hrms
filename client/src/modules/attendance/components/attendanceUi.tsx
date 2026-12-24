@@ -183,3 +183,18 @@ export function EmptyRow({ cols, children }: { cols: number; children: ReactNode
 export const TH =
   'sticky top-0 z-[1] bg-slate-50 dark:bg-slate-900 py-2.5 px-3 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 border-b border-slate-200/80 dark:border-slate-800';
 export const TD = 'py-2.5 px-3 align-middle';
+
+/** Department as a small tag, coloured so Sales and Digital stand apart (Live attendance, Attendance day). */
+export function DepartmentTag({ name }: { name: string }) {
+  const key = name.toLowerCase();
+  const tone = key.includes('sales')
+    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/30'
+    : key.includes('digital')
+      ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+      : 'bg-white text-slate-500 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-700';
+  return (
+    <span className={`inline-flex h-[18px] items-center rounded border px-1.5 text-[10px] font-semibold leading-none truncate ${tone}`}>
+      {name}
+    </span>
+  );
+}

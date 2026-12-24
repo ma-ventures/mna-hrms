@@ -5,10 +5,11 @@ import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
 import { TabStrip, type StripTab } from './components/attendanceUi';
-import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { DataTable, FROM_MEDIUM, FROM_WIDE, type DataColumn } from '../../components/ui/DataTable';
+import { CalendarDayCard } from './components/CalendarDayCard';
+import { isListedStaff } from './staffFilter';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { RefreshButton } from '../../components/ui/RefreshButton';
-import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -107,8 +108,6 @@ export function AttendanceManagement() {
     date: string;
     userId: string;
   } | null>(null);
-  const [masterTotal, setMasterTotal] = useState(0);
-  const [masterPage, setMasterPage] = useState(1);
   const MASTER_PAGE_SIZE = 25;
   const [rawLogs, setRawLogs] = useState<AttendanceRawLog[]>([]);
   const [siteVisits, setSiteVisits] = useState<SiteVisitRecord[]>([]);
@@ -133,11 +132,11 @@ export function AttendanceManagement() {
       user?.role === 'HR_COORDINATOR' ||
       user?.role === 'TEAM_LEADER' ||
       hasPermission('attendance:latecomer_control'));
-  const defaultTab: PageTab = reviewerView ? 'day' : 'master';
+  const defaultTab: PageTab = reviewerView ? 'day' : 'calendar';
   const [activeTab, setActiveTab] = useState<PageTab>(defaultTab);
-  // Employee View has no day list: fall back to Records.
+  // Employee View has no day list, and records now live under the calendar.
   useEffect(() => {
-    if (activeTab === 'day' && !reviewerView) setActiveTab('master');
+    if ((activeTab === 'day' && !reviewerView) || activeTab === 'master') setActiveTab('calendar');
   }, [activeTab, reviewerView]);
 
   // Links from notifications: ?tab=regularizations opens that tab. Live attendance has its own page now.
@@ -229,16 +228,18 @@ export function AttendanceManagement() {
     try {
       void loadHeatmap();
       const [mRes, rRes, sRes, regRes] = await Promise.all([
-        attendanceApi.getMasterPage({ page: masterPage, limit: MASTER_PAGE_SIZE, ...masterScope }),
+        attendanceApi.getMasterPage({ page: 1, limit: MASTER_PAGE_SIZE, ...masterScope }),
         attendanceApi.getRawLogs(),
         attendanceApi.getSiteVisits(),
         attendanceApi.getRegularizations(),
       ]);
       setMaster(mRes.data);
-      setMasterTotal(mRes.total);
-      setRawLogs(notMe(rRes || []));
-      setSiteVisits(notMe(sRes || []));
-      setRegularizations(notMe(regRes || []));
+      // Live site: MNA staff only; local development shows everyone (see staffFilter).
+      const listed = <T extends { user?: { employeeId?: string | null } | null }>(rows: T[]) =>
+        rows.filter((r) => isListedStaff(r.user?.employeeId));
+      setRawLogs(listed(notMe(rRes || [])));
+      setSiteVisits(listed(notMe(sRes || [])));
+      setRegularizations(listed(notMe(regRes || [])));
     } catch (err: any) {
       const msg = err?.message || 'Failed to load attendance data';
       setError(msg);
@@ -246,7 +247,7 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [masterPage, loadHeatmap, masterScope, notMe]);
+  }, [loadHeatmap, masterScope, notMe]);
 
   useEffect(() => {
     void loadData();
@@ -278,22 +279,53 @@ export function AttendanceManagement() {
   }, [loadDay]);
 
   // The server already sends only the rows this view may show (see masterScope).
-  const visibleHeatmapRecords = heatmapRecords;
+  // The live site lists only MNA staff (test accounts show in development); see staffFilter.ts.
+  const visibleHeatmapRecords = useMemo(() => heatmapRecords.filter((r) => isListedStaff(r.user?.employeeId)), [heatmapRecords]);
 
-  const visibleMaster = useMemo(() => {
-    if (heatmapDateFilter) {
-      return visibleHeatmapRecords.filter(
-        (r) =>
-          r.attendanceDate.slice(0, 10) === heatmapDateFilter.date &&
-          r.userId === heatmapDateFilter.userId,
-      );
-    }
-    // One page from the server, in every view.
-    return master;
-  }, [heatmapDateFilter, visibleHeatmapRecords, master]);
+  // Calendar tab: the picked person, their picked day, and their month as records (newest first).
+  // No one picked = everyone: then the list is the picked day for all, earliest punch first.
+  const calendarUserId = heatmapDateFilter?.userId || null;
+  const calendarDate = heatmapDateFilter?.date ?? null;
+  const calendarRecords = useMemo(
+    () =>
+      calendarUserId
+        ? visibleHeatmapRecords.filter((r) => r.userId === calendarUserId).sort((a, b) => b.attendanceDate.localeCompare(a.attendanceDate))
+        : calendarDate
+          ? visibleHeatmapRecords
+              .filter((r) => r.attendanceDate.slice(0, 10) === calendarDate)
+              // Punched people by first punch; people with no punch (leave, absent) after them.
+              .sort(
+                (a, b) =>
+                  (a.firstPunchIn ? Date.parse(a.firstPunchIn) : Infinity) - (b.firstPunchIn ? Date.parse(b.firstPunchIn) : Infinity) ||
+                  a.user.name.localeCompare(b.user.name),
+              )
+          : [],
+    [visibleHeatmapRecords, calendarUserId, calendarDate],
+  );
+  const calendarPerson = calendarUserId ? (calendarRecords[0]?.user ?? null) : null;
+  // The table shows only the picked day (for the picked person, or for everyone).
+  const calendarDayRows = useMemo(
+    () => (calendarDate ? calendarRecords.filter((r) => r.attendanceDate.slice(0, 10) === calendarDate) : calendarRecords),
+    [calendarRecords, calendarDate],
+  );
+  const calendarDayRecord = heatmapDateFilter
+    ? calendarRecords.find((r) => r.attendanceDate.slice(0, 10) === heatmapDateFilter.date)
+    : undefined;
+  const calendarCutoff = latePolicy
+    ? /sales/i.test(calendarPerson?.employee?.department?.name ?? calendarPerson?.team?.name ?? '')
+      ? latePolicy.sales.cutoffLabel
+      : latePolicy.default.cutoffLabel
+    : undefined;
 
-  // A calendar cell shows that one day's rows, which all fit on one page.
-  const effectiveMasterTotal = heatmapDateFilter ? visibleMaster.length : masterTotal;
+  // While the calendar is open, keep its month fresh (new punches) without pressing refresh.
+  useEffect(() => {
+    if (activeTab !== 'calendar') return;
+    const t = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadHeatmap();
+    }, 60_000);
+    return () => window.clearInterval(t);
+  }, [activeTab, loadHeatmap]);
+
 
   const pendingReg = useMemo(() => regularizations.filter((r) => r.status === 'PENDING').length, [regularizations]);
 
@@ -383,9 +415,117 @@ export function AttendanceManagement() {
     }
   };
 
+  // Records table columns (shown under the calendar for the person picked there).
+  const recordColumns: DataColumn<AttendanceMasterRecord>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      className: 'pl-3 pr-2',
+      cell: (row) => (
+        <div className="min-w-0">
+          <p className="font-semibold text-slate-900 dark:text-white truncate" title={row.user.name}>{row.user.name}</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            {row.user.employeeId}
+            <span className="@min-[44rem]:hidden"> · {formatDate(row.attendanceDate)}</span>
+          </p>
+          <p className="@min-[44rem]:hidden text-[11px] text-slate-700 dark:text-slate-200">
+            {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)} ·{' '}
+            <span className="font-semibold">{row.totalWorkHours}h</span>
+          </p>
+          <p className="@5xl:hidden text-[11px] text-slate-500 dark:text-slate-400 truncate" title={row.remarks ?? undefined}>
+            {rowNote(row.remarks)}
+          </p>
+          {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && (
+            <div className="mt-0.5 [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">
+              <ExitAlert exit={row.afterExit} compact />
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'date',
+      header: 'Date',
+      className: `${FROM_MEDIUM} px-2 w-28 whitespace-nowrap text-slate-700 dark:text-slate-200`,
+      cell: (row) => formatDate(row.attendanceDate),
+    },
+    {
+      key: 'times',
+      header: 'In → Out',
+      className: `${FROM_MEDIUM} px-2 w-44 whitespace-nowrap text-slate-700 dark:text-slate-200`,
+      cell: (row) => (
+        <>
+          {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)}
+        </>
+      ),
+    },
+    {
+      key: 'hours',
+      header: <span title="Office hours + site hours">Hours</span>,
+      className: `${FROM_MEDIUM} px-2 w-24 @5xl:w-40`,
+      cell: (row) => (
+        <>
+          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{row.totalWorkHours}h</span>
+          {row.siteVisitHours > 0 && (
+            <span className="block text-[11px] text-slate-500">
+              {row.officeHours}h office + {row.siteVisitHours}h site
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      className: 'px-1.5 w-28 @min-[44rem]:px-2 @min-[44rem]:w-36',
+      cell: (row) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
+            {STATUS_LABEL[row.status] ?? row.status}
+          </span>
+          {row.isLate && (
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+              Late
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'note',
+      header: 'From / note',
+      className: `${FROM_WIDE} px-2 w-[22%] text-slate-500 dark:text-slate-400`,
+      cell: (row) => (
+        <div className="truncate" title={row.remarks ?? undefined}>
+          {rowNote(row.remarks)}
+        </div>
+      ),
+    },
+    ...(canHrEdit
+      ? [
+          {
+            key: 'actions',
+            header: <span className="sr-only">Actions</span>,
+            className: 'pl-0 pr-2 w-10 text-right',
+            cell: (row: AttendanceMasterRecord) =>
+              canEditRow(row) && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(row)}
+                  title="Edit in/out time"
+                  aria-label={`Edit attendance for ${row.user.name}`}
+                  className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              ),
+          },
+        ]
+      : []),
+  ];
+
   const tabs: Array<StripTab<PageTab>> = [
     ...(reviewerView ? [{ key: 'day' as const, label: 'Day' }] : []),
-    { key: 'master', label: 'Records' },
     { key: 'calendar', label: 'Calendar' },
     { key: 'regularizations', label: 'Corrections', count: pendingReg || null, tone: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300', title: 'Requests to fix a missed or wrong punch' },
     ...(rawLogs.length ? [{ key: 'raw' as const, label: 'Punch log' }] : []),
@@ -514,158 +654,48 @@ export function AttendanceManagement() {
             currentUserId={user?.id}
             selectedDate={heatmapDateFilter?.date ?? null}
             onMonthChange={onHeatmapMonthChange}
-            onSelectDate={(date, userId) => {
-              setHeatmapDateFilter(date ? { date, userId } : null);
-              if (date) setActiveTab('master');
-            }}
+            onSelectDate={(date, userId) => setHeatmapDateFilter(date ? { date, userId } : null)}
           />
         )}
 
-        {activeTab === 'master' && (
-          <>
-          {heatmapDateFilter && (
-            <div className="shrink-0 px-3 py-2 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
-              <span className="font-semibold text-sky-800 dark:text-sky-200">
-                Showing {formatDate(`${heatmapDateFilter.date}T00:00:00Z`)} from the calendar
-              </span>
-              <button
-                type="button"
-                onClick={() => setHeatmapDateFilter(null)}
-                className="font-bold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
-              >
-                Show all
-              </button>
-            </div>
-          )}
-          <DataTable
-            label="Attendance records"
-            rows={visibleMaster}
-            rowKey={(row) => row.id}
-            loading={loading && master.length === 0}
-            skeletonRows={MASTER_PAGE_SIZE}
-            resetKey={masterPage}
-            empty="No attendance records yet."
-            columns={[
-              {
-                key: 'employee',
-                header: 'Employee',
-                className: 'pl-3 pr-2',
-                cell: (row) => (
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-900 dark:text-white truncate" title={row.user.name}>{row.user.name}</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {row.user.employeeId}
-                      <span className="@min-[44rem]:hidden"> · {formatDate(row.attendanceDate)}</span>
-                    </p>
-                    <p className="@min-[44rem]:hidden text-[11px] text-slate-700 dark:text-slate-200">
-                      {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)} ·{' '}
-                      <span className="font-semibold">{row.totalWorkHours}h</span>
-                    </p>
-                    <p className="@5xl:hidden text-[11px] text-slate-500 dark:text-slate-400 truncate" title={row.remarks ?? undefined}>
-                      {rowNote(row.remarks)}
-                    </p>
-                    {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && (
-                      <div className="mt-0.5 [&_span]:shrink [&_span]:whitespace-normal @min-[44rem]:[&_span]:whitespace-nowrap">
-                        <ExitAlert exit={row.afterExit} compact />
-                      </div>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'date',
-                header: 'Date',
-                className: `${FROM_MEDIUM} px-2 w-28 whitespace-nowrap text-slate-700 dark:text-slate-200`,
-                cell: (row) => formatDate(row.attendanceDate),
-              },
-              {
-                key: 'times',
-                header: 'In → Out',
-                className: `${FROM_MEDIUM} px-2 w-44 whitespace-nowrap text-slate-700 dark:text-slate-200`,
-                cell: (row) => (
-                  <>
-                    {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)}
-                  </>
-                ),
-              },
-              {
-                key: 'hours',
-                header: <span title="Office hours + site hours">Hours</span>,
-                className: `${FROM_MEDIUM} px-2 w-24 @5xl:w-40`,
-                cell: (row) => (
-                  <>
-                    <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{row.totalWorkHours}h</span>
-                    {row.siteVisitHours > 0 && (
-                      <span className="block text-[11px] text-slate-500">
-                        {row.officeHours}h office + {row.siteVisitHours}h site
-                      </span>
-                    )}
-                  </>
-                ),
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                className: 'px-1.5 w-28 @min-[44rem]:px-2 @min-[44rem]:w-36',
-                cell: (row) => (
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
-                      {STATUS_LABEL[row.status] ?? row.status}
+        {activeTab === 'calendar' && calendarPerson && (
+          <div className="px-4 pb-4 space-y-3">
+            {calendarPerson && heatmapDateFilter && (
+              <CalendarDayCard
+                user={calendarPerson}
+                date={heatmapDateFilter.date}
+                record={calendarDayRecord}
+                status={
+                  calendarDayRecord ? (
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(calendarDayRecord.status)}`}>
+                      {STATUS_LABEL[calendarDayRecord.status] ?? calendarDayRecord.status}
                     </span>
-                    {row.isLate && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                        Late
-                      </span>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'note',
-                header: 'From / note',
-                className: `${FROM_WIDE} px-2 w-[22%] text-slate-500 dark:text-slate-400`,
-                cell: (row) => (
-                  <div className="truncate" title={row.remarks ?? undefined}>
-                    {rowNote(row.remarks)}
-                  </div>
-                ),
-              },
-              ...(canHrEdit
-                ? [
-                    {
-                      key: 'actions',
-                      header: <span className="sr-only">Actions</span>,
-                      className: 'pl-0 pr-2 w-10 text-right',
-                      cell: (row: AttendanceMasterRecord) =>
-                        canEditRow(row) && (
-                          <button
-                            type="button"
-                            onClick={() => setEditing(row)}
-                            title="Edit in/out time"
-                            aria-label={`Edit attendance for ${row.user.name}`}
-                            className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-
-
-          {!heatmapDateFilter && (
-            <Pagination
-              total={effectiveMasterTotal}
-              page={masterPage}
-              pageSize={MASTER_PAGE_SIZE}
-              onPageChange={setMasterPage}
-              compact
-              loading={loading}
-            />
-          )}
-          </>
+                  ) : undefined
+                }
+                cutoffLabel={calendarCutoff}
+                withAppSessions={reviewerView}
+              />
+            )}
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60">
+                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {`Records · ${calendarPerson ? calendarPerson.name : 'Everyone'}${calendarDate ? ` · ${formatDate(`${calendarDate}T00:00:00Z`)}` : ''}`}
+                </h3>
+                {!calendarPerson && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{calendarDayRows.length} people</span>
+                )}
+              </div>
+              <DataTable
+                label={calendarPerson ? `Attendance records for ${calendarPerson.name}` : 'Attendance records for everyone'}
+                rows={calendarDayRows}
+                rowKey={(row) => row.id}
+                loading={loading && heatmapRecords.length === 0}
+                skeletonRows={6}
+                empty={calendarDate ? 'No record for this day.' : 'Pick a day on the calendar.'}
+                columns={recordColumns}
+              />
+            </div>
+          </div>
         )}
 
         {activeTab === 'raw' && (

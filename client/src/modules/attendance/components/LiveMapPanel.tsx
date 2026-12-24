@@ -1,7 +1,10 @@
 import { isListedStaff } from '../staffFilter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BatteryMedium, MapPinOff, RefreshCw, Search } from 'lucide-react';
-import { liveApi, type LiveMap, type LiveMapRow } from '../live.api';
+import { AlertTriangle, BatteryMedium, Building2, MapPinOff, RefreshCw, Search } from 'lucide-react';
+import { liveApi, type LiveBoard, type LiveMap, type LiveMapRow, type LiveRow } from '../live.api';
+import { BIOMETRIC_OFFICE } from '../offices';
+import { PunchMethodBadge } from './PunchMethodBadge';
+import { istToday } from './DailyPresenceBoard';
 import { initials, liveTime } from './LiveAttendanceBoard';
 import { CONTROL, TOOLBAR } from './attendanceUi';
 import { OsmMap, type MapPin } from './OsmMap';
@@ -17,6 +20,27 @@ const STATES: Record<string, { label: string; color: string }> = {
 };
 const stateOf = (s: string) => STATES[s] ?? STATES.not_in;
 const ORDER = ['on_site', 'punched_in', 'break', 'not_in'];
+const OFFICE_ID = '__office__';
+const OFFICE_COLOR = '#072b53';
+
+type Show = 'BOTH' | 'CRM' | 'MACHINE';
+const SHOW_OPTIONS: Array<{ value: Show; label: string }> = [
+  { value: 'BOTH', label: 'Both' },
+  { value: 'CRM', label: 'CRM app' },
+  { value: 'MACHINE', label: 'Biometric' },
+];
+
+/** Today's punches that came from the office biometrics machine (no GPS, so they sit at the office). */
+const machinePunches = (board: LiveBoard | null): LiveRow[] =>
+  (board?.rows ?? [])
+    // Older machine rows have no source recorded; CRM and HR-corrected times are left out.
+    .filter(
+      (r) =>
+        (r.recordSource === 'MACHINE' || r.recordSource === null) &&
+        !!(r.firstIn || r.lastOut) &&
+        isListedStaff(r.user.employeeId),
+    )
+    .sort((a, b) => (b.lastOut ?? b.firstIn ?? '').localeCompare(a.lastOut ?? a.firstIn ?? ''));
 
 function ago(iso: string, now: number): string {
   const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
@@ -29,10 +53,13 @@ function ago(iso: string, now: number): string {
 /**
  * Live map: the last known position of everyone whose attendance comes from the CRM
  * app, read live from the CRM through the HRMS server (positions are not stored in
- * HRMS). Refreshes every minute. Super Admin and HR Admin only.
+ * HRMS), plus today's biometric punches shown at the office. Refreshes every minute.
+ * Super Admin and HR Admin only.
  */
 export function LiveMapPanel() {
   const [data, setData] = useState<LiveMap | null>(null);
+  const [board, setBoard] = useState<LiveBoard | null>(null);
+  const [show, setShow] = useState<Show>('BOTH');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -44,8 +71,12 @@ export function LiveMapPanel() {
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
     try {
-      setData(await liveApi.getLiveMap());
-      setError(null);
+      // The CRM positions and today's machine punches load side by side; either can fail alone.
+      const [map, live] = await Promise.allSettled([liveApi.getLiveMap(), liveApi.getLive({ startDate: istToday() })]);
+      if (map.status === 'fulfilled') setData(map.value);
+      if (live.status === 'fulfilled') setBoard(live.value);
+      const failed = map.status === 'rejected' ? map.reason : live.status === 'rejected' ? live.reason : null;
+      setError(failed ? (failed instanceof Error ? failed.message : 'Could not load the live map') : null);
       setNow(Date.now());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the live map');
@@ -77,9 +108,33 @@ export function LiveMapPanel() {
       .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.user.name.localeCompare(b.user.name));
   }, [rows, hidden, query]);
 
+  const office = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return machinePunches(board).filter(
+      (r) => !q || r.user.name.toLowerCase().includes(q) || r.user.employeeId.toLowerCase().includes(q),
+    );
+  }, [board, query]);
+  const showCrm = show !== 'MACHINE';
+  const showOffice = show !== 'CRM';
+  const crmShown = showCrm ? shown : [];
+
   const pins: MapPin[] = useMemo(
-    () =>
-      shown
+    () => [
+      ...(showOffice && office.length
+        ? [
+            {
+              id: OFFICE_ID,
+              lat: BIOMETRIC_OFFICE.lat,
+              lng: BIOMETRIC_OFFICE.lng,
+              color: OFFICE_COLOR,
+              label: `Office · ${office.length} biometric`,
+              initials: String(office.length),
+              ring: '#fbbf24',
+              pulse: true,
+            },
+          ]
+        : []),
+      ...crmShown
         .filter((r): r is LiveMapRow & { last: NonNullable<LiveMapRow['last']> } => !!r.last)
         .map((r) => ({
           id: r.user.id,
@@ -90,8 +145,14 @@ export function LiveMapPanel() {
           initials: initials(r.user.name),
           faded: now - new Date(r.last.at).getTime() > STALE_MS,
         })),
-    [shown, now],
+    ],
+    [crmShown, now, office, showOffice],
   );
+
+  const focusOffice = () => {
+    setSelected(OFFICE_ID);
+    setFocus({ lat: BIOMETRIC_OFFICE.lat, lng: BIOMETRIC_OFFICE.lng, key: `office-${Date.now()}` });
+  };
 
   const toggle = (s: string) =>
     setHidden((h) => {
@@ -101,21 +162,30 @@ export function LiveMapPanel() {
       return n;
     });
 
-  if (data && !data.configured) {
-    return (
-      <div className="m-4 flex items-start gap-2 p-4 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
-        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-        <span>
-          The map needs the link to the CRM, which isn't set up yet. Ask the HRMS admin to add the CRM address and
-          read key on the server.
-        </span>
-      </div>
-    );
-  }
+  const crmMissing = !!data && !data.configured;
 
   return (
     <div className="flex flex-col">
       <div className={TOOLBAR}>
+        <div role="radiogroup" aria-label="Show" className="inline-flex h-9 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+          {SHOW_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={show === o.value}
+              onClick={() => setShow(o.value)}
+              className={`px-3 rounded-md text-xs font-semibold cursor-pointer ${
+                show === o.value
+                  ? 'bg-[#072b53] text-white'
+                  : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+        {showCrm && (
         <div className="flex flex-wrap gap-1.5">
           {ORDER.map((s) => (
             <button
@@ -131,6 +201,7 @@ export function LiveMapPanel() {
             </button>
           ))}
         </div>
+        )}
         <div className="relative ml-auto w-full sm:w-56">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
@@ -140,6 +211,10 @@ export function LiveMapPanel() {
             className={`${CONTROL} w-full pl-8 pr-3 outline-none`}
           />
         </div>
+        <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap" aria-live="polite">
+          <span className={`w-1.5 h-1.5 rounded-full ${error ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} />
+          Updated {liveTime(new Date(now).toISOString())}
+        </span>
         <button
           type="button"
           onClick={() => void load()}
@@ -150,6 +225,16 @@ export function LiveMapPanel() {
           Refresh
         </button>
       </div>
+
+      {crmMissing && showCrm && (
+        <div className="mx-3 mt-3 flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            CRM app positions need the link to the CRM, which isn't set up yet (ask the HRMS admin to add the CRM
+            address and read key on the server). Biometric punches still show at the office.
+          </span>
+        </div>
+      )}
 
       {(error || data?.error) && (
         <div className="mx-3 mt-3 flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
@@ -162,14 +247,71 @@ export function LiveMapPanel() {
         <OsmMap
           pins={pins}
           selectedId={selected}
-          onSelect={setSelected}
+          onSelect={(id) => (id === OFFICE_ID ? focusOffice() : setSelected(id))}
           focus={focus}
+          circles={
+            showOffice
+              ? [
+                  {
+                    id: 'office-fence',
+                    lat: BIOMETRIC_OFFICE.lat,
+                    lng: BIOMETRIC_OFFICE.lng,
+                    radiusM: BIOMETRIC_OFFICE.radiusM,
+                    color: OFFICE_COLOR,
+                    label: `${BIOMETRIC_OFFICE.label} · ${BIOMETRIC_OFFICE.radiusM} m`,
+                  },
+                ]
+              : []
+          }
         />
         <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-y-auto max-h-[520px]">
-          {shown.length === 0 ? (
+          {showOffice && office.length > 0 && (
+            <div className="border-b border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={focusOffice}
+                className={`w-full flex items-center gap-2 px-3 py-2 text-left text-[11px] font-bold cursor-pointer ${
+                  selected === OFFICE_ID
+                    ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/70 dark:text-white'
+                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-900/60 dark:text-slate-200'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" />
+                {BIOMETRIC_OFFICE.label} · biometric machine
+                <span className="ml-auto font-semibold opacity-70">{office.length}</span>
+              </button>
+              {office.map((r) => (
+                <button
+                  key={`m-${r.user.id}`}
+                  type="button"
+                  onClick={focusOffice}
+                  className="w-full text-left px-3 py-2 border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full shrink-0 ml-0.5 mr-0.5" style={{ background: OFFICE_COLOR }} />
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{r.user.name}</span>
+                    <span className="ml-auto text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{r.user.employeeId}</span>
+                  </div>
+                  <p className="mt-0.5 pl-5 flex flex-wrap items-center gap-x-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1">
+                      In {liveTime(r.firstIn)}
+                      <PunchMethodBadge method={r.punchInMethod} variant="label" short className="font-medium text-emerald-700 dark:text-emerald-400" />
+                    </span>
+                    {r.lastOut && (
+                      <span className="inline-flex items-center gap-1">
+                        Out {liveTime(r.lastOut)}
+                        <PunchMethodBadge method={r.punchOutMethod} variant="label" short className="font-medium text-sky-700 dark:text-sky-400" />
+                      </span>
+                    )}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+          {crmShown.length === 0 && !(showOffice && office.length) ? (
             <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">{loading ? 'Loading…' : 'Nobody to show.'}</p>
           ) : (
-            shown.map((r) => {
+            crmShown.map((r) => {
               const st = stateOf(r.state);
               return (
                 <button
@@ -223,8 +365,8 @@ export function LiveMapPanel() {
         </div>
       </div>
       <p className="px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
-        Positions come live from the CRM app and are not stored in HRMS. A faded pin is more than 30 minutes old. Updates
-        every minute.
+        Positions come live from the CRM app and are not stored in HRMS; a faded pin is more than 30 minutes old.
+        Biometric punches have no GPS, so they show at the office. Updates every minute.
       </p>
     </div>
   );

@@ -13,6 +13,7 @@ import {
   Palmtree,
   RefreshCw,
   Settings2,
+  PencilLine,
   Smartphone,
   UserCheck,
   UserX,
@@ -24,9 +25,8 @@ import { istToday } from './DailyPresenceBoard';
 import { LiveDayDrawer } from './LiveDayDrawer';
 import { ExitAlert } from './ExitAlert';
 import { isListedStaff } from '../staffFilter';
-import { AttendanceSettingsModal } from './AttendanceSettingsModal';
 
-import { CONTROL, DateNav, FootNote, SearchBox, SelectBox, TabStrip, TOOLBAR, type StripTab } from './attendanceUi';
+import { CONTROL, DateNav, DepartmentTag, FootNote, SearchBox, SelectBox, TabStrip, TOOLBAR, type StripTab } from './attendanceUi';
 import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
@@ -73,6 +73,9 @@ export const STATE_META: Record<LiveState, Meta> = {
   ABSENT: { label: 'Absent', tone: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900', dot: 'bg-rose-500', icon: UserX },
 };
 
+/** Any punch this day, from the app or the machine. */
+const hasPunched = (r: LiveRow) => !!(r.firstIn || r.lastOut || r.openSession);
+
 const CARD_ORDER: LiveState[] = ['IN_OFFICE', 'ON_SITE', 'ON_BREAK', 'PRESENT', 'DAY_ENDED', 'NOT_IN_YET', 'ON_LEAVE', 'WFH', 'ABSENT', 'WEEK_OFF'];
 const NO_DEPT = 'No department';
 
@@ -83,7 +86,9 @@ export function SourceBadge({ row }: { row: Pick<LiveRow, 'source' | 'recordSour
   return (
     <Tooltip
       content={
-        fallback
+        row.recordSource === 'HR'
+          ? 'Times for this day were corrected by HR.'
+          : fallback
           ? 'Normally punches in the CRM app. There was no app punch today, so the office biometrics machine punches are used.'
           : app
             ? 'Attendance comes from the CRM app.'
@@ -115,7 +120,6 @@ type SortBy = 'LATEST' | 'NAME' | 'STATUS';
 
 /** Size of the person card shown when resting on a row, px. */
 const ROW_CARD_W = 168;
-const ROW_CARD_H = 232;
 
 /** Time of someone's most recent punch (in, out, app check-in or break), 0 when none. */
 function lastPunchMs(r: LiveRow): number {
@@ -171,33 +175,38 @@ export function LiveAttendanceBoard({
   const [dept, setDept] = useState<string>('ALL');
   const [sort, setSort] = useState<SortBy>('LATEST');
   // Resting the mouse anywhere on a row shows that person's card beside the Employee column.
-  const [card, setCard] = useState<{ row: LiveRow; top: number; left: number } | null>(null);
+  const [card, setCard] = useState<{ row: LiveRow } | null>(null);
   const cardTimer = useRef<number | undefined>(undefined);
-  const hoverRow = (tr: HTMLTableRowElement, row: LiveRow) => {
+  // The card sits in the bottom-right corner, out of the table's way. It opens after a
+  // short pause (so sweeping the pointer across rows doesn't flash it) and, once open,
+  // follows the pointer from row to row at once.
+  const cardOpen = useRef(false);
+  cardOpen.current = !!card;
+  const hoverRow = (_tr: HTMLTableRowElement, row: LiveRow) => {
     window.clearTimeout(cardTimer.current);
-    cardTimer.current = window.setTimeout(() => {
-      const cell = tr.cells[0]?.getBoundingClientRect();
-      const rect = tr.getBoundingClientRect();
-      if (!cell) return;
-      const top = Math.min(Math.max(8, rect.top + rect.height / 2 - ROW_CARD_H / 2), window.innerHeight - ROW_CARD_H - 8);
-      setCard({ row, top, left: Math.min(cell.right + 8, window.innerWidth - ROW_CARD_W - 8) });
-    }, 250);
+    if (cardOpen.current) setCard({ row });
+    else cardTimer.current = window.setTimeout(() => setCard({ row }), 80);
   };
+  /** Leaving a row: wait a moment, so moving straight onto the next row keeps the card up. */
   const leaveRow = useCallback(() => {
+    window.clearTimeout(cardTimer.current);
+    cardTimer.current = window.setTimeout(() => setCard(null), 120);
+  }, []);
+  /** Clicking or scrolling: close at once. */
+  const closeCard = useCallback(() => {
     window.clearTimeout(cardTimer.current);
     setCard(null);
   }, []);
   useEffect(() => {
     if (!card) return;
-    window.addEventListener('scroll', leaveRow, true);
-    return () => window.removeEventListener('scroll', leaveRow, true);
-  }, [card, leaveRow]);
+    window.addEventListener('scroll', closeCard, true);
+    return () => window.removeEventListener('scroll', closeCard, true);
+  }, [card, closeCard]);
   useEffect(() => () => window.clearTimeout(cardTimer.current), []);
   const [tab, setTab] = useState<StatusTab>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CRM' | 'MACHINE'>('ALL');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<LiveRow | null>(null);
-  const [editing, setEditing] = useState<LiveRow | null>(null);
   const [unmapped, setUnmapped] = useState<Array<{ code: string; events: number }>>([]);
   const today = istToday();
   const isToday = date === today;
@@ -238,7 +247,11 @@ export function LiveAttendanceBoard({
       .catch(() => setUnmapped([]));
   }, [canSeeUnmapped, board?.crmLastData]);
 
-  const rows = useMemo(() => (board?.rows ?? []).filter((r) => isListedStaff(r.user.employeeId)), [board]);
+  // Only people who have punched this day: no absent, on leave or not-in-yet rows.
+  const rows = useMemo(
+    () => (board?.rows ?? []).filter((r) => isListedStaff(r.user.employeeId) && hasPunched(r)),
+    [board],
+  );
   const departments = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of rows) m.set(r.user.department ?? NO_DEPT, (m.get(r.user.department ?? NO_DEPT) ?? 0) + 1);
@@ -283,7 +296,7 @@ export function LiveAttendanceBoard({
 
   // Tabs with nobody in them are hidden (Everyone, and the one in use, always stay).
   const tabs: Array<StripTab<StatusTab>> = [
-    { key: 'ALL' as StatusTab, label: 'Everyone' },
+    { key: 'ALL' as StatusTab, label: 'All punches' },
     ...CARD_ORDER.map((s) => ({ key: s as StatusTab, label: label(s) })),
     { key: 'LATE' as StatusTab, label: 'Late', title: `First punch after ${board?.rows[0]?.cutoffLabel ?? 'the cut-off'}` },
     { key: 'ISSUES' as StatusTab, label: 'Needs a look', title: 'Left but still punching, open flags, outside the site, forgot to check out, long breaks' },
@@ -422,12 +435,12 @@ export function LiveAttendanceBoard({
         loading={loading && !board}
         skeletonRows={12}
         onRowClick={(r) => {
-          leaveRow();
+          closeCard();
           setOpen(r);
         }}
         onRowEnter={hoverRow}
         onRowLeave={leaveRow}
-        empty={rows.length ? 'Nobody matches these filters.' : 'No employees to show for this day.'}
+        empty={rows.length ? 'Nobody matches these filters.' : 'Nobody has punched in for this day yet.'}
         columns={[
           {
             key: 'employee',
@@ -447,7 +460,7 @@ export function LiveAttendanceBoard({
                   <button
                     type="button"
                     onClick={() => {
-                      leaveRow();
+                      closeCard();
                       setOpen(r);
                     }}
                     className="block max-w-full truncate text-left font-semibold text-slate-900 dark:text-white cursor-pointer"
@@ -539,11 +552,14 @@ export function LiveAttendanceBoard({
                   header: <span className="sr-only">Settings</span>,
                   className: 'pl-0 pr-2 w-10 text-right',
                   cell: (r: LiveRow) => (
-                    <Tooltip content="Office and where punches come from">
+                    <Tooltip content="Open the day and attendance settings">
                       <button
                         type="button"
-                        aria-label={`Office and attendance source for ${r.user.name}`}
-                        onClick={() => setEditing(r)}
+                        aria-label={`Attendance settings for ${r.user.name}`}
+                        onClick={() => {
+                          closeCard();
+                          setOpen(r);
+                        }}
                         className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         <Settings2 className="w-3.5 h-3.5" />
@@ -577,7 +593,7 @@ export function LiveAttendanceBoard({
         createPortal(
           <div
             role="presentation"
-            style={{ top: card.top, left: card.left, width: ROW_CARD_W }}
+            style={{ right: 24, bottom: 24, width: ROW_CARD_W }}
             className="photo-preview-in pointer-events-none fixed z-[9999] rounded-2xl border border-white/80 bg-white p-2 ring-1 ring-slate-900/5 shadow-[0_2px_4px_rgba(15,23,42,0.06),0_12px_24px_-6px_rgba(15,23,42,0.18),0_32px_56px_-16px_rgba(7,43,83,0.35)] dark:border-slate-700 dark:bg-slate-900 dark:ring-white/5 dark:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_16px_40px_-8px_rgba(0,0,0,0.6)]"
           >
             <PersonPhoto
@@ -600,16 +616,6 @@ export function LiveAttendanceBoard({
           document.body,
         )}
 
-      {editing && (
-        <AttendanceSettingsModal
-          row={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void load(true);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -643,11 +649,14 @@ const PUNCH_ICON_TONE: Record<PunchKey, string> = {
  */
 function SourceIcon({ row }: { row: Pick<LiveRow, 'source' | 'recordSource' | 'firstIn' | 'lastOut' | 'isLate' | 'state' | 'cutoffLabel'> }) {
   const app = row.source === 'CRM';
+  const byHr = row.recordSource === 'HR';
   const fallback = app && row.recordSource === 'MACHINE';
-  const Icon = app && !fallback ? Smartphone : Fingerprint;
+  const Icon = byHr ? PencilLine : app && !fallback ? Smartphone : Fingerprint;
   const punch = punchOf(row);
   const tone = PUNCH_ICON_TONE[row.isLate && punch.key !== 'none' ? 'late' : punch.key];
-  const where = fallback
+  const where = byHr
+    ? 'Times corrected by HR.'
+    : fallback
     ? 'Set to the CRM app, but no app punches today, so the office biometrics machine punches are used.'
     : app
       ? 'Punches come from the CRM app.'
@@ -674,20 +683,6 @@ function SourceIcon({ row }: { row: Pick<LiveRow, 'source' | 'recordSource' | 'f
 }
 
 /** Department as a small tag: grey for Digital, indigo for Sales, neutral for the rest. */
-function DepartmentTag({ name }: { name: string }) {
-  const key = name.toLowerCase();
-  const tone = key.includes('sales')
-    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/30'
-    : key.includes('digital')
-      ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-      : 'bg-white text-slate-500 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-700';
-  return (
-    <span className={`inline-flex h-[18px] items-center rounded border px-1.5 text-[10px] font-semibold leading-none truncate ${tone}`}>
-      {name}
-    </span>
-  );
-}
-
 function Alert({ tone, children }: { tone: 'rose' | 'amber'; children: ReactNode }) {
   return (
     <span

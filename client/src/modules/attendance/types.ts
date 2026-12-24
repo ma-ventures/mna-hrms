@@ -41,6 +41,8 @@ export interface AttendanceMasterRecord {
   isLate: boolean;
   remarks?: string | null;
   /** How the biometric verified the first / last punch; null when unknown or entered by HR. */
+  /** Where the day's punches came from: the CRM app, the biometric machine, or HR. */
+  source?: 'MACHINE' | 'CRM' | 'HR' | null;
   punchInMethod?: PunchMethod | null;
   punchOutMethod?: PunchMethod | null;
 }

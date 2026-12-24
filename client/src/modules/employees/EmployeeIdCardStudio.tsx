@@ -18,6 +18,7 @@ import { employeesApi } from './employees.api';
 import type { EmployeeQrBadge, EmployeeRecord } from './types';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 import { ID_CARD_PRINT_ZOOM, IdCardBack, IdCardFront, type IdCardData } from './IdCardFaces';
+import { LazyImage } from '../../components/ui/LazyImage';
 
 /** Makes a value safe to place inside hand-built HTML (text or a quoted attribute). */
 function escapeHtml(value: unknown): string {
@@ -504,10 +505,10 @@ export function EmployeeIdCardStudio({
                 <div className="space-y-3 min-w-0 flex-1">
                   <div className="flex items-center gap-3">
                     {shownPhoto ? (
-                      <img
+                      <LazyImage
                         src={shownPhoto}
                         alt={employee.user.name}
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover border-2 border-amber-400 shrink-0 shadow-md"
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg border-2 border-amber-400 shrink-0 shadow-md"
                       />
                     ) : (
                       <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg bg-amber-400 text-[#072b53] font-black text-xl flex items-center justify-center shrink-0 shadow-md">

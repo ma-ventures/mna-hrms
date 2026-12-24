@@ -7,6 +7,7 @@ import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 import { AttendanceSettingsForm } from './AttendanceSettingsModal';
 import { DayTimeline, RecentDays, type TimelineSpan } from './DayHistory';
+import { LazyImage } from '../../../components/ui/LazyImage';
 
 const mapLink = (lat?: number | null, lng?: number | null) =>
   lat != null && lng != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}` : null;
@@ -215,7 +216,7 @@ export function LiveDayDrawer({
                               <div className="flex gap-1.5 overflow-x-auto pt-1">
                                 {photos.map((src) => (
                                   <a key={src} href={src} target="_blank" rel="noreferrer" className="shrink-0">
-                                    <img src={src} alt="Check-in photo" className="w-14 h-14 rounded-md object-cover border border-slate-200 dark:border-slate-700" />
+                                    <LazyImage src={src} alt="Check-in photo" className="w-14 h-14 rounded-md border border-slate-200 dark:border-slate-700" />
                                   </a>
                                 ))}
                               </div>

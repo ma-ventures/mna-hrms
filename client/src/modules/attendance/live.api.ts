@@ -1,5 +1,5 @@
 import { httpClient } from '../../services/httpClient';
-import type { AttendanceMasterRecord, ExitInfo } from './types';
+import type { AttendanceMasterRecord, ExitInfo, PunchMethod } from './types';
 
 export type AttendanceSource = 'CRM' | 'MACHINE';
 export type AttendanceSourceSetting = 'AUTO' | 'MACHINE' | 'CRM';
@@ -35,6 +35,9 @@ export interface LiveRow {
   hasEmployeeRecord: boolean;
   source: AttendanceSource;
   recordSource: 'MACHINE' | 'CRM' | 'HR' | null;
+  /** How the machine verified the first in / last out (face, fingerprint...); null for app or HR times. */
+  punchInMethod?: PunchMethod | null;
+  punchOutMethod?: PunchMethod | null;
   state: LiveState;
   status: AttendanceMasterRecord['status'] | null;
   isLate: boolean;

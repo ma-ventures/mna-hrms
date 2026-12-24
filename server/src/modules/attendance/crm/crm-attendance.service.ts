@@ -386,7 +386,11 @@ export class CrmAttendanceService {
       const open = isToday ? [...mySessions].reverse().find((s) => !s.outAt && !s.autoClosed) : undefined;
       const openBreak = isToday ? myBreaks.find((b) => !b.endAt && !b.autoClosed) : undefined;
       const miss = missingOf.get(p.id);
-      const useCrm = source === 'CRM' && mySessions.length > 0;
+      // Same priority as the Attendance page: an HR correction wins, then the CRM app (for CRM
+      // people with app punches that day), then the machine (also the CRM people's fallback).
+      const hrDay = m?.source === AttendanceRecordSource.HR;
+      const useCrm = source === 'CRM' && mySessions.length > 0 && !hrDay;
+      const lastCrmOut = useCrm && !open ? mySessions.reduce<Date | null>((a, s) => (s.outAt && (!a || s.outAt > a) ? s.outAt : a), null) : null;
 
       let state: LiveState;
       if (m?.status === AttendanceStatus.ON_LEAVE || m?.status === AttendanceStatus.LOP) state = 'ON_LEAVE';
@@ -413,15 +417,18 @@ export class CrmAttendanceService {
         sourceSetting: p.employee?.attendanceSource ?? AttendanceSourceSetting.AUTO,
         hasEmployeeRecord: !!p.employee,
         source,
-        /** Who wrote today's attendance row (a CRM person falls back to the machine on a day with no app punch). */
-        recordSource: m?.source ?? null,
+        /** Where the times shown came from: HR correction, the CRM app, or the machine (a CRM person's fallback). */
+        recordSource: hrDay ? AttendanceRecordSource.HR : useCrm ? AttendanceRecordSource.CRM : (m?.source ?? null),
         /** Set when this day is after the person's completed exit (terminated or resigned). */
         afterExit: punchedAfterExit(exits.get(p.id), dateKey),
         state,
         status: m?.status ?? null,
         isLate: m?.isLate ?? false,
         firstIn: useCrm ? mySessions[0].inAt : (m?.firstPunchIn ?? null),
-        lastOut: m?.lastPunchOut ?? null,
+        lastOut: useCrm ? (open ? null : (lastCrmOut ?? m?.lastPunchOut ?? null)) : (m?.lastPunchOut ?? null),
+        /** How the biometric machine verified the punches (face, fingerprint...); none for app or HR times. */
+        punchInMethod: useCrm || hrDay ? null : (m?.punchInMethod ?? null),
+        punchOutMethod: useCrm || hrDay ? null : (m?.punchOutMethod ?? null),
         workedMinutes,
         sessions: mySessions.length,
         openSession: open ? { kind: open.kind, siteName: open.siteName, inAt: open.inAt } : null,
