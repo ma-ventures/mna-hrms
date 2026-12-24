@@ -16,6 +16,7 @@ import type { RequestMeta } from '../../auth/auth.service.js';
 import type { AuthenticatedUser } from '../../auth/types/jwt-payload.type.js';
 import { AttendanceService } from '../attendance.service.js';
 import { latePolicyFor } from '../late-policy.js';
+import { exitsFor, punchedAfterExit } from '../exit-flags.js';
 import { REGULARIZED_REMARK_PREFIX } from '../regularization.js';
 import { CrmClientService, CrmUnavailableError, type CrmLiveRow } from './crm-client.service.js';
 import {
@@ -342,7 +343,9 @@ export class CrmAttendanceService {
       where: {
         AND: [
           scope,
-          { isArchived: false, employmentStatus: EmploymentStatus.ACTIVE, role: { not: Role.SUPER_ADMIN } },
+          { isArchived: false, role: { not: Role.SUPER_ADMIN } },
+          // Active staff, plus anyone who has left but still has a punch this day (flagged below).
+          { OR: [{ employmentStatus: EmploymentStatus.ACTIVE }, { attendanceMaster: { some: { attendanceDate: day } } }] },
           ...(opts.team ? [{ id: { not: currentUser.id } }] : []),
         ],
       },
@@ -364,6 +367,7 @@ export class CrmAttendanceService {
       this.prisma.crmSession.aggregate({ where: { attendanceDate: day }, _max: { updatedAt: true } }),
     ]);
     const masterOf = new Map(masters.map((m) => [m.userId, m]));
+    const exits = await exitsFor(this.prisma, ids);
     const group = <T extends { userId: string }>(rows: T[]) => {
       const map = new Map<string, T[]>();
       for (const r of rows) map.set(r.userId, [...(map.get(r.userId) ?? []), r]);
@@ -411,6 +415,8 @@ export class CrmAttendanceService {
         source,
         /** Who wrote today's attendance row (a CRM person falls back to the machine on a day with no app punch). */
         recordSource: m?.source ?? null,
+        /** Set when this day is after the person's completed exit (terminated or resigned). */
+        afterExit: punchedAfterExit(exits.get(p.id), dateKey),
         state,
         status: m?.status ?? null,
         isLate: m?.isLate ?? false,
@@ -493,6 +499,7 @@ export class CrmAttendanceService {
       flags: flags ? { open: flags.openFlags, total: flags.totalFlags } : { open: 0, total: 0 },
       crm,
       crmError,
+      afterExit: punchedAfterExit((await exitsFor(this.prisma, [person.id])).get(person.id), dateKey),
     };
   }
 

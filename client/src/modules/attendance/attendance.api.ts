@@ -58,6 +58,8 @@ export const attendanceApi = {
     mine?: boolean;
     /** Leave out my own records (a Team Lead's team view). */
     team?: boolean;
+    /** Only this person (within what I may see). */
+    userId?: string;
   }) =>
     httpClient.get<AttendanceMasterRecord[]>('/attendance/master', { params }),
 

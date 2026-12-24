@@ -1,15 +1,40 @@
-import { useMemo, useState } from 'react';
-import { CalendarOff, ChevronLeft, ChevronRight, Clock3, Home, Info, Palmtree, Pencil, Search, UserCheck, UserX } from 'lucide-react';
-import type { AttendanceMasterRecord, AttendanceStatus, DayMissing, MissingPerson } from '../types';
-import { PunchMethodBadge } from './PunchMethodBadge';
-import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
+import { ExitAlert } from "./ExitAlert";
+import { isListedStaff } from "../staffFilter";
+import { useMemo, useState } from "react";
+import {
+  CalendarOff,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Home,
+  Info,
+  Palmtree,
+  Pencil,
+  Search,
+  UserCheck,
+  UserX,
+} from "lucide-react";
+import type {
+  AttendanceMasterRecord,
+  AttendanceStatus,
+  DayMissing,
+  MissingPerson,
+} from "../types";
+import { PunchMethodBadge } from "./PunchMethodBadge";
+import {
+  BiometricAvatar,
+  biometricPhotoFor,
+  punchTone,
+  useBiometricPhotos,
+  useIdCardPhotos,
+} from "./BiometricAvatar";
 
-const TZ = 'Asia/Kolkata';
-const PRESENT_STATUSES: AttendanceStatus[] = ['PRESENT', 'HALF_DAY', 'WFH'];
+const TZ = "Asia/Kolkata";
+const PRESENT_STATUSES: AttendanceStatus[] = ["PRESENT", "HALF_DAY", "WFH"];
 
 /** Today in IST as yyyy-MM-dd. */
 export function istToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 }
 
 function shiftDay(ymd: string, days: number): string {
@@ -19,8 +44,13 @@ function shiftDay(ymd: string, days: number): string {
 }
 
 function time(iso?: string | null): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('en-IN', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: true });
+  if (!iso) return "—";
+  return new Date(iso).toLocaleTimeString("en-IN", {
+    timeZone: TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
 }
 
 /** Present = punched in, or a present-type status (incl. WFH / half day). */
@@ -34,12 +64,18 @@ export function isPresent(r: AttendanceMasterRecord): boolean {
  */
 function isWeekOff(r: AttendanceMasterRecord, ymd: string): boolean {
   const dow = new Date(`${ymd}T00:00:00Z`).getUTCDay();
-  const isSales = `${r.user?.employee?.department?.name ?? ''} ${r.user?.team?.name ?? ''}`.toLowerCase().includes('sales');
+  const isSales =
+    `${r.user?.employee?.department?.name ?? ""} ${r.user?.team?.name ?? ""}`
+      .toLowerCase()
+      .includes("sales");
   return dow === (isSales ? 1 : 0);
 }
 
 /** A live "missing" person as a day record, so the same rows (and HR's edit) work for them. */
-function missingAsRecord(p: MissingPerson, date: string): AttendanceMasterRecord {
+function missingAsRecord(
+  p: MissingPerson,
+  date: string,
+): AttendanceMasterRecord {
   return {
     id: `missing-${p.user.id}`,
     userId: p.user.id,
@@ -48,25 +84,30 @@ function missingAsRecord(p: MissingPerson, date: string): AttendanceMasterRecord
     officeHours: 0,
     siteVisitHours: 0,
     totalWorkHours: 0,
-    status: p.state === 'ON_LEAVE' ? 'ON_LEAVE' : p.state === 'WFH' ? 'WFH' : 'ABSENT',
+    status:
+      p.state === "ON_LEAVE"
+        ? "ON_LEAVE"
+        : p.state === "WFH"
+          ? "WFH"
+          : "ABSENT",
     isLate: false,
     remarks: p.leaveType,
   };
 }
 
 const LEAVE_LABEL: Record<string, string> = {
-  CASUAL: 'Casual leave',
-  SICK: 'Sick leave',
-  EARNED: 'Earned leave',
-  LOP: 'LOP',
-  HALF_DAY: 'Half day',
-  WFH: 'WFH',
+  CASUAL: "Casual leave",
+  SICK: "Sick leave",
+  EARNED: "Earned leave",
+  LOP: "LOP",
+  HALF_DAY: "Half day",
+  WFH: "WFH",
 };
 
 const ABSENT_BADGE: Partial<Record<AttendanceStatus, string>> = {
-  ABSENT: 'bg-rose-50 text-rose-700 border-rose-200',
-  LOP: 'bg-rose-50 text-rose-700 border-rose-200',
-  ON_LEAVE: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  ABSENT: "bg-rose-50 text-rose-700 border-rose-200",
+  LOP: "bg-rose-50 text-rose-700 border-rose-200",
+  ON_LEAVE: "bg-indigo-50 text-indigo-700 border-indigo-200",
 };
 
 /**
@@ -94,34 +135,60 @@ export function DailyPresenceBoard({
 }) {
   const editFor = (r: AttendanceMasterRecord) =>
     onEdit && (!canEdit || canEdit(r)) ? () => onEdit(r) : undefined;
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const today = istToday();
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
     const match = (u?: { name?: string | null; employeeId?: string | null }) =>
-      !q || u?.name?.toLowerCase().includes(q) || u?.employeeId?.toLowerCase().includes(q);
-    const byName = (a: AttendanceMasterRecord, b: AttendanceMasterRecord) => a.user.name.localeCompare(b.user.name);
-    const rows = records.filter((r) => match(r.user));
-    const live = (missing?.date === date ? missing.people : []).filter((p) => match(p.user));
-    const liveAs = (state: MissingPerson['state']) =>
-      live.filter((p) => p.state === state).map((p) => missingAsRecord(p, date));
+      !q ||
+      u?.name?.toLowerCase().includes(q) ||
+      u?.employeeId?.toLowerCase().includes(q);
+    const byName = (a: AttendanceMasterRecord, b: AttendanceMasterRecord) =>
+      a.user.name.localeCompare(b.user.name);
+    const rows = records.filter((r) => isListedStaff(r.user?.employeeId) && match(r.user));
+    const live = (missing?.date === date ? missing.people : []).filter(
+      (p) => isListedStaff(p.user?.employeeId) && match(p.user),
+    );
+    const liveAs = (state: MissingPerson["state"]) =>
+      live
+        .filter((p) => p.state === state)
+        .map((p) => missingAsRecord(p, date));
 
     const present = rows
-      .filter((r) => isPresent(r) && r.status !== 'WFH')
-      .sort((a, b) => (a.firstPunchIn ?? '').localeCompare(b.firstPunchIn ?? '') || byName(a, b));
-    const wfh = [...rows.filter((r) => r.status === 'WFH'), ...liveAs('WFH')].sort(byName);
+      .filter((r) => isPresent(r) && r.status !== "WFH")
+      .sort(
+        (a, b) =>
+          (a.firstPunchIn ?? "").localeCompare(b.firstPunchIn ?? "") ||
+          byName(a, b),
+      );
+    const wfh = [
+      ...rows.filter((r) => r.status === "WFH"),
+      ...liveAs("WFH"),
+    ].sort(byName);
     const onLeave = [
-      ...rows.filter((r) => r.status === 'ON_LEAVE' || r.status === 'LOP'),
-      ...liveAs('ON_LEAVE'),
+      ...rows.filter((r) => r.status === "ON_LEAVE" || r.status === "LOP"),
+      ...liveAs("ON_LEAVE"),
     ].sort(byName);
     // No punch on their weekly off is not an absence.
-    const recordedAbsent = rows.filter((r) => !isPresent(r) && r.status === 'ABSENT');
+    const recordedAbsent = rows.filter(
+      (r) => !isPresent(r) && r.status === "ABSENT",
+    );
     const offDay = (r: AttendanceMasterRecord) => isWeekOff(r, date);
-    const absent = [...recordedAbsent.filter((r) => !offDay(r)), ...liveAs('ABSENT')].sort(byName);
-    const weekOff = [...recordedAbsent.filter(offDay), ...liveAs('WEEK_OFF')].sort(byName);
-    const notInYet = liveAs('NOT_IN_YET').sort(byName);
-    const cutoffs = [...new Set(live.filter((p) => p.state === 'NOT_IN_YET').map((p) => p.cutoffLabel))];
+    const absent = [
+      ...recordedAbsent.filter((r) => !offDay(r)),
+      ...liveAs("ABSENT"),
+    ].sort(byName);
+    const weekOff = [
+      ...recordedAbsent.filter(offDay),
+      ...liveAs("WEEK_OFF"),
+    ].sort(byName);
+    const notInYet = liveAs("NOT_IN_YET").sort(byName);
+    const cutoffs = [
+      ...new Set(
+        live.filter((p) => p.state === "NOT_IN_YET").map((p) => p.cutoffLabel),
+      ),
+    ];
     return { present, wfh, onLeave, absent, weekOff, notInYet, cutoffs };
   }, [records, missing, query, date]);
   const { present, wfh, onLeave, absent, weekOff, notInYet, cutoffs } = groups;
@@ -131,58 +198,71 @@ export function DailyPresenceBoard({
   // (full day / half day / absent) is set by the overnight job, so this is just a preview.
   const rules = missing?.rules ?? { fullDayHours: 8.5, halfDayHours: 4 };
   const isToday = date === today;
-  const leftEarly = (r: AttendanceMasterRecord): 'half' | 'short' | null =>
-    isToday && r.status === 'PRESENT' && r.lastPunchOut && r.totalWorkHours < rules.fullDayHours
+  const leftEarly = (r: AttendanceMasterRecord): "half" | "short" | null =>
+    isToday &&
+    r.status === "PRESENT" &&
+    r.lastPunchOut &&
+    r.totalWorkHours < rules.fullDayHours
       ? r.totalWorkHours >= rules.halfDayHours
-        ? 'half'
-        : 'short'
+        ? "half"
+        : "short"
       : null;
   const leftEarlyCount = present.filter((r) => leftEarly(r)).length;
 
   const lateCount = present.filter((r) => r.isLate).length;
   const noAbsentees = !!missing && absent.length === 0 && notInYet.length === 0;
-  const sideEmpty = absent.length + notInYet.length + onLeave.length + wfh.length + weekOff.length === 0;
+  const firstLoad =
+    loading &&
+    (records.length === 0 || records[0]!.attendanceDate.slice(0, 10) !== date);
+  const sideEmpty =
+    !firstLoad &&
+    absent.length +
+      notInYet.length +
+      onLeave.length +
+      wfh.length +
+      weekOff.length ===
+      0;
 
   return (
     <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
       {/* Phones: date stepper full width, search full width under it. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex items-center gap-2">
-        <div className="flex flex-1 sm:flex-none h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => onDateChange(shiftDay(date, -1))}
-            className="h-full px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="Previous day"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <input
-            type="date"
-            value={date}
-            max={today}
-            onChange={(e) => e.target.value && onDateChange(e.target.value)}
-            className="h-full flex-1 sm:flex-none min-w-0 px-2 text-xs font-semibold text-center bg-transparent border-x border-slate-200 dark:border-slate-700 outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => onDateChange(shiftDay(date, 1))}
-            disabled={date >= today}
-            className="h-full px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-            aria-label="Next day"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-        {date !== today && (
-          <button
-            type="button"
-            onClick={() => onDateChange(today)}
-            className="text-xs font-semibold text-[#072b53] dark:text-amber-400 hover:underline cursor-pointer"
-          >
-            Today
-          </button>
-        )}
+          <div className="flex flex-1 sm:flex-none h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => onDateChange(shiftDay(date, -1))}
+              className="h-full px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              aria-label="Previous day"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <input
+              type="date"
+              value={date}
+              max={today}
+              onChange={(e) => e.target.value && onDateChange(e.target.value)}
+              className="h-full flex-1 sm:flex-none min-w-0 px-2 text-xs font-semibold text-center bg-transparent border-x border-slate-200 dark:border-slate-700 outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => onDateChange(shiftDay(date, 1))}
+              disabled={date >= today}
+              className="h-full px-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              aria-label="Next day"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          {date !== today && (
+            <button
+              type="button"
+              onClick={() => onDateChange(today)}
+              className="text-xs font-semibold text-[#072b53] dark:text-amber-400 hover:underline cursor-pointer"
+            >
+              Today
+            </button>
+          )}
         </div>
         <div className="relative sm:ml-auto">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -197,7 +277,8 @@ export function DailyPresenceBoard({
 
       {holiday && (
         <div className="flex items-center gap-2 rounded-lg border border-violet-200 dark:border-violet-900/60 bg-violet-50 dark:bg-violet-950/30 px-3 py-2 text-xs font-semibold text-violet-800 dark:text-violet-200">
-          <CalendarOff className="w-4 h-4" /> Company holiday: {holiday}. Nobody is expected in.
+          <CalendarOff className="w-4 h-4" /> Company holiday: {holiday}. Nobody
+          is expected in.
         </div>
       )}
 
@@ -205,87 +286,154 @@ export function DailyPresenceBoard({
         <p className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
           <Info className="w-3.5 h-3.5 shrink-0 mt-px text-sky-600 dark:text-sky-400" />
           <span>
-            Early punch-outs show as <b className="font-semibold text-slate-700 dark:text-slate-200">Half day?</b> or{' '}
-            <b className="font-semibold text-slate-700 dark:text-slate-200">Under {rules.halfDayHours}h</b> for now. Their final
-            status (full day, half day or absent) is set overnight and shows here tomorrow.
+            Early punch-outs show as{" "}
+            <b className="font-semibold text-slate-700 dark:text-slate-200">
+              Half day?
+            </b>{" "}
+            or{" "}
+            <b className="font-semibold text-slate-700 dark:text-slate-200">
+              Under {rules.halfDayHours}h
+            </b>{" "}
+            for now. Their final status (full day, half day or absent) is set
+            overnight and shows here tomorrow.
           </span>
         </p>
       )}
 
       {/* With nobody missing, Present takes the full width (no half-empty side column). */}
-      <div className={`grid grid-cols-1 gap-4 items-start ${sideEmpty ? '' : 'md:grid-cols-2'}`}>
-        <Panel
-          title="Present"
-          count={present.length}
-          extra={
-            lateCount || leftEarlyCount || (noAbsentees && !loading) ? (
-              <span className="inline-flex items-center gap-2">
-                {lateCount > 0 && <span className="text-amber-700 dark:text-amber-300">{lateCount} late</span>}
-                {leftEarlyCount > 0 && <span className="text-sky-700 dark:text-sky-300">{leftEarlyCount} left early</span>}
-                {noAbsentees && !loading && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/70 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
-                    <UserX className="w-3 h-3" /> Nobody absent
-                  </span>
-                )}
-              </span>
-            ) : undefined
+      {/* Side by side, Present stretches to the height of the right-hand column and scrolls inside,
+          so both columns end on the same line. */}
+      <div
+        className={`grid grid-cols-1 gap-4 ${sideEmpty ? "items-start" : "md:grid-cols-2"}`}
+      >
+        <div
+          className={
+            sideEmpty ? "min-w-0" : "relative min-w-0 md:min-h-[420px]"
           }
-          icon={<UserCheck className="w-4 h-4" />}
-          tone="emerald"
-          loading={loading}
-          empty="Nobody has punched in for this day yet."
         >
-          {present.map((r) => (
-            <Row key={r.id} r={r} onEdit={editFor(r)}>
-              <div className="flex flex-col items-end gap-1">
-                {/* Phones: In above Out, so the name keeps its room. */}
-                <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
-                  <TimeChip
-                    label="In"
-                    value={r.firstPunchIn}
-                    method={r.punchInMethod}
-                    tone={r.isLate ? 'late' : 'in'}
-                  />
-                  <TimeChip label="Out" value={r.lastPunchOut} method={r.punchOutMethod} tone="out" />
-                </div>
-                {(r.totalWorkHours > 0 || r.status !== 'PRESENT' || r.isLate || leftEarly(r)) && (
-                  // Same two columns as the chips above: Late / status under In, hours under Out,
-                  // so they line up from row to row. Phones (chips stacked): one right-aligned line.
-                  <div className="flex items-center justify-end gap-1.5 text-[10px] sm:grid sm:grid-cols-[104px_104px] sm:gap-1.5">
-                    <span className="inline-flex items-center gap-1.5 sm:justify-end sm:pr-1.5">
-                      {r.isLate && <span className="font-bold text-amber-700 dark:text-amber-400">Late</span>}
-                      {r.status !== 'PRESENT' && (
-                        <span className="font-bold text-sky-700 dark:text-sky-300">{r.status.replace('_', ' ')}</span>
-                      )}
-                      {leftEarly(r) && (
-                        <span
-                          className="font-bold text-sky-700 dark:text-sky-300"
-                          title={`Punched out before ${rules.fullDayHours}h. Final status is set overnight.`}
-                        >
-                          {leftEarly(r) === 'half' ? 'Half day?' : `Under ${rules.halfDayHours}h`}
+          <div className={sideEmpty ? "" : "md:absolute md:inset-0"}>
+            <Panel
+              fill={!sideEmpty}
+              title="Present"
+              count={present.length}
+              extra={
+                lateCount || leftEarlyCount || (noAbsentees && !firstLoad) ? (
+                  <span className="inline-flex items-center gap-2">
+                    {lateCount > 0 && (
+                      <span className="text-amber-700 dark:text-amber-300">
+                        {lateCount} late
+                      </span>
+                    )}
+                    {leftEarlyCount > 0 && (
+                      <span className="text-sky-700 dark:text-sky-300">
+                        {leftEarlyCount} left early
+                      </span>
+                    )}
+                    {noAbsentees && !firstLoad && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/70 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                        <UserX className="w-3 h-3" /> Nobody absent
+                      </span>
+                    )}
+                  </span>
+                ) : undefined
+              }
+              icon={<UserCheck className="w-4 h-4" />}
+              tone="emerald"
+              loading={firstLoad}
+              empty="Nobody has punched in for this day yet."
+            >
+              {present.map((r) => (
+                <Row key={r.id} r={r} onEdit={editFor(r)}>
+                  <div className="flex flex-col items-end gap-1">
+                    {/* Phones: In above Out, so the name keeps its room. */}
+                    <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-1.5">
+                      <TimeChip
+                        label="In"
+                        value={r.firstPunchIn}
+                        method={r.punchInMethod}
+                        tone={r.isLate ? "late" : "in"}
+                      />
+                      <TimeChip
+                        label="Out"
+                        value={r.lastPunchOut}
+                        method={r.punchOutMethod}
+                        tone="out"
+                      />
+                    </div>
+                    {(r.totalWorkHours > 0 ||
+                      r.status !== "PRESENT" ||
+                      r.isLate ||
+                      leftEarly(r)) && (
+                      // Same two columns as the chips above: Late / status under In, hours under Out,
+                      // so they line up from row to row. Phones (chips stacked): one right-aligned line.
+                      <div className="flex items-center justify-end gap-1.5 text-[10px] sm:grid sm:grid-cols-[104px_104px] sm:gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 sm:justify-end sm:pr-1.5">
+                          {r.isLate && (
+                            <span className="font-bold text-amber-700 dark:text-amber-400">
+                              Late
+                            </span>
+                          )}
+                          {r.status !== "PRESENT" && (
+                            <span className="font-bold text-sky-700 dark:text-sky-300">
+                              {r.status.replace("_", " ")}
+                            </span>
+                          )}
+                          {leftEarly(r) && (
+                            <span
+                              className="font-bold text-sky-700 dark:text-sky-300"
+                              title={`Punched out before ${rules.fullDayHours}h. Final status is set overnight.`}
+                            >
+                              {leftEarly(r) === "half"
+                                ? "Half day?"
+                                : `Under ${rules.halfDayHours}h`}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </span>
-                    <span className="text-slate-400 tabular-nums sm:text-right sm:pr-1.5">
-                      {r.totalWorkHours > 0 ? formatHours(r.totalWorkHours) : ''}
-                    </span>
+                        <span className="text-slate-400 tabular-nums sm:text-right sm:pr-1.5">
+                          {r.totalWorkHours > 0
+                            ? formatHours(r.totalWorkHours)
+                            : ""}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </Row>
-          ))}
-        </Panel>
+                </Row>
+              ))}
+            </Panel>
+          </div>
+        </div>
 
-        {!sideEmpty && (
+        {firstLoad && (
+          <div className="space-y-4 min-w-0">
+            <Panel
+              title="Absent"
+              count={0}
+              icon={<UserX className="w-4 h-4" />}
+              tone="rose"
+              loading
+              empty=""
+            >
+              {null}
+            </Panel>
+          </div>
+        )}
+
+        {!sideEmpty && !firstLoad && (
           <div className="space-y-4 min-w-0">
             {notInYet.length > 0 && (
               <Panel
                 title="Not in yet"
                 count={notInYet.length}
-                extra={cutoffs.length ? <span className="text-slate-500 dark:text-slate-400">Late after {cutoffs.join(' / ')}</span> : undefined}
+                extra={
+                  cutoffs.length ? (
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Late after {cutoffs.join(" / ")}
+                    </span>
+                  ) : undefined
+                }
                 icon={<Clock3 className="w-4 h-4" />}
                 tone="slate"
-                loading={loading}
+                loading={firstLoad}
                 empty=""
               >
                 {notInYet.map((r) => (
@@ -299,21 +447,43 @@ export function DailyPresenceBoard({
             )}
 
             {absent.length > 0 && (
-              <Panel title="Absent" count={absent.length} icon={<UserX className="w-4 h-4" />} tone="rose" loading={loading} empty="">
+              <Panel
+                title="Absent"
+                count={absent.length}
+                icon={<UserX className="w-4 h-4" />}
+                tone="rose"
+                loading={firstLoad}
+                empty=""
+              >
                 {absent.map((r) => (
                   <Row key={r.id} r={r} onEdit={editFor(r)}>
-                    <StateBadge className={ABSENT_BADGE.ABSENT!}>Absent</StateBadge>
+                    <StateBadge className={ABSENT_BADGE.ABSENT!}>
+                      Absent
+                    </StateBadge>
                   </Row>
                 ))}
               </Panel>
             )}
 
             {onLeave.length > 0 && (
-              <Panel title="On leave" count={onLeave.length} icon={<Palmtree className="w-4 h-4" />} tone="indigo" loading={loading} empty="">
+              <Panel
+                title="On leave"
+                count={onLeave.length}
+                icon={<Palmtree className="w-4 h-4" />}
+                tone="indigo"
+                loading={firstLoad}
+                empty=""
+              >
                 {onLeave.map((r) => (
                   <Row key={r.id} r={r} onEdit={editFor(r)}>
-                    <StateBadge className={ABSENT_BADGE[r.status] ?? ABSENT_BADGE.ON_LEAVE!}>
-                      {r.status === 'LOP' ? 'LOP' : (r.remarks && LEAVE_LABEL[r.remarks]) || 'On leave'}
+                    <StateBadge
+                      className={
+                        ABSENT_BADGE[r.status] ?? ABSENT_BADGE.ON_LEAVE!
+                      }
+                    >
+                      {r.status === "LOP"
+                        ? "LOP"
+                        : (r.remarks && LEAVE_LABEL[r.remarks]) || "On leave"}
                     </StateBadge>
                   </Row>
                 ))}
@@ -321,10 +491,19 @@ export function DailyPresenceBoard({
             )}
 
             {wfh.length > 0 && (
-              <Panel title="Working from home" count={wfh.length} icon={<Home className="w-4 h-4" />} tone="sky" loading={loading} empty="">
+              <Panel
+                title="Working from home"
+                count={wfh.length}
+                icon={<Home className="w-4 h-4" />}
+                tone="sky"
+                loading={firstLoad}
+                empty=""
+              >
                 {wfh.map((r) => (
                   <Row key={r.id} r={r} onEdit={editFor(r)}>
-                    <StateBadge className="bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30">WFH</StateBadge>
+                    <StateBadge className="bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30">
+                      WFH
+                    </StateBadge>
                   </Row>
                 ))}
               </Panel>
@@ -362,49 +541,108 @@ function Panel({
   loading,
   empty,
   hasContent,
+  fill,
   children,
 }: {
   title: string;
   count: number;
   extra?: React.ReactNode;
   icon: React.ReactNode;
-  tone: 'emerald' | 'rose' | 'slate' | 'indigo' | 'sky';
+  tone: "emerald" | "rose" | "slate" | "indigo" | "sky";
   loading: boolean;
   empty: string;
   /** Show children even when count is 0 (e.g. only week-off rows). */
   hasContent?: boolean;
+  /** From md up, fill the parent's height and scroll the list inside (instead of a fixed cap). */
+  fill?: boolean;
   children: React.ReactNode;
 }) {
   const head = {
-    emerald: 'bg-emerald-50/80 text-emerald-800 border-emerald-200/70 dark:bg-emerald-950/30 dark:text-emerald-200 dark:border-emerald-900/50',
-    rose: 'bg-rose-50/80 text-rose-800 border-rose-200/70 dark:bg-rose-950/30 dark:text-rose-200 dark:border-rose-900/50',
-    slate: 'bg-slate-50 text-slate-700 border-slate-200/70 dark:bg-slate-900/60 dark:text-slate-200 dark:border-slate-800',
-    indigo: 'bg-indigo-50/80 text-indigo-800 border-indigo-200/70 dark:bg-indigo-950/30 dark:text-indigo-200 dark:border-indigo-900/50',
-    sky: 'bg-sky-50/80 text-sky-800 border-sky-200/70 dark:bg-sky-950/30 dark:text-sky-200 dark:border-sky-900/50',
+    emerald:
+      "bg-emerald-50/80 text-emerald-800 border-emerald-200/70 dark:bg-emerald-950/30 dark:text-emerald-200 dark:border-emerald-900/50",
+    rose: "bg-rose-50/80 text-rose-800 border-rose-200/70 dark:bg-rose-950/30 dark:text-rose-200 dark:border-rose-900/50",
+    slate:
+      "bg-slate-50 text-slate-700 border-slate-200/70 dark:bg-slate-900/60 dark:text-slate-200 dark:border-slate-800",
+    indigo:
+      "bg-indigo-50/80 text-indigo-800 border-indigo-200/70 dark:bg-indigo-950/30 dark:text-indigo-200 dark:border-indigo-900/50",
+    sky: "bg-sky-50/80 text-sky-800 border-sky-200/70 dark:bg-sky-950/30 dark:text-sky-200 dark:border-sky-900/50",
   }[tone];
   return (
-    <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col">
-      <div className={`px-4 py-2.5 border-b flex items-center justify-between text-xs font-bold ${head}`}>
+    <div
+      className={`animate-card-enter rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col ${fill ? "md:h-full" : ""}`}
+    >
+      <div
+        className={`px-4 py-2.5 border-b flex items-center justify-between text-xs font-bold ${head}`}
+      >
         <span className="inline-flex items-center gap-1.5">
           {icon} {title} ({count})
         </span>
         {extra && <span className="text-[11px] font-semibold">{extra}</span>}
       </div>
-      <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[480px] overflow-y-auto">
-        {loading && count === 0 ? (
-          <p className="py-8 text-center text-xs text-slate-500">Loading…</p>
+      <div
+        className={`divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[480px] overflow-y-auto ${fill ? "md:max-h-none md:flex-1 md:min-h-0" : ""}`}
+      >
+        {loading ? (
+          <PanelSkeleton />
         ) : count === 0 && !hasContent ? (
           <p className="py-8 text-center text-xs text-slate-500">{empty}</p>
         ) : (
-          children
+          <div className="presence-rows divide-y divide-slate-100 dark:divide-slate-800/70">
+            {children}
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-function StateBadge({ className, children }: { className: string; children: React.ReactNode }) {
-  return <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${className}`}>{children}</span>;
+/** Placeholder rows in the same shape as a person row while the day loads. */
+function PanelSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading"
+      className="divide-y divide-slate-100 dark:divide-slate-800/70"
+    >
+      {Array.from({ length: 6 }, (_, i) => (
+        <div
+          key={i}
+          className="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-full skeleton-shimmer shrink-0" />
+            <div className="space-y-1.5">
+              <div
+                className="h-3 rounded skeleton-shimmer"
+                style={{ width: `${110 + ((i * 37) % 60)}px` }}
+              />
+              <div className="h-2.5 w-20 rounded skeleton-shimmer" />
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="h-6 w-[104px] rounded-md skeleton-shimmer hidden sm:block" />
+            <div className="h-6 w-[104px] rounded-md skeleton-shimmer" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StateBadge({
+  className,
+  children,
+}: {
+  className: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${className}`}
+    >
+      {children}
+    </span>
+  );
 }
 
 /** 2.65 → "2h 39m". */
@@ -412,7 +650,7 @@ function formatHours(h: number): string {
   const mins = Math.round(h * 60);
   const hh = Math.floor(mins / 60);
   const mm = mins % 60;
-  return hh ? `${hh}h${mm ? ` ${mm}m` : ''}` : `${mm}m`;
+  return hh ? `${hh}h${mm ? ` ${mm}m` : ""}` : `${mm}m`;
 }
 
 /** A punch time as a small chip: "In 07:40 am" (amber when late), "Out —" when not out yet. */
@@ -424,23 +662,27 @@ function TimeChip({
 }: {
   label: string;
   value?: string | null;
-  method?: AttendanceMasterRecord['punchInMethod'];
-  tone: 'in' | 'late' | 'out';
+  method?: AttendanceMasterRecord["punchInMethod"];
+  tone: "in" | "late" | "out";
 }) {
   const colours = !value
-    ? 'bg-slate-50 text-slate-400 border-slate-200 dark:bg-slate-800/50 dark:text-slate-500 dark:border-slate-700'
-    : tone === 'late'
-      ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30'
-      : tone === 'in'
-        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
-        : 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30';
+    ? "bg-slate-50 text-slate-400 border-slate-200 dark:bg-slate-800/50 dark:text-slate-500 dark:border-slate-700"
+    : tone === "late"
+      ? "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30"
+      : tone === "in"
+        ? "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30"
+        : "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30";
   return (
     // Fixed width (label left, time right) so the chips line up in columns row after row,
     // whether or not there's a time or a method icon.
-    <span className={`inline-flex items-center justify-between gap-1 w-[104px] h-6 px-1.5 rounded-md border text-[11px] tabular-nums whitespace-nowrap ${colours}`}>
-      <span className="text-[9.5px] font-bold uppercase opacity-70">{label}</span>
+    <span
+      className={`inline-flex items-center justify-between gap-1 w-[104px] h-6 px-1.5 rounded-md border text-[11px] tabular-nums whitespace-nowrap ${colours}`}
+    >
+      <span className="text-[9.5px] font-bold uppercase opacity-70">
+        {label}
+      </span>
       <span className="inline-flex items-center gap-1">
-        <span className="font-semibold">{value ? time(value) : '—'}</span>
+        <span className="font-semibold">{value ? time(value) : "—"}</span>
         {value && <PunchMethodBadge method={method} className="opacity-70" />}
       </span>
     </span>
@@ -449,7 +691,7 @@ function TimeChip({
 
 /** Department name (or team, if no department is set), shown under the name. */
 function departmentOf(r: AttendanceMasterRecord): string {
-  return r.user?.employee?.department?.name ?? r.user?.team?.name ?? '';
+  return r.user?.employee?.department?.name ?? r.user?.team?.name ?? "";
 }
 
 function Row({
@@ -473,22 +715,27 @@ function Row({
           tone={punchTone(r)}
         />
         <div className="min-w-0">
-        {/* Name first so the names line up; department and ID underneath. */}
-        <div className="font-semibold text-[12.5px] text-slate-900 dark:text-white line-clamp-2 break-words sm:line-clamp-none sm:truncate">
-          {r.user?.name}
-        </div>
-        <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[10px] text-slate-500 dark:text-slate-400">
-          <span className="font-mono shrink-0">{r.user?.employeeId}</span>
-          {departmentOf(r) && (
-            <>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="truncate">
-                {departmentOf(r)}
-                {r.user?.team?.name && r.user.team.name !== departmentOf(r) ? ` · ${r.user.team.name}` : ''}
-              </span>
-            </>
-          )}
-        </div>
+          {/* Name first so the names line up; department and ID underneath. */}
+          <div className="font-semibold text-[12.5px] text-slate-900 dark:text-white line-clamp-2 break-words sm:line-clamp-none sm:truncate">
+            {r.user?.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="font-mono shrink-0">{r.user?.employeeId}</span>
+            {r.afterExit && (r.firstPunchIn || r.lastPunchOut) && (
+              <ExitAlert exit={r.afterExit} compact />
+            )}
+            {departmentOf(r) && (
+              <>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="truncate">
+                  {departmentOf(r)}
+                  {r.user?.team?.name && r.user.team.name !== departmentOf(r)
+                    ? ` · ${r.user.team.name}`
+                    : ""}
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </div>
       <div className="shrink-0 flex items-center gap-2">

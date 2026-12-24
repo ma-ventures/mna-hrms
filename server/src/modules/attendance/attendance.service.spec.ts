@@ -241,6 +241,15 @@ describe('AttendanceService', () => {
       expect(where.userId).toBe(salesRep.id);
     });
 
+    it('picks one person with userId without widening the role scope', async () => {
+      prisma.attendanceMaster.findMany.mockResolvedValue([]);
+      // An employee asking for someone else still only gets their own rows.
+      await service.getMasterRecords(salesRep, { userId: 'someone-else' });
+      const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
+      expect(where.userId).toBe(salesRep.id);
+      expect(where.AND).toEqual([{ userId: 'someone-else' }]);
+    });
+
     it('returns the whole requested range instead of capping at 200 rows', async () => {
       prisma.attendanceMaster.findMany.mockResolvedValue([]);
       await service.getMasterRecords(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31' });

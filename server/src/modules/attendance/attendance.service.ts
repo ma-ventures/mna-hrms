@@ -21,6 +21,7 @@ import {
   PunchSource,
   Role,
 } from '@prisma/client';
+import { dateColumnDay, punchDay, tagAfterExit } from './exit-flags.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { isPrivilegedRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -360,7 +361,7 @@ export class AttendanceService {
     const scopeWhere = await this.buildUserScope(currentUser);
     const dateFilter = this.buildDateRange(query.startDate, query.endDate);
 
-    return this.prisma.attendanceRawLog.findMany({
+    const logs = await this.prisma.attendanceRawLog.findMany({
       where: {
         ...scopeWhere,
         ...(dateFilter ? { rawTimestamp: dateFilter } : {}),
@@ -369,6 +370,7 @@ export class AttendanceService {
       orderBy: { rawTimestamp: 'desc' },
       take: 200,
     });
+    return tagAfterExit(this.prisma, logs, (l) => punchDay(l.rawTimestamp));
   }
 
   async getMasterRecords(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
@@ -376,10 +378,15 @@ export class AttendanceService {
     const scopeWhere = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
     const dateFilter = this.buildDateRange(query.startDate, query.endDate);
 
+    // `team` drops the caller's own rows and `userId` picks one person; both go in an AND
+    // so they can only narrow the role scope, never widen it.
+    const narrow = [
+      ...(query.team && !query.mine ? [{ userId: { not: currentUser.id } }] : []),
+      ...(query.userId ? [{ userId: query.userId }] : []),
+    ];
     const where = {
       ...scopeWhere,
-      // `team` drops the caller's own rows; an AND keeps it from widening the scope.
-      ...(query.team && !query.mine ? { AND: [{ userId: { not: currentUser.id } }] } : {}),
+      ...(narrow.length ? { AND: narrow } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(dateFilter ? { attendanceDate: dateFilter } : {}),
     };
@@ -398,7 +405,7 @@ export class AttendanceService {
         this.prisma.attendanceMaster.count({ where }),
       ]);
       return {
-        data,
+        data: await tagAfterExit(this.prisma, data, (r) => dateColumnDay(r.attendanceDate)),
         total,
         page,
         limit,
@@ -406,7 +413,7 @@ export class AttendanceService {
       };
     }
 
-    return this.prisma.attendanceMaster.findMany({
+    const records = await this.prisma.attendanceMaster.findMany({
       where,
       include: { user: { select: USER_SUMMARY_SELECT } },
       orderBy: [{ attendanceDate: 'desc' }, { user: { employeeId: 'asc' } }],
@@ -414,6 +421,8 @@ export class AttendanceService {
       // return all of it; a 200-row cap cut whole days off for HR, who see everyone.
       take: dateFilter ? MASTER_RANGE_MAX_ROWS : MASTER_DEFAULT_MAX_ROWS,
     });
+    // Days after someone's exit (terminated or resigned) are flagged for HR.
+    return tagAfterExit(this.prisma, records, (r) => dateColumnDay(r.attendanceDate));
   }
 
   /**

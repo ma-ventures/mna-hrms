@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { AttendanceStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
 
 export class QueryAttendanceDto {
   @ApiPropertyOptional({ example: '2026-11-01' })
@@ -50,4 +50,9 @@ export class QueryAttendanceDto {
   @IsBoolean()
   @IsOptional()
   team?: boolean;
+
+  @ApiPropertyOptional({ description: "Only this person's records (within what the signed-in user may see)." })
+  @IsString()
+  @IsOptional()
+  userId?: string;
 }
