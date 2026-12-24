@@ -1716,3 +1716,25 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 @media (prefers-reduced-motion: reduce) {
   .idc-hang .idc-card { animation: none; }
 }
+
+/* Live day card on phones: a centred pop-up that scales in, not a full-screen side drawer. */
+@media (max-width: 639px) {
+  .live-day-panel.drawer-in { animation: liveDayPopIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .live-day-panel.drawer-out { animation: liveDayPopOut 0.18s ease-in both; }
+}
+@keyframes liveDayPopIn { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
+@keyframes liveDayPopOut { to { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) {
+  .live-day-panel.drawer-in, .live-day-panel.drawer-out { animation: none; }
+}
+
+/* Live day card: the photo opens large; the backdrop fades and the photo zooms up. */
+.photo-lightbox { animation: drawerFadeIn 0.2s ease-out both; }
+.photo-lightbox-img { animation: photoZoomIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes photoZoomIn { from { opacity: 0; transform: scale(0.85); } }
+@media (prefers-reduced-motion: reduce) { .photo-lightbox, .photo-lightbox-img { animation: none; } }
+
+/* "More below" arrow in a scrolling card: fades in, then bobs gently. */
+.scroll-hint { animation: drawerFadeIn 0.25s ease-out both, scrollHintBob 1.6s ease-in-out 0.25s infinite; }
+@keyframes scrollHintBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .scroll-hint { animation: none; } }

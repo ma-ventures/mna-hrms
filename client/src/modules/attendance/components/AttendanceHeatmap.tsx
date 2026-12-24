@@ -16,6 +16,8 @@ interface AttendanceHeatmapProps {
   onMonthChange?: (range: { startDate: string; endDate: string }) => void;
   /** Inside another panel: no card border or shadow of its own. */
   embedded?: boolean;
+  /** Open already showing this person (e.g. clicked from the Day tab); the month follows selectedDate. */
+  initialUserId?: string | null;
 }
 
 /** Calendar's recently picked employees (user ids, newest first). Cleared on logout. */
@@ -119,6 +121,7 @@ export function AttendanceHeatmap({
   onSelectDate,
   onMonthChange,
   embedded = false,
+  initialUserId = null,
 }: AttendanceHeatmapProps) {
   const employees = useMemo(() => {
     const map = new Map<
@@ -140,9 +143,18 @@ export function AttendanceHeatmap({
     return Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [records]);
 
-  const [selectedUserId, setSelectedUserId] = useState('');
-  const [selectedMonth, setSelectedMonth] = useState(String(CURRENT_MONTH));
-  const [selectedYear, setSelectedYear] = useState(String(CURRENT_YEAR));
+  const [selectedUserId, setSelectedUserId] = useState(() => {
+    if (!initialUserId) return '';
+    pushRecent(initialUserId);
+    return initialUserId;
+  });
+  // Opened on a day (from the Day tab): start on that day's month.
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    initialUserId && selectedDate ? String(Number(selectedDate.slice(5, 7)) - 1) : String(CURRENT_MONTH),
+  );
+  const [selectedYear, setSelectedYear] = useState(() =>
+    initialUserId && selectedDate ? selectedDate.slice(0, 4) : String(CURRENT_YEAR),
+  );
 
   // A picked date belongs to one month; picking another month or year drops it, so the
   // table below never shows a day the calendar no longer shows.

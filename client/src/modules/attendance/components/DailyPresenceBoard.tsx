@@ -1,7 +1,7 @@
 import { DepartmentTag } from "./attendanceUi";
 import { ExitAlert } from "./ExitAlert";
 import { isListedStaff } from "../staffFilter";
-import { useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import {
   CalendarOff,
   ChevronLeft,
@@ -177,6 +177,9 @@ function groupDay(
     return { present, wfh, onLeave, absent, weekOff, notInYet, cutoffs };
 }
 
+/** Opens a person's calendar for the day shown (set by the page; rows read it). */
+const OpenPersonContext = createContext<((userId: string) => void) | null>(null);
+
 export function DailyPresenceBoard({
   date,
   onDateChange,
@@ -185,6 +188,7 @@ export function DailyPresenceBoard({
   loading,
   canEdit,
   onEdit,
+  onOpenPerson,
 }: {
   date: string;
   onDateChange: (date: string) => void;
@@ -195,7 +199,13 @@ export function DailyPresenceBoard({
   /** Whether HR may edit this row (e.g. not their own). Edit buttons show only when onEdit is set. */
   canEdit?: (r: AttendanceMasterRecord) => boolean;
   onEdit?: (r: AttendanceMasterRecord) => void;
+  /** Clicking a person opens their calendar on this day. */
+  onOpenPerson?: (userId: string, date: string) => void;
 }) {
+  const openPerson = useMemo(
+    () => (onOpenPerson ? (userId: string) => onOpenPerson(userId, date) : null),
+    [onOpenPerson, date],
+  );
   const editFor = (r: AttendanceMasterRecord) =>
     onEdit && (!canEdit || canEdit(r)) ? () => onEdit(r) : undefined;
   const [query, setQuery] = useState("");
@@ -237,6 +247,7 @@ export function DailyPresenceBoard({
       0;
 
   return (
+    <OpenPersonContext.Provider value={openPerson}>
     <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
       {/* Phones: date stepper full width, search full width under it. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
@@ -565,6 +576,7 @@ export function DailyPresenceBoard({
         )}
       </div>
     </div>
+    </OpenPersonContext.Provider>
   );
 }
 
@@ -749,8 +761,15 @@ function Row({
 }) {
   const idPhotos = useIdCardPhotos();
   const bioPhotos = useBiometricPhotos();
+  const openPerson = useContext(OpenPersonContext);
+  const open = openPerson && r.userId ? () => openPerson(r.userId) : undefined;
   return (
-    <div className="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+    <div
+      onClick={open}
+      title={open ? `Open ${r.user?.name ?? "this person"}'s calendar` : undefined}
+      className={`px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40 ${open ? "cursor-pointer group" : ""}`}
+    >
+      {/* The name is the keyboard way in; the whole row takes the click for mouse and touch. */}
       <div className="min-w-0 flex items-center gap-2.5">
         <BiometricAvatar
           name={r.user?.name}
@@ -761,7 +780,20 @@ function Row({
         <div className="min-w-0">
           {/* Name first so the names line up; department and ID underneath. */}
           <div className="font-semibold text-[12.5px] text-slate-900 dark:text-white line-clamp-2 break-words sm:line-clamp-none sm:truncate">
-            {r.user?.name}
+            {open ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  open();
+                }}
+                className="text-left cursor-pointer group-hover:text-[#0f3d75] group-hover:underline underline-offset-2 dark:group-hover:text-sky-300"
+              >
+                {r.user?.name}
+              </button>
+            ) : (
+              r.user?.name
+            )}
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 text-[10px] text-slate-500 dark:text-slate-400">
             {/* Fixed-width ID so the department tags line up row after row. */}
@@ -783,7 +815,10 @@ function Row({
         {onEdit && (
           <button
             type="button"
-            onClick={onEdit}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
             title="Edit in/out time"
             aria-label={`Edit attendance for ${r.user?.name}`}
             className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"

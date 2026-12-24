@@ -524,6 +524,13 @@ export function AttendanceManagement() {
       : []),
   ];
 
+  // Day tab → that person's calendar, opened on the same day.
+  const openPersonCalendar = useCallback((userId: string, date: string) => {
+    setHeatmapDateFilter({ date, userId });
+    setActiveTab('calendar');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   const tabs: Array<StripTab<PageTab>> = [
     ...(reviewerView ? [{ key: 'day' as const, label: 'Day' }] : []),
     { key: 'calendar', label: 'Calendar' },
@@ -642,6 +649,7 @@ export function AttendanceManagement() {
             loading={dayLoading}
             canEdit={canEditRow}
             onEdit={canHrEdit ? setEditing : undefined}
+            onOpenPerson={canReviewReg && !employeeMode ? openPersonCalendar : undefined}
           />
         )}
 
@@ -655,6 +663,7 @@ export function AttendanceManagement() {
             selectedDate={heatmapDateFilter?.date ?? null}
             onMonthChange={onHeatmapMonthChange}
             onSelectDate={(date, userId) => setHeatmapDateFilter(date ? { date, userId } : null)}
+            initialUserId={heatmapDateFilter?.userId || null}
           />
         )}
 
