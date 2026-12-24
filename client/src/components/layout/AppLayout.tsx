@@ -632,12 +632,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <div className="flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
 
         {/* While the notification panel is open: dim and slightly blur the page
-            behind it (the header, z-10, stays sharp above). A tap here closes the
+            behind it. Both sit above anything a page layers itself (table headings, calendar
+            cells: up to z-30) and below the sidebar (z-40); the header stays sharp on top. A tap here closes the
             panel through the outside-click handler. */}
         {notifMounted && (
           <div
             aria-hidden
-            className={`notif-backdrop ${notifOpen ? 'notif-backdrop--in' : 'notif-backdrop--out'} fixed inset-0 z-[9]`}
+            className={`notif-backdrop ${notifOpen ? 'notif-backdrop--in' : 'notif-backdrop--out'} fixed inset-0 z-[35]`}
           />
         )}
 
@@ -650,7 +651,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             if ((e.target as HTMLElement).closest('button, a, input, [data-notif-root]')) return;
             setMobileOpen(true);
           }}
-          className={`app-topbar-h ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 z-10 shadow-2xs transition-colors duration-200`}>
+          className={`app-topbar-h ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 ${notifMounted ? 'z-[36]' : 'z-10'} shadow-2xs transition-colors duration-200`}>
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
