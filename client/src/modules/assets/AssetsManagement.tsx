@@ -1,5 +1,6 @@
-import { TableSkeleton } from '../../components/ui/TableSkeleton';
-import { CountUp } from '../../components/ui/CountUp';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, PAGE_FILL, FILL_SCROLL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from '../attendance/components/BiometricAvatar';
@@ -31,6 +32,7 @@ import { employeesApi } from '../employees/employees.api';
 import type { EmployeeRecord } from '../employees/types';
 import { assetsApi } from './assets.api';
 import { buildAssetReportHtml, downloadAssetReportFile } from './downloadAssetReport';
+import { AssignedAssetsTable } from './AssignedAssetsTable';
 import type { AssetAssignment, AssetStatus, AssetType } from './types';
 
 /**
@@ -50,70 +52,8 @@ function statusBadge(status: AssetStatus) {
   return 'bg-rose-50 text-rose-700 border-rose-200';
 }
 
-function accessoriesText(asset: AssetAssignment) {
-  const list = [
-    asset.chargerReceived && 'Charger',
-    asset.mouseReceived && 'Mouse',
-    asset.keyboardReceived && 'Keyboard',
-    asset.simCardReceived && `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
-  ].filter(Boolean);
-  return list.length > 0 ? list.join(', ') : '—';
-}
-
-function assignedOnText(asset: AssetAssignment) {
-  const d = asset.collectedAt || asset.reportDate;
-  return d
-    ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-    : '—';
-}
-
 /** Inventory rows per page; each page is fetched from the server. */
 const ASSET_PAGE_SIZE = 10;
-
-/** Phone layout of an employee's assigned assets: one card per asset instead of a 7-column table. */
-function AssignedAssetCards({ assets }: { assets: AssetAssignment[] }) {
-  return (
-    <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-      {assets.map((asset) => (
-        <div key={asset.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
-          <div className="p-3 flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="font-mono font-bold text-amber-800 break-all">{asset.assetTag}</div>
-              <div className="font-semibold text-slate-800 dark:text-slate-200">
-                {asset.assetType.replace(/_/g, ' ')}
-                {[asset.laptopBrand, asset.model].filter(Boolean).length > 0 && (
-                  <span className="font-normal text-slate-600 dark:text-slate-400">
-                    {' '}
-                    &bull; {[asset.laptopBrand, asset.model].filter(Boolean).join(' ')}
-                  </span>
-                )}
-              </div>
-            </div>
-            <span className="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-              {asset.status}
-            </span>
-          </div>
-          <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2.5">
-            <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Serial No.</div>
-              <div className="font-mono text-slate-700 dark:text-slate-300 break-all">
-                {asset.serialNumber || '—'}
-              </div>
-            </div>
-            <div>
-              <div className="text-[10px] font-bold uppercase text-slate-400">Assigned On</div>
-              <div className="text-slate-700 dark:text-slate-300">{assignedOnText(asset)}</div>
-            </div>
-            <div className="col-span-2">
-              <div className="text-[10px] font-bold uppercase text-slate-400">Accessories</div>
-              <div className="text-slate-700 dark:text-slate-300">{accessoriesText(asset)}</div>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 export function AssetsManagement() {
   const { user, hasPermission, employeeMode } = useAuth();
@@ -518,9 +458,9 @@ export function AssetsManagement() {
 
   if (!canManageAssets) {
     return (
-      <div className="space-y-6 max-w-7xl mx-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-          <div>
+      <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+          <div className="hidden sm:block">
             <div className="flex items-center gap-2.5">
               <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
                 <Laptop className="w-5 h-5" />
@@ -547,11 +487,9 @@ export function AssetsManagement() {
           </button>
         </div>
 
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className={FILL_CARD}>
           {loading ? (
-            <div className="p-10 text-center text-xs text-slate-500">
-              Loading your assigned assets...
-            </div>
+            <AssignedAssetsTable assets={[]} loading />
           ) : assets.length === 0 ? (
             <div className="p-12 text-center space-y-2">
               <Laptop className="w-8 h-8 text-slate-300 mx-auto" />
@@ -564,7 +502,7 @@ export function AssetsManagement() {
             </div>
           ) : (
             isTlPortal ? (
-              <div className="p-3 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className={`${FILL_SCROLL} content-start p-3 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4`}>
                 {teamEmployeeGroups.map((group) => (
                   <button
                     key={group.key}
@@ -599,67 +537,7 @@ export function AssetsManagement() {
                 ))}
               </div>
             ) : (
-            <>
-            <AssignedAssetCards assets={assets} />
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3 px-4">Asset ID</th>
-                    <th className="py-3 px-4">Type</th>
-                    <th className="py-3 px-4">Brand &amp; Model</th>
-                    <th className="py-3 px-4">Serial Number</th>
-                    <th className="py-3 px-4">Accessories</th>
-                    <th className="py-3 px-4">Assigned On</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {assets.map((asset) => {
-                    const accessories = [
-                      asset.chargerReceived && 'Charger',
-                      asset.mouseReceived && 'Mouse',
-                      asset.keyboardReceived && 'Keyboard',
-                      asset.simCardReceived &&
-                        `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
-                    ].filter(Boolean);
-                    return (
-                      <tr key={asset.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                        <td className="py-3.5 px-4 font-mono font-bold text-amber-800 whitespace-nowrap">
-                          {asset.assetTag}
-                        </td>
-                        <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {asset.assetType}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
-                          {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || '—'}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">
-                          {asset.serialNumber || '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
-                          {accessories.length > 0 ? accessories.join(', ') : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {asset.collectedAt || asset.reportDate
-                            ? new Date(asset.collectedAt || asset.reportDate!).toLocaleDateString(
-                                'en-IN',
-                                { day: '2-digit', month: 'short', year: 'numeric' },
-                              )
-                            : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                            {asset.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            </>
+            <AssignedAssetsTable assets={assets} />
             )
           )}
         </div>
@@ -692,73 +570,13 @@ export function AssetsManagement() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto">
+            <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
               {tlEmployeeModal.assets.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
                   No assets assigned to this employee.
                 </div>
               ) : (
-              <>
-              <AssignedAssetCards assets={tlEmployeeModal.assets} />
-              <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <tr>
-                    <th className="py-3 px-4">Asset ID</th>
-                    <th className="py-3 px-4">Type</th>
-                    <th className="py-3 px-4">Brand &amp; Model</th>
-                    <th className="py-3 px-4">Serial Number</th>
-                    <th className="py-3 px-4">Accessories</th>
-                    <th className="py-3 px-4">Assigned On</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {tlEmployeeModal.assets.map((asset) => {
-                    const accessories = [
-                      asset.chargerReceived && 'Charger',
-                      asset.mouseReceived && 'Mouse',
-                      asset.keyboardReceived && 'Keyboard',
-                      asset.simCardReceived &&
-                        `SIM${asset.simCardNumber ? ` (${asset.simCardNumber})` : ''}`,
-                    ].filter(Boolean);
-                    return (
-                      <tr key={asset.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                        <td className="py-3.5 px-4 font-mono font-bold text-amber-800 whitespace-nowrap">
-                          {asset.assetTag}
-                        </td>
-                        <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                          {asset.assetType}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-700 dark:text-slate-300">
-                          {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || '—'}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-400">
-                          {asset.serialNumber || '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
-                          {accessories.length > 0 ? accessories.join(', ') : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                          {asset.collectedAt || asset.reportDate
-                            ? new Date(asset.collectedAt || asset.reportDate!).toLocaleDateString(
-                                'en-IN',
-                                { day: '2-digit', month: 'short', year: 'numeric' },
-                              )
-                            : '—'}
-                        </td>
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                            {asset.status}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              </div>
-              </>
+              <AssignedAssetsTable assets={tlEmployeeModal.assets} />
               )}
             </div>
             <div className="px-4 sm:px-6 py-3 sm:py-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/80 dark:border-slate-800 flex justify-end shrink-0">
@@ -777,7 +595,7 @@ export function AssetsManagement() {
     );
   }
 
-  // Included accessories and row actions, shared by the desktop table and the phone cards.
+  // Included accessories and row actions of the inventory table.
   const renderIncludedItems = (asset: AssetAssignment) => (
     <div className="flex flex-wrap gap-1">
       {asset.chargerReceived && (
@@ -801,6 +619,14 @@ export function AssetsManagement() {
         </span>
       )}
     </div>
+  );
+
+  const renderAssetStatus = (asset: AssetAssignment) => (
+    <span
+      className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap ${statusBadge(asset.status)}`}
+    >
+      {asset.status === 'AVAILABLE' ? 'UNASSIGNED' : asset.status}
+    </span>
   );
 
   const renderRowActions = (asset: AssetAssignment) => (
@@ -849,10 +675,10 @@ export function AssetsManagement() {
   );
 
   return (
-    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto">
+    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div className="min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block min-w-0">
           <div className="flex items-center gap-2.5">
             <span className="shrink-0 p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <Laptop className="w-5 h-5" />
@@ -887,43 +713,18 @@ export function AssetsManagement() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
-          <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-            <span className="leading-tight">Total Inventory</span>
-            <Laptop className="w-4 h-4 shrink-0 text-slate-400" />
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">
-            <CountUp value={stats.total} />
-          </div>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
-          <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-            <span className="leading-tight">Available (Unassigned)</span>
-            <PackageCheck className="w-4 h-4 shrink-0 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-extrabold text-emerald-700 mt-2"><CountUp value={stats.available} /></div>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
-          <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-            <span className="leading-tight">Assigned to Employees</span>
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-indigo-500" />
-          </div>
-          <div className="text-2xl font-extrabold text-indigo-700 mt-2"><CountUp value={stats.assigned} /></div>
-        </div>
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs">
-          <div className="flex items-start justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-            <span className="leading-tight">Returned / Dam. / Lost</span>
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
-          </div>
-          <div className="text-2xl font-extrabold text-rose-600 mt-2"><CountUp value={stats.flagged} /></div>
-        </div>
-      </div>
+      <StatStrip
+        items={[
+          { label: 'Total Inventory', short: 'Total', value: stats.total, icon: Laptop },
+          { label: 'Unassigned', short: 'In stock', value: stats.available, icon: PackageCheck, color: 'text-emerald-500', valueClass: 'text-emerald-700' },
+          { label: 'Assigned', value: stats.assigned, icon: CheckCircle2, color: 'text-indigo-500', valueClass: 'text-indigo-700' },
+          { label: 'Returned / Dam. / Lost', short: 'Flagged', value: stats.flagged, icon: AlertTriangle, color: 'text-rose-500', valueClass: 'text-rose-600' },
+        ]}
+      />
 
       {/* Filters & Table */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="p-3 sm:p-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className={FILL_CARD}>
+        <div className="shrink-0 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="relative flex-1 lg:max-w-sm">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
@@ -934,7 +735,7 @@ export function AssetsManagement() {
             />
           </div>
           {/* Status chips scroll sideways on phones instead of wrapping into three rows */}
-          <div className="flex items-center gap-1.5 overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 sm:flex-wrap pb-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto -mx-2 px-2 sm:mx-0 sm:px-0 sm:flex-wrap pb-0.5">
             {(['ALL', 'AVAILABLE', 'ASSIGNED', 'RETURNED', 'DAMAGED', 'LOST'] as const).map(
               (st) => (
                 <button
@@ -954,169 +755,129 @@ export function AssetsManagement() {
           </div>
         </div>
 
-        {/* Phones: one card per asset */}
-        <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden p-3 space-y-2 animate-pulse">
-                <div className="h-3 w-1/3 rounded bg-slate-200 dark:bg-slate-800" />
-                <div className="h-3 w-2/3 rounded bg-slate-100 dark:bg-slate-800/60" />
-                <div className="h-3 w-1/2 rounded bg-slate-100 dark:bg-slate-800/60" />
-              </div>
-            ))
-          ) : assets.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-500">No assets found in inventory.</div>
-          ) : (
-            assets.map((asset) => (
-              // Phone card, kept compact: name + status, tag/serial on one line, inline
-              // accessories, the holder in one row, then the actions.
-              <div key={asset.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs text-xs p-3 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="shrink-0 text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                        {asset.assetType.replace(/_/g, ' ')}
-                      </span>
-                      <span className="font-semibold text-slate-900 dark:text-white truncate">
-                        {[asset.laptopBrand, asset.model].filter(Boolean).join(' ') || 'Asset'}
+        <DataTable
+          label="Assets"
+          rows={assets}
+          rowKey={(asset) => asset.id}
+          loading={loading}
+          skeletonRows={ASSET_PAGE_SIZE}
+          skeletonClass="h-24 @min-[44rem]:h-14 @5xl:h-10"
+          resetKey={assetPage}
+          empty="No assets found in inventory."
+          columns={[
+            {
+              key: 'tag',
+              header: 'Asset Tag',
+              className: `${FROM_MEDIUM} pl-4 pr-2 w-32`,
+              cell: (asset) => (
+                <span className="font-mono font-bold text-slate-800 dark:text-slate-200 break-all">{asset.assetTag}</span>
+              ),
+            },
+            {
+              key: 'asset',
+              header: <>Asset &amp; Serial</>,
+              className: 'pl-3 pr-1.5 @min-[44rem]:px-3',
+              cell: (asset) => (
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-800 dark:text-slate-200 break-words">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-1.5">
+                      {asset.assetType.replace(/_/g, ' ')}
+                    </span>
+                    {asset.laptopBrand} {asset.model}
+                  </div>
+                  <div className="@min-[44rem]:hidden mt-0.5 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300 truncate">
+                    {asset.assetTag}
+                  </div>
+                  <div className="font-mono text-[11px] text-slate-500 truncate" title={asset.serialNumber ?? undefined}>
+                    S/N: {asset.serialNumber || '—'}
+                  </div>
+                  <div className="@5xl:hidden mt-1 empty:hidden">{renderIncludedItems(asset)}</div>
+                  <div className="@min-[44rem]:hidden mt-1.5 flex items-center gap-1.5 min-w-0">
+                    {asset.employeeName ? (
+                      <>
+                        <PersonPhoto
+                          name={asset.employeeName}
+                          sources={[
+                            asset.userId ? idPhotos.get(asset.userId) : null,
+                            asset.userId ? bioPhotos.get(asset.userId) : null,
+                          ]}
+                          className="shrink-0 w-6 h-6 rounded-full object-cover text-[9px]"
+                          initialsClassName="bg-[#072b53] text-white font-bold"
+                        />
+                        <div className="min-w-0 text-[11px]">
+                          <div className="font-semibold text-slate-900 dark:text-white truncate">{asset.employeeName}</div>
+                          <div className="text-slate-500 truncate">
+                            {[asset.employeeCode, asset.department].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-[11px] italic text-slate-400">In stock</span>
+                    )}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'included',
+              header: 'Included Items',
+              className: `${FROM_WIDE} px-3 w-[17%]`,
+              cell: renderIncludedItems,
+            },
+            {
+              key: 'holder',
+              header: 'Assigned To',
+              className: `${FROM_MEDIUM} px-3`,
+              cell: (asset) =>
+                asset.employeeName ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold text-slate-900 dark:text-white">
+                      <span className="max-w-full truncate" title={asset.employeeName}>{asset.employeeName}</span>
+                      <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                        {asset.employeeCode}
                       </span>
                     </div>
-                    <div className="mt-0.5 font-mono text-[10.5px] text-slate-500 truncate">
-                      {asset.assetTag}
-                      {asset.serialNumber && <> &middot; S/N {asset.serialNumber}</>}
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {asset.department} &bull; {asset.designation}
                     </div>
-                  </div>
-                  <span
-                    className={`shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full border ${statusBadge(asset.status)}`}
-                  >
-                    {asset.status === 'AVAILABLE' ? 'UNASSIGNED' : asset.status}
-                  </span>
+                  </>
+                ) : (
+                  <span className="text-[11px] italic text-slate-400">Unassigned (In Stock)</span>
+                ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              className: `${FROM_MEDIUM} px-2 w-28`,
+              cell: renderAssetStatus,
+            },
+            {
+              // Holds the status too while the table is narrow.
+              key: 'actions',
+              header: (
+                <>
+                  <span className="@min-[44rem]:hidden">Status</span>
+                  <span className="hidden @min-[44rem]:inline">Actions</span>
+                </>
+              ),
+              className: 'pl-1.5 pr-2.5 w-[8.75rem] @min-[44rem]:text-right @min-[44rem]:w-40 @5xl:pr-4 @5xl:w-[17.5rem]',
+              cell: (asset) => (
+                <div className="flex flex-wrap items-center gap-1.5 @min-[44rem]:justify-end">
+                  <div className="@min-[44rem]:hidden basis-full">{renderAssetStatus(asset)}</div>
+                  {renderRowActions(asset)}
                 </div>
-
-                {(asset.chargerReceived || asset.mouseReceived || asset.keyboardReceived || asset.simCardReceived) && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="shrink-0 text-[9px] font-bold uppercase text-slate-400">Includes</span>
-                    {renderIncludedItems(asset)}
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2 py-1.5">
-                  {asset.employeeName ? (
-                    <>
-                      <PersonPhoto
-                        name={asset.employeeName}
-                        sources={[
-                          asset.userId ? idPhotos.get(asset.userId) : null,
-                          asset.userId ? bioPhotos.get(asset.userId) : null,
-                        ]}
-                        className="shrink-0 w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 text-[10px]"
-                        initialsClassName="bg-[#072b53] text-white font-bold"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-semibold text-slate-900 dark:text-white truncate">{asset.employeeName}</span>
-                          <span className="shrink-0 font-mono text-[9.5px] text-slate-500">{asset.employeeCode}</span>
-                        </div>
-                        <div className="text-[10.5px] text-slate-500 truncate">
-                          {[asset.department, asset.designation].filter(Boolean).join(' • ')}
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <span className="text-[11px] italic text-slate-400 py-1">Unassigned (in stock)</span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">{renderRowActions(asset)}</div>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
-                <th className="py-3 px-4">Asset Tag</th>
-                <th className="py-3 px-4">Asset &amp; Serial</th>
-                <th className="py-3 px-4">Included Items</th>
-                <th className="py-3 px-4">Assigned To</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-              {loading ? (
-                <TableSkeleton rows={6} cols={6} />
-              ) : assets.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500">
-                    No assets found in inventory.
-                  </td>
-                </tr>
-              ) : (
-                assets.map((asset) => (
-                  <tr key={asset.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                    <td className="py-3 px-4 font-mono font-bold text-slate-800 dark:text-slate-200">
-                      {asset.assetTag}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-800 dark:text-slate-200">
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 mr-1.5">
-                          {asset.assetType.replace(/_/g, ' ')}
-                        </span>
-                        {asset.laptopBrand} {asset.model}
-                      </div>
-                      <div className="font-mono text-[11px] text-slate-500">
-                        S/N: {asset.serialNumber}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">{renderIncludedItems(asset)}</td>
-                    <td className="py-3 px-4">
-                      {asset.employeeName ? (
-                        <>
-                          <div className="font-bold text-slate-900 dark:text-white">
-                            {asset.employeeName}{' '}
-                            <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded ml-1">
-                              {asset.employeeCode}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {asset.department} &bull; {asset.designation}
-                          </div>
-                        </>
-                      ) : (
-                        <span className="text-[11px] italic text-slate-400">
-                          Unassigned (In Stock)
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(
-                          asset.status,
-                        )}`}
-                      >
-                        {asset.status === 'AVAILABLE' ? 'UNASSIGNED' : asset.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center justify-end gap-1.5">{renderRowActions(asset)}</div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        {!loading && (
-          <Pagination
-            total={assetTotal}
-            page={assetPage}
-            pageSize={ASSET_PAGE_SIZE}
-            onPageChange={setAssetPage}
-          />
-        )}
+              ),
+            },
+          ]}
+        />
+        <Pagination
+          total={assetTotal}
+          page={assetPage}
+          pageSize={ASSET_PAGE_SIZE}
+          onPageChange={setAssetPage}
+          compact
+          loading={loading}
+        />
       </div>
 
       {/* Add Asset to Inventory Modal (Unassigned) */}

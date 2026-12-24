@@ -1,5 +1,6 @@
-import { TableSkeleton } from '../../components/ui/TableSkeleton';
-import { CountUp } from '../../components/ui/CountUp';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -346,7 +347,6 @@ export function PayrollManagement() {
     }
   };
 
-  // Shared by the phone cards and the desktop table.
   const renderSlipActions = (slip: PayslipItem) => (
     <>
       <button
@@ -370,11 +370,188 @@ export function PayrollManagement() {
     </>
   );
 
+  const renderPortalBadge = () => (
+    <span
+      className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+        activeRun?.isPayslipVisible
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-slate-100 text-slate-500 border-transparent'
+      }`}
+    >
+      {activeRun?.isPayslipVisible ? 'Released' : 'Hidden'}
+    </span>
+  );
+
+  const money = `${FROM_WIDE} px-2 text-right`;
+  const renderPayslips = (slips: PayslipItem[], isLoading = false) => (
+    <DataTable
+      label="Payslips"
+      rows={slips}
+      rowKey={(slip) => slip.id}
+      loading={isLoading}
+      skeletonRows={PAYSLIP_PAGE_SIZE}
+      skeletonClass="h-24 @min-[44rem]:h-14 @5xl:h-10"
+      resetKey={payslipPage}
+      empty={
+        payslipQuery.trim() ? (
+          <>No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.</>
+        ) : (
+          'No payslips in this run.'
+        )
+      }
+      columns={[
+        {
+          key: 'employee',
+          header: 'Employee',
+          className: 'pl-3 pr-2 @min-[44rem]:px-4',
+          cell: (slip) => (
+            <div className="@min-[44rem]:flex items-center gap-2.5 min-w-0">
+              {/* ID first, fixed width: the IDs and the names each line up in a column. */}
+              <span className="hidden @min-[44rem]:inline-block shrink-0 w-[68px] text-center font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded truncate">
+                {slip.user.employeeId}
+              </span>
+              <div className="min-w-0">
+                <div className="font-bold text-slate-900 dark:text-white truncate" title={slip.user.name}>{slip.user.name}</div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  <span className="@min-[44rem]:hidden font-mono">{slip.user.employeeId} · </span>
+                  {slip.user.employee?.jobTitle ?? slip.user.role}
+                </div>
+                {/* Until there is room for a column each */}
+                <div className="@5xl:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  <div className="@min-[44rem]:hidden">
+                    Gross <span className="font-semibold">{formatINR(slip.monthlyGross)}</span>
+                  </div>
+                  <div className="@min-[44rem]:hidden">
+                    LOP {slip.lopDays}d <span className="text-rose-600">-{formatINR(slip.lopDeduction)}</span>{' '}
+                    <span className="text-slate-400 whitespace-nowrap">(P:{slip.presentDays} H:{slip.halfDays})</span>
+                  </div>
+                  <div>
+                    PT <span className="text-rose-600">-{formatINR(slip.professionalTax)}</span> · Bonus{' '}
+                    <span className="text-emerald-700">+{formatINR(slip.bonus)}</span> · Other{' '}
+                    <span className="text-rose-600">-{formatINR(slip.otherDeductions)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ),
+        },
+        {
+          key: 'gross',
+          header: <>Monthly Gross</>,
+          className: `${FROM_MEDIUM} px-2 w-24 text-right font-semibold`,
+          cell: (slip) => formatINR(slip.monthlyGross),
+        },
+        {
+          key: 'lopDays',
+          header: 'LOP Days',
+          className: `${FROM_MEDIUM} px-2 w-24 @5xl:w-20 text-right`,
+          cell: (slip) => (
+            <>
+              <span className="font-semibold text-slate-800 dark:text-slate-200">{slip.lopDays}d</span>
+              <span className="@5xl:hidden text-rose-600 font-semibold"> -{formatINR(slip.lopDeduction)}</span>
+              <div className="text-[10px] text-slate-500">
+                P:{slip.presentDays} H:{slip.halfDays}
+              </div>
+            </>
+          ),
+        },
+        {
+          key: 'lopDeduction',
+          header: 'LOP Deduction',
+          className: `${money} w-24 text-rose-600 font-semibold`,
+          cell: (slip) => `-${formatINR(slip.lopDeduction)}`,
+        },
+        {
+          key: 'tax',
+          header: 'Prof. Tax',
+          className: `${money} w-20 text-rose-600`,
+          cell: (slip) => `-${formatINR(slip.professionalTax)}`,
+        },
+        {
+          key: 'bonus',
+          header: 'Bonus',
+          className: `${money} w-20 text-emerald-700 font-semibold`,
+          cell: (slip) => `+${formatINR(slip.bonus)}`,
+        },
+        {
+          key: 'other',
+          header: 'Other Ded.',
+          className: `${money} w-20 text-rose-600`,
+          cell: (slip) => `-${formatINR(slip.otherDeductions)}`,
+        },
+        {
+          // Holds the portal state and the actions too while the table is narrow.
+          key: 'net',
+          header: 'Net Pay',
+          className: 'pl-1 pr-3 w-28 text-right @min-[44rem]:px-2 @min-[44rem]:w-24',
+          cell: (slip) => (
+            <>
+              <div className="font-extrabold text-slate-900 dark:text-white whitespace-nowrap">{formatINR(slip.netPay)}</div>
+              <div className="@min-[44rem]:hidden mt-1 flex flex-col items-end gap-1.5">
+                {renderPortalBadge()}
+                <div className="flex items-center gap-1.5">{renderSlipActions(slip)}</div>
+              </div>
+            </>
+          ),
+        },
+        {
+          key: 'portal',
+          header: 'Portal',
+          className: `${FROM_MEDIUM} pl-3 pr-1 w-[5.5rem]`,
+          cell: renderPortalBadge,
+        },
+        {
+          key: 'actions',
+          header: 'Actions',
+          className: `${FROM_MEDIUM} pl-1 pr-4 w-32 text-right`,
+          cell: (slip) => <div className="inline-flex items-center gap-1.5 whitespace-nowrap">{renderSlipActions(slip)}</div>,
+        },
+      ]}
+    />
+  );
+
+  const payslipToolbar = (
+    <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
+      <div className="relative w-full sm:w-auto">
+        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          type="search"
+          value={payslipQuery}
+          onChange={(e) => {
+            setPayslipQuery(e.target.value);
+            setPayslipPage(1);
+          }}
+          placeholder="Search name, employee ID or role"
+          aria-label="Search payslips"
+          className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-full sm:w-64"
+        />
+      </div>
+      {activeRun && payslipQuery.trim() && (
+        <span className="text-[11px] text-slate-500">
+          {activeRun.payslipsTotal} of {activeRun.totalEmployees} employees
+        </span>
+      )}
+    </div>
+  );
+
+  const generateButton = (className: string) => (
+    <button
+      type="button"
+      disabled={busy || loading}
+      onClick={() => void handleGenerate()}
+      className={`${className} whitespace-nowrap justify-center items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs disabled:opacity-50`}
+    >
+      {activeRun ? <RefreshCw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+      <span className="sm:hidden">{activeRun ? 'Recalculate' : 'Generate'}</span>
+      <span className="hidden sm:inline">{activeRun ? 'Recalculate Draft' : 'Generate Draft Run'}</span>
+    </button>
+  );
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
       {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block min-w-0">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <IndianRupee className="w-5 h-5" />
@@ -383,20 +560,20 @@ export function PayrollManagement() {
               Payroll Engine &amp; Automated Payslips
             </h1>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          <p className="hidden 2xl:block truncate text-xs text-slate-500 dark:text-slate-400 mt-1">
             DRAFT &rarr; LOCKED (SuperAdmin) &rarr; PAID state machine with attendance LOP deductions and HR/SuperAdmin portal release controls.
           </p>
         </div>
 
-        <div className="grid grid-cols-[1fr_auto_auto] sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
+        <div className="grid grid-cols-[1fr_auto_auto] sm:flex sm:flex-wrap lg:flex-nowrap lg:shrink-0 items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             disabled={refreshing || loading}
             onClick={() => void refresh()}
-            className="order-last col-span-3 sm:order-none sm:col-span-1 justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
+            className="max-sm:order-1 justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
+            <span className="sr-only sm:not-sr-only">Refresh</span>
           </button>
           <SelectDropdown
             value={String(month)}
@@ -415,18 +592,7 @@ export function PayrollManagement() {
             }))}
           />
 
-          {(!activeRun || activeRun.status === 'DRAFT') && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleGenerate()}
-              className="whitespace-nowrap justify-center inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white text-xs font-semibold shadow-xs disabled:opacity-50"
-            >
-              {activeRun ? <RefreshCw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span className="sm:hidden">{activeRun ? 'Recalculate' : 'Generate'}</span>
-              <span className="hidden sm:inline">{activeRun ? 'Recalculate Draft' : 'Generate Draft Run'}</span>
-            </button>
-          )}
+          {(!activeRun || activeRun.status === 'DRAFT') && generateButton(activeRun || loading ? 'hidden sm:inline-flex' : 'inline-flex col-span-3')}
         </div>
       </div>
 
@@ -444,33 +610,22 @@ export function PayrollManagement() {
 
       {/* Active Run State Bar & KPIs */}
       {loading ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {[
-              'Employees',
-              'Total Monthly Gross',
-              'Total LOP & Deductions',
-              'Total Net Payable',
-            ].map((label) => (
-              <div
-                key={label}
-                className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0"
-              >
-                <div className="text-[11px] sm:text-xs font-medium text-slate-500">{label}</div>
-                <div className="mt-2 h-7 w-28 rounded skeleton-shimmer" />
-              </div>
-            ))}
+        <>
+          <div className="h-24 lg:h-[3.875rem] rounded-lg skeleton-shimmer" />
+          <StatStrip
+            wide
+            loading
+            items={['Employees', 'Total Monthly Gross', 'Total LOP & Deductions', 'Total Net Payable'].map((label) => ({
+              label,
+              value: 0,
+            }))}
+          />
+          <div className={FILL_CARD}>
+            {payslipToolbar}
+            {renderPayslips([], true)}
+            <Pagination total={0} page={1} pageSize={PAYSLIP_PAGE_SIZE} onPageChange={setPayslipPage} compact loading />
           </div>
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <tbody>
-                  <TableSkeleton rows={6} cols={10} />
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        </>
       ) : !activeRun ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
           <IndianRupee className="w-8 h-8 text-slate-300 mx-auto" />
@@ -484,7 +639,7 @@ export function PayrollManagement() {
       ) : (
         <>
           {/* State Machine & Workflow Actions */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-2.5 sm:px-4 sm:py-3 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
                 {MONTHS[activeRun.month - 1]} {activeRun.year} Cycle
@@ -496,7 +651,7 @@ export function PayrollManagement() {
               >
                 {activeRun.status}
               </span>
-              <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+              <div className="hidden sm:flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                 <span className={activeRun.status === 'DRAFT' ? 'font-bold text-slate-900' : ''}>
                   1. Draft
                 </span>
@@ -511,7 +666,8 @@ export function PayrollManagement() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap max-sm:[&>button]:px-2.5 max-sm:[&_svg]:hidden">
+              {activeRun.status === 'DRAFT' && generateButton('inline-flex sm:!hidden')}
               {activeRun.status === 'DRAFT' && isSuperAdmin && (
                 <button
                   type="button"
@@ -578,48 +734,29 @@ export function PayrollManagement() {
             </div>
           </div>
 
-          {/* KPI Summary Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
-              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-                <span>Employees</span>
-                <Users className="w-4 h-4 text-slate-400" />
-              </div>
-              <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 break-words">
-                <CountUp value={activeRun.totalEmployees} />
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
-              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-                <span>Total Monthly Gross</span>
-                <IndianRupee className="w-4 h-4 text-slate-400" />
-              </div>
-              <div className="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5 sm:mt-2 break-words">
-                <CountUp value={formatINR(activeRun.totalGross)} />
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
-              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-                <span>Total LOP &amp; Deductions</span>
-                <FileText className="w-4 h-4 text-rose-500" />
-              </div>
-              <div className="text-lg sm:text-2xl font-extrabold text-rose-600 mt-1.5 sm:mt-2 break-words">
-                <CountUp value={`-${formatINR(activeRun.totalDeductions)}`} />
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs min-w-0">
-              <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-semibold">
-                <span>Total Net Payable</span>
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              </div>
-              <div className="text-lg sm:text-2xl font-extrabold text-emerald-700 mt-1.5 sm:mt-2 break-words">
-                <CountUp value={formatINR(activeRun.totalNetPay)} />
-              </div>
-            </div>
-          </div>
+          <StatStrip
+            wide
+            items={[
+              { label: 'Employees', value: activeRun.totalEmployees, icon: Users },
+              { label: 'Total Monthly Gross', short: 'Monthly Gross', value: formatINR(activeRun.totalGross), icon: IndianRupee },
+              {
+                label: 'Total LOP & Deductions',
+                short: 'LOP & Deductions',
+                value: `-${formatINR(activeRun.totalDeductions)}`,
+                icon: FileText,
+                color: 'text-rose-500',
+                valueClass: 'text-rose-600',
+              },
+              {
+                label: 'Total Net Payable',
+                short: 'Net Payable',
+                value: formatINR(activeRun.totalNetPay),
+                icon: CheckCircle2,
+                color: 'text-emerald-500',
+                valueClass: 'text-emerald-700',
+              },
+            ]}
+          />
 
           {activeRun.status === 'DRAFT' && (activeRun.attendanceOutOfSync ?? 0) > 0 && (
             <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-3">
@@ -642,194 +779,16 @@ export function PayrollManagement() {
           {/* Payslips Table */}
           <div
             aria-busy={pageLoading}
-            className={`bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden transition-opacity ${pageLoading ? 'opacity-60' : ''}`}
+            className={`${FILL_CARD} transition-opacity ${pageLoading ? 'opacity-60' : ''}`}
           >
-            <div className="px-3 sm:px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 sm:gap-3">
-              <div className="relative w-full sm:w-auto">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="search"
-                  value={payslipQuery}
-                  onChange={(e) => {
-                    setPayslipQuery(e.target.value);
-                    setPayslipPage(1);
-                  }}
-                  placeholder="Search name, employee ID or role"
-                  aria-label="Search payslips"
-                  className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none focus:border-slate-400 w-full sm:w-64"
-                />
-              </div>
-              {payslipQuery.trim() && (
-                <span className="text-[11px] text-slate-500">
-                  {activeRun.payslipsTotal} of {activeRun.totalEmployees} employees
-                </span>
-              )}
-            </div>
-            {/* Phone cards */}
-            <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-              {activeRun.payslips.length === 0 && (
-                <p className="py-8 text-center text-xs text-slate-500">
-                  No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.
-                </p>
-              )}
-              {activeRun.payslips
-                .map((slip) => (
-                  <div key={slip.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs">
-                    <div className="p-3 flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-slate-900 dark:text-white">{slip.user.name}</span>
-                          <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                            {slip.user.employeeId}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {slip.user.employee?.jobTitle ?? slip.user.role}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="text-[10px] font-bold uppercase text-slate-400">Net Pay</div>
-                        <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                          {formatINR(slip.netPay)}
-                        </div>
-                      </div>
-                    </div>
-                    <dl className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-2 text-[11px]">
-                      <div>
-                        <dt className="text-slate-400">Monthly Gross</dt>
-                        <dd className="font-semibold text-slate-800 dark:text-slate-200">{formatINR(slip.monthlyGross)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-400">LOP Days</dt>
-                        <dd className="font-semibold text-slate-800 dark:text-slate-200">
-                          {slip.lopDays}d{' '}
-                          <span className="font-normal text-slate-400">
-                            (P:{slip.presentDays} H:{slip.halfDays})
-                          </span>
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-400">LOP Deduction</dt>
-                        <dd className="font-semibold text-rose-600 dark:text-rose-400">-{formatINR(slip.lopDeduction)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-400">Prof. Tax</dt>
-                        <dd className="text-rose-600 dark:text-rose-400">-{formatINR(slip.professionalTax)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-400">Bonus</dt>
-                        <dd className="font-semibold text-emerald-700 dark:text-emerald-400">+{formatINR(slip.bonus)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-400">Other Ded.</dt>
-                        <dd className="text-rose-600 dark:text-rose-400">-{formatINR(slip.otherDeductions)}</dd>
-                      </div>
-                    </dl>
-                    <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-2">
-                      {activeRun.isPayslipVisible ? (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          Released
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
-                          Hidden
-                        </span>
-                      )}
-                      <div className="flex items-center gap-1.5">{renderSlipActions(slip)}</div>
-                    </div>
-                  </div>
-                ))}
-            </div>
-
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/80 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase">
-                    <th className="py-3 px-4">Employee</th>
-                    <th className="py-3 px-4 text-right">Monthly Gross</th>
-                    <th className="py-3 px-4 text-right">LOP Days</th>
-                    <th className="py-3 px-4 text-right">LOP Deduction</th>
-                    <th className="py-3 px-4 text-right">Prof. Tax</th>
-                    <th className="py-3 px-4 text-right">Bonus</th>
-                    <th className="py-3 px-4 text-right">Other Ded.</th>
-                    <th className="py-3 px-4 text-right">Net Pay</th>
-                    <th className="py-3 px-4">Portal</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                  {activeRun.payslips.length === 0 && (
-                    <tr>
-                      <td colSpan={10} className="py-8 text-center text-slate-500">
-                        No employee matches &ldquo;{payslipQuery.trim()}&rdquo; in this run.
-                      </td>
-                    </tr>
-                  )}
-                  {activeRun.payslips
-                    .map((slip) => (
-                    <tr key={slip.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4">
-                        {/* ID first, fixed width: the IDs and the names each line up in a column. */}
-                        <div className="flex items-center gap-2.5">
-                          <span className="shrink-0 w-[68px] text-center font-mono text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded truncate">
-                            {slip.user.employeeId}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-white truncate">{slip.user.name}</div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              {slip.user.employee?.jobTitle ?? slip.user.role}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-right font-semibold">
-                        {formatINR(slip.monthlyGross)}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">
-                          {slip.lopDays}d
-                        </span>
-                        <div className="text-[10px] text-slate-400">
-                          P:{slip.presentDays} H:{slip.halfDays}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-right text-rose-600 font-semibold">
-                        -{formatINR(slip.lopDeduction)}
-                      </td>
-                      <td className="py-3 px-4 text-right text-rose-600">
-                        -{formatINR(slip.professionalTax)}
-                      </td>
-                      <td className="py-3 px-4 text-right text-emerald-700 font-semibold">
-                        +{formatINR(slip.bonus)}
-                      </td>
-                      <td className="py-3 px-4 text-right text-rose-600">
-                        -{formatINR(slip.otherDeductions)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-extrabold text-slate-900 dark:text-white">
-                        {formatINR(slip.netPay)}
-                      </td>
-                      <td className="py-3 px-4">
-                        {activeRun.isPayslipVisible ? (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Released
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
-                            Hidden
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">{renderSlipActions(slip)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {payslipToolbar}
+            {renderPayslips(activeRun.payslips)}
             <Pagination
               total={activeRun.payslipsTotal}
               page={payslipPage}
               pageSize={PAYSLIP_PAGE_SIZE}
               onPageChange={setPayslipPage}
+              compact
             />
           </div>
         </>

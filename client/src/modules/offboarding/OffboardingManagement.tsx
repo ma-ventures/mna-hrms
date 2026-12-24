@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CountUp } from '../../components/ui/CountUp';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -490,10 +491,10 @@ export function OffboardingManagement() {
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className={`${PAGE_FILL} max-w-7xl mx-auto`}>
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <UserX className="w-5 h-5" />
@@ -543,36 +544,25 @@ export function OffboardingManagement() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
-          <div className="text-[9.5px] sm:text-[11px] leading-tight font-bold uppercase sm:tracking-wider text-slate-400">
-            Pending HR Approval
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-amber-600 mt-1.5 sm:mt-1">
-            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : <CountUp value={stats.pending} />}
-          </div>
-        </div>
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
-          <div className="text-[9.5px] sm:text-[11px] leading-tight font-bold uppercase sm:tracking-wider text-slate-400">
-            In 30-Day Notice Period
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-[#072b53] dark:text-sky-400 mt-1.5 sm:mt-1">
-            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : <CountUp value={stats.inNotice} />}
-          </div>
-        </div>
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 min-w-0 flex flex-col justify-between">
-          <div className="text-[9.5px] sm:text-[11px] leading-tight font-bold uppercase sm:tracking-wider text-slate-400">
-            Completed / Terminated
-          </div>
-          <div className="text-xl sm:text-2xl font-black text-emerald-600 mt-1.5 sm:mt-1">
-            {loading ? <span className="inline-block h-7 w-10 rounded skeleton-shimmer" /> : <CountUp value={stats.completed} />}
-          </div>
-        </div>
-      </div>
+      <StatStrip
+        loading={loading}
+        items={[
+          { label: 'Pending HR Approval', short: 'Pending', value: stats.pending, icon: Clock, color: 'text-amber-600', valueClass: 'text-amber-600' },
+          { label: 'In 30-Day Notice', short: 'In notice', value: stats.inNotice, icon: Calendar, color: 'text-[#072b53] dark:text-sky-400', valueClass: 'text-[#072b53] dark:text-sky-400' },
+          { label: 'Completed / Terminated', short: 'Completed', value: stats.completed, icon: CheckCircle2, color: 'text-emerald-600', valueClass: 'text-emerald-600' },
+        ]}
+      />
 
-      {/* Filter Bar */}
-      <div className="flex items-center gap-2 overflow-x-auto sm:flex-wrap -mx-3 px-3 sm:mx-0 sm:px-0 pb-0.5">
+      {error && (
+        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Filters + records: the card fills the screen, only the records scroll */}
+      <div className={FILL_CARD}>
+      <div className="shrink-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
         {(
           [
             { key: 'ALL', label: 'All Requests' },
@@ -597,14 +587,13 @@ export function OffboardingManagement() {
         ))}
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Offboarding Cards */}
+      <div
+        key={recordPage}
+        role="region"
+        aria-label="Offboarding records"
+        tabIndex={0}
+        className={`${FILL_SCROLL} p-2 sm:p-3 bg-slate-50/70 dark:bg-slate-950/40`}
+      >
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
@@ -621,7 +610,7 @@ export function OffboardingManagement() {
           ))}
         </div>
       ) : visibleRecords.length === 0 ? (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-12 text-center space-y-2">
+        <div className="p-10 text-center space-y-2">
           <LogOut className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
             No Offboarding Records Found
@@ -633,7 +622,7 @@ export function OffboardingManagement() {
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {visibleRecords.map((rec) => {
             const daysLeft = getDaysRemaining(rec.lastWorkingDay);
             const isTermination = rec.offboardingType === 'TERMINATION';
@@ -645,7 +634,7 @@ export function OffboardingManagement() {
             return (
               <div
                 key={rec.id}
-                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs space-y-3 min-w-0"
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs space-y-3 min-w-0"
               >
                 {/* Header: chips, name, one meta line, then the dates inline */}
                 <div className="min-w-0 space-y-1">
@@ -927,14 +916,18 @@ export function OffboardingManagement() {
               </div>
             );
           })}
-          <Pagination
-            total={recordTotal}
-            page={recordPage}
-            pageSize={RECORD_PAGE_SIZE}
-            onPageChange={setRecordPage}
-          />
         </div>
       )}
+      </div>
+      <Pagination
+        total={recordTotal}
+        page={recordPage}
+        pageSize={RECORD_PAGE_SIZE}
+        onPageChange={setRecordPage}
+        compact
+        loading={loading}
+      />
+      </div>
 
       {/* Initiate Offboarding / Terminate Employee Modal */}
       {modalOpen && (

@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { X } from "lucide-react";
 import { SelectDropdown } from "../../../components/ui/SelectDropdown";
 import { notifyError, notifySuccess } from "../../../services/toast";
 import {
@@ -31,55 +30,7 @@ const SOURCES: Array<{
   },
 ];
 
-/** HR sets where a person works and where their attendance comes from. */
-export function AttendanceSettingsModal({
-  row,
-  onClose,
-  onSaved,
-}: {
-  row: LiveRow;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Attendance settings
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              {row.user.name} ({row.user.employeeId})
-              {row.user.department ? ` · ${row.user.department}` : ""}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <AttendanceSettingsForm
-          row={row}
-          onSaved={onSaved}
-          onCancel={onClose}
-          className="p-6"
-        />
-      </div>
-    </div>
-  );
-}
-
-/** The office and source form, used in the modal and inside the day drawer. */
+/** HR sets where a person works and where their attendance comes from (shown in the day drawer). */
 export function AttendanceSettingsForm({
   row,
   onSaved,

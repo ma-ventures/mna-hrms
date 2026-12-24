@@ -5,6 +5,10 @@ interface PaginationProps {
   page: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  /** Phones: one short line (count, arrows, page x / y) instead of two. */
+  compact?: boolean;
+  /** First load, total not known yet: hold the bar's place so the rows above don't move when it arrives. */
+  loading?: boolean;
 }
 
 function getPageNumbers(current: number, totalPages: number): (number | 'ellipsis')[] {
@@ -22,15 +26,21 @@ function getPageNumbers(current: number, totalPages: number): (number | 'ellipsi
   return pages;
 }
 
-export function Pagination({ total, page, pageSize, onPageChange }: PaginationProps) {
-  if (total <= pageSize) return null;
+export function Pagination({ total, page, pageSize, onPageChange, compact = false, loading = false }: PaginationProps) {
+  const pending = loading && total <= 0;
+  if (total <= pageSize && !pending) return null;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const start = (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
   const items = getPageNumbers(page, totalPages);
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+    <div
+      aria-hidden={pending || undefined}
+      className={`${pending ? '[&>*]:invisible ' : ''}flex items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 ${
+        compact ? 'shrink-0 px-3 sm:px-4 py-1.5' : 'flex-col sm:flex-row px-4 py-3'
+      }`}
+    >
       <span>
         Showing {start}–{end} of {total}
       </span>
@@ -50,9 +60,14 @@ export function Pagination({ total, page, pageSize, onPageChange }: PaginationPr
             </button>
           </li>
 
+          {compact && (
+            <li className="sm:hidden px-1 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              {page} / {totalPages}
+            </li>
+          )}
           {items.map((item, idx) =>
             item === 'ellipsis' ? (
-              <li key={`e-${idx}`}>
+              <li key={`e-${idx}`} className={compact ? 'hidden sm:block' : undefined}>
                 <span
                   aria-hidden
                   className="flex h-8 w-8 items-center justify-center text-slate-400"
@@ -62,7 +77,7 @@ export function Pagination({ total, page, pageSize, onPageChange }: PaginationPr
                 </span>
               </li>
             ) : (
-              <li key={item}>
+              <li key={item} className={compact ? 'hidden sm:block' : undefined}>
                 <button
                   type="button"
                   aria-current={item === page ? 'page' : undefined}

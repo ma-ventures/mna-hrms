@@ -17,14 +17,14 @@ import {
   UserCheck,
   UserX,
 } from 'lucide-react';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../../components/ui/DataTable';
 import { notifyError } from '../../../services/toast';
 import { liveApi, type LiveBoard, type LiveRow, type LiveState } from '../live.api';
 import { istToday } from './DailyPresenceBoard';
 import { LiveDayDrawer } from './LiveDayDrawer';
 import { ExitAlert } from './ExitAlert';
 import { isListedStaff } from '../staffFilter';
-import { AttendanceSettingsModal } from './AttendanceSettingsModal';
-import { CONTROL, DateNav, EmptyRow, FootNote, SearchBox, SelectBox, TabStrip, TD, TH, TOOLBAR, type StripTab } from './attendanceUi';
+import { CONTROL, DateNav, FootNote, SearchBox, SelectBox, TabStrip, TOOLBAR, type StripTab } from './attendanceUi';
 import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
@@ -192,7 +192,6 @@ export function LiveAttendanceBoard({
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CRM' | 'MACHINE'>('ALL');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<LiveRow | null>(null);
-  const [editing, setEditing] = useState<LiveRow | null>(null);
   const [unmapped, setUnmapped] = useState<Array<{ code: string; events: number }>>([]);
   const today = istToday();
   const isToday = date === today;
@@ -286,10 +285,44 @@ export function LiveAttendanceBoard({
     .map((t) => ({ ...t, count: counts.get(t.key) ?? 0, tone: PILL[t.key] }))
     .filter((t) => t.key === 'ALL' || t.key === tab || t.count > 0);
 
-  const cols = canEditSettings ? 7 : 6;
+  /** One line under the state: where they are, on break since when, and so on. */
+  const detailOf = (r: LiveRow) =>
+    r.openBreak
+      ? `${r.openBreak.type} since ${liveTime(r.openBreak.startAt)}`
+      : r.openSession
+        ? `${r.openSession.siteName ?? (r.openSession.kind === 'office' ? 'Office' : 'Site')} since ${liveTime(r.openSession.inAt)}`
+        : r.state === 'NOT_IN_YET'
+          ? `Late after ${r.cutoffLabel}`
+          : r.sessions > 1
+            ? `${r.sessions} visits`
+            : null;
+
+  const renderFirstIn = (r: LiveRow) => (
+    <>
+      {liveTime(r.firstIn)}
+      {r.isLate && (
+        <Tooltip content={`First punch after the ${r.cutoffLabel} cutoff.`} className="ml-1.5">
+          <span tabIndex={0} className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-400/40">
+            Late
+          </span>
+        </Tooltip>
+      )}
+    </>
+  );
+
+  const renderAlerts = (r: LiveRow) =>
+    hasIssue(r) && (
+      <div className="flex flex-wrap gap-1">
+        {exitedButPunching(r) && <ExitAlert exit={r.afterExit!} />}
+        {r.flags.open > 0 && <Alert tone="rose">{r.flags.open} open flag{r.flags.open > 1 ? 's' : ''}</Alert>}
+        {r.outsideFence && <Alert tone="rose">Punched away from site</Alert>}
+        {r.autoClosed && <Alert tone="amber">Forgot to check out</Alert>}
+        {r.breaksOverCap > 0 && <Alert tone="amber">Long break</Alert>}
+      </div>
+    );
 
   return (
-    <div className="flex flex-col min-h-0">
+    <div className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0">
       {/* Status tabs */}
       <div className="flex items-end gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex-1 min-w-0">
@@ -300,6 +333,8 @@ export function LiveAttendanceBoard({
       {/* Toolbar */}
       <div className={TOOLBAR}>
         <DateNav value={date} max={today} onChange={setDate} />
+        {/* Phones: day and refresh, then the search, then both dropdowns side by side. */}
+        <div className="max-sm:order-1 max-sm:w-full flex flex-wrap gap-2 sm:contents max-sm:[&>div]:basis-full max-sm:[&>select]:w-0 max-sm:[&>select]:flex-1">
         <SearchBox value={query} onChange={setQuery} placeholder="Search name or employee ID" />
         <SelectBox
           label="Department"
@@ -332,6 +367,7 @@ export function LiveAttendanceBoard({
             { value: 'STATUS', label: 'Status' },
           ]}
         />
+        </div>
         <div className="ml-auto flex items-center gap-2">
           {updatedAt && (
             <span className="hidden md:inline text-[11px] text-slate-500 dark:text-slate-400">
@@ -372,138 +408,148 @@ export function LiveAttendanceBoard({
       )}
 
       {/* People */}
-      <div className="overflow-auto max-h-[calc(100vh-260px)] min-h-[300px]">
-        <table className="w-full border-collapse text-xs">
-          <thead>
-            <tr>
-              <th className={TH}>Employee</th>
-              <th className={TH}>{isToday ? 'Right now' : 'Day'}</th>
-              <th className={TH}>First in</th>
-              <th className={TH}>Last out</th>
-              <th className={TH}>Hours</th>
-              <th className={TH}>Needs a look</th>
-              {canEditSettings && <th className={`${TH} w-10`} aria-label="Settings" />}
-            </tr>
-          </thead>
-          <tbody>
-            {loading && !board ? (
-              Array.from({ length: 8 }).map((_, i) => (
-                <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
-                  <td colSpan={cols} className="py-3.5 px-3">
-                    <div className="h-4 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
-                  </td>
-                </tr>
-              ))
-            ) : visible.length === 0 ? (
-              <EmptyRow cols={cols}>{rows.length ? 'Nobody matches these filters.' : 'No employees to show for this day.'}</EmptyRow>
-            ) : (
-              visible.map((r) => {
-                const M = STATE_META[r.state];
-                const detail = r.openBreak
-                  ? `${r.openBreak.type} since ${liveTime(r.openBreak.startAt)}`
-                  : r.openSession
-                    ? `${r.openSession.siteName ?? (r.openSession.kind === 'office' ? 'Office' : 'Site')} since ${liveTime(r.openSession.inAt)}`
-                    : r.state === 'NOT_IN_YET'
-                      ? `Late after ${r.cutoffLabel}`
-                      : r.sessions > 1
-                        ? `${r.sessions} visits`
-                        : null;
-                return (
-                  <tr
-                    key={r.user.id}
-                    onMouseEnter={(e) => hoverRow(e.currentTarget, r)}
-                    onMouseLeave={leaveRow}
+      <DataTable
+        label="People"
+        rows={visible}
+        rowKey={(r) => r.user.id}
+        loading={loading && !board}
+        skeletonRows={12}
+        onRowClick={(r) => {
+          leaveRow();
+          setOpen(r);
+        }}
+        onRowHover={hoverRow}
+        onRowLeave={leaveRow}
+        empty={rows.length ? 'Nobody matches these filters.' : 'No employees to show for this day.'}
+        columns={[
+          {
+            key: 'employee',
+            header: 'Employee',
+            className: 'pl-3 pr-2',
+            cell: (r) => (
+              <div className="flex items-center gap-2.5 min-w-0">
+                <PersonPhoto
+                  name={r.user.name}
+                  sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
+                  className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700 text-[11px] hidden @xs:flex"
+                  initialsClassName="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold"
+                />
+                <div className="min-w-0">
+                  <button
+                    type="button"
                     onClick={() => {
                       leaveRow();
                       setOpen(r);
                     }}
-                    className="h-[52px] border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 cursor-pointer"
+                    title={r.user.name}
+                    className="block max-w-full truncate text-left font-semibold text-slate-900 dark:text-white cursor-pointer"
                   >
-                    <td className={TD}>
-                      <div className="flex items-center gap-2.5 min-w-[200px]">
-                        <PersonPhoto
-                          name={r.user.name}
-                          sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
-                          className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700 text-[11px]"
-                          initialsClassName="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold"
-                        />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 dark:text-white truncate">{r.user.name}</p>
-                          <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
-                            <SourceIcon row={r} />
-                            <span className="w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
-                            {r.user.department && <DepartmentTag name={r.user.department} />}
-                            {r.office === 'PUNE' && <span className="shrink-0">Pune</span>}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className={TD}>
-                      {isToday && punchOf(r).key === 'out' && r.state === 'PRESENT' ? (
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${PUNCHED_OUT_TONE}`}>
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                          Punched out
-                        </span>
-                      ) : (
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${M.tone}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${M.dot} ${isToday && ['IN_OFFICE', 'ON_SITE', 'ON_BREAK'].includes(r.state) ? 'animate-pulse' : ''}`} />
-                          {label(r.state)}
-                        </span>
-                      )}
-                      {detail && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 first-letter:uppercase truncate max-w-[220px]">{detail}</p>}
-                    </td>
-                    <td className={`${TD} font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap`}>
-                      {liveTime(r.firstIn)}
-                      {r.isLate && (
-                        <Tooltip content={`First punch after the ${r.cutoffLabel} cutoff.`} className="ml-1.5">
-                          <span tabIndex={0} className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-400/40">
-                            Late
-                          </span>
-                        </Tooltip>
-                      )}
-                    </td>
-                    <td className={`${TD} text-slate-700 dark:text-slate-200 whitespace-nowrap`}>{liveTime(r.lastOut)}</td>
-                    <td className={`${TD} font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap tabular-nums`}>{hoursLabel(r.workedMinutes)}</td>
-                    <td className={TD}>
-                      <div className="flex flex-wrap gap-1">
-                        {exitedButPunching(r) && <ExitAlert exit={r.afterExit!} />}
-                        {r.flags.open > 0 && <Alert tone="rose">{r.flags.open} open flag{r.flags.open > 1 ? 's' : ''}</Alert>}
-                        {r.outsideFence && <Alert tone="rose">Punched away from site</Alert>}
-                        {r.autoClosed && <Alert tone="amber">Forgot to check out</Alert>}
-                        {r.breaksOverCap > 0 && <Alert tone="amber">Long break</Alert>}
-                      </div>
-                    </td>
-                    {canEditSettings && (
-                      <td className={TD}>
-                        <Tooltip content="Office and where punches come from">
-                        <button
-                          type="button"
-                          aria-label={`Office and attendance source for ${r.user.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditing(r);
-                          }}
-                          className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                        >
-                          <Settings2 className="w-3.5 h-3.5" />
-                        </button>
-                        </Tooltip>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                    {r.user.name}
+                  </button>
+                  <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
+                    <SourceIcon row={r} />
+                    <span className="w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
+                    {r.user.department && <DepartmentTag name={r.user.department} />}
+                    {r.office === 'PUNE' && <span className="shrink-0">Pune</span>}
+                  </p>
+                  <div className="@5xl:hidden mt-0.5 empty:hidden">{renderAlerts(r)}</div>
+                </div>
+              </div>
+            ),
+          },
+          {
+            key: 'state',
+            header: isToday ? 'Right now' : 'Day',
+            className: 'px-1.5 w-[9.5rem] @min-[44rem]:px-3 @min-[44rem]:w-[24%] @5xl:w-[20%]',
+            cell: (r) => {
+              const M = STATE_META[r.state];
+              const detail = detailOf(r);
+              return (
+                <div className="min-w-0">
+                  {isToday && punchOf(r).key === 'out' && r.state === 'PRESENT' ? (
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${PUNCHED_OUT_TONE}`}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                      Punched out
+                    </span>
+                  ) : (
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${M.tone}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${M.dot} ${isToday && ['IN_OFFICE', 'ON_SITE', 'ON_BREAK'].includes(r.state) ? 'animate-pulse' : ''}`} />
+                      {label(r.state)}
+                    </span>
+                  )}
+                  {detail && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 first-letter:uppercase truncate" title={detail}>
+                      {detail}
+                    </p>
+                  )}
+                  {r.firstIn && (
+                    <p className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      In {renderFirstIn(r)} · {hoursLabel(r.workedMinutes)}
+                    </p>
+                  )}
+                </div>
+              );
+            },
+          },
+          {
+            key: 'firstIn',
+            header: 'First in',
+            className: `${FROM_MEDIUM} px-2 w-32 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap`,
+            cell: renderFirstIn,
+          },
+          {
+            key: 'lastOut',
+            header: 'Last out',
+            className: `${FROM_MEDIUM} px-2 w-24 text-slate-700 dark:text-slate-200 whitespace-nowrap`,
+            cell: (r) => liveTime(r.lastOut),
+          },
+          {
+            key: 'hours',
+            header: 'Hours',
+            className: `${FROM_MEDIUM} px-2 w-20 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap tabular-nums`,
+            cell: (r) => hoursLabel(r.workedMinutes),
+          },
+          {
+            key: 'issues',
+            header: 'Needs a look',
+            className: `${FROM_WIDE} px-2 w-[20%]`,
+            cell: renderAlerts,
+          },
+          ...(canEditSettings
+            ? [
+                {
+                  key: 'settings',
+                  header: <span className="sr-only">Settings</span>,
+                  className: 'pl-0 pr-2 w-10 text-right',
+                  cell: (r: LiveRow) => (
+                    <Tooltip content="Open the day and attendance settings">
+                      <button
+                        type="button"
+                        aria-label={`Attendance settings for ${r.user.name}`}
+                        onClick={() => {
+                          leaveRow();
+                          setOpen(r);
+                        }}
+                        className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Settings2 className="w-3.5 h-3.5" />
+                      </button>
+                    </Tooltip>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
 
+      <div className="hidden sm:block">
       <FootNote>
         <Smartphone className="inline w-3 h-3 -mt-0.5" /> CRM app (arrives within a minute) ·{' '}
         <Fingerprint className="inline w-3 h-3 -mt-0.5" /> office biometrics machine (every 15 minutes
         {machineCount > 0 && board?.machineLastData ? `, last at ${liveTime(board.machineLastData)}` : ''}). Click a row for
         the full day. Final status and hours are settled overnight.
       </FootNote>
+      </div>
 
       {open && (
         <LiveDayDrawer
@@ -540,16 +586,6 @@ export function LiveAttendanceBoard({
           document.body,
         )}
 
-      {editing && (
-        <AttendanceSettingsModal
-          row={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void load(true);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -631,7 +667,7 @@ function DepartmentTag({ name }: { name: string }) {
 function Alert({ tone, children }: { tone: 'rose' | 'amber'; children: ReactNode }) {
   return (
     <span
-      className={`px-1.5 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap ${
+      className={`px-1.5 py-0.5 rounded border text-[10px] font-bold @min-[44rem]:whitespace-nowrap ${
         tone === 'rose'
           ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
           : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900'
