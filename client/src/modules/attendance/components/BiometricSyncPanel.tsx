@@ -50,7 +50,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
 
   const runSync = async (force: boolean) => {
     setSyncing(true);
-    notifyInfo(force ? 'Resending all machine punches since the 1st of last month…' : 'Fetching new punches from the office machine…');
+    notifyInfo(force ? 'Resending all machine punches since the 1st of last month…' : 'Fetching new punches from the office biometrics machine…');
     try {
       const { summary, status: next } = await attendanceApi.syncBiometric(force);
       setStatus(next);
@@ -61,7 +61,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         notifyError(describe(summary));
       }
     } catch (err) {
-      notifyError(err, 'Could not reach the office machine.');
+      notifyError(err, 'Could not reach the office biometrics machine.');
       void refresh();
     } finally {
       setSyncing(false);
@@ -76,7 +76,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
     // `contents`: the pieces join the page's button grid, so they line up with its other buttons.
     <div className="contents">
       <span
-        title={status?.agent ? `${status.agent.hostname ?? status.agent.agentId} · seen ${timeLabel(status.agent.lastSeenAt)}` : 'The office machine is not connected to HRMS'}
+        title={status?.agent ? `${status.agent.hostname ?? status.agent.agentId} · seen ${timeLabel(status.agent.lastSeenAt)}` : 'The office biometrics machine is not connected to HRMS'}
         className={`col-span-2 order-first justify-self-start sm:order-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
           online
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
@@ -98,7 +98,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         type="button"
         disabled={!online || busy}
         onClick={() => void runSync(false)}
-        title={online ? 'Fetch new punches from the office machine now' : 'The office machine is offline'}
+        title={online ? 'Fetch new punches from the office biometrics machine now' : 'The office biometrics machine is offline'}
         className="inline-flex h-9 items-center justify-center gap-1.5 px-2 sm:px-3.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {busy ? <RefreshCw size={14} className="animate-spin" /> : <Fingerprint size={14} />}

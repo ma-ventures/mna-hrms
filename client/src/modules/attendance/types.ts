@@ -18,7 +18,15 @@ export interface AttendanceUserSummary {
   biometricPhotoUrl?: string | null;
 }
 
+/** Set when the person's exit is complete and this row is from after their last working day. */
+export interface ExitInfo {
+  type: 'TERMINATION' | 'RESIGNATION' | string;
+  /** YYYY-MM-DD */
+  lastWorkingDay: string;
+}
+
 export interface AttendanceMasterRecord {
+  afterExit?: ExitInfo | null;
   id: string;
   userId: string;
   user: AttendanceUserSummary;
@@ -58,6 +66,7 @@ export interface DayMissing {
 }
 
 export interface AttendanceRawLog {
+  afterExit?: ExitInfo | null;
   id: string;
   userId: string;
   user: AttendanceUserSummary;

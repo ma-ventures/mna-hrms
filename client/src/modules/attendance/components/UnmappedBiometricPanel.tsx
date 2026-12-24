@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Fingerprint, Link2, UserPlus } from 'lucide-react';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
+import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import { employeesApi } from '../../employees/employees.api';
 import type { EmployeeRecord } from '../../employees/types';
@@ -177,19 +178,17 @@ export function UnmappedBiometricPanel({
 
             {mapping === row.enroll && (
               <div className="flex flex-wrap items-center gap-2">
-                <select
+                <SelectDropdown
+                  className="min-w-[260px]"
+                  ariaLabel="Employee to link"
                   value={choice}
-                  onChange={(e) => setChoice(e.target.value)}
+                  onChange={setChoice}
                   disabled={!employees}
-                  className="min-w-[260px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-800 dark:text-slate-100"
-                >
-                  <option value="">{employees ? 'Choose the employee…' : 'Loading employees…'}</option>
-                  {options.map((e) => (
-                    <option key={e.user.id} value={e.user.id}>
-                      {e.user.name} ({e.user.employeeId})
-                    </option>
-                  ))}
-                </select>
+                  searchable
+                  searchPlaceholder="Search by name or ID"
+                  placeholder={employees ? 'Choose the employee…' : 'Loading employees…'}
+                  options={options.map((e) => ({ value: e.user.id, label: e.user.name, sublabel: e.user.employeeId }))}
+                />
                 <button
                   type="button"
                   disabled={!choice || saving}

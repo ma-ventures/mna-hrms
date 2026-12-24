@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
+import { ExitAlert } from '../../attendance/components/ExitAlert';
 import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
 import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
 
@@ -211,7 +212,10 @@ export function TodayPunchesCard({
                   )}
                   <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</span>
                 </div>
-                <div className="text-[11px] text-slate-500 truncate">{r.user?.employeeId}</div>
+                <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-500">
+                  <span className="truncate">{r.user?.employeeId}</span>
+                  {r.afterExit && (r.firstPunchIn || r.lastPunchOut) && <ExitAlert exit={r.afterExit} compact />}
+                </div>
               </div>
               <div className="text-right shrink-0 font-mono text-[11px]">
                 <div className="text-emerald-700 dark:text-emerald-400">

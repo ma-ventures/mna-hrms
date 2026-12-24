@@ -1,5 +1,5 @@
 import { httpClient } from '../../services/httpClient';
-import type { AttendanceMasterRecord } from './types';
+import type { AttendanceMasterRecord, ExitInfo } from './types';
 
 export type AttendanceSource = 'CRM' | 'MACHINE';
 export type AttendanceSourceSetting = 'AUTO' | 'MACHINE' | 'CRM';
@@ -27,6 +27,8 @@ export interface LivePerson {
 }
 
 export interface LiveRow {
+  /** Left (terminated or resigned) before this day but still punched. */
+  afterExit?: ExitInfo | null;
   user: LivePerson;
   office: WorkOffice | null;
   sourceSetting: AttendanceSourceSetting;
@@ -113,6 +115,7 @@ export interface CrmDay {
 }
 
 export interface LiveDayDetail {
+  afterExit?: ExitInfo | null;
   date: string;
   user: LivePerson;
   source: AttendanceSource;
