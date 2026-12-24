@@ -139,7 +139,6 @@ export function TabStrip<K extends string>({
     return () => ro.disconnect();
   }, [active, tabs]);
   return (
-
     <>
     {phoneMenu && (
       <SelectDropdown
@@ -153,8 +152,7 @@ export function TabStrip<K extends string>({
         options={tabs.map((t) => ({ value: t.key, label: t.label, badge: t.count == null ? undefined : t.count.toLocaleString('en-IN') }))}
       />
     )}
-    <div role="tablist" className={`${phoneMenu ? 'max-sm:hidden ' : ''}flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
-
+    <div ref={list} role="tablist" className={`${phoneMenu ? 'max-sm:hidden ' : ''}relative flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
       {tabs.map((t) => {
         const on = t.key === active;
         return (

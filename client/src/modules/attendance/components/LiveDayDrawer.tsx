@@ -133,13 +133,32 @@ export function LiveDayDrawer({
       >
         <header className="sticky top-0 z-10 px-4 py-3 sm:px-5 sm:py-4 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-          <PersonPhoto
-            name={row.user.name}
-            sources={[row.user.photoUrl, idPhotos.get(row.user.id), bioPhotos.get(row.user.id)]}
-            className="w-20 h-20 sm:w-40 sm:h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-2xl sm:text-4xl"
-            initialsClassName="bg-[#072b53] text-white font-bold"
-          />
-
+          {photoSources.some(Boolean) ? (
+            <button
+              type="button"
+              onClick={() => setPhotoOpen(true)}
+              aria-label={`View ${row.user.name}'s photo larger`}
+              title="View larger"
+              className="group relative shrink-0 rounded-2xl cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-[#072b53]/40"
+            >
+              <PersonPhoto
+                name={row.user.name}
+                sources={photoSources}
+                className="w-20 h-20 sm:w-40 sm:h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-2xl sm:text-4xl transition-transform duration-200 group-hover:scale-[1.02]"
+                initialsClassName="bg-[#072b53] text-white font-bold"
+              />
+              <span aria-hidden className="absolute bottom-2 right-2 rounded-full bg-black/55 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <Maximize2 className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          ) : (
+            <PersonPhoto
+              name={row.user.name}
+              sources={photoSources}
+              className="w-20 h-20 sm:w-40 sm:h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-2xl sm:text-4xl"
+              initialsClassName="bg-[#072b53] text-white font-bold"
+            />
+          )}
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">{row.user.name}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">

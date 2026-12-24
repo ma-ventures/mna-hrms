@@ -79,7 +79,7 @@ export function DataTable<T>({
       aria-label={label}
       aria-busy={loading}
       tabIndex={0}
-      className="@container flex-1 min-h-0 overflow-y-auto overflow-x-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#072b53]/40"
+      className="@container relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#072b53]/40"
     >
       <table className="w-full table-fixed text-left border-separate border-spacing-0">
         <thead className={renderCard ? 'hidden @min-[44rem]:table-header-group' : undefined}>
