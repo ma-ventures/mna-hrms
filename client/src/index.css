@@ -245,6 +245,18 @@ html, body {
   }
 }
 
+/* Pages that fill the main area on every device and scroll inside (the Employee
+   Directory). Every wrapper between <main> and the page takes the full height, so
+   no top bar or padding sizes are repeated here. The minimum keeps the list usable
+   on very short screens (a phone held sideways), where the whole page scrolls. */
+main div:has(.page-fill) {
+  height: 100%;
+}
+.page-fill {
+  height: 100%;
+  min-height: 32rem;
+}
+
 /* One screen tall, nothing scrolls: only where there is room for it (a large
    monitor, or a 1080p screen at 100%). On smaller screens (1080p at 125% or 150%)
    the cards keep their natural size and the page scrolls instead of being cut. */
