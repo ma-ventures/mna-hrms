@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CameraOff } from 'lucide-react';
+import { LazyImage } from './LazyImage';
 
 /** "Anand Satheesan" -> "AS"; one word -> its first two letters. */
 export function initialsOf(name?: string | null) {
@@ -39,12 +40,11 @@ export function PersonPhoto({
 
   if (src) {
     return (
-      <img
+      <LazyImage
         src={src}
         alt={name ?? ''}
-        loading="lazy"
         onError={() => setFailed((f) => [...f, src])}
-        className={`${className} object-cover`}
+        className={className}
       />
     );
   }

@@ -17,6 +17,18 @@ export interface MapPin {
   initials: string;
   faded?: boolean;
   ring?: string;
+  /** A soft pulsing halo, for the one pin that matters most (the office). */
+  pulse?: boolean;
+}
+
+/** A shaded area in metres around a point, e.g. the office geofence. */
+export interface MapCircle {
+  id: string;
+  lat: number;
+  lng: number;
+  radiusM: number;
+  color: string;
+  label?: string;
 }
 
 const TILE = 256;
@@ -25,6 +37,21 @@ const MAX_ZOOM = 18;
 const DEFAULT_CENTER = { lat: 12.9716, lng: 77.5946 }; // Bengaluru
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const MOVE_MS = 420;
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2); // ease-in-out cubic
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** Tile images the browser already has, so they show at once instead of fading in again. */
+const loadedTiles = new Set<string>();
+
+type View = { center: { lat: number; lng: number }; zoom: number };
+
+/** A round distance (1, 2 or 5 x 10^n metres) that fits in about 90 px, for the scale bar. */
+function scaleBar(mPerPx: number) {
+  const max = mPerPx * 90;
+  const p = 10 ** Math.floor(Math.log10(max));
+  const m = [5, 2, 1].map((k) => k * p).find((v) => v <= max) ?? p;
+  return { px: m / mPerPx, label: m >= 1000 ? `${m / 1000} km` : `${m} m` };
+}
 
 /** World pixel position of a coordinate at a zoom level. */
 function project(lat: number, lng: number, z: number) {
@@ -66,9 +93,12 @@ export function OsmMap({
   selectedId,
   onSelect,
   focus,
+  circles = [],
   height = 520,
 }: {
   pins: MapPin[];
+  /** Drawn under the pins and scaled with the zoom. */
+  circles?: MapCircle[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Move the map to this pin when it changes (e.g. picked from the list). */
@@ -77,8 +107,11 @@ export function OsmMap({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: height });
-  const [view, setView] = useState<{ center: { lat: number; lng: number }; zoom: number } | null>(null);
+  const [view, setView] = useState<View | null>(null);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const anim = useRef<{ raf: number; to: View } | null>(null);
+  const viewRef = useRef<View | null>(null);
+  viewRef.current = view;
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -88,50 +121,98 @@ export function OsmMap({
     return () => ro.disconnect();
   }, []);
 
-  // Fit everyone once, when the first positions arrive.
+  const stop = () => {
+    if (anim.current) cancelAnimationFrame(anim.current.raf);
+    anim.current = null;
+  };
+  useEffect(() => stop, []);
+
+  /** Glide to a view: centre and zoom move together (zoom passes through in-between levels). */
+  const animateTo = useCallback((to: View) => {
+    const target = { center: to.center, zoom: clamp(to.zoom, MIN_ZOOM, MAX_ZOOM) };
+    const from = viewRef.current;
+    stop();
+    if (!from || reducedMotion()) {
+      setView(target);
+      return;
+    }
+    const start = performance.now();
+    const step = (t: number) => {
+      const k = ease(Math.min(1, (t - start) / MOVE_MS));
+      setView({
+        center: {
+          lat: from.center.lat + (target.center.lat - from.center.lat) * k,
+          lng: from.center.lng + (target.center.lng - from.center.lng) * k,
+        },
+        zoom: from.zoom + (target.zoom - from.zoom) * k,
+      });
+      if (k < 1) anim.current = { raf: requestAnimationFrame(step), to: target };
+      else anim.current = null;
+    };
+    anim.current = { raf: requestAnimationFrame(step), to: target };
+  }, []);
+
+  // Fit everyone once, when the first positions arrive: fly in from a little further out.
   useEffect(() => {
     if (view || !size.w || !pins.length) return;
-    setView(fit(pins, size.w, size.h));
-  }, [pins, size, view]);
+    const goal = fit(pins, size.w, size.h);
+    setView({ ...goal, zoom: Math.max(MIN_ZOOM, goal.zoom - 2) });
+    viewRef.current = { ...goal, zoom: Math.max(MIN_ZOOM, goal.zoom - 2) };
+    animateTo(goal);
+  }, [pins, size, view, animateTo]);
 
   useEffect(() => {
-    if (focus) setView((v) => ({ center: { lat: focus.lat, lng: focus.lng }, zoom: Math.max(v?.zoom ?? 15, 15) }));
-  }, [focus]);
+    if (focus)
+      animateTo({ center: { lat: focus.lat, lng: focus.lng }, zoom: Math.max(Math.round(viewRef.current?.zoom ?? 15), 15) });
+  }, [focus, animateTo]);
 
   const current = view ?? { center: DEFAULT_CENTER, zoom: 11 };
-  const z = current.zoom;
+  const z = current.zoom; // may be fractional while moving
   const c = project(current.center.lat, current.center.lng, z);
   const left = c.x - size.w / 2;
   const top = c.y - size.h / 2;
 
+  // Tiles come in whole zoom levels; in between, the nearest level is drawn scaled.
   const tiles = useMemo(() => {
     if (!size.w) return [];
-    const n = 2 ** z;
-    const out: Array<{ key: string; src: string; x: number; y: number }> = [];
-    for (let tx = Math.floor(left / TILE); tx <= Math.floor((left + size.w) / TILE); tx++) {
-      for (let ty = Math.floor(top / TILE); ty <= Math.floor((top + size.h) / TILE); ty++) {
+    const tz = clamp(Math.round(z), MIN_ZOOM, MAX_ZOOM);
+    const k = 2 ** (z - tz);
+    const n = 2 ** tz;
+    const ct = project(current.center.lat, current.center.lng, tz);
+    const l = ct.x - size.w / (2 * k);
+    const t = ct.y - size.h / (2 * k);
+    const out: Array<{ key: string; src: string; x: number; y: number; s: number }> = [];
+    for (let tx = Math.floor(l / TILE); tx <= Math.floor((l + size.w / k) / TILE); tx++) {
+      for (let ty = Math.floor(t / TILE); ty <= Math.floor((t + size.h / k) / TILE); ty++) {
         if (ty < 0 || ty >= n) continue;
         const wx = ((tx % n) + n) % n;
         out.push({
-          key: `${z}/${tx}/${ty}`,
-          src: `https://tile.openstreetmap.org/${z}/${wx}/${ty}.png`,
-          x: tx * TILE - left,
-          y: ty * TILE - top,
+          key: `${tz}/${tx}/${ty}`,
+          src: `https://tile.openstreetmap.org/${tz}/${wx}/${ty}.png`,
+          x: (tx * TILE - l) * k,
+          y: (ty * TILE - t) * k,
+          s: TILE * k,
         });
       }
     }
     return out;
-  }, [z, left, top, size.w, size.h]);
+  }, [z, current.center.lat, current.center.lng, size.w, size.h]);
 
-  const zoomBy = useCallback((d: number) => {
-    setView((v) => {
-      const cur = v ?? { center: DEFAULT_CENTER, zoom: 11 };
-      return { ...cur, zoom: clamp(cur.zoom + d, MIN_ZOOM, MAX_ZOOM) };
-    });
-  }, []);
+  const zoomBy = useCallback(
+    (d: number) => {
+      // Stack quick clicks or wheel notches on the zoom we are already heading to.
+      const base = anim.current?.to ?? viewRef.current ?? { center: DEFAULT_CENTER, zoom: 11 };
+      animateTo({ center: base.center, zoom: Math.round(base.zoom) + d });
+    },
+    [animateTo],
+  );
+
+  const mPerPx = (40_075_016.686 * Math.cos((current.center.lat * Math.PI) / 180)) / (TILE * 2 ** z);
+  const bar = scaleBar(mPerPx);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
+    stop();
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false };
   };
@@ -197,11 +278,38 @@ export function OsmMap({
           alt=""
           draggable={false}
           loading="lazy"
-          className="absolute w-64 h-64 max-w-none dark:brightness-[0.7] dark:contrast-[1.1]"
-          style={{ left: t.x, top: t.y }}
+          onLoad={(e) => {
+            loadedTiles.add(t.src);
+            e.currentTarget.style.opacity = '1';
+          }}
+          className="absolute max-w-none transition-opacity duration-200 dark:brightness-[0.7] dark:contrast-[1.1]"
+          style={{ left: t.x, top: t.y, width: t.s + 0.5, height: t.s + 0.5, opacity: loadedTiles.has(t.src) ? 1 : 0 }}
         />
       ))}
-      {placed.map((p) => {
+      {circles.map((ci) => {
+        const pt = project(ci.lat, ci.lng, z);
+        // Metres per pixel at this latitude and zoom (Web Mercator).
+        const mPerPx = (40_075_016.686 * Math.cos((ci.lat * Math.PI) / 180)) / (TILE * 2 ** z);
+        const d = Math.max(8, (2 * ci.radiusM) / mPerPx);
+        return (
+          <div
+            key={ci.id}
+            title={ci.label}
+            aria-hidden
+            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
+            style={{
+              left: pt.x - left,
+              top: pt.y - top,
+              width: d,
+              height: d,
+              background: `${ci.color}22`,
+              border: `2px dashed ${ci.color}`,
+              zIndex: 5,
+            }}
+          />
+        );
+      })}
+      {placed.map((p, i) => {
         const selected = p.id === selectedId;
         return (
           <button
@@ -209,11 +317,12 @@ export function OsmMap({
             type="button"
             title={p.label}
             onClick={() => onSelect?.(p.id)}
-            className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer"
-            style={{ left: p.x, top: p.y, zIndex: selected ? 20 : 10, opacity: p.faded ? 0.55 : 1 }}
+            className="map-pin group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer"
+            style={{ left: p.x, top: p.y, zIndex: selected ? 20 : 10, opacity: p.faded ? 0.55 : 1, animationDelay: `${Math.min(i, 20) * 25}ms` }}
           >
+            {p.pulse && <span aria-hidden className="map-pin-pulse absolute inset-0 rounded-full" style={{ background: p.color }} />}
             <span
-              className="flex items-center justify-center w-8 h-8 rounded-full text-white text-[11px] font-bold shadow-md"
+              className={`relative flex items-center justify-center w-8 h-8 rounded-full text-white text-[11px] font-bold shadow-md transition-transform duration-200 group-hover:-translate-y-0.5 ${selected ? 'scale-115' : ''}`}
               style={{ background: p.color, border: `2px solid ${p.ring ?? '#fff'}`, outline: selected ? '3px solid rgba(7,43,83,.5)' : 'none' }}
             >
               {p.initials}
@@ -235,11 +344,17 @@ export function OsmMap({
         <button
           type="button"
           aria-label="Show everyone"
-          onClick={() => setView(fit(pins, size.w, size.h))}
+          onClick={() => animateTo(fit(pins, size.w, size.h))}
           className="p-1.5 border-t border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
         >
           <Maximize2 className="w-4 h-4" />
         </button>
+      </div>
+      <div aria-hidden className="absolute left-2 bottom-2 pointer-events-none">
+        <div className="h-1.5 border-x-2 border-b-2 border-slate-700/80 dark:border-slate-200/80" style={{ width: bar.px }} />
+        <span className="block mt-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 [text-shadow:0_0_3px_white] dark:[text-shadow:0_0_3px_black]">
+          {bar.label}
+        </span>
       </div>
       <a
         href="https://www.openstreetmap.org/copyright"

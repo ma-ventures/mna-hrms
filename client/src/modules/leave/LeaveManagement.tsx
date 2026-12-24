@@ -772,7 +772,7 @@ export function LeaveManagement() {
 
   return (
     // The request list fills the screen and scrolls inside; the calendar scrolls as a page.
-    <div className={activeTab === 'requests' ? PAGE_FILL : 'space-y-4'}>
+    <div className={`${activeTab === 'requests' ? PAGE_FILL : 'space-y-4'} stagger-in`}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Leave</h1>
 
@@ -871,12 +871,12 @@ export function LeaveManagement() {
         {activeTab === 'requests' ? (
           <>
           <div
-            key={requestPage}
+            key={`${requestPage}-${statusFilter}`}
             data-scroll-area
             role="region"
             aria-label="Leave requests"
             tabIndex={0}
-            className={`${FILL_SCROLL} divide-y divide-slate-100 dark:divide-slate-800/70`}
+            className={`${FILL_SCROLL} divide-y divide-slate-100 dark:divide-slate-800/70 ${loading ? '' : 'presence-rows'}`}
           >
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-500">
@@ -1179,7 +1179,7 @@ export function LeaveManagement() {
           />
           </>
         ) : (
-          <div className="p-3 sm:p-6 space-y-4 sm:space-y-5">
+          <div className="animate-card-enter-soft p-3 sm:p-6 space-y-4 sm:space-y-5">
             {/* Calendar Controls & Legend */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-2">

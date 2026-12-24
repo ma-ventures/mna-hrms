@@ -1,3 +1,4 @@
+import { DepartmentTag } from "./attendanceUi";
 import { ExitAlert } from "./ExitAlert";
 import { isListedStaff } from "../staffFilter";
 import { useMemo, useState } from "react";
@@ -114,31 +115,13 @@ const ABSENT_BADGE: Partial<Record<AttendanceStatus, string>> = {
  * One day of attendance, split into Present and Absent side by side, so HR
  * sees both at a glance instead of a single list sorted by employee id.
  */
-export function DailyPresenceBoard({
-  date,
-  onDateChange,
-  records,
-  missing,
-  loading,
-  canEdit,
-  onEdit,
-}: {
-  date: string;
-  onDateChange: (date: string) => void;
-  records: AttendanceMasterRecord[];
-  /** People with no record yet, worked out live by the server (on leave, WFH, week off, not in yet, absent). */
-  missing?: DayMissing | null;
-  loading: boolean;
-  /** Whether HR may edit this row (e.g. not their own). Edit buttons show only when onEdit is set. */
-  canEdit?: (r: AttendanceMasterRecord) => boolean;
-  onEdit?: (r: AttendanceMasterRecord) => void;
-}) {
-  const editFor = (r: AttendanceMasterRecord) =>
-    onEdit && (!canEdit || canEdit(r)) ? () => onEdit(r) : undefined;
-  const [query, setQuery] = useState("");
-  const today = istToday();
-
-  const groups = useMemo(() => {
+/** Splits a day into present / WFH / on leave / absent / week off / not in yet. */
+function groupDay(
+  records: AttendanceMasterRecord[],
+  missing: DayMissing | null | undefined,
+  date: string,
+  query: string,
+) {
     const q = query.trim().toLowerCase();
     const match = (u?: { name?: string | null; employeeId?: string | null }) =>
       !q ||
@@ -146,7 +129,9 @@ export function DailyPresenceBoard({
       u?.employeeId?.toLowerCase().includes(q);
     const byName = (a: AttendanceMasterRecord, b: AttendanceMasterRecord) =>
       a.user.name.localeCompare(b.user.name);
-    const rows = records.filter((r) => isListedStaff(r.user?.employeeId) && match(r.user));
+    const rows = records.filter(
+      (r) => isListedStaff(r.user?.employeeId) && match(r.user),
+    );
     const live = (missing?.date === date ? missing.people : []).filter(
       (p) => isListedStaff(p.user?.employeeId) && match(p.user),
     );
@@ -190,7 +175,35 @@ export function DailyPresenceBoard({
       ),
     ];
     return { present, wfh, onLeave, absent, weekOff, notInYet, cutoffs };
-  }, [records, missing, query, date]);
+}
+
+export function DailyPresenceBoard({
+  date,
+  onDateChange,
+  records,
+  missing,
+  loading,
+  canEdit,
+  onEdit,
+}: {
+  date: string;
+  onDateChange: (date: string) => void;
+  records: AttendanceMasterRecord[];
+  /** People with no record yet, worked out live by the server (on leave, WFH, week off, not in yet, absent). */
+  missing?: DayMissing | null;
+  loading: boolean;
+  /** Whether HR may edit this row (e.g. not their own). Edit buttons show only when onEdit is set. */
+  canEdit?: (r: AttendanceMasterRecord) => boolean;
+  onEdit?: (r: AttendanceMasterRecord) => void;
+}) {
+  const editFor = (r: AttendanceMasterRecord) =>
+    onEdit && (!canEdit || canEdit(r)) ? () => onEdit(r) : undefined;
+  const [query, setQuery] = useState("");
+  const today = istToday();
+
+  const groups = useMemo(() => groupDay(records, missing, date, query), [records, missing, query, date]);
+  // The count cards ignore the search box, so they always show the whole day.
+  const totals = useMemo(() => groupDay(records, missing, date, ""), [records, missing, date]);
   const { present, wfh, onLeave, absent, weekOff, notInYet, cutoffs } = groups;
   const holiday = missing?.date === date ? missing.holiday : null;
 
@@ -254,6 +267,15 @@ export function DailyPresenceBoard({
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+          {date === today && (
+            <span
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+              title="Today's attendance is live and not final yet. Full day, half day and absent are settled overnight."
+            >
+              <Clock3 className="w-3 h-3" aria-hidden />
+              Yet to be reconciled
+            </span>
+          )}
           {date !== today && (
             <button
               type="button"
@@ -281,6 +303,18 @@ export function DailyPresenceBoard({
           is expected in.
         </div>
       )}
+
+      <DayStatCards
+        date={date}
+        isToday={isToday}
+        loading={firstLoad}
+        present={totals.present.length}
+        late={totals.present.filter((r) => r.isLate).length}
+        absent={totals.absent.length}
+        notInYet={totals.notInYet.length}
+        onLeave={totals.onLeave.length}
+        wfh={totals.wfh.length}
+      />
 
       {leftEarlyCount > 0 && (
         <p className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -351,12 +385,14 @@ export function DailyPresenceBoard({
                         label="In"
                         value={r.firstPunchIn}
                         method={r.punchInMethod}
+                        source={r.source}
                         tone={r.isLate ? "late" : "in"}
                       />
                       <TimeChip
                         label="Out"
                         value={r.lastPunchOut}
                         method={r.punchOutMethod}
+                        source={r.source}
                         tone="out"
                       />
                     </div>
@@ -658,11 +694,13 @@ function TimeChip({
   label,
   value,
   method,
+  source,
   tone,
 }: {
   label: string;
   value?: string | null;
   method?: AttendanceMasterRecord["punchInMethod"];
+  source?: AttendanceMasterRecord["source"];
   tone: "in" | "late" | "out";
 }) {
   const colours = !value
@@ -683,7 +721,13 @@ function TimeChip({
       </span>
       <span className="inline-flex items-center gap-1">
         <span className="font-semibold">{value ? time(value) : "—"}</span>
-        {value && <PunchMethodBadge method={method} className="opacity-70" />}
+        {value && (
+          <PunchMethodBadge
+            method={method}
+            source={source}
+            className="opacity-70"
+          />
+        )}
       </span>
     </span>
   );
@@ -719,21 +763,17 @@ function Row({
           <div className="font-semibold text-[12.5px] text-slate-900 dark:text-white line-clamp-2 break-words sm:line-clamp-none sm:truncate">
             {r.user?.name}
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 min-w-0 text-[10px] text-slate-500 dark:text-slate-400">
-            <span className="font-mono shrink-0">{r.user?.employeeId}</span>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 text-[10px] text-slate-500 dark:text-slate-400">
+            {/* Fixed-width ID so the department tags line up row after row. */}
+            <span className="font-mono shrink-0 min-w-[3.25rem]">
+              {r.user?.employeeId}
+            </span>
+            {departmentOf(r) && <DepartmentTag name={departmentOf(r)} />}
+            {r.user?.team?.name && r.user.team.name !== departmentOf(r) && (
+              <span className="truncate max-w-full">{r.user.team.name}</span>
+            )}
             {r.afterExit && (r.firstPunchIn || r.lastPunchOut) && (
               <ExitAlert exit={r.afterExit} compact />
-            )}
-            {departmentOf(r) && (
-              <>
-                <span className="text-slate-300 dark:text-slate-600">·</span>
-                <span className="truncate">
-                  {departmentOf(r)}
-                  {r.user?.team?.name && r.user.team.name !== departmentOf(r)
-                    ? ` · ${r.user.team.name}`
-                    : ""}
-                </span>
-              </>
             )}
           </div>
         </div>
@@ -752,6 +792,76 @@ function Row({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Count cards for the day shown: they follow the date picker, so "Today" becomes e.g. "Mon 22 Dec". */
+function DayStatCards({
+  date,
+  isToday,
+  loading,
+  present,
+  late,
+  absent,
+  notInYet,
+  onLeave,
+  wfh,
+}: {
+  date: string;
+  isToday: boolean;
+  loading: boolean;
+  present: number;
+  late: number;
+  absent: number;
+  notInYet: number;
+  onLeave: number;
+  wfh: number;
+}) {
+  const when = isToday
+    ? "Today"
+    : new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
+        new Date(`${date}T00:00:00Z`),
+      );
+  const cards = [
+    { key: "present", label: "Present", value: present, icon: UserCheck, tone: "text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-500/10", note: late ? `incl. ${late} late` : "on time" },
+    { key: "late", label: "Late", value: late, icon: Clock3, tone: "text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-500/10", note: present ? `${Math.round((late / present) * 100)}% of present` : "nobody in" },
+    {
+      key: "absent",
+      label: "Absent",
+      value: absent,
+      icon: UserX,
+      tone: "text-rose-600 bg-rose-50 dark:text-rose-400 dark:bg-rose-500/10",
+      note: isToday && notInYet ? `+ ${notInYet} not in yet` : "no punch, no leave",
+    },
+    { key: "leave", label: "On leave", value: onLeave, icon: Palmtree, tone: "text-sky-600 bg-sky-50 dark:text-sky-400 dark:bg-sky-500/10", note: "approved leave / LOP" },
+    { key: "wfh", label: "WFH", value: wfh, icon: Home, tone: "text-violet-600 bg-violet-50 dark:text-violet-400 dark:bg-violet-500/10", note: "working from home" },
+  ];
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3" aria-live="polite">
+      {cards.map((c) => (
+        <div
+          key={c.key}
+          className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/40 px-3 py-2.5 flex items-center gap-3 min-w-0"
+        >
+          <span className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center ${c.tone}`}>
+            <c.icon className="w-4 h-4" aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+              {when} · {c.label}
+            </div>
+            {loading ? (
+              <div className="mt-1 h-5 w-10 rounded skeleton-shimmer" />
+            ) : (
+              <div key={`${date}-${c.value}`} className="stat-pop text-lg font-extrabold leading-tight text-slate-900 dark:text-white tabular-nums">
+                {c.value}
+              </div>
+            )}
+            <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{c.note}</div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

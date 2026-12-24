@@ -64,7 +64,8 @@ export function DayTimeline({
       <h3 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-4">
         <Clock className="w-3.5 h-3.5" /> Day timeline
       </h3>
-      <div className="relative h-8">
+      {/* Keyed on the day's spans: switching dates re-runs the grow-in animation. */}
+      <div className="relative h-8" key={spans.map((s) => `${s.from}-${s.to ?? ""}`).join("|") || "empty"}>
         <div className="absolute inset-x-0 top-3 h-2 rounded-full bg-slate-100 dark:bg-slate-800" />
         {spans.map((s, i) => {
           const a = istMinutes(s.from);
@@ -78,24 +79,27 @@ export function DayTimeline({
           return (
             <div
               key={i}
-              className={`absolute top-3 h-2 rounded-full ${tone} ${!s.to && isToday ? "animate-pulse" : ""}`}
+              className="timeline-bar absolute top-3 h-2"
               style={{
                 left: pct(a),
                 width: `max(6px, calc(${pct(b)} - ${pct(a)}))`,
+                animationDelay: `${Math.min(i, 8) * 70}ms`,
               }}
-            />
+            >
+              <div className={`h-full w-full rounded-full ${tone} ${!s.to && isToday ? "animate-pulse" : ""}`} />
+            </div>
           );
         })}
         {cutoff !== null && (
           <div
-            className="absolute top-1 h-6 border-l-2 border-dashed border-orange-400"
+            className="timeline-mark absolute top-1 h-6 border-l-2 border-dashed border-orange-400"
             style={{ left: pct(cutoff) }}
             title={`Late after ${cutoffLabel}`}
           />
         )}
         {isToday && now > DAY_START && now < DAY_END && (
           <div
-            className="absolute top-0 h-8 w-px bg-[#072b53] dark:bg-slate-300"
+            className="timeline-mark absolute top-0 h-8 w-px bg-[#072b53] dark:bg-slate-300"
             style={{ left: pct(now) }}
           />
         )}

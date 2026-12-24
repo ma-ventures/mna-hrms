@@ -116,6 +116,9 @@ export function UnmappedBiometricPanel({
   if (!rows.length) return null;
 
   return (
+    // Opens smoothly (height grows from 0 and fades in) instead of shoving the page down at once.
+    <div className="reveal-down">
+    <div className="min-h-0 overflow-hidden">
     <div
       ref={ref}
       className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/5 p-4 space-y-3"
@@ -135,7 +138,7 @@ export function UnmappedBiometricPanel({
 
       <div className="divide-y divide-amber-100 dark:divide-amber-500/20 rounded-lg border border-amber-100 dark:border-amber-500/20 bg-white dark:bg-[#0f172a]">
         {rows.map((row) => (
-          <div key={row.enroll} className="p-3 text-xs space-y-2">
+          <div key={row.enroll} className="reveal-row p-3 text-xs space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span className="font-bold text-slate-900 dark:text-slate-100">Employee no. {row.suggestedEmployeeId}</span>
@@ -214,6 +217,8 @@ export function UnmappedBiometricPanel({
           if (!saving) setPending(null);
         }}
       />
+    </div>
+    </div>
     </div>
   );
 }

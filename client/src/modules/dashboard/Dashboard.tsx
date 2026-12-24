@@ -922,8 +922,10 @@ export function Dashboard() {
                     : 'Your personal work schedule, leave balance, holidays, and official documents.'}
           </p>
           {upcomingHolidays[0] && (activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR') && (
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-purple-200 dark:border-purple-800/60 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1 text-[11px] font-semibold text-purple-700 dark:text-purple-300">
-              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+            <div className="holiday-chip relative overflow-hidden mt-2 inline-flex items-center gap-1.5 rounded-full border border-purple-200 dark:border-purple-800/60 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1 text-[11px] font-semibold text-purple-700 dark:text-purple-300">
+              {/* A soft sheen: a few passes when the page opens, then one now and then. */}
+              <span aria-hidden className="holiday-sheen" />
+              <CalendarDays className="holiday-icon w-3.5 h-3.5 shrink-0" />
               <span className="truncate">
                 Next holiday: {upcomingHolidays[0].title} · {holidayDateLabel(upcomingHolidays[0].startDate)}
               </span>

@@ -5,6 +5,7 @@ import { attendanceApi } from '../../attendance/attendance.api';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
 import { ExitAlert } from '../../attendance/components/ExitAlert';
 import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
+import { isListedStaff } from '../../attendance/staffFilter';
 import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
 
 const REFRESH_MS = 5 * 60_000; // the node syncs every 15 min, so this is plenty
@@ -88,7 +89,7 @@ export function TodayPunchesCard({
     const today = istToday();
     try {
       const data = await attendanceApi.getMaster({ startDate: today, endDate: today, ...(personal ? { mine: true } : {}) });
-      setRows((data || []).filter((r) => r.firstPunchIn && !(excludeSelf && r.userId === userId)));
+      setRows((data || []).filter((r) => r.firstPunchIn && isListedStaff(r.user?.employeeId) && !(excludeSelf && r.userId === userId)));
     } catch {
       setRows([]);
     }
@@ -152,7 +153,7 @@ export function TodayPunchesCard({
               </div>
               <div className="text-lg font-bold text-emerald-900 dark:text-emerald-100">{timeLabel(mine.firstPunchIn)}</div>
               <div className="flex items-center gap-2 mt-0.5">
-                <PunchMethodBadge method={mine.punchInMethod} variant="label" className="text-emerald-700 dark:text-emerald-300" />
+                <PunchMethodBadge method={mine.punchInMethod} source={mine.source} variant="label" className="text-emerald-700 dark:text-emerald-300" />
                 {mine.isLate && <span className="text-[10px] font-bold text-rose-600">Late</span>}
               </div>
             </div>
@@ -162,7 +163,7 @@ export function TodayPunchesCard({
               </div>
               <div className="text-lg font-bold text-sky-900 dark:text-sky-100">{timeLabel(mine.lastPunchOut)}</div>
               {mine.lastPunchOut && (
-                <PunchMethodBadge method={mine.punchOutMethod} variant="label" className="mt-0.5 text-sky-700 dark:text-sky-300" />
+                <PunchMethodBadge method={mine.punchOutMethod} source={mine.source} variant="label" className="mt-0.5 text-sky-700 dark:text-sky-300" />
               )}
             </div>
             {total && (
@@ -219,12 +220,12 @@ export function TodayPunchesCard({
               </div>
               <div className="text-right shrink-0 font-mono text-[11px]">
                 <div className="text-emerald-700 dark:text-emerald-400">
-                  <PunchMethodBadge method={r.punchInMethod} className="mr-1" />
+                  <PunchMethodBadge method={r.punchInMethod} source={r.source} className="mr-1" />
                   In {timeLabel(r.firstPunchIn)}
                   {r.isLate && <span className="ml-1 font-sans font-bold text-rose-600">Late</span>}
                 </div>
                 <div className="text-sky-700 dark:text-sky-400">
-                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} className="mr-1" />}
+                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} source={r.source} className="mr-1" />}
                   Out {timeLabel(r.lastPunchOut)}
                 </div>
               </div>

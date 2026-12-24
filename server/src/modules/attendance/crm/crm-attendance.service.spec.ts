@@ -149,3 +149,72 @@ describe('CrmAttendanceService', () => {
     expect(prisma.attendanceMaster.upsert).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('CrmAttendanceService.live picks punches like the Attendance page', () => {
+  const NOW = new Date('2026-12-23T08:30:00Z'); // 14:00 IST
+  const DAY = new Date('2026-12-23T00:00:00Z');
+  const sales = {
+    id: 'u-sales',
+    employeeId: 'MNA0031',
+    name: 'Priya',
+    team: null,
+    employee: { office: null, attendanceSource: 'AUTO', photoUrl: null, department: { name: 'Sales' } },
+  };
+  const at = (hhmmIst: string) => new Date(`2026-12-23T${hhmmIst}:00+05:30`);
+  const session = (inAt: string, outAt: string | null) => ({
+    userId: 'u-sales', kind: 'office', siteName: null, inAt: at(inAt), outAt: outAt ? at(outAt) : null,
+    autoClosed: false, withinFenceIn: true, withinFenceOut: true,
+  });
+  const machineMaster = (over: Record<string, unknown> = {}) => ({
+    userId: 'u-sales', attendanceDate: DAY, source: 'MACHINE', status: AttendanceStatus.PRESENT, isLate: false,
+    firstPunchIn: at('09:05'), lastPunchOut: at('09:40'), totalWorkHours: 0.6, ...over,
+  });
+
+  const run = async (masters: unknown[], sessions: unknown[]) => {
+    const prisma = {
+      user: { findMany: vi.fn().mockResolvedValue([sales]) },
+      attendanceMaster: { findMany: vi.fn().mockResolvedValue(masters), aggregate: vi.fn().mockResolvedValue({ _max: {} }) },
+      crmSession: { findMany: vi.fn().mockResolvedValue(sessions), aggregate: vi.fn().mockResolvedValue({ _max: {} }) },
+      crmBreak: { findMany: vi.fn().mockResolvedValue([]) },
+      crmDayFlags: { findMany: vi.fn().mockResolvedValue([]) },
+      offboardingRequest: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const attendance = {
+      scopedUserWhere: vi.fn().mockResolvedValue({}),
+      getMissingForDay: vi.fn().mockResolvedValue({ people: [], holiday: null }),
+    };
+    const service = new CrmAttendanceService(prisma as never, attendance as never, { log: vi.fn() } as never, { isConfigured: () => false } as never);
+    const board = await service.live({ id: 'hr' } as never, { date: '2026-12-23' }, NOW);
+    return board.rows[0]!;
+  };
+
+  it('uses the CRM app times for a CRM person with app punches, first in and last out alike', async () => {
+    const row = await run([machineMaster()], [session('09:55', '12:00'), session('12:30', '13:30')]);
+    expect(row.recordSource).toBe('CRM');
+    expect(row.firstIn).toEqual(at('09:55'));
+    expect(row.lastOut).toEqual(at('13:30'));
+  });
+
+  it('shows no last out while an app session is still open', async () => {
+    const row = await run([machineMaster()], [session('09:55', '12:00'), session('12:30', null)]);
+    expect(row.state).toBe('IN_OFFICE');
+    expect(row.lastOut).toBeNull();
+  });
+
+  it('falls back to the machine when the CRM person has no app punch', async () => {
+    const row = await run([machineMaster()], []);
+    expect(row.recordSource).toBe('MACHINE');
+    expect(row.firstIn).toEqual(at('09:05'));
+    expect(row.lastOut).toEqual(at('09:40'));
+  });
+
+  it('keeps an HR correction over the app punches', async () => {
+    const hr = machineMaster({ source: 'HR', firstPunchIn: at('09:30'), lastPunchOut: at('18:30'), totalWorkHours: 9 });
+    const row = await run([hr], [session('09:55', '12:00')]);
+    expect(row.recordSource).toBe('HR');
+    expect(row.state).toBe('PRESENT');
+    expect(row.firstIn).toEqual(at('09:30'));
+    expect(row.lastOut).toEqual(at('18:30'));
+    expect(row.workedMinutes).toBe(540);
+  });
+});
