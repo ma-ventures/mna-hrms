@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
+import { BiometricPhotosService } from '../../shared/storage/biometric-photos.service.js';
+import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
 import { AttendanceAgentController } from './agent/attendance-agent.controller.js';
@@ -20,6 +22,8 @@ import { CrmWebhookGuard } from './crm/crm-webhook.guard.js';
     CrmAttendanceService,
     CrmClientService,
     CrmWebhookGuard,
+    S3StorageService,
+    BiometricPhotosService,
   ],
   exports: [AttendanceService],
 })

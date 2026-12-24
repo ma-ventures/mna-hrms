@@ -110,4 +110,25 @@ describe('BiometricPhotosService', () => {
     await service.ensureFresh();
     await vi.waitFor(() => expect(s3.listObjects).toHaveBeenCalledTimes(2));
   });
+
+  it('lists who has no photo, but nobody when S3 could not be listed', async () => {
+    const ok = new BiometricPhotosService(fakeS3([{ key: A, lastModified: 1, owner: 'mna0427' }]) as unknown as S3StorageService);
+    expect(await ok.withoutPhoto(['MNA0427', 'mna0479', 'MNA0479'])).toEqual(['MNA0479']);
+
+    const broken = new BiometricPhotosService(fakeS3(new Error('AccessDenied')) as unknown as S3StorageService);
+    expect(await broken.withoutPhoto(['MNA0479'])).toEqual([]);
+  });
+
+  it('saves a device photo under a random name with its owner, and shows it straight away', async () => {
+    const s3 = { ...fakeS3([]), keyFor: vi.fn((p: string) => `hrms/${p}`), putObject: vi.fn(async () => {}) };
+    const service = new BiometricPhotosService(s3 as unknown as S3StorageService);
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
+
+    const key = await service.saveDevicePhoto('mna0479', '479', jpeg);
+
+    expect(key).toMatch(/^hrms\/biometric\/photos\/[0-9a-f-]{36}\.jpg$/);
+    expect(s3.putObject).toHaveBeenCalledWith(key, jpeg, 'image/jpeg', expect.objectContaining({ 'employee-id': 'MNA0479', enroll: '479' }));
+    expect(service.urlFor('MNA0479')).toContain(key);
+    expect(await service.withoutPhoto(['MNA0479'])).toEqual([]);
+  });
 });

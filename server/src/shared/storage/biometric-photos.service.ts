@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { S3StorageService } from './s3-storage.service.js';
 
@@ -21,6 +22,8 @@ const RETRY_AFTER_ERROR_MS = 60_000;
 /** Links last 12 h and are re-signed after 6 h, so a link handed out is always good for 6 h or more. */
 const LINK_LIFETIME_S = 12 * 60 * 60;
 const RESIGN_AFTER_MS = 6 * 60 * 60_000;
+/** How long a photo saved here is kept while S3 listings don't show it yet. */
+const SAVED_HERE_KEEP_MS = 60 * 60_000;
 const PHOTO_FILE = /\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpe?g|png|webp)$/i;
 export const OWNER_METADATA = 'employee-id';
 
@@ -39,6 +42,10 @@ export class BiometricPhotosService {
   private owners = new Map<string, string | null>();
   private nextListAt = 0;
   private loadedOnce = false;
+  /** The last list of the folder worked, so "no photo" really means none (not an S3 error). */
+  private listOk = false;
+  /** Photos saved here recently: kept even if a list doesn't show them yet (listings can lag). */
+  private readonly savedHere = new Map<string, { link: PhotoLink; at: number }>();
   private refreshing: Promise<void> | null = null;
 
   constructor(private readonly s3: S3StorageService) {}
@@ -55,6 +62,35 @@ export class BiometricPhotosService {
       });
     }
     if (!this.loadedOnce) await this.refreshing;
+  }
+
+  /**
+   * Of these employee IDs, the ones with no biometric photo yet. Empty when S3 isn't set
+   * up or the folder couldn't be listed, so an S3 problem never makes everyone look missing.
+   */
+  async withoutPhoto(employeeIds: string[]): Promise<string[]> {
+    if (!this.s3.isConfigured()) return [];
+    await this.ensureFresh();
+    if (!this.listOk) return [];
+    const ids = new Set(employeeIds.map((id) => id.trim().toUpperCase()).filter(Boolean));
+    return [...ids].filter((id) => !this.links.has(id));
+  }
+
+  /**
+   * Saves a face photo read from the biometric device, the same way
+   * scripts/upload-biometric-photos.mjs does: random UUID name, owner in the metadata.
+   * Shown straight away by this instance; others pick it up on their next list.
+   */
+  async saveDevicePhoto(employeeId: string, enroll: string, jpeg: Buffer): Promise<string> {
+    const owner = employeeId.trim().toUpperCase();
+    const key = this.s3.keyFor(`${FOLDER}/${randomUUID()}.jpg`);
+    const sha256 = createHash('sha256').update(jpeg).digest('hex');
+    await this.s3.putObject(key, jpeg, 'image/jpeg', { [OWNER_METADATA]: owner, enroll, sha256 });
+    this.owners.set(key, owner);
+    const link = { key, url: await this.s3.presignGet(key, LINK_LIFETIME_S), signedAt: Date.now() };
+    this.links.set(owner, link);
+    this.savedHere.set(owner, { link, at: Date.now() });
+    return key;
   }
 
   /** Signed link to this person's biometric photo, or null when there is none. */
@@ -98,10 +134,16 @@ export class BiometricPhotosService {
         }
         next.set(id, { key, url: await this.s3.presignGet(key, LINK_LIFETIME_S), signedAt: now });
       }
+      for (const [id, saved] of this.savedHere) {
+        if (listed.has(saved.link.key) || now - saved.at > SAVED_HERE_KEEP_MS) this.savedHere.delete(id);
+        else next.set(id, saved.link); // just saved: newer than anything the list has for them
+      }
       this.links = next;
+      this.listOk = true;
       this.nextListAt = now + LIST_EVERY_MS;
     } catch (error) {
       this.logger.warn(`Could not list biometric photos in S3: ${(error as Error).message}`);
+      this.listOk = false;
       this.nextListAt = Date.now() + RETRY_AFTER_ERROR_MS;
     } finally {
       this.loadedOnce = true;

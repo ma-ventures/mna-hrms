@@ -65,6 +65,20 @@ export class S3StorageService {
     return head.Metadata ?? {};
   }
 
+  /** Stores a private object (no public ACL) under an exact key. */
+  async putObject(key: string, body: Buffer, contentType: string, metadata: Record<string, string> = {}): Promise<void> {
+    await this.getClient().send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        CacheControl: 'private, max-age=86400',
+        Metadata: metadata,
+      }),
+    );
+  }
+
   /** A temporary link to a private object (signed locally, no request to S3). */
   presignGet(key: string, expiresInSeconds: number): Promise<string> {
     return getSignedUrl(this.getClient(), new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
