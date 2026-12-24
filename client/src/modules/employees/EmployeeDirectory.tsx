@@ -30,6 +30,7 @@ import type {
 } from './types';
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
+import { EmployeeIdChip } from '../../components/ui/EmployeeIdChip';
 
 /**
  * Turns a hire date from an import sheet into YYYY-MM-DD.
@@ -633,8 +634,10 @@ export function EmployeeDirectory() {
                       initialsClassName="bg-[#072b53] text-white"
                     />
                   </div>
+                  <EmployeeIdChip id={emp.user.employeeId} className="hidden @min-[44rem]:inline-block" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold text-slate-900">
+                      <EmployeeIdChip id={emp.user.employeeId} className="inline-block @min-[44rem]:hidden" />
                       <button
                         type="button"
                         onClick={() => navigate(`/employees/${emp.id}`)}
@@ -643,9 +646,6 @@ export function EmployeeDirectory() {
                       >
                         {emp.user.name}
                       </button>
-                      <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                        {emp.user.employeeId}
-                      </span>
                       {renderStatusTags(emp)}
                     </div>
                     <div className="truncate text-[11px] text-slate-500" title={emp.user.email}>

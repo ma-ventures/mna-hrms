@@ -1,6 +1,6 @@
 import { exitDayLabel, exitWord } from './ExitAlert';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AlertTriangle, Coffee, ExternalLink, Fingerprint, Flag, MapPin, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, ChevronDown, Coffee, ExternalLink, Fingerprint, Flag, MapPin, Maximize2, X } from 'lucide-react';
 import { liveApi, type LiveDayDetail, type LiveRow } from '../live.api';
 import { SourceBadge, hoursLabel, liveTime } from './LiveAttendanceBoard';
 import { PersonPhoto } from '../../../components/ui/PersonPhoto';
@@ -49,6 +49,7 @@ export function LiveDayDrawer({
   }, [done]);
   const idPhotos = useIdCardPhotos();
   const bioPhotos = useBiometricPhotos();
+  const photoSources = [row.user.photoUrl, idPhotos.get(row.user.id), bioPhotos.get(row.user.id)];
   const [detail, setDetail] = useState<LiveDayDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,11 +66,35 @@ export function LiveDayDrawer({
     };
   }, [row.user.id, date]);
 
+  // A small down arrow at the bottom says "there is more below" until the end is reached.
+  const panel = useRef<HTMLElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  const checkMore = useCallback(() => {
+    const el = panel.current;
+    if (el) setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 24);
+  }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const el = panel.current;
+    if (!el) return;
+    checkMore();
+    // Content grows as the day's details load, so re-check when it changes size.
+    const ro = new ResizeObserver(checkMore);
+    ro.observe(el);
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, [checkMore, detail]);
+
+  // Tapping the photo opens it large; Escape (or a tap) closes the preview first, then the card.
+  const [photoOpen, setPhotoOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (photoOpen) setPhotoOpen(false);
+      else onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, photoOpen]);
 
   const dayLabel = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', {
     weekday: 'short',
@@ -97,21 +122,43 @@ export function LiveDayDrawer({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex justify-end bg-slate-900/50 ${closing ? 'drawer-fade-out' : 'drawer-fade-in'}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-0 sm:items-stretch sm:justify-end bg-slate-900/50 ${closing ? 'drawer-fade-out' : 'drawer-fade-in'}`}
       onClick={onClose}
     >
       <aside
-        className={`${closing ? 'drawer-out' : 'drawer-in'} w-full max-w-lg h-full overflow-y-auto bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-slate-800 shadow-2xl`}
+        ref={panel}
+        onScroll={checkMore}
+        className={`${closing ? 'drawer-out' : 'drawer-in'} live-day-panel w-full max-w-lg max-h-[85dvh] rounded-2xl sm:max-h-none sm:h-full sm:rounded-none overflow-y-auto overscroll-contain bg-white dark:bg-[#0f172a] border border-slate-200 sm:border-0 sm:border-l dark:border-slate-800 shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="sticky top-0 z-10 px-5 py-4 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3">
           <div className="flex items-center gap-4 min-w-0">
-          <PersonPhoto
-            name={row.user.name}
-            sources={[row.user.photoUrl, idPhotos.get(row.user.id), bioPhotos.get(row.user.id)]}
-            className="w-40 h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-4xl"
-            initialsClassName="bg-[#072b53] text-white font-bold"
-          />
+          {photoSources.some(Boolean) ? (
+            <button
+              type="button"
+              onClick={() => setPhotoOpen(true)}
+              aria-label={`View ${row.user.name}'s photo larger`}
+              title="View larger"
+              className="group relative shrink-0 rounded-2xl cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-[#072b53]/40"
+            >
+              <PersonPhoto
+                name={row.user.name}
+                sources={photoSources}
+                className="w-40 h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-4xl transition-transform duration-200 group-hover:scale-[1.02]"
+                initialsClassName="bg-[#072b53] text-white font-bold"
+              />
+              <span aria-hidden className="absolute bottom-2 right-2 rounded-full bg-black/55 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <Maximize2 className="w-3.5 h-3.5" />
+              </span>
+            </button>
+          ) : (
+            <PersonPhoto
+              name={row.user.name}
+              sources={photoSources}
+              className="w-40 h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-4xl"
+              initialsClassName="bg-[#072b53] text-white font-bold"
+            />
+          )}
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">{row.user.name}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -308,7 +355,51 @@ export function LiveDayDrawer({
 
           <RecentDays userId={row.user.id} date={date} />
         </div>
+        {moreBelow && (
+          <div className="pointer-events-none sticky bottom-3 z-20 -mt-10 flex justify-center">
+            <button
+              type="button"
+              onClick={() => panel.current?.scrollBy({ top: panel.current.clientHeight * 0.6, behavior: 'smooth' })}
+              aria-label="Scroll down for more"
+              title="More below"
+              className="scroll-hint pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#072b53] text-white shadow-lg ring-2 ring-white dark:ring-[#0f172a] cursor-pointer"
+            >
+              <ChevronDown className="w-4 h-4" aria-hidden />
+            </button>
+          </div>
+        )}
       </aside>
+      {photoOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${row.user.name}'s photo`}
+          className="photo-lightbox fixed inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-slate-950/80 p-4 backdrop-blur-sm cursor-zoom-out"
+          onClick={(e) => {
+            e.stopPropagation();
+            setPhotoOpen(false);
+          }}
+        >
+          <PersonPhoto
+            name={row.user.name}
+            sources={photoSources}
+            className="photo-lightbox-img w-[min(88vw,30rem)] aspect-square rounded-3xl object-cover shadow-2xl ring-1 ring-white/20 text-7xl"
+            initialsClassName="bg-[#072b53] text-white font-bold"
+          />
+          <div className="text-center text-white">
+            <div className="text-sm font-bold">{row.user.name}</div>
+            <div className="text-[11px] text-white/70">{row.user.employeeId} · tap anywhere to close</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPhotoOpen(false)}
+            aria-label="Close photo"
+            className="absolute top-4 right-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

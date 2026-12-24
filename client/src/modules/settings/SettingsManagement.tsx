@@ -30,6 +30,7 @@ import type {
   SettingsUser,
   ShiftSettingItem,
 } from './types';
+import { EmployeeIdChip } from '../../components/ui/EmployeeIdChip';
 
 /** Users shown per page in the Users & Access tab. */
 const USER_PAGE_SIZE = 25;
@@ -488,11 +489,11 @@ export function SettingsManagement() {
 
       {/* Navigation Tabs */}
       <div
-        className={
+        className={`tab-host ${
           activeTab === 'users'
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }
+        }`}
       >
         <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
         <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
@@ -563,14 +564,15 @@ export function SettingsManagement() {
                   header: 'User',
                   className: 'px-3 @min-[44rem]:px-4',
                   cell: (u) => (
-                    <div className="min-w-0">
+                    <div className="min-w-0 @min-[44rem]:flex @min-[44rem]:items-center @min-[44rem]:gap-2.5">
+                      <EmployeeIdChip id={u.employeeId} className="hidden @min-[44rem]:inline-block" />
+                      <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold text-slate-900 dark:text-white">
+                        <EmployeeIdChip id={u.employeeId} className="inline-block @min-[44rem]:hidden" />
                         <span className="max-w-full truncate" title={u.name}>{u.name}</span>
-                        <span className="font-mono text-[10px] text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                          {u.employeeId}
-                        </span>
                       </div>
                       <div className="text-[11px] text-slate-500 truncate" title={u.email}>{u.email}</div>
+                      </div>
                       {/* Narrow table: the three pickers go under the name */}
                       <div className="@min-[44rem]:hidden mt-2 grid grid-cols-2 gap-1.5">
                         <div className="col-span-2 min-w-0">{renderRoleSelect(u, 'w-full')}</div>
