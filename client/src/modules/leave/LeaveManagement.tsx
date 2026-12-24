@@ -8,7 +8,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu } from '../../components/ui/ActionsMenu';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -163,7 +164,7 @@ function buildMonthGrid(year: number, month: number) {
 }
 
 /** Leave requests per page; each page is fetched from the server. */
-const REQUEST_PAGE_SIZE = 10;
+const REQUEST_PAGE_SIZE = 25;
 
 const MONTH_NAMES = [
   'January',
@@ -771,50 +772,9 @@ export function LeaveManagement() {
 
   return (
     // The request list fills the screen and scrolls inside; the calendar scrolls as a page.
-    <div className={`${activeTab === 'requests' ? PAGE_FILL : 'space-y-4'} max-w-7xl mx-auto`}>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        <div className="hidden sm:block">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <CalendarDays className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Leave Management
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {isEmployeePortalView
-              ? 'Your request goes to your Team Lead first, then to HR for final approval. All leave is unpaid.'
-              : 'Requests require both Team Lead and HR approval before finalizing and syncing to Attendance Master.'}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
-          <button
-            type="button"
-            disabled={refreshing || loading}
-            onClick={() => void refresh()}
-            className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          {canApplyLeave && (
-            <button
-              type="button"
-              onClick={() => {
-                setFormError(null);
-                setModalOpen(true);
-              }}
-              className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white shadow-sm text-xs font-bold transition-colors cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-amber-400" />
-              Apply Leave
-            </button>
-          )}
-        </div>
-      </div>
+    <div className={activeTab === 'requests' ? PAGE_FILL : 'space-y-4'}>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Leave</h1>
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
@@ -822,29 +782,12 @@ export function LeaveManagement() {
         </div>
       )}
 
-      <StatStrip
-        loading={loading}
-        items={[
-          ...(user?.role !== 'SUPER_ADMIN'
-            ? [
-                {
-                  label: `Approved LOP Days ${new Date().getUTCFullYear()}`,
-                  short: 'LOP days',
-                  value: approvedLopDays,
-                  icon: MinusCircle,
-                  color: 'text-amber-600',
-                  note: isEmployeePortalView ? 'salary deducted' : 'all staff in view',
-                },
-              ]
-            : []),
-          { label: 'Pending Requests', short: 'Pending', value: requestSummary.pending, icon: Clock3, color: 'text-amber-600' },
-          { label: 'Approved Requests', short: 'Approved', value: requestSummary.approved, icon: CheckCircle2, color: 'text-emerald-600' },
-        ]}
-      />
-      <p className="px-3 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300">
-        <strong>Half Day:</strong> 0.5 day salary cut &bull; <strong>Leave (LOP):</strong> full day salary cut &bull;{' '}
-        <strong>Work From Home:</strong> no salary deduction.
-      </p>
+      {canApplyLeave && (
+        <p className="px-3 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300">
+          <strong>Salary-cut days in {new Date().getUTCFullYear()}: {approvedLopDays}</strong> &bull; Half Day cuts 0.5 day, Leave (LOP) a
+          full day, Work From Home nothing. Requests go to your Team Lead, then HR.
+        </p>
+      )}
 
       {/* Tabs & Filters */}
       <div
@@ -854,8 +797,8 @@ export function LeaveManagement() {
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
         }
       >
-        <div className="shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+        <div className="shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 lg:gap-3">
+          <div className="flex items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={() => setActiveTab('requests')}
@@ -884,22 +827,45 @@ export function LeaveManagement() {
           </div>
 
           {activeTab === 'requests' && (
-            <div className="flex items-center gap-1.5 overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0 pb-0.5">
+            <div className="max-lg:order-last max-lg:w-full lg:ml-auto min-w-0 flex items-center gap-1.5 overflow-x-auto">
               {(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
+                  title={st === 'APPROVED' && !canApplyLeave ? `${approvedLopDays} salary-cut days approved in ${new Date().getUTCFullYear()}` : undefined}
                   className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${statusFilter === st
                     ? 'bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs border-slate-900'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                 >
                   {st}
+                  {st === 'PENDING' && ` (${requestSummary.pending})`}
+                  {st === 'APPROVED' && ` (${requestSummary.approved})`}
                 </button>
               ))}
             </div>
           )}
+          <div className={`shrink-0 ml-auto ${activeTab === 'requests' ? 'lg:ml-0' : ''}`}>
+            {canApplyLeave ? (
+              <ActionsMenu
+                primary={{
+                  label: 'Apply Leave',
+                  short: 'Apply',
+                  icon: Plus,
+                  onSelect: () => {
+                    setFormError(null);
+                    setModalOpen(true);
+                  },
+                }}
+                items={[
+                  { label: 'Refresh', hint: 'Load the latest requests', icon: RefreshCw, iconOnly: true, onSelect: () => void refresh(), disabled: refreshing || loading },
+                ]}
+              />
+            ) : (
+              <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
+            )}
+          </div>
         </div>
 
         {activeTab === 'requests' ? (

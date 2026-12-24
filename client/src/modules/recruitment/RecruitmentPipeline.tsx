@@ -1,6 +1,7 @@
 import { Pagination } from '../../components/ui/Pagination';
 import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
-import { StatStrip } from '../../components/ui/StatStrip';
+import { ActionsMenu } from '../../components/ui/ActionsMenu';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useRef } from 'react';
@@ -14,7 +15,6 @@ import {
   Search,
   LayoutGrid,
   List,
-  CheckCircle2,
   XCircle,
   RefreshCw,
   Eye,
@@ -133,7 +133,7 @@ export function RecruitmentPipeline() {
   const { refreshing, refresh } = useRefresh(() => loadData());
   const [candidatePage, setCandidatePage] = useState(1);
   const [candidateTotal, setCandidateTotal] = useState(0);
-  const CANDIDATE_PAGE_SIZE = 10;
+  const CANDIDATE_PAGE_SIZE = 25;
   // Kanban: how many candidates each column holds on the server, and which column is loading more.
   const [columnTotals, setColumnTotals] = useState<Partial<Record<CandidateStatus, number>>>({});
   const [loadingMoreStage, setLoadingMoreStage] = useState<CandidateStatus | null>(null);
@@ -270,7 +270,10 @@ export function RecruitmentPipeline() {
   const filteredCandidates = candidates;
 
   // The server counts every candidate in scope (a Team Leader's own), not just the cards loaded.
-  const displayStats = stats;
+  /** " (12)" after a filter's name, once the counts are in. */
+  const countLabel = (n: number | undefined) => (n === undefined ? '' : ` (${n})`);
+  // The counts follow the date only, so the stages show theirs while no department is picked.
+  const stageStats = selectedDept === 'ALL' ? stats : null;
 
   // Handle Register Candidate - Synchronously pushes to DB and reloads live data
   const handleCreateCandidate = async (payload: CreateCandidatePayload) => {
@@ -423,43 +426,22 @@ export function RecruitmentPipeline() {
             : 'space-y-2.5 sm:space-y-4'
       }
     >
-      {/* ====================================================
-          TOP EXECUTIVE HEADER & ACTIONS
-          ==================================================== */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-2.5 sm:pb-3 lg:shrink-0">
-        {/* Title on the left; section switch and page actions on the right */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="hidden sm:flex items-start gap-3 min-w-0">
-            <span className="shrink-0 p-2.5 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
-              <Users className="w-5 h-5" />
-            </span>
-            <div className="min-w-0">
-              <h1 className="text-lg sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white leading-tight">
-                Office Walk-In Recruitment Tracker
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                <strong className="font-semibold text-slate-700 dark:text-slate-300">Digital</strong> &amp;{' '}
-                <strong className="font-semibold text-slate-700 dark:text-slate-300">Sales</strong> walk-ins
-                <span className="mx-1.5 text-slate-300 dark:text-slate-600">•</span>
-                2 rounds: <strong className="font-semibold text-slate-700 dark:text-slate-300">HR</strong> →{' '}
-                <strong className="font-semibold text-slate-700 dark:text-slate-300">MR</strong>
-              </p>
-            </div>
-          </div>
+      <h1 className="sr-only">Recruitment</h1>
 
-          <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto shrink-0">
-            {/* Section switch, inline with the page actions. Team Leads have only Candidates. */}
-            {!isTeamLeader && (
+      {/* Section switch on the left, page actions on the right. Team Leads have only the
+          candidates, and their refresh sits with the filters. */}
+      {!isTeamLeader && (
+        <div className="flex items-center justify-between gap-2 lg:shrink-0">
               <nav
-                className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
+                className="inline-flex min-w-0 h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
                 aria-label="Recruitment sections"
               >
                 {(
                   [
-                    { key: 'INTERVIEWS', label: 'Interview Tracker', Icon: Calendar },
-                    { key: 'PIPELINE', label: 'Candidates', Icon: Users },
+                    { key: 'INTERVIEWS', label: 'Interview Tracker', short: 'Interviews', Icon: Calendar },
+                    { key: 'PIPELINE', label: 'Candidates', short: 'Candidates', Icon: Users },
                   ] as const
-                ).map(({ key, label, Icon }) => {
+                ).map(({ key, label, short, Icon }) => {
                   const active = mainTab === key;
                   return (
                     <button
@@ -473,48 +455,38 @@ export function RecruitmentPipeline() {
                           : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" /> {label}
+                      <Icon className="hidden sm:block w-3.5 h-3.5" />
+                      <span className="sm:hidden">{short}</span>
+                      <span className="hidden sm:inline">{label}</span>
                     </button>
                   );
                 })}
               </nav>
-            )}
-            {!isTeamLeader && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setQrModalOpen(true)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-9 px-3.5 max-[379px]:px-2 max-[379px]:[&>svg]:hidden whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  Walk-In QR
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddModalOpen(true)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-9 px-4 max-[379px]:px-2 max-[379px]:[&>svg]:hidden whitespace-nowrap rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-colors shadow-sm cursor-pointer"
-                >
-                  <Plus className="w-4 h-4 text-amber-400" />
-                  Register Walk-In
-                </button>
-              </>
-            )}
-            {/* The tracker has its own refresh, so only show this one on the Candidates tab */}
-            {mainTab !== 'INTERVIEWS' && (
-            <button
-              type="button"
-              disabled={refreshing || loading}
-              onClick={() => void refresh()}
-              className="h-10 w-10 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-
-              title="Refresh recruitment data"
-            >
-              <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
-            </button>
-            )}
-          </div>
+          <ActionsMenu
+            primary={{ label: 'Register Walk-In', short: 'Register', icon: Plus, onSelect: () => setAddModalOpen(true) }}
+            items={[
+              {
+                label: 'Walk-In QR',
+                hint: 'Candidates fill the form on their phone',
+                icon: QrCode,
+                onSelect: () => setQrModalOpen(true),
+              },
+              // The interview tracker has its own refresh.
+              ...(mainTab !== 'INTERVIEWS'
+                ? [
+                    {
+                      label: 'Refresh',
+                      hint: 'Load the latest candidates',
+                      icon: RefreshCw,
+                      onSelect: () => void refresh(),
+                      disabled: refreshing || loading,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
-      </div>
+      )}
 
       {mainTab === 'INTERVIEWS' ? (
         <div className="lg:flex-1 lg:min-h-0">
@@ -537,50 +509,6 @@ export function RecruitmentPipeline() {
           </button>
         </div>
       )}
-
-      <StatStrip
-        loading={loading}
-        items={[
-          {
-            label: 'Walk-Ins',
-            value: displayStats?.totalWalkIns ?? filteredCandidates.length,
-            icon: Users,
-            note: `Digital ${displayStats?.departments.digital ?? 0} · Sales ${displayStats?.departments.sales ?? 0}`,
-          },
-          {
-            label: 'In HR Round',
-            short: 'HR',
-            value: displayStats?.stages.inHrRound ?? 0,
-            icon: Award,
-            color: 'text-sky-600',
-            valueClass: 'text-sky-900 dark:text-sky-100',
-          },
-          {
-            label: 'In MR Round',
-            short: 'MR',
-            value: displayStats?.stages.inMrRound ?? 0,
-            icon: Award,
-            color: 'text-indigo-600',
-            valueClass: 'text-indigo-900 dark:text-indigo-100',
-          },
-          {
-            label: 'Selected',
-            value: displayStats?.stages.selected ?? 0,
-            icon: CheckCircle2,
-            color: 'text-emerald-600',
-            valueClass: 'text-emerald-900 dark:text-emerald-100',
-            note: `${displayStats?.selectionRate ?? 0}% rate`,
-          },
-          {
-            label: 'Rejected',
-            value: displayStats?.rejections.totalRejected ?? 0,
-            icon: XCircle,
-            color: 'text-rose-600',
-            valueClass: 'text-rose-700',
-            note: `HR ${displayStats?.rejections.rejectedAtHr ?? 0} · MR ${displayStats?.rejections.rejectedAtMr ?? 0}`,
-          },
-        ]}
-      />
 
       {/* ====================================================
           FILTERS: DEPARTMENT (DIGITAL / SALES), SEARCH & VIEW
@@ -606,8 +534,8 @@ export function RecruitmentPipeline() {
               className="w-full sm:w-44"
               options={[
                 { value: 'ALL', label: 'All Departments (Digital + Sales)' },
-                { value: 'DIGITAL', label: 'Digital Department' },
-                { value: 'SALES', label: 'Sales Department' },
+                { value: 'DIGITAL', label: `Digital Department${countLabel(stats?.departments.digital)}` },
+                { value: 'SALES', label: `Sales Department${countLabel(stats?.departments.sales)}` },
               ]}
             />
           </div>
@@ -619,13 +547,13 @@ export function RecruitmentPipeline() {
               onChange={(val) => setSelectedStatus(val)}
               className="w-full sm:w-40"
               options={[
-                { value: 'ALL', label: 'All Stages' },
-                { value: 'REGISTERED', label: 'Walk-In Registered' },
-                { value: 'HR_ROUND', label: '1. In HR Round' },
-                { value: 'MR_ROUND', label: '2. In MR Round' },
-                { value: 'SELECTED', label: 'Selected / Hired' },
-                { value: 'REJECTED_HR', label: 'Rejected at HR Round' },
-                { value: 'REJECTED_MR', label: 'Rejected at MR Round' },
+                { value: 'ALL', label: `All Stages${countLabel(stageStats?.totalWalkIns)}` },
+                { value: 'REGISTERED', label: `Walk-In Registered${countLabel(stageStats?.stages.registered)}` },
+                { value: 'HR_ROUND', label: `1. In HR Round${countLabel(stageStats?.stages.inHrRound)}` },
+                { value: 'MR_ROUND', label: `2. In MR Round${countLabel(stageStats?.stages.inMrRound)}` },
+                { value: 'SELECTED', label: `Selected / Hired${countLabel(stageStats?.stages.selected)}` },
+                { value: 'REJECTED_HR', label: `Rejected at HR Round${countLabel(stageStats?.rejections.rejectedAtHr)}` },
+                { value: 'REJECTED_MR', label: `Rejected at MR Round${countLabel(stageStats?.rejections.rejectedAtMr)}` },
               ]}
             />
           </div>
@@ -685,6 +613,7 @@ export function RecruitmentPipeline() {
             <span className="sr-only 2xl:not-sr-only">List View</span>
           </button>
         </div>
+        {isTeamLeader && <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />}
       </div>
 
       {/* ====================================================

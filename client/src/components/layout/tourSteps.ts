@@ -285,9 +285,9 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/employees',
     optional: true,
-    find: parent(btn('Add Employee')),
+    find: parent(btn('Add')),
     title: 'Add or import employees',
-    text: { all: 'Add one employee, or import many from an Excel or CSV file. Each new employee gets a welcome email with login details.' },
+    text: { all: 'Add one employee, or click the arrow to import many from an Excel or CSV file. Each new employee gets a welcome email with login details.' },
   },
   {
     path: '/employees',
@@ -399,31 +399,14 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/leave',
     optional: true,
-    find: row(label('PENDING REQUESTS')),
-    title: 'Leave counts',
-    text: {
-      EMPLOYEE: 'Your approved loss-of-pay days this year, and how many of your requests are pending or approved.',
-      all: 'How many requests are still pending and how many are approved.',
-    },
-  },
-  {
-    path: '/leave',
-    optional: true,
-    find: card(label('Leave & Salary Policy')),
-    title: 'Leave and salary',
-    text: { all: 'All leave is unpaid. A full day cuts one day of salary, a half day cuts half a day, and work from home has no cut.' },
-  },
-  {
-    path: '/leave',
-    optional: true,
-    find: btn('Apply Leave'),
+    find: btn('Apply Leave', 'Apply'),
     title: 'Apply for leave',
     text: { EMPLOYEE: 'Click here, choose Half Day, Leave or Work From Home, pick the date, write the reason and submit. Past dates, weekly offs and holidays cannot be chosen.' },
   },
   {
     path: '/leave',
     optional: true,
-    find: card(btn('Leave Requests')),
+    find: card(btn('Requests', 'Leave Requests')),
     title: 'Requests and calendar',
     text: {
       EMPLOYEE: 'Your requests and their status. It goes to your Team Lead first, then HR. Use Cancel on a pending request or on an approved leave that has not started.',
@@ -446,14 +429,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/offboarding',
     optional: true,
-    find: row(label('PENDING HR APPROVAL')),
-    title: 'Exit counts',
-    text: { all: 'Resignations waiting for HR approval, people in their 30-day notice period, and completed exits.' },
-  },
-  {
-    path: '/offboarding',
-    optional: true,
-    find: btn('Submit Resignation', 'Terminate Employee'),
+    find: btn('Submit Resignation', 'Resign', 'Terminate'),
     title: 'Start an exit',
     text: {
       EMPLOYEE: 'Click here only if you decide to resign. Your last working day is set 30 days after the resignation date.',
@@ -468,7 +444,7 @@ export const TOUR_STEPS: TourStep[] = [
     text: {
       EMPLOYEE: 'After you submit, follow your request here: approval, notice period and clearance.',
       TEAM_LEADER: 'Filter your team\'s resignations by stage.',
-      HR: 'Filter by stage. Open a request to approve it and to record asset and NOC clearance.',
+      HR: 'Filter by stage; the numbers show how many are waiting, in notice and completed. Open a request to approve it and to record asset and NOC clearance.',
     },
   },
 
@@ -486,23 +462,16 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/assets',
     optional: true,
-    find: btn('Add Asset to Inventory'),
+    find: btn('Add Asset', 'Add'),
     title: 'Add an asset',
     text: { HR: 'Add a new laptop, phone or SIM card to the inventory.' },
   },
   {
     path: '/assets',
     optional: true,
-    find: row(label('Total Inventory')),
-    title: 'Inventory counts',
-    text: { HR: 'Total items, how many are free, how many are with employees, and how many are returned, damaged or lost.' },
-  },
-  {
-    path: '/assets',
-    optional: true,
     find: parent(btn('UNASSIGNED')),
     title: 'Filter by status',
-    text: { HR: 'Filter the list by status. From an item\'s row you assign it to an employee or mark it returned.' },
+    text: { HR: 'Filter the list by status; the numbers show how many items are free and how many are with employees. From an item\'s row you assign it to an employee or mark it returned.' },
   },
 
   // ---- My ID Card ----
@@ -537,9 +506,9 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/payroll',
     optional: true,
-    find: parent(btn('Recalculate Draft')),
-    title: 'Month and draft',
-    text: { all: 'Choose the month and year. Recalculate Draft works out every salary again from attendance and leave.' },
+    find: grow(btn('Recalculate', 'Generate', 'Mark', 'Release', 'Hide'), 600, 40),
+    title: 'Month and actions',
+    text: { all: 'Choose the month and year. Recalculate Draft works out every salary again from attendance and leave. The arrow next to it opens the other actions, such as locking the month or downloading the Excel file.' },
   },
   {
     path: '/payroll',
@@ -584,16 +553,9 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/recruitment',
     optional: true,
-    find: parent(btn('Walk-In QR')),
+    find: parent(btn('Register')),
     title: 'Register a walk-in',
-    text: { HR: 'Show the QR code so a candidate fills the form on their own phone, or register the walk-in yourself.' },
-  },
-  {
-    path: '/recruitment',
-    optional: true,
-    find: row(label('IN HR ROUND')),
-    title: 'Candidates by stage',
-    text: { all: 'How many candidates came in, how many are in the HR round and the management round, and how many are selected or rejected.' },
+    text: { HR: 'Register a walk-in yourself, or click the arrow and choose Walk-In QR so the candidate fills the form on their own phone.' },
   },
   {
     path: '/recruitment',
@@ -616,7 +578,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/letters',
     optional: true,
-    find: btn('Issue Official Letter'),
+    find: btn('Issue'),
     title: 'Issue a letter',
     text: { all: 'Click here, choose the person and the letter type, fill in the details, check the preview and release it.' },
   },

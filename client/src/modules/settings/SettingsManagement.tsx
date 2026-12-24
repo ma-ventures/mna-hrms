@@ -1,4 +1,5 @@
 import { Pagination } from '../../components/ui/Pagination';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
 import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
@@ -11,7 +12,6 @@ import {
   Clock,
   KeyRound,
   Plus,
-  RefreshCw,
   Save,
   Search,
   Shield,
@@ -32,7 +32,7 @@ import type {
 } from './types';
 
 /** Users shown per page in the Users & Access tab. */
-const USER_PAGE_SIZE = 10;
+const USER_PAGE_SIZE = 25;
 
 type TabId = 'users' | 'rbac' | 'org' | 'designations' | 'shifts';
 
@@ -471,33 +471,9 @@ export function SettingsManagement() {
 
   return (
     // Users is a table that fills the screen; the other tabs are forms and scroll as a page.
-    <div className={`${activeTab === 'users' ? PAGE_FILL : 'space-y-4'} max-w-7xl mx-auto`}>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
-        <div className="hidden sm:block">
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <Shield className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Master Settings &amp; Access Control
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Manage users, dynamic RBAC permissions, departments, teams, designations &amp; shift grace periods.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={refreshing || loading}
-          onClick={() => void refresh()}
-          className="self-start sm:self-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
+    <div className={activeTab === 'users' ? PAGE_FILL : 'space-y-4'}>
+      {/* The top bar names the page, so the list starts right away. */}
+      <h1 className="sr-only">Settings &amp; Roles</h1>
 
       {error && (
         <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
@@ -518,7 +494,8 @@ export function SettingsManagement() {
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
         }
       >
-        <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
+        <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
+        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap">
           {(
             [
               { id: 'users', label: `Users & Access (${allUsersTotal})`, short: `Users (${allUsersTotal})`, icon: Users, show: true },
@@ -547,6 +524,8 @@ export function SettingsManagement() {
                 </button>
               );
             })}
+        </div>
+        <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
         </div>
 
         {/* TAB 1: USERS & ACCESS */}

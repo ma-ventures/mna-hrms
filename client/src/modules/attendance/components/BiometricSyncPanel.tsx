@@ -76,8 +76,15 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
     // `contents`: the pieces join the page's button grid, so they line up with its other buttons.
     <div className="contents">
       <span
-        title={status?.agent ? `${status.agent.hostname ?? status.agent.agentId} · seen ${timeLabel(status.agent.lastSeenAt)}` : 'The office biometrics machine is not connected to HRMS'}
-        className={`col-span-2 order-first justify-self-start sm:order-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+        title={[
+          status?.agent
+            ? `${status.agent.hostname ?? status.agent.agentId} · seen ${timeLabel(status.agent.lastSeenAt)}`
+            : 'The office biometrics machine is not connected to HRMS',
+          last && `Last synced ${timeLabel(last.finishedAt)}: ${describe(last)}`,
+        ]
+          .filter(Boolean)
+          .join('\n')}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
           online
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
             : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
@@ -88,7 +95,7 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
       </span>
 
       {last && (
-        <span className="col-span-2 order-first sm:order-none text-[11px] text-slate-500 dark:text-slate-400" title={describe(last)}>
+        <span className="hidden min-[1800px]:inline text-[11px] text-slate-500 dark:text-slate-400" title={describe(last)}>
           Last synced {timeLabel(last.finishedAt)}
           {last.ok ? (last.skippedNoChanges ? ' · no new punches' : ` · ${last.upserted ?? 0} updated`) : ' · failed'}
         </span>

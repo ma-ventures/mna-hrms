@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
+import { RefreshButton } from '../../components/ui/RefreshButton';
 import { useRefresh } from '../../components/ui/useRefresh';
 import {
   Briefcase,
@@ -9,7 +10,6 @@ import {
   FileText,
   IndianRupee,
   Printer,
-  RefreshCw,
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
@@ -159,32 +159,8 @@ export function MyPayslips() {
   const totalCount = payslips.length + displayedLetters.length;
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
-              <FileText className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              Official Letters
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            View and download your official HR documents — Monthly Salary Slips, Offer Letters, and HR Letters — in one click.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={refreshing || loading}
-          onClick={() => void refresh()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-60 w-fit"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing || loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
+    <div className="space-y-4 max-w-5xl mx-auto">
+      <h1 className="sr-only">Official Letters</h1>
 
       {/* Category Tabs */}
       <div className="flex flex-wrap items-center gap-2">
@@ -208,6 +184,9 @@ export function MyPayslips() {
             {tab.label}
           </button>
         ))}
+        <div className="ml-auto">
+          <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
+        </div>
       </div>
 
       {error && (

@@ -344,6 +344,6 @@ describe('PayrollService', () => {
     await service.getRunById('run-1');
 
     const args = prisma.payslip.findMany.mock.calls[0][0];
-    expect(args).toMatchObject({ skip: 0, take: 10, where: { payrollRunId: 'run-1' } });
+    expect(args).toMatchObject({ skip: 0, take: 25, where: { payrollRunId: 'run-1' } });
   });
 });
