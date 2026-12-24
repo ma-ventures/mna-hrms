@@ -340,7 +340,6 @@ export function EmployeeIdCardStudio({
     joined: formatDate(employee.hireDate ?? employee.user.dateOfJoining),
     bloodGroup: employee.bloodGroup,
     phone: employee.user.phone,
-    emergencyName: employee.emergencyContactName,
     emergencyPhone: employee.emergencyContactPhone,
     photoUrl: shownPhoto,
     qrDataUrl,
