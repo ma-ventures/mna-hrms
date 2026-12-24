@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { RefreshCw, X } from 'lucide-react';
+import { Loader2, RefreshCw, X } from 'lucide-react';
+import { LoadingScreen } from '../ui/LoadingScreen';
 import { checkForAppUpdate, setAppRegistration } from './appUpdate';
 
 /** Re-check for a new version every hour while the app stays open. */
@@ -21,6 +24,21 @@ export function PwaUpdatePrompt() {
     },
   });
 
+  const [reloading, setReloading] = useState(false);
+
+  // "Reload now": the button shows it is working, the page fades to the loading screen, then
+  // the new version takes over (the app opens on that same loading screen, so no hard flash).
+  const reloadNow = () => {
+    if (reloading) return;
+    setReloading(true);
+    const fade = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450;
+    window.setTimeout(() => {
+      void updateServiceWorker(true);
+      // If the new version doesn't take over on its own, reload anyway.
+      window.setTimeout(() => window.location.reload(), 6000);
+    }, fade);
+  };
+
   if (!needRefresh) return null;
 
   return (
@@ -40,13 +58,17 @@ export function PwaUpdatePrompt() {
         <div className="flex gap-2 mt-3">
           <button
             type="button"
-            onClick={() => updateServiceWorker(true)}
-            className="px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3a6e] text-white text-xs font-semibold cursor-pointer"
+            onClick={reloadNow}
+            disabled={reloading}
+            aria-busy={reloading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3a6e] text-white text-xs font-semibold cursor-pointer disabled:cursor-wait disabled:opacity-90"
           >
-            Reload now
+            {reloading && <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden />}
+            {reloading ? 'Reloading…' : 'Reload now'}
           </button>
           <button
             type="button"
+            disabled={reloading}
             onClick={() => setNeedRefresh(false)}
             className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
           >
@@ -57,11 +79,19 @@ export function PwaUpdatePrompt() {
       <button
         type="button"
         onClick={() => setNeedRefresh(false)}
+        disabled={reloading}
         aria-label="Dismiss"
         className="p-1 -m-1 rounded-md text-slate-400 hover:text-slate-600 cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>
+      {reloading &&
+        createPortal(
+          <div className="app-reload-fade fixed inset-0 z-[300]">
+            <LoadingScreen label="Updating HRMS" />
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -568,11 +568,11 @@ export function AttendanceManagement() {
       )}
 
       <section
-        className={
+        className={`tab-host ${
           listTab
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }
+        }`}
       >
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
         <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">

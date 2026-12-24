@@ -488,11 +488,11 @@ export function SettingsManagement() {
 
       {/* Navigation Tabs */}
       <div
-        className={
+        className={`tab-host ${
           activeTab === 'users'
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }
+        }`}
       >
         <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
         <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto sm:flex-wrap">

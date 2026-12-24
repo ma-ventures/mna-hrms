@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { Search, UserRound } from 'lucide-react';
+import { History, Search, UserRound } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import type { AttendanceMasterRecord } from '../types';
 import { istToday } from './DailyPresenceBoard';
@@ -16,6 +16,27 @@ interface AttendanceHeatmapProps {
   onMonthChange?: (range: { startDate: string; endDate: string }) => void;
   /** Inside another panel: no card border or shadow of its own. */
   embedded?: boolean;
+}
+
+/** Calendar's recently picked employees (user ids, newest first). Cleared on logout. */
+export const CAL_RECENT_KEY = 'mna_cal_recent';
+const RECENT_MAX = 6;
+function readRecent(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CAL_RECENT_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+function pushRecent(id: string): string[] {
+  const next = [id, ...readRecent().filter((x) => x !== id)].slice(0, RECENT_MAX);
+  try {
+    localStorage.setItem(CAL_RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* storage full or blocked: recents are a nice-to-have */
+  }
+  return next;
 }
 
 /** First and last day of a month (0-based month index) as yyyy-MM-dd. */
@@ -153,7 +174,9 @@ export function AttendanceHeatmap({
 
   // Picking someone: the big search bar glides up into the dropdown's place (a view transition
   // between the two, both named cal-emp-search), and their month and today fill in.
+  const [recentIds, setRecentIds] = useState<string[]>(readRecent);
   const pickEmployee = (id: string) => {
+    setRecentIds(pushRecent(id));
     const apply = () =>
       flushSync(() => {
         setSelectedUserId(id);
@@ -330,7 +353,7 @@ export function AttendanceHeatmap({
       {/* Tall enough while picking that the search results never get cut off by the card. */}
       <div className={`relative ${picking ? 'min-h-[25rem]' : ''}`}>
         {picking && !(loading && employees.length === 0) && (
-          <EmployeeSearchHero employees={employees} onPick={pickEmployee} />
+          <EmployeeSearchHero employees={employees} recentIds={recentIds} onPick={pickEmployee} />
         )}
         <div className="grid grid-cols-7 gap-1.5 text-[10px] font-semibold text-slate-400 mb-1.5 text-center">
           <span>Sun</span>
@@ -393,9 +416,12 @@ export function AttendanceHeatmap({
 /** The empty calendar's big "pick an employee" search: type a name or ID, then click or Enter. */
 function EmployeeSearchHero({
   employees,
+  recentIds,
   onPick,
 }: {
   employees: { id: string; name: string; code: string }[];
+  /** Recently picked user ids, newest first (only those still in the list are shown). */
+  recentIds: string[];
   onPick: (id: string) => void;
 }) {
   const [query, setQuery] = useState('');
@@ -409,7 +435,16 @@ function EmployeeSearchHero({
   }, []);
 
   const q = query.trim().toLowerCase();
-  const matches = (q ? employees.filter((e) => e.name.toLowerCase().includes(q) || e.code.toLowerCase().includes(q)) : employees).slice(0, 50);
+  const byId = new Map(employees.map((e) => [e.id, e]));
+  const recent = recentIds.map((id) => byId.get(id)).filter((e): e is (typeof employees)[number] => !!e);
+  const recentSet = new Set(recent.map((e) => e.id));
+  // Empty box: recent picks first, then everyone else.
+  const matches = (
+    q
+      ? employees.filter((e) => e.name.toLowerCase().includes(q) || e.code.toLowerCase().includes(q))
+      : [...recent, ...employees.filter((e) => !recentSet.has(e.id))]
+  ).slice(0, 50);
+  const recentShown = q ? 0 : recent.length;
   useEffect(() => setActive(0), [q]);
 
   return (
@@ -461,8 +496,13 @@ function EmployeeSearchHero({
                 <li className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">No one matches “{query.trim()}”.</li>
               ) : (
                 matches.map((e, i) => (
+                  <Fragment key={e.id}>
+                  {recentShown > 0 && (i === 0 || i === recentShown) && (
+                    <li role="presentation" className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {i === 0 ? 'Recent' : 'All employees'}
+                    </li>
+                  )}
                   <li
-                    key={e.id}
                     id={`cal-emp-${e.id}`}
                     role="option"
                     aria-selected={i === active}
@@ -476,15 +516,37 @@ function EmployeeSearchHero({
                       i === active ? 'bg-slate-100 dark:bg-slate-800' : ''
                     }`}
                   >
-                    <UserRound className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                    {i < recentShown ? (
+                      <History className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                    ) : (
+                      <UserRound className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+                    )}
                     <span className="min-w-0 flex-1 truncate font-semibold text-slate-800 dark:text-slate-100">{e.name}</span>
                     <span className="shrink-0 font-mono text-[11px] text-slate-500 dark:text-slate-400">{e.code}</span>
                   </li>
+                  </Fragment>
                 ))
               )}
             </ul>
           )}
         </div>
+        {!open && recent.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 animate-card-enter-soft">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <History className="h-3.5 w-3.5" aria-hidden /> Recent
+            </span>
+            {recent.map((e) => (
+              <button
+                key={e.id}
+                type="button"
+                onClick={() => onPick(e.id)}
+                className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-xs transition hover:border-[#072b53]/40 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                {e.name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
