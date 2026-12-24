@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 
@@ -125,7 +125,21 @@ export function TabStrip<K extends string>({
   /** Phones show a dropdown instead: for strips with too many tabs to fit. */
   phoneMenu?: boolean;
 }) {
+  // One underline that slides to the picked tab (instead of jumping), measured from the tab.
+  const list = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      if (el) setBar({ left: el.offsetLeft + 8, width: el.offsetWidth - 16 });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (list.current) ro.observe(list.current);
+    return () => ro.disconnect();
+  }, [active, tabs]);
   return (
+
     <>
     {phoneMenu && (
       <SelectDropdown
@@ -140,6 +154,7 @@ export function TabStrip<K extends string>({
       />
     )}
     <div role="tablist" className={`${phoneMenu ? 'max-sm:hidden ' : ''}flex items-end gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
+
       {tabs.map((t) => {
         const on = t.key === active;
         return (
@@ -150,7 +165,7 @@ export function TabStrip<K extends string>({
             aria-selected={on}
             title={t.title}
             onClick={() => onSelect(t.key)}
-            className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 ${size === 'md' ? 'h-11 text-[13px]' : 'h-10 text-xs'} font-semibold cursor-pointer transition-colors ${
+            className={`relative inline-flex items-center gap-1.5 whitespace-nowrap px-3 ${size === 'md' ? 'h-11 text-[13px]' : 'h-10 text-xs'} font-semibold cursor-pointer transition-colors duration-200 ${
               on
                 ? 'text-[#072b53] dark:text-white'
                 : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -159,19 +174,23 @@ export function TabStrip<K extends string>({
             {t.label}
             {t.count !== undefined && t.count !== null && (
               <span
-                className={`min-w-[22px] rounded-full px-1.5 text-center text-[11px] font-bold leading-[18px] tabular-nums ${
+                className={`min-w-[22px] rounded-full px-1.5 text-center text-[11px] font-bold leading-[18px] tabular-nums transition-colors duration-200 ${
                   t.count && t.tone ? t.tone : on ? 'bg-slate-200 dark:bg-slate-700' : 'bg-slate-100 dark:bg-slate-800'
                 }`}
               >
                 {t.count.toLocaleString('en-IN')}
               </span>
             )}
-            <span
-              className={`absolute inset-x-2 bottom-0 h-0.5 rounded-full ${on ? 'bg-[#072b53] dark:bg-slate-200' : 'bg-transparent'}`}
-            />
           </button>
         );
       })}
+      {bar && (
+        <span
+          aria-hidden
+          className="tab-underline pointer-events-none absolute bottom-0 left-0 h-0.5 rounded-full bg-[#072b53] dark:bg-slate-200"
+          style={{ width: bar.width, transform: `translateX(${bar.left}px)` }}
+        />
+      )}
     </div>
     </>
   );

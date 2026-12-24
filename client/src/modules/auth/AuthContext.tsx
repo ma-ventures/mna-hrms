@@ -167,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('mna_user');
     localStorage.removeItem('mna_token');
     localStorage.removeItem('mna_refresh_token');
+    localStorage.removeItem('mna_cal_recent'); // Attendance calendar's recent searches
   };
 
   const completeInduction = () => {

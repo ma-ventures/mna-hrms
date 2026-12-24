@@ -18,6 +18,7 @@ import {
 } from './audit.format';
 import { AuditLogDetailPanel } from './AuditLogDetailPanel';
 import type { AuditLogItem, AuditLogPage, AuditModule } from './types';
+import { EmployeeIdChip } from '../../components/ui/EmployeeIdChip';
 
 const PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 350;
@@ -370,6 +371,19 @@ export function AuditLogs() {
               cell: (log) => (
                 <div className="min-w-0 break-words">
                   <span className="font-semibold text-slate-900 dark:text-white">{actionLabel(log.actionType)}</span>
+                  {/* Narrow table: who, for whom and when, under the action */}
+                  <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="truncate">
+                      By <span className="font-semibold text-slate-700 dark:text-slate-200">{actorLabel(log).name}</span>
+                    </div>
+                    {log.target && (
+                      <div className="truncate">
+                        For <span className="font-mono">{log.target.employeeId}</span>{' '}
+                        <span className="font-medium text-slate-700 dark:text-slate-200">{log.target.name}</span>
+                      </div>
+                    )}
+                    <div className="truncate">{formatDateTime(log.createdAt)}</div>
+                  </div>
                 </div>
               ),
             },
@@ -385,12 +399,12 @@ export function AuditLogs() {
               className: `${FROM_MEDIUM} px-3`,
               cell: (log) =>
                 log.target ? (
-                  <>
-                    <div className="font-medium text-slate-800 dark:text-slate-200 truncate" title={log.target.name}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <EmployeeIdChip id={log.target.employeeId} />
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate" title={log.target.name}>
                       {log.target.name}
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-500 truncate">{log.target.employeeId}</div>
-                  </>
+                    </span>
+                  </div>
                 ) : (
                   <span className="text-slate-400">—</span>
                 ),

@@ -239,6 +239,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const navTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(navTimer.current), []);
   useEffect(() => setPendingPath(null), [location.pathname]);
+  // Sidebar highlight: the old item's highlight retracts (right to left), then the new one wipes in.
+  const activeNavPath =
+    NAVIGATION_SECTIONS.flatMap((sec) => sec.items).find((item) => {
+      const here = pendingPath ?? location.pathname;
+      return here === item.path || here.startsWith(`${item.path}/`);
+    })?.path ?? null;
+  const lastActive = useRef(activeNavPath);
+  const [leavingPath, setLeavingPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (lastActive.current === activeNavPath) return;
+    setLeavingPath(lastActive.current);
+    lastActive.current = activeNavPath;
+    const t = window.setTimeout(() => setLeavingPath(null), 260);
+    return () => window.clearTimeout(t);
+  }, [activeNavPath]);
   const openFromSidebar = (path: string) => {
     window.clearTimeout(navTimer.current);
     if (!mobileOpen || window.matchMedia('(min-width: 1024px)').matches) {
@@ -504,11 +519,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       title={collapsed ? item.name : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={`sidebar-item relative w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${active
-                          ? `bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] text-white shadow-sm border-l-4 border-amber-400 font-bold ${collapsed ? '' : 'pl-2!'}`
+                          ? 'text-white font-bold'
                           : 'font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60'
                         }`}
                     >
-                      <div className="flex items-center gap-2.5 truncate">
+                      {/* The navy highlight is its own layer: it wipes in on the new item and retracts on the old one. */}
+                      {(active || leavingPath === item.path) && (
+                        <span
+                          aria-hidden
+                          className={`${active ? 'sidebar-wipe-in' : 'sidebar-wipe-out'} absolute inset-0 rounded-lg bg-gradient-to-r from-[#072b53] to-[#0f3d75] dark:from-[#1e3a8a] dark:to-[#1d4ed8] shadow-sm border-l-4 border-amber-400`}
+                        />
+                      )}
+                      <div className="relative flex items-center gap-2.5 truncate">
                         <Icon
                           className={`w-4 h-4 shrink-0 ${active ? 'text-amber-300' : 'text-slate-400 dark:text-slate-500'
                             }`}
@@ -518,7 +540,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
                       {!collapsed && badge && (
                         <span
-                          className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md ${active
+                          className={`relative text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md ${active
                               ? 'bg-white/20 text-white'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                             }`}
