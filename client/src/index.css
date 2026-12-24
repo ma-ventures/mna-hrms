@@ -1701,3 +1701,18 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   .sidebar-wipe-out { animation: none; opacity: 0; }
   .sidebar-wipe-in { animation: none; }
 }
+
+
+/* Physical ID card on phones: switching Front / Back flips the card over (the strap stays put).
+   The side being shown goes from display:none to visible, which restarts this animation. */
+@media screen and (max-width: 639px) {
+  .idc-hang > div > .relative { perspective: 900px; }
+  .idc-hang .idc-card { animation: idcFlipIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; backface-visibility: hidden; }
+}
+@keyframes idcFlipIn {
+  from { transform: rotateY(-90deg); opacity: 0.4; }
+  to { transform: rotateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .idc-hang .idc-card { animation: none; }
+}

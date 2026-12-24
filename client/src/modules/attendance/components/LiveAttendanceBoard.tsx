@@ -203,6 +203,27 @@ export function LiveAttendanceBoard({
     return () => window.removeEventListener('scroll', closeCard, true);
   }, [card, closeCard]);
   useEffect(() => () => window.clearTimeout(cardTimer.current), []);
+  // The card's home is the bottom-right corner. While the pointer is over that spot (e.g. to
+  // reach a button beneath it) the card slides just to its left, and slides back home as soon
+  // as the pointer leaves.
+  const cardEl = useRef<HTMLDivElement>(null);
+  const [cardAside, setCardAside] = useState(false);
+  useEffect(() => {
+    if (!card) return;
+    const onMove = (e: PointerEvent) => {
+      const el = cardEl.current;
+      if (!el) return;
+      const pad = 12;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const home = { left: window.innerWidth - 24 - w, top: window.innerHeight - 24 - h };
+      const overHome =
+        e.clientX >= home.left - pad && e.clientX <= home.left + w + pad && e.clientY >= home.top - pad && e.clientY <= home.top + h + pad;
+      setCardAside(overHome);
+    };
+    window.addEventListener('pointermove', onMove);
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [card]);
   const [tab, setTab] = useState<StatusTab>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CRM' | 'MACHINE'>('ALL');
   const [query, setQuery] = useState('');
@@ -592,8 +613,14 @@ export function LiveAttendanceBoard({
       {card &&
         createPortal(
           <div
+            ref={cardEl}
             role="presentation"
-            style={{ right: 24, bottom: 24, width: ROW_CARD_W }}
+            style={{
+              right: cardAside ? 24 + ROW_CARD_W + 16 : 24,
+              bottom: 24,
+              width: ROW_CARD_W,
+              transition: 'right 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)',
+            }}
             className="photo-preview-in pointer-events-none fixed z-[9999] rounded-2xl border border-white/80 bg-white p-2 ring-1 ring-slate-900/5 shadow-[0_2px_4px_rgba(15,23,42,0.06),0_12px_24px_-6px_rgba(15,23,42,0.18),0_32px_56px_-16px_rgba(7,43,83,0.35)] dark:border-slate-700 dark:bg-slate-900 dark:ring-white/5 dark:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_16px_40px_-8px_rgba(0,0,0,0.6)]"
           >
             <PersonPhoto

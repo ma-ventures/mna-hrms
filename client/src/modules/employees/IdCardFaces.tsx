@@ -191,3 +191,111 @@ export function IdCardBack({ data }: { data: IdCardData }) {
     </CardShell>
   );
 }
+
+/**
+ * Preview only: hangs a card from a lanyard (a woven navy strap with gold stitched edges, a
+ * metal crimp, swivel and lobster clasp through a slot in the card). Printing copies just the
+ * .idc-card, so none of this is printed.
+ */
+export function Lanyard({ children, id, className = '' }: { children: ReactNode; id: string; className?: string }) {
+  // One strap end: a band drawn along `d`, shaded across its width (the gradient runs along the
+  // normal from a to b), with a weave texture and the brand woven in.
+  const strap = (d: string, a: [number, number], b: [number, number], key: string) => (
+    <g key={key}>
+      <linearGradient id={`${id}-${key}-g`} gradientUnits="userSpaceOnUse" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]}>
+        <stop offset="0" stopColor="#020f1f" />
+        <stop offset="0.07" stopColor="#b7861c" />
+        <stop offset="0.12" stopColor="#f2c94c" />
+        <stop offset="0.17" stopColor="#061f3d" />
+        <stop offset="0.45" stopColor="#124b86" />
+        <stop offset="0.55" stopColor="#0d3c6e" />
+        <stop offset="0.83" stopColor="#061f3d" />
+        <stop offset="0.88" stopColor="#d4a52f" />
+        <stop offset="0.93" stopColor="#8a6414" />
+        <stop offset="1" stopColor="#020f1f" />
+      </linearGradient>
+      <path d={d} fill="none" stroke={`url(#${id}-${key}-g)`} strokeWidth="21" />
+      <path d={d} fill="none" stroke={`url(#${id}-weave)`} strokeWidth="21" />
+      <path id={`${id}-${key}-p`} d={d} fill="none" />
+      <text fontSize="6" fontWeight="800" letterSpacing="2" fill="#f8e3a3" fillOpacity="0.92" dy="2.1">
+        <textPath href={`#${id}-${key}-p`} startOffset="26">MARK ANTHONY ✦ MARK ANTHONY</textPath>
+      </text>
+    </g>
+  );
+  return (
+    <div className={`idc-hang group flex-col items-center ${className || 'flex'}`}>
+      <div className="flex flex-col items-center">
+        <svg width="230" height="196" viewBox="0 0 230 196" aria-hidden className="relative z-10 -mb-[11px] overflow-visible">
+          <defs>
+            {/* Fine diagonal weave over the fabric */}
+            <pattern id={`${id}-weave`} width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+              <rect width="3" height="3" fill="transparent" />
+              <line x1="0" y1="0" x2="0" y2="3" stroke="#ffffff" strokeOpacity="0.07" strokeWidth="1" />
+              <line x1="1.5" y1="0" x2="1.5" y2="3" stroke="#000000" strokeOpacity="0.12" strokeWidth="0.6" />
+            </pattern>
+            {/* Straps fade in from above, as if coming from round the neck */}
+            <linearGradient id={`${id}-fade`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#fff" stopOpacity="0" />
+              <stop offset="0.22" stopColor="#fff" stopOpacity="1" />
+            </linearGradient>
+            <mask id={`${id}-mask`} maskUnits="userSpaceOnUse" x="-20" y="-20" width="270" height="240">
+              <rect x="-20" y="-20" width="270" height="240" fill={`url(#${id}-fade)`} />
+            </mask>
+            <linearGradient id={`${id}-metal`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="0.35" stopColor="#cbd5e1" />
+              <stop offset="0.6" stopColor="#64748b" />
+              <stop offset="0.85" stopColor="#cbd5e1" />
+              <stop offset="1" stopColor="#94a3b8" />
+            </linearGradient>
+            <linearGradient id={`${id}-metal-h`} x1="0" x2="1">
+              <stop offset="0" stopColor="#94a3b8" />
+              <stop offset="0.3" stopColor="#f8fafc" />
+              <stop offset="0.55" stopColor="#64748b" />
+              <stop offset="1" stopColor="#cbd5e1" />
+            </linearGradient>
+            <filter id={`${id}-shadow`} x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="2" stdDeviation="1.6" floodColor="#0f172a" floodOpacity="0.35" />
+            </filter>
+          </defs>
+
+          <g mask={`url(#${id}-mask)`} filter={`url(#${id}-shadow)`}>
+            {/* The back strap end first, so the front one overlaps it at the fold */}
+            {strap('M 196 -14 C 178 40, 146 92, 121 128', [186, 52], [204, 66], 'r')}
+            {strap('M 34 -14 C 52 40, 84 92, 109 128', [44, 66], [62, 52], 'l')}
+          </g>
+
+          <g filter={`url(#${id}-shadow)`}>
+            {/* Sewn fold where the two ends join */}
+            <path d="M 97 120 L 133 120 L 128 140 L 102 140 Z" fill="#05203f" />
+            <path d="M 100 125 L 130 125 M 101 134 L 129 134" stroke="#d4a52f" strokeWidth="0.6" strokeDasharray="1.6 1.4" />
+            {/* Metal crimp */}
+            <rect x="99" y="137" width="32" height="11" rx="2.5" fill={`url(#${id}-metal)`} stroke="#475569" strokeWidth="0.6" />
+            <rect x="101" y="138.6" width="28" height="1.4" rx="0.7" fill="#ffffff" fillOpacity="0.8" />
+            {/* Swivel */}
+            <rect x="111.5" y="148" width="7" height="6" rx="1.2" fill={`url(#${id}-metal-h)`} stroke="#475569" strokeWidth="0.5" />
+            <circle cx="115" cy="159" r="5" fill="none" stroke={`url(#${id}-metal-h)`} strokeWidth="2.6" />
+            {/* Lobster clasp, hooked through the card's slot */}
+            <path
+              d="M 115 164 C 107 166, 105 176, 108 184 C 110 190, 120 190, 122 184 C 124 178, 123 170, 118 166"
+              fill="none"
+              stroke={`url(#${id}-metal-h)`}
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+            <path d="M 122 176 L 125.5 176" stroke="#475569" strokeWidth="2" strokeLinecap="round" />
+            <path d="M 109 177 C 108.5 181, 110 186, 114 187" fill="none" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="0.8" />
+          </g>
+        </svg>
+        <div className="relative">
+          {children}
+          {/* The punched slot: you see the background through it */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-[3px] z-10 h-[5px] w-[34px] -translate-x-1/2 rounded-full bg-slate-50 dark:bg-slate-900 shadow-[inset_0_1.5px_2px_rgba(15,23,42,0.55),0_0.5px_0_rgba(255,255,255,0.6)]"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

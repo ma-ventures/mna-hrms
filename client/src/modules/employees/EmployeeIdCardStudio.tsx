@@ -17,8 +17,9 @@ import { notifyError, notifySuccess } from '../../services/toast';
 import { employeesApi } from './employees.api';
 import type { EmployeeQrBadge, EmployeeRecord } from './types';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
-import { ID_CARD_PRINT_ZOOM, IdCardBack, IdCardFront, type IdCardData } from './IdCardFaces';
+import { ID_CARD_PRINT_ZOOM, IdCardBack, IdCardFront, Lanyard, type IdCardData } from './IdCardFaces';
 import { LazyImage } from '../../components/ui/LazyImage';
+import logoImg from '../../assets/malogo.png';
 
 /** Makes a value safe to place inside hand-built HTML (text or a quoted attribute). */
 function escapeHtml(value: unknown): string {
@@ -91,6 +92,8 @@ export function EmployeeIdCardStudio({
   onPhotoUpdated?: (updated: EmployeeRecord) => void;
 }) {
   const [cardMode, setCardMode] = useState<'DIGITAL' | 'PHYSICAL'>('DIGITAL');
+  // Phones show one side of the physical card at a time.
+  const [cardSide, setCardSide] = useState<'FRONT' | 'BACK'>('FRONT');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [photoUrl, setPhotoUrl] = useState<string>(employee.photoUrl ?? '');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -316,7 +319,7 @@ export function EmployeeIdCardStudio({
   </style>
 </head>
 <body>
-  <div class="idc-sheet">${cards.innerHTML}</div>
+  <div class="idc-sheet">${Array.from(cards.querySelectorAll('.idc-card'), (card) => card.outerHTML).join('')}</div>
   <script>window.onload = () => { setTimeout(() => window.print(), 300); };</script>
 </body>
 </html>`);
@@ -482,55 +485,62 @@ export function EmployeeIdCardStudio({
       {cardMode === 'DIGITAL' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           <div className="lg:col-span-7 flex justify-center min-w-0">
+            {/* A card, always: ID-card proportions (85.6 × 54 mm), scaled to the width. */}
             <div
               ref={digitalCardRef}
-              className="w-full max-w-md rounded-lg overflow-hidden bg-gradient-to-br from-[#072b53] via-[#0b396b] to-[#051d3a] text-white shadow-xl border border-[#1a497d]"
+              className="@container relative w-full max-w-md aspect-[85.6/54] flex flex-col rounded-2xl overflow-hidden bg-gradient-to-br from-[#0b3c70] via-[#072b53] to-[#041a33] text-white shadow-[0_20px_40px_-16px_rgba(7,43,83,0.6)] ring-1 ring-white/10"
             >
-              <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.12em] sm:tracking-[0.18em] text-amber-400 truncate">
-                    Mark Anthony Ventures
+              {/* Soft gloss and a faint gold glow */}
+              <span aria-hidden className="pointer-events-none absolute -top-1/2 -left-1/4 h-full w-[150%] rotate-[-10deg] bg-gradient-to-b from-white/10 to-transparent" />
+              <span aria-hidden className="pointer-events-none absolute -bottom-1/3 -right-1/6 h-2/3 aspect-square rounded-full bg-amber-400/10 blur-2xl" />
+
+              <div className="relative shrink-0 px-4 @sm:px-6 py-2.5 @sm:py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img src={logoImg} alt="" className="h-6 w-6 @sm:h-7 @sm:w-7 shrink-0 object-contain" />
+                  <div className="min-w-0">
+                    <div className="text-[9.5px] @sm:text-[11px] font-black uppercase tracking-[0.14em] text-amber-400 truncate">
+                      Mark Anthony Ventures
+                    </div>
+                    <div className="text-[9px] @sm:text-[10px] text-slate-300">Live Digital Employee Pass</div>
                   </div>
-                  <div className="text-[10px] text-slate-300">Live Digital Employee Pass</div>
                 </div>
                 <span
-                  className={`shrink-0 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${statusColor}`}
+                  className={`shrink-0 text-[9px] @sm:text-[10px] font-black uppercase px-2 @sm:px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${statusColor}`}
                 >
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                   {employee.user.employmentStatus}
                 </span>
               </div>
 
-              <div className="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="space-y-3 min-w-0 flex-1">
-                  <div className="flex items-center gap-3">
+              <div className="relative flex-1 min-h-0 px-4 @sm:px-6 flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="flex items-center gap-2.5 @sm:gap-3">
                     {shownPhoto ? (
                       <LazyImage
                         src={shownPhoto}
                         alt={employee.user.name}
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg border-2 border-amber-400 shrink-0 shadow-md"
+                        className="w-14 h-14 @sm:w-20 @sm:h-20 rounded-lg border-2 border-amber-400 shrink-0 shadow-md"
                       />
                     ) : (
-                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg bg-amber-400 text-[#072b53] font-black text-xl flex items-center justify-center shrink-0 shadow-md">
+                      <div className="w-14 h-14 @sm:w-20 @sm:h-20 rounded-lg bg-amber-400 text-[#072b53] font-black text-lg @sm:text-xl flex items-center justify-center shrink-0 shadow-md">
                         {initials}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <h3 className="text-base font-extrabold text-white truncate">
-                        {employee.user.name}
-                      </h3>
-                      <p className="text-xs text-amber-300 font-semibold truncate">
+                      <h3 className="text-sm @sm:text-base font-extrabold text-white truncate">{employee.user.name}</h3>
+                      <p className="text-[11px] @sm:text-xs text-amber-300 font-semibold truncate">
                         {employee.jobTitle || employee.user.role}
                       </p>
-                      <p className="text-[11px] text-slate-300 truncate">
+                      <p className="text-[10px] @sm:text-[11px] text-slate-300 truncate">
                         {employee.department?.name || 'General'}
                         {employee.user.team?.name ? ` • ${employee.user.team.name}` : ''}
                       </p>
                     </div>
                   </div>
 
-                  <div className="space-y-1 text-[11px] text-slate-200 pt-1">
-                    <div className="flex items-center gap-2">
+                  {/* Room for contact lines only on a bigger card (they are in the QR too) */}
+                  <div className="hidden @sm:block space-y-1 text-[11px] text-slate-200">
+                    <div className="flex items-center gap-2 min-w-0">
                       <Mail className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span className="truncate">{employee.user.email}</span>
                     </div>
@@ -541,23 +551,19 @@ export function EmployeeIdCardStudio({
                   </div>
                 </div>
 
-                <div className="keep-light bg-white p-2 rounded-lg shrink-0 text-center shadow-md self-center sm:self-auto">
+                <div className="keep-light bg-white p-1.5 @sm:p-2 rounded-lg shrink-0 text-center shadow-md">
                   {qrDataUrl ? (
-                    <img
-                      src={qrDataUrl}
-                      alt="Employee vCard QR"
-                      className="w-24 h-24 object-contain mx-auto"
-                    />
+                    <img src={qrDataUrl} alt="Employee vCard QR" className="w-[4.75rem] h-[4.75rem] @sm:w-24 @sm:h-24 object-contain mx-auto" />
                   ) : (
-                    <QrCode className="w-24 h-24 text-[#072b53]" />
+                    <QrCode className="w-[4.75rem] h-[4.75rem] @sm:w-24 @sm:h-24 text-[#072b53]" />
                   )}
-                  <div className="font-mono text-[10px] font-black text-[#072b53] mt-1">
+                  <div className="font-mono text-[9px] @sm:text-[10px] font-black text-[#072b53] mt-0.5">
                     {employee.user.employeeId}
                   </div>
                 </div>
               </div>
 
-              <div className="px-4 sm:px-6 py-3 bg-black/25 border-t border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-slate-300">
+              <div className="relative shrink-0 px-4 @sm:px-6 py-2 @sm:py-3 bg-black/25 border-t border-white/10 flex items-center justify-between gap-3 text-[9.5px] @sm:text-[10px] text-slate-300">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                   KYC: {employee.kycVerified ? 'Verified' : 'Pending'}
@@ -586,12 +592,35 @@ export function EmployeeIdCardStudio({
           <p className="text-xs text-slate-500">
             Standard CR80 (54mm &times; 85.6mm) front &amp; back layout ready for physical card printing or PDF export.
           </p>
+          {/* Phones: one side at a time (both are still printed). */}
+          <div role="tablist" aria-label="Card side" className="sm:hidden grid grid-cols-2 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
+            {(['FRONT', 'BACK'] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                role="tab"
+                aria-selected={cardSide === side}
+                onClick={() => setCardSide(side)}
+                className={`py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                  cardSide === side
+                    ? 'bg-white text-[#072b53] shadow-xs dark:bg-slate-700 dark:text-white'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {side === 'FRONT' ? 'Front' : 'Back'}
+              </button>
+            ))}
+          </div>
           <div
             ref={physicalCardsRef}
             className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 p-4 sm:p-8 rounded-lg bg-slate-50 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.3)_1px,transparent_0)] bg-[length:14px_14px] dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
           >
-            <IdCardFront data={cardData} />
-            <IdCardBack data={cardData} />
+            <Lanyard id="idc-front" className={cardSide === 'FRONT' ? 'flex' : 'hidden sm:flex'}>
+              <IdCardFront data={cardData} />
+            </Lanyard>
+            <Lanyard id="idc-back" className={cardSide === 'BACK' ? 'flex' : 'hidden sm:flex'}>
+              <IdCardBack data={cardData} />
+            </Lanyard>
           </div>
         </div>
       )}
