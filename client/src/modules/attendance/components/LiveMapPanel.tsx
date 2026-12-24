@@ -1,3 +1,4 @@
+import { isListedStaff } from '../staffFilter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BatteryMedium, MapPinOff, RefreshCw, Search } from 'lucide-react';
 import { liveApi, type LiveMap, type LiveMapRow } from '../live.api';
@@ -61,7 +62,7 @@ export function LiveMapPanel() {
     return () => window.clearInterval(t);
   }, [load]);
 
-  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const rows = useMemo(() => (data?.rows ?? []).filter((r) => isListedStaff(r.user.employeeId)), [data]);
   const counts = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of rows) m.set(r.state in STATES ? r.state : 'not_in', (m.get(r.state in STATES ? r.state : 'not_in') ?? 0) + 1);

@@ -20,6 +20,12 @@ interface SelectDropdownProps {
   className?: string;
   /** Red outline, e.g. a required field left empty. */
   invalid?: boolean;
+  /** Accessible name when there is no visible label (e.g. toolbar filters). */
+  ariaLabel?: string;
+  /** Tinted, e.g. a filter set to something other than "All". */
+  highlighted?: boolean;
+  /** Extra classes for the button (e.g. a fixed height to match a toolbar). */
+  buttonClassName?: string;
 }
 
 export function SelectDropdown({
@@ -32,6 +38,9 @@ export function SelectDropdown({
   disabled = false,
   className = '',
   invalid = false,
+  ariaLabel,
+  highlighted = false,
+  buttonClassName = '',
 }: SelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -96,11 +105,20 @@ export function SelectDropdown({
       <button
         type="button"
         disabled={disabled}
+        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.label ?? placeholder}` : undefined}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => {
           if (!open) updatePosition();
           setOpen((o) => !o);
         }}
-        className={`w-full flex items-center justify-between gap-2 rounded-lg border bg-white px-3 py-2 text-left text-xs text-slate-800 shadow-2xs transition hover:border-slate-400 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-slate-900 dark:text-slate-100 ${invalid ? 'border-rose-500 ring-1 ring-rose-500/40' : 'border-slate-300 dark:border-slate-700'}`}
+        className={`w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs text-slate-800 shadow-2xs transition hover:border-slate-400 focus:border-slate-900 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-100 ${
+          invalid
+            ? 'bg-white dark:bg-slate-900 border-rose-500 ring-1 ring-rose-500/40'
+            : highlighted
+              ? 'bg-[#072b53]/5 border-[#072b53]/50 dark:bg-slate-800 dark:border-slate-400'
+              : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700'
+        } ${buttonClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
           {selected ? (

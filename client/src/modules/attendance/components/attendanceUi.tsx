@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 
 /*
  * Shared pieces of the Attendance page, so every view looks the same: one bordered panel,
@@ -87,22 +88,16 @@ export function SelectBox<T extends string>({
   onChange: (v: T) => void;
   width?: string;
 }) {
-  const active = value !== options[0]?.value;
   return (
-    <select
-      aria-label={label}
+    <SelectDropdown
+      className={width}
+      ariaLabel={label}
       value={value}
-      onChange={(e) => onChange(e.target.value as T)}
-      className={`${CONTROL} ${width} px-2.5 font-semibold outline-none cursor-pointer ${
-        active ? 'border-[#072b53]/50 bg-[#072b53]/5 dark:border-slate-400 dark:bg-slate-800' : ''
-      }`}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+      options={options}
+      onChange={(v) => onChange(v as T)}
+      highlighted={value !== options[0]?.value}
+      buttonClassName="h-9 py-0 font-semibold"
+    />
   );
 }
 

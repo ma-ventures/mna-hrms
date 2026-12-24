@@ -1470,3 +1470,43 @@ tbody tr:nth-child(10) { animation-delay: 180ms; }
   .animate-drawer-out,
   .animate-drawer-overlay-out { animation-duration: 1ms; }
 }
+
+/* Styled tooltip (components/ui/Tooltip.tsx): a quick fade-in. */
+@media (prefers-reduced-motion: no-preference) {
+  .tooltip-in { animation: tooltipIn 0.12s ease-out both; }
+}
+@keyframes tooltipIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Side drawer: slides in from the right over a fading backdrop, and back out on close. */
+.drawer-in { animation: drawerIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.drawer-out { animation: drawerOut 0.2s cubic-bezier(0.4, 0, 1, 1) both; }
+.drawer-fade-in { animation: drawerFadeIn 0.25s ease-out both; }
+.drawer-fade-out { animation: drawerFadeOut 0.2s ease-in both; }
+@keyframes drawerIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes drawerOut { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes drawerFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes drawerFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  /* No sliding: a short fade only. */
+  .drawer-in { animation: drawerFadeIn 0.15s ease-out both; }
+  .drawer-out { animation: drawerFadeOut 0.15s ease-in both; }
+}
+
+/* Attendance day board: rows ease in, the first dozen staggered. */
+.presence-rows > * { animation: rowEnter 0.2s ease-out both; }
+.presence-rows > :nth-child(2) { animation-delay: 25ms; }
+.presence-rows > :nth-child(3) { animation-delay: 50ms; }
+.presence-rows > :nth-child(4) { animation-delay: 75ms; }
+.presence-rows > :nth-child(5) { animation-delay: 100ms; }
+.presence-rows > :nth-child(6) { animation-delay: 125ms; }
+.presence-rows > :nth-child(7) { animation-delay: 150ms; }
+.presence-rows > :nth-child(8) { animation-delay: 175ms; }
+.presence-rows > :nth-child(9) { animation-delay: 200ms; }
+.presence-rows > :nth-child(10) { animation-delay: 225ms; }
+.presence-rows > :nth-child(n + 11) { animation-delay: 250ms; }
+@media (prefers-reduced-motion: reduce) {
+  .presence-rows > * { animation: none; }
+}

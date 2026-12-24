@@ -1,7 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { exitDayLabel, exitWord } from './ExitAlert';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Coffee, ExternalLink, Fingerprint, Flag, MapPin, X } from 'lucide-react';
 import { liveApi, type LiveDayDetail, type LiveRow } from '../live.api';
 import { SourceBadge, hoursLabel, liveTime } from './LiveAttendanceBoard';
+import { PersonPhoto } from '../../../components/ui/PersonPhoto';
+import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
+import { AttendanceSettingsForm } from './AttendanceSettingsModal';
+import { DayTimeline, RecentDays, type TimelineSpan } from './DayHistory';
 
 const mapLink = (lat?: number | null, lng?: number | null) =>
   lat != null && lng != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}` : null;
@@ -23,7 +28,26 @@ const PROMPT_LABEL: Record<string, string> = {
  * read live: where each check-in and check-out was, distance from the site, photos,
  * location checks and flags. Locations are never stored in HRMS.
  */
-export function LiveDayDrawer({ row, date, onClose }: { row: LiveRow; date: string; onClose: () => void }) {
+export function LiveDayDrawer({
+  row,
+  date,
+  onClose: done,
+  onSettingsSaved,
+}: {
+  row: LiveRow;
+  date: string;
+  onClose: () => void;
+  /** Given only to people who may change attendance settings: shows the settings form in the drawer. */
+  onSettingsSaved?: () => void;
+}) {
+  // Slide out first, then unmount.
+  const [closing, setClosing] = useState(false);
+  const onClose = useCallback(() => {
+    setClosing(true);
+    window.setTimeout(done, 200);
+  }, [done]);
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   const [detail, setDetail] = useState<LiveDayDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,17 +78,39 @@ export function LiveDayDrawer({ row, date, onClose }: { row: LiveRow; date: stri
     timeZone: 'UTC',
   });
   const m = detail?.master;
+  const isToday = date === new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  // App sessions and breaks when there are any; otherwise the machine's first in to last out.
+  const spans: TimelineSpan[] = detail
+    ? detail.sessions.length
+      ? [
+          ...detail.sessions.map((x) => ({ from: x.inAt, to: x.outAt, kind: (x.kind === 'office' ? 'office' : 'site') as TimelineSpan['kind'] })),
+          ...detail.breaks.map((x) => ({ from: x.startAt, to: x.endAt, kind: 'break' as const })),
+        ]
+      : (m?.firstPunchIn ?? row.firstIn)
+        ? [{ from: (m?.firstPunchIn ?? row.firstIn)!, to: m?.lastPunchOut ?? null, kind: 'office' as const }]
+        : []
+    : [];
   const crm = detail?.crm;
   const prompts = crm?.prompts ?? [];
   const promptCount = (s: string) => prompts.filter((p) => p.status === s).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50" onClick={onClose}>
+    <div
+      className={`fixed inset-0 z-50 flex justify-end bg-slate-900/50 ${closing ? 'drawer-fade-out' : 'drawer-fade-in'}`}
+      onClick={onClose}
+    >
       <aside
-        className="w-full max-w-lg h-full overflow-y-auto bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-slate-800 shadow-2xl"
+        className={`${closing ? 'drawer-out' : 'drawer-in'} w-full max-w-lg h-full overflow-y-auto bg-white dark:bg-[#0f172a] border-l border-slate-200 dark:border-slate-800 shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="sticky top-0 z-10 px-5 py-4 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur border-b border-slate-200/80 dark:border-slate-800 flex items-start justify-between gap-3">
+          <div className="flex items-center gap-4 min-w-0">
+          <PersonPhoto
+            name={row.user.name}
+            sources={[row.user.photoUrl, idPhotos.get(row.user.id), bioPhotos.get(row.user.id)]}
+            className="w-40 h-40 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-md dark:ring-slate-700 text-4xl"
+            initialsClassName="bg-[#072b53] text-white font-bold"
+          />
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">{row.user.name}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -75,12 +121,30 @@ export function LiveDayDrawer({ row, date, onClose }: { row: LiveRow; date: stri
               <SourceBadge row={row} />
             </div>
           </div>
+          </div>
           <button type="button" onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </header>
+        {(detail?.afterExit ?? row.afterExit) && (
+          <div role="alert" className="mx-5 mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-px" aria-hidden />
+            <span>
+              <b className="font-bold">{exitWord((detail?.afterExit ?? row.afterExit)!)}</b>, last working day{' '}
+              {exitDayLabel((detail?.afterExit ?? row.afterExit)!.lastWorkingDay)}, but still has punches on this day. Check with HR.
+            </span>
+          </div>
+        )}
 
         <div className="p-5 space-y-5 text-xs">
+          {onSettingsSaved && (
+            <section className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+              <h3 className="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs font-bold text-slate-700 dark:text-slate-200">
+                Attendance settings
+              </h3>
+              <AttendanceSettingsForm row={row} onSaved={onSettingsSaved} className="p-4" />
+            </section>
+          )}
           {error && <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700">{error}</div>}
           {!detail && !error && (
             <div className="space-y-2">
@@ -236,8 +300,12 @@ export function LiveDayDrawer({ row, date, onClose }: { row: LiveRow; date: stri
                     )}
                 </Section>
               )}
+
+              <DayTimeline spans={spans} cutoffLabel={row.cutoffLabel} isToday={isToday} />
             </>
           )}
+
+          <RecentDays userId={row.user.id} date={date} />
         </div>
       </aside>
     </div>

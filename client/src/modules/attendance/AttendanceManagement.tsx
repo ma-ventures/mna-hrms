@@ -1,3 +1,5 @@
+import { TableSkeleton } from '../../components/ui/TableSkeleton';
+import { ExitAlert } from './components/ExitAlert';
 import { AttendanceHeatmap, monthRange } from './components/AttendanceHeatmap';
 import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
@@ -56,7 +58,7 @@ const STATUS_LABEL: Record<AttendanceStatus, string> = {
 };
 
 const PUNCH_SOURCE_LABEL: Record<string, string> = {
-  FACIAL_DEVICE: 'Office machine',
+  FACIAL_DEVICE: 'Office biometrics machine',
   SITE_VISIT_GPS: 'Site visit (GPS)',
   WEB: 'Web',
 };
@@ -72,7 +74,7 @@ const DECISION_TONE: Record<string, string> = {
 function rowNote(remarks?: string | null): string {
   if (!remarks) return '—';
   if (/synced from crm/i.test(remarks)) return 'CRM app';
-  if (/^synced from|cptams|biometric/i.test(remarks)) return 'Office machine';
+  if (/^synced from|cptams|biometric/i.test(remarks)) return 'Office biometrics machine';
   return remarks;
 }
 
@@ -664,6 +666,8 @@ export function AttendanceManagement() {
                 : []),
             ]}
           />
+
+
           {!heatmapDateFilter && (
             <Pagination
               total={effectiveMasterTotal}
@@ -724,6 +728,38 @@ export function AttendanceManagement() {
               },
             ]}
           />
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr>
+                  <th className={TH}>Employee</th>
+                  <th className={TH}>Punch</th>
+                  <th className={TH}>From</th>
+                  <th className={TH}>When</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                {rawLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                    <td className={TD}>
+                      <span className="font-semibold text-slate-900 dark:text-white">{log.user.name}</span>{' '}
+                      <span className="text-[11px] text-slate-500">{log.user.employeeId}</span>
+                      {log.afterExit && (
+                        <span className="ml-1.5 align-middle">
+                          <ExitAlert exit={log.afterExit} />
+                        </span>
+                      )}
+                    </td>
+                    <td className={`${TD} font-semibold text-slate-700 dark:text-slate-200`}>{log.direction === 'IN' ? 'In' : 'Out'}</td>
+                    <td className={`${TD} text-slate-600 dark:text-slate-300`}>{PUNCH_SOURCE_LABEL[log.source] ?? log.source}</td>
+                    <td className={`${TD} whitespace-nowrap text-slate-500 dark:text-slate-400`}>
+                      {formatDate(log.rawTimestamp)} {formatTime(log.rawTimestamp)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
 
         {activeTab === 'site-visits' && (

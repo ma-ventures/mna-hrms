@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Building2,
@@ -21,8 +22,14 @@ import { notifyError } from '../../../services/toast';
 import { liveApi, type LiveBoard, type LiveRow, type LiveState } from '../live.api';
 import { istToday } from './DailyPresenceBoard';
 import { LiveDayDrawer } from './LiveDayDrawer';
+import { ExitAlert } from './ExitAlert';
+import { isListedStaff } from '../staffFilter';
 import { AttendanceSettingsModal } from './AttendanceSettingsModal';
-import { CONTROL, DateNav, FootNote, SearchBox, SelectBox, TabStrip, TOOLBAR, type StripTab } from './attendanceUi';
+
+import { CONTROL, DateNav, EmptyRow, FootNote, SearchBox, SelectBox, TabStrip, TD, TH, TOOLBAR, type StripTab } from './attendanceUi';
+import { PersonPhoto } from '../../../components/ui/PersonPhoto';
+import { Tooltip } from '../../../components/ui/Tooltip';
+import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 
 const TZ = 'Asia/Kolkata';
 const REFRESH_MS = 60_000;
@@ -74,30 +81,53 @@ export function SourceBadge({ row }: { row: Pick<LiveRow, 'source' | 'recordSour
   const app = row.source === 'CRM';
   const fallback = app && row.recordSource === 'MACHINE';
   return (
-    <span
-      title={
+    <Tooltip
+      content={
         fallback
-          ? 'Attendance comes from the CRM app, but there was no app punch today, so the machine punches are used'
+          ? 'Normally punches in the CRM app. There was no app punch today, so the office biometrics machine punches are used.'
           : app
-            ? 'Attendance comes from the CRM app'
-            : 'Attendance comes from the office machine'
+            ? 'Attendance comes from the CRM app.'
+            : 'Attendance comes from the office biometrics machine.'
       }
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap ${
-        app
-          ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900'
-          : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700'
-      }`}
     >
-      {app ? <Smartphone className="w-3 h-3" /> : <Fingerprint className="w-3 h-3" />}
-      {app ? 'App' : 'Machine'}
-      {fallback && <span className="font-semibold opacity-80">· machine today</span>}
-    </span>
+      <span
+        tabIndex={0}
+        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-bold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-[#072b53]/30 ${
+          fallback
+            ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900'
+            : app
+              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900'
+              : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700'
+        }`}
+      >
+        {/* The icon and words say where today's punches actually came from. */}
+        {app && !fallback ? <Smartphone className="w-3 h-3" /> : <Fingerprint className="w-3 h-3" />}
+        {fallback ? 'Biometric machine' : app ? 'CRM app' : 'Biometric machine'}
+        {fallback && <span className="font-semibold opacity-80">· no CRM app punch today</span>}
+      </span>
+    </Tooltip>
   );
 }
 
 type StatusTab = 'ALL' | LiveState | 'LATE' | 'ISSUES';
 
-const hasIssue = (r: LiveRow) => r.flags.open > 0 || r.outsideFence || r.autoClosed || r.breaksOverCap > 0;
+type SortBy = 'LATEST' | 'NAME' | 'STATUS';
+
+/** Size of the person card shown when resting on a row, px. */
+const ROW_CARD_W = 168;
+const ROW_CARD_H = 232;
+
+/** Time of someone's most recent punch (in, out, app check-in or break), 0 when none. */
+function lastPunchMs(r: LiveRow): number {
+  const times = [r.firstIn, r.lastOut, r.openSession?.inAt, r.openBreak?.startAt]
+    .filter((t): t is string => !!t)
+    .map((t) => new Date(t).getTime());
+  return times.length ? Math.max(...times) : 0;
+}
+
+/** Left the company but still punching on this day. */
+const exitedButPunching = (r: LiveRow) => !!r.afterExit && !!(r.firstIn || r.lastOut || r.openSession);
+const hasIssue = (r: LiveRow) => exitedButPunching(r) || r.flags.open > 0 || r.outsideFence || r.autoClosed || r.breaksOverCap > 0;
 
 /** Soft tints for the count pills of the status tabs. */
 const PILL: Partial<Record<StatusTab, string>> = {
@@ -129,11 +159,37 @@ export function LiveAttendanceBoard({
   /** HR roles see CRM codes that match nobody in HRMS. */
   canSeeUnmapped?: boolean;
 }) {
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
   const [date, setDate] = useState(istToday);
   const [board, setBoard] = useState<LiveBoard | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [dept, setDept] = useState<string>('ALL');
+  const [sort, setSort] = useState<SortBy>('LATEST');
+  // Resting the mouse anywhere on a row shows that person's card beside the Employee column.
+  const [card, setCard] = useState<{ row: LiveRow; top: number; left: number } | null>(null);
+  const cardTimer = useRef<number | undefined>(undefined);
+  const hoverRow = (tr: HTMLTableRowElement, row: LiveRow) => {
+    window.clearTimeout(cardTimer.current);
+    cardTimer.current = window.setTimeout(() => {
+      const cell = tr.cells[0]?.getBoundingClientRect();
+      const rect = tr.getBoundingClientRect();
+      if (!cell) return;
+      const top = Math.min(Math.max(8, rect.top + rect.height / 2 - ROW_CARD_H / 2), window.innerHeight - ROW_CARD_H - 8);
+      setCard({ row, top, left: Math.min(cell.right + 8, window.innerWidth - ROW_CARD_W - 8) });
+    }, 250);
+  };
+  const leaveRow = useCallback(() => {
+    window.clearTimeout(cardTimer.current);
+    setCard(null);
+  }, []);
+  useEffect(() => {
+    if (!card) return;
+    window.addEventListener('scroll', leaveRow, true);
+    return () => window.removeEventListener('scroll', leaveRow, true);
+  }, [card, leaveRow]);
+  useEffect(() => () => window.clearTimeout(cardTimer.current), []);
   const [tab, setTab] = useState<StatusTab>('ALL');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'CRM' | 'MACHINE'>('ALL');
   const [query, setQuery] = useState('');
@@ -179,7 +235,7 @@ export function LiveAttendanceBoard({
       .catch(() => setUnmapped([]));
   }, [canSeeUnmapped, board?.crmLastData]);
 
-  const rows = useMemo(() => board?.rows ?? [], [board]);
+  const rows = useMemo(() => (board?.rows ?? []).filter((r) => isListedStaff(r.user.employeeId)), [board]);
   const departments = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of rows) m.set(r.user.department ?? NO_DEPT, (m.get(r.user.department ?? NO_DEPT) ?? 0) + 1);
@@ -211,8 +267,13 @@ export function LiveAttendanceBoard({
     const order = new Map(CARD_ORDER.map((s, i) => [s, i]));
     return narrowed
       .filter((r) => tab === 'ALL' || (tab === 'LATE' ? r.isLate : tab === 'ISSUES' ? hasIssue(r) : r.state === tab))
-      .sort((a, b) => order.get(a.state)! - order.get(b.state)! || a.user.name.localeCompare(b.user.name));
-  }, [narrowed, tab]);
+      .sort((a, b) => {
+        const byName = a.user.name.localeCompare(b.user.name);
+        if (sort === 'NAME') return byName;
+        if (sort === 'LATEST') return lastPunchMs(b) - lastPunchMs(a) || byName;
+        return order.get(a.state)! - order.get(b.state)! || byName;
+      });
+  }, [narrowed, tab, sort]);
 
   const label = (s: LiveState) => (!isToday && STATE_META[s].pastLabel) || STATE_META[s].label;
   const machineCount = rows.filter((r) => r.source === 'MACHINE').length;
@@ -222,7 +283,7 @@ export function LiveAttendanceBoard({
     { key: 'ALL' as StatusTab, label: 'Everyone' },
     ...CARD_ORDER.map((s) => ({ key: s as StatusTab, label: label(s) })),
     { key: 'LATE' as StatusTab, label: 'Late', title: `First punch after ${board?.rows[0]?.cutoffLabel ?? 'the cut-off'}` },
-    { key: 'ISSUES' as StatusTab, label: 'Needs a look', title: 'Open flags, outside the site, forgot to check out, long breaks' },
+    { key: 'ISSUES' as StatusTab, label: 'Needs a look', title: 'Left but still punching, open flags, outside the site, forgot to check out, long breaks' },
   ]
     .map((t) => ({ ...t, count: counts.get(t.key) ?? 0, tone: PILL[t.key] }))
     .filter((t) => t.key === 'ALL' || t.key === tab || t.count > 0);
@@ -292,7 +353,18 @@ export function LiveAttendanceBoard({
           options={[
             { value: 'ALL', label: 'App and machine' },
             { value: 'CRM', label: 'CRM app' },
-            { value: 'MACHINE', label: 'Machine' },
+            { value: 'MACHINE', label: 'Biometric machine' },
+          ]}
+        />
+        <SelectBox
+          label="Sort by"
+          value={sort}
+          onChange={setSort}
+          width="w-40"
+          options={[
+            { value: 'LATEST', label: 'Latest punch first' },
+            { value: 'NAME', label: 'Name (A–Z)' },
+            { value: 'STATUS', label: 'Status' },
           ]}
         />
         </div>
@@ -303,9 +375,9 @@ export function LiveAttendanceBoard({
               Updated {liveTime(updatedAt.toISOString())}
             </span>
           )}
+          <Tooltip content="Refresh now">
           <button
             type="button"
-            title="Refresh"
             aria-label="Refresh"
             onClick={() => void load()}
             disabled={loading}
@@ -313,6 +385,7 @@ export function LiveAttendanceBoard({
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
+          </Tooltip>
         </div>
       </div>
 
@@ -448,17 +521,176 @@ export function LiveAttendanceBoard({
             : []),
         ]}
       />
+      <div className="overflow-auto max-h-[calc(100vh-260px)] min-h-[300px]">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr>
+              <th className={TH}>Employee</th>
+              <th className={TH}>{isToday ? 'Right now' : 'Day'}</th>
+              <th className={TH}>First in</th>
+              <th className={TH}>Last out</th>
+              <th className={TH}>Hours</th>
+              <th className={TH}>Needs a look</th>
+              {canEditSettings && <th className={`${TH} w-10`} aria-label="Settings" />}
+            </tr>
+          </thead>
+          <tbody>
+            {loading && !board ? (
+              Array.from({ length: 8 }).map((_, i) => (
+                <tr key={i} className="border-b border-slate-100 dark:border-slate-800">
+                  <td colSpan={cols} className="py-3.5 px-3">
+                    <div className="h-4 rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />
+                  </td>
+                </tr>
+              ))
+            ) : visible.length === 0 ? (
+              <EmptyRow cols={cols}>{rows.length ? 'Nobody matches these filters.' : 'No employees to show for this day.'}</EmptyRow>
+            ) : (
+              visible.map((r) => {
+                const M = STATE_META[r.state];
+                const detail = r.openBreak
+                  ? `${r.openBreak.type} since ${liveTime(r.openBreak.startAt)}`
+                  : r.openSession
+                    ? `${r.openSession.siteName ?? (r.openSession.kind === 'office' ? 'Office' : 'Site')} since ${liveTime(r.openSession.inAt)}`
+                    : r.state === 'NOT_IN_YET'
+                      ? `Late after ${r.cutoffLabel}`
+                      : r.sessions > 1
+                        ? `${r.sessions} visits`
+                        : null;
+                return (
+                  <tr
+                    key={r.user.id}
+                    onMouseEnter={(e) => hoverRow(e.currentTarget, r)}
+                    onMouseLeave={leaveRow}
+                    onClick={() => {
+                      leaveRow();
+                      setOpen(r);
+                    }}
+                    className="h-[52px] border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 cursor-pointer"
+                  >
+                    <td className={TD}>
+                      <div className="flex items-center gap-2.5 min-w-[200px]">
+                        <PersonPhoto
+                          name={r.user.name}
+                          sources={[r.user.photoUrl, idPhotos.get(r.user.id), bioPhotos.get(r.user.id)]}
+                          className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700 text-[11px]"
+                          initialsClassName="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 dark:text-white truncate">{r.user.name}</p>
+                          <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
+                            <SourceIcon row={r} />
+                            <span className="w-[4.25rem] shrink-0 tabular-nums">{r.user.employeeId}</span>
+                            {r.user.department && <DepartmentTag name={r.user.department} />}
+                            {r.office === 'PUNE' && <span className="shrink-0">Pune</span>}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className={TD}>
+                      {isToday && punchOf(r).key === 'out' && r.state === 'PRESENT' ? (
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${PUNCHED_OUT_TONE}`}>
+                          <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                          Punched out
+                        </span>
+                      ) : (
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-bold ${M.tone}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${M.dot} ${isToday && ['IN_OFFICE', 'ON_SITE', 'ON_BREAK'].includes(r.state) ? 'animate-pulse' : ''}`} />
+                          {label(r.state)}
+                        </span>
+                      )}
+                      {detail && <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 first-letter:uppercase truncate max-w-[220px]">{detail}</p>}
+                    </td>
+                    <td className={`${TD} font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap`}>
+                      {liveTime(r.firstIn)}
+                      {r.isLate && (
+                        <Tooltip content={`First punch after the ${r.cutoffLabel} cutoff.`} className="ml-1.5">
+                          <span tabIndex={0} className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 text-[10px] font-bold outline-none focus-visible:ring-2 focus-visible:ring-amber-400/40">
+                            Late
+                          </span>
+                        </Tooltip>
+                      )}
+                    </td>
+                    <td className={`${TD} text-slate-700 dark:text-slate-200 whitespace-nowrap`}>{liveTime(r.lastOut)}</td>
+                    <td className={`${TD} font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap tabular-nums`}>{hoursLabel(r.workedMinutes)}</td>
+                    <td className={TD}>
+                      <div className="flex flex-wrap gap-1">
+                        {exitedButPunching(r) && <ExitAlert exit={r.afterExit!} />}
+                        {r.flags.open > 0 && <Alert tone="rose">{r.flags.open} open flag{r.flags.open > 1 ? 's' : ''}</Alert>}
+                        {r.outsideFence && <Alert tone="rose">Punched away from site</Alert>}
+                        {r.autoClosed && <Alert tone="amber">Forgot to check out</Alert>}
+                        {r.breaksOverCap > 0 && <Alert tone="amber">Long break</Alert>}
+                      </div>
+                    </td>
+                    {canEditSettings && (
+                      <td className={TD}>
+                        <Tooltip content="Office and where punches come from">
+                        <button
+                          type="button"
+                          aria-label={`Office and attendance source for ${r.user.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditing(r);
+                          }}
+                          className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Settings2 className="w-3.5 h-3.5" />
+                        </button>
+                        </Tooltip>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
 
       <div className="hidden sm:block">
       <FootNote>
         <Smartphone className="inline w-3 h-3 -mt-0.5" /> CRM app (arrives within a minute) ·{' '}
-        <Fingerprint className="inline w-3 h-3 -mt-0.5" /> office machine (every 15 minutes
+        <Fingerprint className="inline w-3 h-3 -mt-0.5" /> office biometrics machine (every 15 minutes
         {machineCount > 0 && board?.machineLastData ? `, last at ${liveTime(board.machineLastData)}` : ''}). Click a row for
         the full day. Final status and hours are settled overnight.
       </FootNote>
       </div>
 
-      {open && <LiveDayDrawer row={open} date={date} onClose={() => setOpen(null)} />}
+      {open && (
+        <LiveDayDrawer
+          row={open}
+          date={date}
+          onClose={() => setOpen(null)}
+          onSettingsSaved={canEditSettings ? () => void load(true) : undefined}
+        />
+      )}
+      {card &&
+        createPortal(
+          <div
+            role="presentation"
+            style={{ top: card.top, left: card.left, width: ROW_CARD_W }}
+            className="photo-preview-in pointer-events-none fixed z-[9999] rounded-2xl border border-white/80 bg-white p-2 ring-1 ring-slate-900/5 shadow-[0_2px_4px_rgba(15,23,42,0.06),0_12px_24px_-6px_rgba(15,23,42,0.18),0_32px_56px_-16px_rgba(7,43,83,0.35)] dark:border-slate-700 dark:bg-slate-900 dark:ring-white/5 dark:shadow-[0_2px_4px_rgba(0,0,0,0.3),0_16px_40px_-8px_rgba(0,0,0,0.6)]"
+          >
+            <PersonPhoto
+              name={card.row.user.name}
+              sources={[card.row.user.photoUrl, idPhotos.get(card.row.user.id), bioPhotos.get(card.row.user.id)]}
+              className="h-[152px] w-full rounded-xl object-cover text-3xl"
+              initialsClassName="bg-[#072b53] text-white font-bold"
+            />
+            <div className="px-1 pt-2 pb-0.5 space-y-0.5">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">{card.row.user.name}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {card.row.user.employeeId}
+                {card.row.user.department ? ` · ${card.row.user.department}` : ''}
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                In {liveTime(card.row.firstIn)} · Out {liveTime(card.row.lastOut)}
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )}
+
       {editing && (
         <AttendanceSettingsModal
           row={editing}
@@ -473,23 +705,76 @@ export function LiveAttendanceBoard({
   );
 }
 
-/** Small phone or fingerprint icon for where someone's punches come from. */
-function SourceIcon({ row }: { row: Pick<LiveRow, 'source' | 'recordSource'> }) {
+const PUNCHED_OUT_TONE = 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900';
+
+type PunchKey = 'late' | 'out' | 'in' | 'none';
+
+/**
+ * Where someone's punches stand, one rule for the icon colour and the status pill:
+ * out when the last punch is an out and they aren't in an open app session or break,
+ * in once they have punched, late wins for the icon colour.
+ */
+function punchOf(row: Pick<LiveRow, 'firstIn' | 'lastOut' | 'isLate' | 'state'>): { key: PunchKey; text: string } {
+  const inSession = row.state === 'IN_OFFICE' || row.state === 'ON_SITE' || row.state === 'ON_BREAK';
+  if (row.lastOut && !inSession) return { key: 'out', text: 'Punched out' };
+  if (row.firstIn) return { key: 'in', text: 'Punched in' };
+  return { key: 'none', text: 'No punch yet' };
+}
+
+const PUNCH_ICON_TONE: Record<PunchKey, string> = {
+  late: 'text-orange-500 dark:text-orange-400',
+  out: 'text-blue-600 dark:text-blue-400',
+  in: 'text-emerald-600 dark:text-emerald-400',
+  none: 'text-slate-400 dark:text-slate-500',
+};
+
+/**
+ * Small phone or fingerprint icon for where someone's punches come from, coloured by
+ * their punch today: green punched in, blue punched out, orange late, grey no punch yet.
+ */
+function SourceIcon({ row }: { row: Pick<LiveRow, 'source' | 'recordSource' | 'firstIn' | 'lastOut' | 'isLate' | 'state' | 'cutoffLabel'> }) {
   const app = row.source === 'CRM';
   const fallback = app && row.recordSource === 'MACHINE';
   const Icon = app && !fallback ? Smartphone : Fingerprint;
+  const punch = punchOf(row);
+  const tone = PUNCH_ICON_TONE[row.isLate && punch.key !== 'none' ? 'late' : punch.key];
+  const where = fallback
+    ? 'Set to the CRM app, but no app punches today, so the office biometrics machine punches are used.'
+    : app
+      ? 'Punches come from the CRM app.'
+      : 'Punches come from the office biometrics machine.';
   return (
-    <span
-      title={
-        fallback
-          ? 'Punches from the CRM app, but none today, so the machine punches are used'
-          : app
-            ? 'Punches from the CRM app'
-            : 'Punches from the office machine'
+    <Tooltip
+      className="shrink-0"
+      content={
+        <>
+          <p className="font-semibold">
+            {punch.text}
+            {row.isLate && punch.key !== 'none' ? ` · late (after ${row.cutoffLabel})` : ''}
+          </p>
+          <p className="text-white/75">{where}</p>
+        </>
       }
-      className={fallback ? 'text-amber-600 dark:text-amber-400' : app ? 'text-blue-600 dark:text-blue-400' : ''}
     >
-      <Icon className="w-3 h-3" />
+      <span tabIndex={0} className={`outline-none rounded focus-visible:ring-2 focus-visible:ring-[#072b53]/30 ${tone}`}>
+        <Icon className="w-3 h-3" aria-hidden />
+        <span className="sr-only">{punch.text}</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Department as a small tag: grey for Digital, indigo for Sales, neutral for the rest. */
+function DepartmentTag({ name }: { name: string }) {
+  const key = name.toLowerCase();
+  const tone = key.includes('sales')
+    ? 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/30'
+    : key.includes('digital')
+      ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+      : 'bg-white text-slate-500 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-700';
+  return (
+    <span className={`inline-flex h-[18px] items-center rounded border px-1.5 text-[10px] font-semibold leading-none truncate ${tone}`}>
+      {name}
     </span>
   );
 }
