@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Loader2, RefreshCw, X } from 'lucide-react';
 import { LoadingScreen } from '../ui/LoadingScreen';
-import { checkForAppUpdate, setAppRegistration } from './appUpdate';
+import { checkForAppUpdate, checkForAppUpdateSoon, setAppRegistration } from './appUpdate';
 
-/** Re-check for a new version every hour while the app stays open. */
-const UPDATE_CHECK_MS = 60 * 60 * 1000;
+/** Re-check for a new version every 10 minutes while the app stays open (and on coming back to it). */
+const UPDATE_CHECK_MS = 10 * 60 * 1000;
 
 /**
  * Registers the service worker and, when a new version has been deployed,
@@ -21,6 +21,13 @@ export function PwaUpdatePrompt() {
       if (!registration) return;
       setAppRegistration(registration);
       window.setInterval(checkForAppUpdate, UPDATE_CHECK_MS);
+      // A tab left open over a deploy: switching back to it (or to the installed app) checks again.
+      const onBack = () => {
+        if (document.visibilityState === 'visible') checkForAppUpdateSoon();
+      };
+      document.addEventListener('visibilitychange', onBack);
+      window.addEventListener('focus', onBack);
+      window.addEventListener('online', onBack);
     },
   });
 

@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { AttendanceStatus } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CrmAttendanceService } from './crm-attendance.service.js';
+import { CrmAttendanceService, canonicalEmployeeCode } from './crm-attendance.service.js';
 
 const fn = () => vi.fn();
 
@@ -147,6 +147,36 @@ describe('CrmAttendanceService', () => {
     expect(prisma.crmSession.upsert).toHaveBeenCalledTimes(1);
     expect(prisma.crmUnmappedEvent.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['h1'] } } });
     expect(prisma.attendanceMaster.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches an ID the CRM typed with a letter O for a zero (MNAO031 -> MNA0031)', async () => {
+    const res = await service.ingest({ events: [sessionEvent({ code: 'MNAO031' })] });
+    expect(res).toMatchObject({ applied: 1, held: 0 });
+    expect(prisma.user.findMany.mock.calls[0][0].where.employeeId.in).toContain('MNA0031');
+    expect(prisma.crmSession.upsert.mock.calls[0][0].create.userId).toBe('u-sales');
+  });
+
+  it('applies events held under a typo once the fix is in', async () => {
+    prisma.crmUnmappedEvent.findMany
+      .mockResolvedValueOnce([{ employeeCode: 'MNAO031' }])
+      .mockResolvedValueOnce([{ id: 'h2', employeeCode: 'MNAO031', payload: sessionEvent({ code: 'MNAO031' }) }]);
+    expect(await service.applyHeld()).toBe(1);
+    expect(prisma.crmUnmappedEvent.findMany.mock.calls[1][0].where.employeeCode.in).toEqual(['MNAO031']);
+    expect(prisma.crmUnmappedEvent.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['h2'] } } });
+  });
+});
+
+describe('canonicalEmployeeCode', () => {
+  it('turns a letter O in an MNA number into a zero and drops a dash or space', () => {
+    expect(canonicalEmployeeCode('MNAO275')).toBe('MNA0275');
+    expect(canonicalEmployeeCode(' mnaoo31 ')).toBe('MNA0031');
+    expect(canonicalEmployeeCode('MNA-0275')).toBe('MNA0275');
+    expect(canonicalEmployeeCode('MNA 275')).toBe('MNA275');
+  });
+  it('leaves other IDs alone', () => {
+    expect(canonicalEmployeeCode('EMP-031')).toBe('EMP-031');
+    expect(canonicalEmployeeCode('MNAOO')).toBe('MNAOO');
+    expect(canonicalEmployeeCode('MNA0275')).toBe('MNA0275');
   });
 });
 

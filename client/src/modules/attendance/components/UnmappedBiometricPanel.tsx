@@ -8,6 +8,7 @@ import { employeesApi } from '../../employees/employees.api';
 import type { EmployeeRecord } from '../../employees/types';
 import { attendanceApi } from '../attendance.api';
 import type { UnmappedBiometric } from '../types';
+import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 
 function dayLabel(date: string) {
   const d = new Date(`${date}T00:00:00`);
@@ -140,7 +141,16 @@ export function UnmappedBiometricPanel({
         {rows.map((row) => (
           <div key={row.enroll} className="reveal-row p-3 text-xs space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="flex items-center gap-2.5 min-w-0">
+              {row.photoUrl && (
+                <PersonPhoto
+                  name={row.deviceName}
+                  sources={[row.photoUrl]}
+                  className="w-9 h-9 rounded-full text-[10px] shrink-0"
+                  initialsClassName="bg-amber-100 text-amber-800"
+                />
+              )}
+              <div className="min-w-0">
                 <span className="font-bold text-slate-900 dark:text-slate-100">Employee no. {row.suggestedEmployeeId}</span>
                 {row.deviceName && (
                   <span className="font-semibold text-slate-800 dark:text-slate-200"> · {row.deviceName}</span>
@@ -152,6 +162,7 @@ export function UnmappedBiometricPanel({
                   {row.lastDate !== row.firstDate ? ` – ${dayLabel(row.lastDate)}` : ''}
                   {row.lastTimes.length ? ` · last punches ${row.lastTimes.map((t) => t.slice(0, 5)).join(', ')}` : ''}
                 </span>
+              </div>
               </div>
               {canMap ? (
                 <div className="flex gap-2">
@@ -166,7 +177,11 @@ export function UnmappedBiometricPanel({
                     type="button"
                     onClick={() =>
                       navigate('/employees', {
-                        state: { prefillEmployeeId: row.suggestedEmployeeId, prefillName: row.deviceName ?? undefined },
+                        state: {
+                          prefillEmployeeId: row.suggestedEmployeeId,
+                          prefillName: row.deviceName ?? undefined,
+                          prefillPhotoUrl: row.photoUrl ?? undefined,
+                        },
                       })
                     }
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white font-bold cursor-pointer"

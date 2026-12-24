@@ -361,3 +361,82 @@ describe('verifyAgentKey', () => {
     expect(verifyAgentKey(req())).toBe(false);
   });
 });
+
+describe('AttendanceAgentService face photos', () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3000, 7)]);
+  const peopleIngestor = {
+    ingestBiometricDays: vi.fn(async () => ({
+      upserted: 2,
+      unmatchedEnrollNos: [],
+      people: [
+        { enroll: '479', employeeId: 'MNA0479', name: 'A', department: '', late: false },
+        { enroll: '0478', employeeId: 'MNA0478', name: 'B', department: '', late: false },
+      ],
+    })),
+  } as any;
+  const photos = () => ({
+    withoutPhoto: vi.fn(async (ids: string[]) => ids.filter((id) => id === 'MNA0479')),
+    saveDevicePhoto: vi.fn(async () => 'hrms/biometric/photos/x.jpg'),
+  });
+  const batch = async (svc: AttendanceAgentService, sock: AgentSocket) =>
+    svc.handlePunchBatch(sock, '7d0e5f0a-1b2c-4d3e-8f4a-5b6c7d8e9f00', [{ enroll: '479', date: istToday(), times: ['09:00:00'] }]);
+
+  it('asks for the photos HRMS is missing and saves one that was asked for', async () => {
+    const p = photos();
+    const svc = new AttendanceAgentService(peopleIngestor, p as any);
+    const sock = fakeSocket();
+    svc.attach(sock);
+    await batch(svc, sock);
+    expect(sock.sent.at(-1)).toMatchObject({ event: 'punch-batch-result', data: { ok: true, photosWanted: ['479'] } });
+
+    await svc.handleEnrollPhoto(sock, { enroll: '479', data: jpeg.toString('base64') });
+    expect(p.saveDevicePhoto).toHaveBeenCalledWith('MNA0479', '479', jpeg);
+    expect(sock.sent.at(-1)).toMatchObject({ event: 'enroll-photo-result', data: { enroll: '479', ok: true } });
+
+    // Saved: the same photo is not accepted (or asked for) again.
+    await svc.handleEnrollPhoto(sock, { enroll: '479', data: jpeg.toString('base64') });
+    expect(sock.sent.at(-1).data).toMatchObject({ ok: false, error: 'this photo was not asked for' });
+    expect(p.saveDevicePhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses photos nobody asked for, and anything that is not a small JPEG', async () => {
+    const p = photos();
+    const svc = new AttendanceAgentService(peopleIngestor, p as any);
+    const sock = fakeSocket();
+    svc.attach(sock);
+    await svc.handleEnrollPhoto(sock, { enroll: '479', data: jpeg.toString('base64') });
+    expect(sock.sent.at(-1).data).toMatchObject({ ok: false, error: 'this photo was not asked for' });
+
+    await batch(svc, sock);
+    await svc.handleEnrollPhoto(sock, { enroll: '478', data: jpeg.toString('base64') }); // not missing, not asked
+    expect(sock.sent.at(-1).data.ok).toBe(false);
+    await svc.handleEnrollPhoto(sock, { enroll: '479', data: Buffer.from('<svg>not a photo</svg>'.repeat(50)).toString('base64') });
+    expect(sock.sent.at(-1).data).toMatchObject({ ok: false, error: 'not a JPEG photo' });
+    await svc.handleEnrollPhoto(sock, { enroll: '479', data: Buffer.alloc(400 * 1024, 1).toString('base64') });
+    expect(sock.sent.at(-1).data).toMatchObject({ ok: false, error: 'photo missing or too big' });
+    expect(p.saveDevicePhoto).not.toHaveBeenCalled();
+  });
+
+  it('also asks for a recent number not in HRMS, kept under the ID it will get', async () => {
+    const p = { withoutPhoto: vi.fn(async (ids: string[]) => ids), saveDevicePhoto: vi.fn(async () => 'k') };
+    const unmatchedIngestor = { ingestBiometricDays: vi.fn(async () => ({ upserted: 0, unmatchedEnrollNos: ['480', '383'], people: [] })) } as any;
+    const svc = new AttendanceAgentService(unmatchedIngestor, p as any);
+    const sock = fakeSocket();
+    svc.attach(sock);
+    await svc.handlePunchBatch(sock, '7d0e5f0a-1b2c-4d3e-8f4a-5b6c7d8e9f01', [
+      { enroll: '480', date: istToday(), times: ['09:00:00'] },
+      { enroll: '383', date: '2026-11-03', times: ['09:00:00'] }, // left long ago: not asked for
+    ]);
+    expect(sock.sent.at(-1).data.photosWanted).toEqual(['480']);
+    await svc.handleEnrollPhoto(sock, { enroll: '480', data: jpeg.toString('base64') });
+    expect(p.saveDevicePhoto).toHaveBeenCalledWith('MNA0480', '480', jpeg);
+  });
+
+  it('asks for nothing when photos are not set up', async () => {
+    const svc = new AttendanceAgentService(peopleIngestor);
+    const sock = fakeSocket();
+    svc.attach(sock);
+    await batch(svc, sock);
+    expect(sock.sent.at(-1).data.photosWanted).toBeUndefined();
+  });
+});

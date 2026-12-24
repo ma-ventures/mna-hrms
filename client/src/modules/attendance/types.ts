@@ -134,6 +134,8 @@ export interface UnmappedBiometric {
   suggestedEmployeeId: string;
   /** Name stored on the biometric device for this number, if the node could read it. */
   deviceName: string | null;
+  /** The device's face photo (signed link), once the node has sent it. */
+  photoUrl?: string | null;
   days: number;
   firstDate: string;
   lastDate: string;

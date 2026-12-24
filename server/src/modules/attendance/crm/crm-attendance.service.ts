@@ -80,6 +80,20 @@ const sourceOf = (p: Person) =>
  * break and flag count, works out the day for people whose attendance comes from
  * the CRM, and serves the Live attendance tab, a person's day and the live map.
  */
+/**
+ * An employee ID as the CRM may type it, made comparable with HRMS's: MNA IDs are always
+ * MNA + digits, so a letter O in the number is a zero (MNAO275 -> MNA0275) and spaces or a
+ * dash after MNA are dropped. Other IDs (e.g. EMP-031) are only trimmed and upper-cased.
+ */
+export function canonicalEmployeeCode(code: string): string {
+  const c = String(code ?? '').trim().toUpperCase();
+  const m = /^MNA[\s-]*([0-9O]+)$/.exec(c);
+  return m && /\d/.test(m[1]) ? `MNA${m[1].replace(/O/g, '0')}` : c;
+}
+
+/** Map key for an employee ID, so the CRM's and HRMS's spellings meet. */
+const codeKey = (code: string) => canonicalEmployeeCode(code).toLowerCase();
+
 @Injectable()
 export class CrmAttendanceService {
   private readonly logger = new Logger(CrmAttendanceService.name);
@@ -116,7 +130,7 @@ export class CrmAttendanceService {
     const touched = new Set<string>();
     for (const { index, event, raw } of valid) {
       try {
-        const userId = userOf.get(event.code.toLowerCase());
+        const userId = userOf.get(codeKey(event.code));
         const status = userId ? await this.apply(event, userId, touched) : await this.hold(event, raw);
         results.push({ index, status });
       } catch (err) {
@@ -142,15 +156,15 @@ export class CrmAttendanceService {
     };
   }
 
-  /** Employee code (lower case) -> user id, for the codes that exist in HRMS. */
+  /** codeKey(code) -> user id, for the codes that exist in HRMS (typos like MNAO275 included). */
   private async usersForCodes(codes: string[]): Promise<Map<string, string>> {
-    const unique = [...new Set(codes.map((c) => c.trim()))].filter(Boolean);
+    const unique = [...new Set(codes.flatMap((c) => [c.trim(), canonicalEmployeeCode(c)]))].filter(Boolean);
     if (!unique.length) return new Map();
     const users = await this.prisma.user.findMany({
       where: { employeeId: { in: unique } },
       select: { id: true, employeeId: true },
     });
-    return new Map(users.map((u) => [u.employeeId.toLowerCase(), u.id]));
+    return new Map(users.map((u) => [codeKey(u.employeeId), u.id]));
   }
 
   /** Saves one event unless HRMS already holds the same or a newer version of it. */
@@ -235,7 +249,7 @@ export class CrmAttendanceService {
     const userOf = await this.usersForCodes(codes.map((c) => c.employeeCode));
     if (!userOf.size) return 0;
     const held = await this.prisma.crmUnmappedEvent.findMany({
-      where: { employeeCode: { in: codes.map((c) => c.employeeCode).filter((c) => userOf.has(c.toLowerCase())) } },
+      where: { employeeCode: { in: codes.map((c) => c.employeeCode).filter((c) => userOf.has(codeKey(c))) } },
       orderBy: { version: 'asc' },
       take: HELD_BATCH,
     });
@@ -243,7 +257,7 @@ export class CrmAttendanceService {
     const done: string[] = [];
     for (const h of held) {
       const parsed = parseCrmEvent(h.payload);
-      const userId = userOf.get(h.employeeCode.toLowerCase());
+      const userId = userOf.get(codeKey(h.employeeCode));
       if (parsed.ok && userId) await this.apply(parsed.event, userId, touched);
       done.push(h.id);
     }
@@ -538,11 +552,11 @@ export class CrmAttendanceService {
         return { ...base, error: err instanceof Error ? err.message : 'Could not read the CRM.', rows: [] };
       }
     }
-    const liveOf = new Map(live.map((r) => [String(r.code).toLowerCase(), r]));
+    const liveOf = new Map(live.map((r) => [codeKey(String(r.code)), r]));
     return {
       ...base,
       rows: people.map((p) => {
-        const r = liveOf.get(p.employeeId.toLowerCase());
+        const r = liveOf.get(codeKey(p.employeeId));
         return {
           user: {
             id: p.id,

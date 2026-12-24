@@ -95,6 +95,7 @@ export function OsmMap({
   focus,
   circles = [],
   height = 520,
+  controls = true,
 }: {
   pins: MapPin[];
   /** Drawn under the pins and scaled with the zoom. */
@@ -104,12 +105,14 @@ export function OsmMap({
   /** Move the map to this pin when it changes (e.g. picked from the list). */
   focus?: { lat: number; lng: number; key: string } | null;
   height?: number;
+  /** Zoom buttons; off for a small preview map that isn't meant to be moved. */
+  controls?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: height });
   const [view, setView] = useState<View | null>(null);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
-  const anim = useRef<{ raf: number; to: View } | null>(null);
+  const anim = useRef<{ raf: number; to: View; from: number } | null>(null);
   const viewRef = useRef<View | null>(null);
   viewRef.current = view;
 
@@ -120,6 +123,23 @@ export function OsmMap({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Tiles are only asked for once the map is about to scroll into view. The browser's own
+  // lazy loading starts far off-screen (often 1000+ px), which in a scrolling panel means
+  // straight away. Until the first tiles arrive the map shows a shimmer.
+  const [nearView, setNearView] = useState(false);
+  const [anyTile, setAnyTile] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || nearView) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNearView(true);
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNearView(true), { rootMargin: '150px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [nearView]);
 
   const stop = () => {
     if (anim.current) cancelAnimationFrame(anim.current.raf);
@@ -146,20 +166,25 @@ export function OsmMap({
         },
         zoom: from.zoom + (target.zoom - from.zoom) * k,
       });
-      if (k < 1) anim.current = { raf: requestAnimationFrame(step), to: target };
+      if (k < 1) anim.current = { raf: requestAnimationFrame(step), to: target, from: from.zoom };
       else anim.current = null;
     };
-    anim.current = { raf: requestAnimationFrame(step), to: target };
+    anim.current = { raf: requestAnimationFrame(step), to: target, from: from.zoom };
   }, []);
 
   // Fit everyone once, when the first positions arrive: fly in from a little further out.
   useEffect(() => {
     if (view || !size.w || !pins.length) return;
     const goal = fit(pins, size.w, size.h);
+    // A small preview opens straight at its view: no fly-in, so only the tiles it shows load.
+    if (!controls) {
+      setView(goal);
+      return;
+    }
     setView({ ...goal, zoom: Math.max(MIN_ZOOM, goal.zoom - 2) });
     viewRef.current = { ...goal, zoom: Math.max(MIN_ZOOM, goal.zoom - 2) };
     animateTo(goal);
-  }, [pins, size, view, animateTo]);
+  }, [pins, size, view, animateTo, controls]);
 
   useEffect(() => {
     if (focus)
@@ -174,8 +199,11 @@ export function OsmMap({
 
   // Tiles come in whole zoom levels; in between, the nearest level is drawn scaled.
   const tiles = useMemo(() => {
-    if (!size.w) return [];
-    const tz = clamp(Math.round(z), MIN_ZOOM, MAX_ZOOM);
+    if (!size.w || !nearView) return [];
+    // While gliding, stay on the lower of the start and end levels (fewest tiles) instead of
+    // fetching every level passed through; the sharp tiles load once the map settles.
+    const a = anim.current;
+    const tz = clamp(Math.round(a ? Math.min(a.from, a.to.zoom) : z), MIN_ZOOM, MAX_ZOOM);
     const k = 2 ** (z - tz);
     const n = 2 ** tz;
     const ct = project(current.center.lat, current.center.lng, tz);
@@ -196,7 +224,7 @@ export function OsmMap({
       }
     }
     return out;
-  }, [z, current.center.lat, current.center.lng, size.w, size.h]);
+  }, [z, current.center.lat, current.center.lng, size.w, size.h, nearView]);
 
   const zoomBy = useCallback(
     (d: number) => {
@@ -271,6 +299,9 @@ export function OsmMap({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
+      {!anyTile && !tiles.some((t) => loadedTiles.has(t.src)) && (
+        <div aria-hidden className="absolute inset-0 skeleton-shimmer" />
+      )}
       {tiles.map((t) => (
         <img
           key={t.key}
@@ -278,8 +309,10 @@ export function OsmMap({
           alt=""
           draggable={false}
           loading="lazy"
+          decoding="async"
           onLoad={(e) => {
             loadedTiles.add(t.src);
+            setAnyTile(true);
             e.currentTarget.style.opacity = '1';
           }}
           className="absolute max-w-none transition-opacity duration-200 dark:brightness-[0.7] dark:contrast-[1.1]"
@@ -334,6 +367,7 @@ export function OsmMap({
         );
       })}
 
+      {controls && (
       <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow dark:border-slate-700 dark:bg-slate-900">
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)} className="p-1.5 text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
           <Plus className="w-4 h-4" />
@@ -350,6 +384,7 @@ export function OsmMap({
           <Maximize2 className="w-4 h-4" />
         </button>
       </div>
+      )}
       <div aria-hidden className="absolute left-2 bottom-2 pointer-events-none">
         <div className="h-1.5 border-x-2 border-b-2 border-slate-700/80 dark:border-slate-200/80" style={{ width: bar.px }} />
         <span className="block mt-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 [text-shadow:0_0_3px_white] dark:[text-shadow:0_0_3px_black]">
