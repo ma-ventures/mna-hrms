@@ -1,5 +1,7 @@
 import { Pagination } from '../../components/ui/Pagination';
-import { CountUp } from '../../components/ui/CountUp';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { useState, useEffect, useRef } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -10,12 +12,10 @@ import {
   Calendar,
   Plus,
   Search,
-  Filter,
   LayoutGrid,
   List,
   CheckCircle2,
   XCircle,
-  Building2,
   RefreshCw,
   Eye,
   Award,
@@ -342,7 +342,35 @@ export function RecruitmentPipeline() {
     return () => window.clearTimeout(t);
   }, [movedId, focusStage]);
 
-  // Action button of the candidate list, shared by the table and the phone cards.
+  const renderDepartment = (c: Candidate) => (
+    <span
+      className={`inline-block text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md border ${
+        c.department === 'DIGITAL'
+          ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
+          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+      }`}
+    >
+      {c.department}
+    </span>
+  );
+
+  const renderCandidateStatus = (c: Candidate) => {
+    const info = STATUS_CONFIG[c.status];
+    return (
+      <>
+        <span className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${info.bg} ${info.color} ${info.border}`}>
+          {info.title}
+        </span>
+        {c.rejectionReason && (
+          <div className="mt-0.5 text-[10px] text-rose-600 dark:text-rose-400 line-clamp-2" title={c.rejectionReason}>
+            Reason: {c.rejectionReason}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  // Action button of the candidate list.
   const renderListAction = (c: Candidate) =>
     isTeamLeader ||
       c.status === 'SELECTED' ||
@@ -383,22 +411,25 @@ export function RecruitmentPipeline() {
     );
 
   return (
-    // Desktop: the Interview Tracker fits the screen and only its calendar
-    // scrolls. The Candidates tab scrolls as a normal page, so every Kanban
-    // column shows its cards (up to 75% of the screen tall). Phones always
-    // scroll normally.
+    // The Interview Tracker (desktop) and the candidate list fit the screen and scroll
+    // inside. The Kanban board scrolls as a normal page, so every column shows its
+    // cards (up to 75% of the screen tall).
     <div
-      className={`space-y-4 sm:space-y-6 ${
-        mainTab === 'INTERVIEWS' ? 'lg:space-y-0 page-fit-lg lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden' : ''
-      }`}
+      className={
+        mainTab === 'INTERVIEWS'
+          ? 'space-y-4 sm:space-y-6 lg:space-y-0 page-fit-lg lg:flex lg:flex-col lg:gap-5 lg:overflow-hidden'
+          : viewMode === 'LIST'
+            ? PAGE_FILL
+            : 'space-y-2.5 sm:space-y-4'
+      }
     >
       {/* ====================================================
           TOP EXECUTIVE HEADER & ACTIONS
           ==================================================== */}
-      <div className="border-b border-slate-200 dark:border-slate-800 pb-4 lg:shrink-0">
+      <div className="border-b border-slate-200 dark:border-slate-800 pb-2.5 sm:pb-3 lg:shrink-0">
         {/* Title on the left; section switch and page actions on the right */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-start gap-3 min-w-0">
+          <div className="hidden sm:flex items-start gap-3 min-w-0">
             <span className="shrink-0 p-2.5 rounded-xl bg-[#072b53] text-amber-400 shadow-sm">
               <Users className="w-5 h-5" />
             </span>
@@ -453,7 +484,7 @@ export function RecruitmentPipeline() {
                 <button
                   type="button"
                   onClick={() => setQrModalOpen(true)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-9 px-3.5 whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 h-9 px-3.5 max-[379px]:px-2 max-[379px]:[&>svg]:hidden whitespace-nowrap rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   Walk-In QR
@@ -461,7 +492,7 @@ export function RecruitmentPipeline() {
                 <button
                   type="button"
                   onClick={() => setAddModalOpen(true)}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-9 px-4 whitespace-nowrap rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-colors shadow-sm cursor-pointer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 h-9 px-4 max-[379px]:px-2 max-[379px]:[&>svg]:hidden whitespace-nowrap rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] transition-colors shadow-sm cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-amber-400" />
                   Register Walk-In
@@ -507,191 +538,72 @@ export function RecruitmentPipeline() {
         </div>
       )}
 
-      {/* ====================================================
-          WALK-IN VISIT DATE SELECTOR & ANALYTICS
-          ==================================================== */}
-      <div className="lg:shrink-0 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3.5 sm:p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-              Walk-In Date Filter:
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-            <button
-              onClick={() => setSelectedDate(todayStr)}
-              className={`h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${selectedDate === todayStr
-                ? 'bg-[#072b53] text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-            >
-              Today
-            </button>
-
-            <button
-              onClick={() => setSelectedDate('ALL')}
-              className={`h-9 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${selectedDate === 'ALL'
-                ? 'bg-[#072b53] text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-            >
-              All Time
-            </button>
-
-            <input
-              type="date"
-              value={selectedDate === 'ALL' ? '' : selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value || 'ALL')}
-              className="h-9 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-white w-full sm:w-auto"
-            />
-          </div>
-        </div>
-
-        {/* 5 Core Metrics Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          {/* Card 1: Total Walk-Ins */}
-          <div className="animate-card-enter p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 block">
-              Total Walk-Ins Came
-            </span>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-slate-900 dark:text-white">
-                {loading ? (
-                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-                ) : (
-                  <CountUp value={displayStats?.totalWalkIns ?? filteredCandidates.length} />
-                )}
-              </span>
-              <span className="text-[10px] font-semibold text-slate-500">Candidates</span>
-            </div>
-            <div className="mt-1.5 text-[10px] text-slate-500 flex items-center gap-2">
-              <span>Digital: <strong>{displayStats?.departments.digital ?? 0}</strong></span>
-              <span>&bull;</span>
-              <span>Sales: <strong>{displayStats?.departments.sales ?? 0}</strong></span>
-            </div>
-          </div>
-
-          {/* Card 2: Candidates in HR Round */}
-          <div className="animate-card-enter p-3.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800">
-            <span className="text-[10px] font-bold uppercase text-sky-700 dark:text-sky-300 block">
-              In HR Round
-            </span>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-sky-900 dark:text-sky-100">
-                {loading ? (
-                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-                ) : (
-                  <CountUp value={displayStats?.stages.inHrRound ?? 0} />
-                )}
-              </span>
-              <span className="text-[10px] font-semibold text-sky-700 dark:text-sky-300">
-                Round 1
-              </span>
-            </div>
-            <p className="mt-1 text-[10px] text-sky-600 dark:text-sky-400">
-              Screening & basic fit
-            </p>
-          </div>
-
-          {/* Card 3: In MR Round */}
-          <div className="animate-card-enter p-3.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800">
-            <span className="text-[10px] font-bold uppercase text-indigo-700 dark:text-indigo-300 block">
-              In MR Round
-            </span>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-indigo-900 dark:text-indigo-100">
-                {loading ? (
-                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-                ) : (
-                  <CountUp value={displayStats?.stages.inMrRound ?? 0} />
-                )}
-              </span>
-              <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
-                Round 2
-              </span>
-            </div>
-            <p className="mt-1 text-[10px] text-indigo-600 dark:text-indigo-400">
-              Management interview
-            </p>
-          </div>
-
-          {/* Card 4: Total Selected */}
-          <div className="animate-card-enter p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
-                Selected / Hired
-              </span>
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-2xl font-black text-emerald-900 dark:text-emerald-100">
-                {loading ? (
-                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-                ) : (
-                  <CountUp value={displayStats?.stages.selected ?? 0} />
-                )}
-              </span>
-              <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                {displayStats?.selectionRate ?? 0}% Rate
-              </span>
-            </div>
-            <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-400">
-              Cleared both rounds
-            </p>
-          </div>
-
-          {/* Card 5: Rejections (HR vs MR) */}
-          <div className="animate-card-enter col-span-2 md:col-span-1 p-3.5 rounded-lg bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase text-rose-700 dark:text-rose-300">
-                Rejected ({loading ? '…' : displayStats?.rejections.totalRejected ?? 0})
-              </span>
-              <XCircle className="w-3.5 h-3.5 text-rose-600" />
-            </div>
-            <div className="mt-2 text-xs space-y-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-600 dark:text-slate-300">At HR Round:</span>
-                <strong className="font-bold text-rose-600">
-                  {displayStats?.rejections.rejectedAtHr ?? 0}
-                </strong>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-slate-600 dark:text-slate-300">At MR Round:</span>
-                <strong className="font-bold text-rose-700">
-                  {displayStats?.rejections.rejectedAtMr ?? 0}
-                </strong>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <StatStrip
+        loading={loading}
+        items={[
+          {
+            label: 'Walk-Ins',
+            value: displayStats?.totalWalkIns ?? filteredCandidates.length,
+            icon: Users,
+            note: `Digital ${displayStats?.departments.digital ?? 0} · Sales ${displayStats?.departments.sales ?? 0}`,
+          },
+          {
+            label: 'In HR Round',
+            short: 'HR',
+            value: displayStats?.stages.inHrRound ?? 0,
+            icon: Award,
+            color: 'text-sky-600',
+            valueClass: 'text-sky-900 dark:text-sky-100',
+          },
+          {
+            label: 'In MR Round',
+            short: 'MR',
+            value: displayStats?.stages.inMrRound ?? 0,
+            icon: Award,
+            color: 'text-indigo-600',
+            valueClass: 'text-indigo-900 dark:text-indigo-100',
+          },
+          {
+            label: 'Selected',
+            value: displayStats?.stages.selected ?? 0,
+            icon: CheckCircle2,
+            color: 'text-emerald-600',
+            valueClass: 'text-emerald-900 dark:text-emerald-100',
+            note: `${displayStats?.selectionRate ?? 0}% rate`,
+          },
+          {
+            label: 'Rejected',
+            value: displayStats?.rejections.totalRejected ?? 0,
+            icon: XCircle,
+            color: 'text-rose-600',
+            valueClass: 'text-rose-700',
+            note: `HR ${displayStats?.rejections.rejectedAtHr ?? 0} · MR ${displayStats?.rejections.rejectedAtMr ?? 0}`,
+          },
+        ]}
+      />
 
       {/* ====================================================
           FILTERS: DEPARTMENT (DIGITAL / SALES), SEARCH & VIEW
           ==================================================== */}
-      <div className="lg:shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-2xs">
-        <div className="flex-1 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-2 sm:p-3 shadow-xs">
           {/* Search Box */}
-          <div className="relative w-full sm:basis-full lg:basis-auto lg:flex-1 lg:max-w-md">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <div className="relative basis-full lg:basis-0 lg:flex-1 lg:min-w-[12rem]">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search candidate name, phone, role..."
-              className="w-full pl-10 pr-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#072b53]"
             />
           </div>
 
           {/* Department Filter (Only Digital or Sales) */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto">
-            <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className="flex-1 sm:flex-none min-w-0">
             <SelectDropdown
               value={selectedDept}
               onChange={(val) => setSelectedDept(val as any)}
-              className="flex-1 sm:w-56"
+              className="w-full sm:w-44"
               options={[
                 { value: 'ALL', label: 'All Departments (Digital + Sales)' },
                 { value: 'DIGITAL', label: 'Digital Department' },
@@ -701,12 +613,11 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Status Filter */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto">
-            <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+          <div className="flex-1 sm:flex-none min-w-0">
             <SelectDropdown
               value={selectedStatus}
               onChange={(val) => setSelectedStatus(val)}
-              className="flex-1 sm:w-48"
+              className="w-full sm:w-40"
               options={[
                 { value: 'ALL', label: 'All Stages' },
                 { value: 'REGISTERED', label: 'Walk-In Registered' },
@@ -718,11 +629,40 @@ export function RecruitmentPipeline() {
               ]}
             />
           </div>
+
+        {/* Visit date */}
+        <div className="max-sm:order-1 flex items-center gap-1.5 basis-full sm:basis-auto min-w-0">
+          {([
+            { value: todayStr, label: 'Today' },
+            { value: 'ALL', label: 'All Time' },
+          ]).map((d) => (
+            <button
+              key={d.label}
+              type="button"
+              onClick={() => setSelectedDate(d.value)}
+              className={`h-8 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                selectedDate === d.value
+                  ? 'bg-[#072b53] text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {d.label}
+            </button>
+          ))}
+          <input
+            type="date"
+            aria-label="Walk-in date"
+            value={selectedDate === 'ALL' ? '' : selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value || 'ALL')}
+            className="h-8 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-white flex-1 min-w-0 sm:flex-none"
+          />
         </div>
 
         {/* View Mode Toggle */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0 self-end lg:self-auto">
+        <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
           <button
+            title="Kanban"
+            aria-pressed={viewMode === 'KANBAN'}
             onClick={() => setViewMode('KANBAN')}
             className={`p-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${viewMode === 'KANBAN'
               ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
@@ -730,9 +670,11 @@ export function RecruitmentPipeline() {
               }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Kanban</span>
+            <span className="sr-only 2xl:not-sr-only">Kanban</span>
           </button>
           <button
+            title="List View"
+            aria-pressed={viewMode === 'LIST'}
             onClick={() => setViewMode('LIST')}
             className={`p-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${viewMode === 'LIST'
               ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
@@ -740,7 +682,7 @@ export function RecruitmentPipeline() {
               }`}
           >
             <List className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">List View</span>
+            <span className="sr-only 2xl:not-sr-only">List View</span>
           </button>
         </div>
       </div>
@@ -886,142 +828,105 @@ export function RecruitmentPipeline() {
         </>
       ) : (
         /* Tabular List View */
-        <div className="animate-fade-in bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
-          {/* Phones: one card per candidate */}
-          <div className="md:hidden p-2 space-y-2.5 bg-slate-50/70 dark:bg-slate-950/40">
-            {filteredCandidates.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-400">No candidates found.</div>
-            ) : (
-              filteredCandidates.map((c) => {
-                const statusInfo = STATUS_CONFIG[c.status];
-                return (
-                  <div
-                    key={c.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setDrawerCandidate(c)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') setDrawerCandidate(c);
-                    }}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden text-xs active:bg-slate-50 dark:active:bg-slate-800/40 cursor-pointer"
-                  >
-                    <div className="p-3 flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="font-bold text-sm text-slate-900 dark:text-white break-words">{c.fullName}</div>
-                        <div className="text-[11px] text-slate-400 break-all">
-                          {c.phone}
-                          {c.email ? <> &bull; {c.email}</> : null}
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${c.department === 'DIGITAL'
-                          ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
-                          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                          }`}
-                      >
-                        {c.department}
-                      </span>
-                    </div>
-                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-x-3 gap-y-1">
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold uppercase text-slate-400">Role</div>
-                        <div className="font-semibold text-slate-800 dark:text-slate-200 truncate">{c.appliedRole}</div>
-                        <div className="text-[10px] text-slate-400">{c.experienceYears} yrs exp</div>
-                      </div>
-                      <div>
-                        <div className="text-[10px] font-bold uppercase text-slate-400">Visit Date</div>
-                        <div className="font-semibold text-slate-700 dark:text-slate-300">{c.visitDate?.split('T')[0] || c.visitDate}</div>
-                      </div>
-                    </div>
-                    <div className="px-3 py-2.5 border-t border-slate-100 dark:border-slate-800">
-                      <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border}`}>
-                        {statusInfo.title}
-                      </span>
-                      {c.rejectionReason && (
-                        <div className="text-[10px] text-rose-600 dark:text-rose-400 mt-1">Reason: {c.rejectionReason}</div>
-                      )}
-                    </div>
-                    <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">{renderListAction(c)}</div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-          <div className="hidden md:block overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="lg:sticky lg:top-0 lg:z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="px-5 py-3.5">Candidate</th>
-                  <th className="px-5 py-3.5">Dept</th>
-                  <th className="px-5 py-3.5">Role Applied</th>
-                  <th className="px-5 py-3.5">Visit Date</th>
-                  <th className="px-5 py-3.5">Status & Decision</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredCandidates.map((c) => {
-                  const statusInfo = STATUS_CONFIG[c.status];
-                  return (
-                    <tr
-                      key={c.id}
+        <div className={`animate-fade-in ${FILL_CARD}`}>
+          <DataTable
+            label="Candidates"
+            rows={filteredCandidates}
+            rowKey={(c) => c.id}
+            loading={loading && filteredCandidates.length === 0}
+            skeletonRows={CANDIDATE_PAGE_SIZE}
+            resetKey={candidatePage}
+            onRowClick={setDrawerCandidate}
+            empty="No candidates found."
+            columns={[
+              {
+                key: 'candidate',
+                header: 'Candidate',
+                className: 'pl-3 pr-2 @min-[44rem]:px-4',
+                cell: (c) => (
+                  <div className="min-w-0">
+                    <button
+                      type="button"
                       onClick={() => setDrawerCandidate(c)}
-                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                      title={c.fullName}
+                      className="block max-w-full truncate text-left font-bold text-slate-900 dark:text-white hover:underline cursor-pointer"
                     >
-                      <td className="px-5 py-3.5 font-bold text-slate-900 dark:text-white">
-                        <div>{c.fullName}</div>
-                        <div className="text-[10px] font-normal text-slate-400">
-                          {c.phone} &bull; {c.email}
-                        </div>
-                      </td>
-
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${c.department === 'DIGITAL'
-                            ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800'
-                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                            }`}
-                        >
-                          {c.department}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-3.5">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200">
-                          {c.appliedRole}
-                        </div>
-                        <div className="text-[10px] text-slate-400">{c.experienceYears} yrs exp</div>
-                      </td>
-
-                      <td className="px-5 py-3.5 font-semibold text-slate-700 dark:text-slate-300">
+                      {c.fullName}
+                    </button>
+                    <div className="text-[11px] text-slate-500 truncate" title={c.email ?? undefined}>
+                      {c.phone}
+                      {c.email ? <> &bull; {c.email}</> : null}
+                    </div>
+                    <div className="@min-[44rem]:hidden mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+                      <div className="truncate">
+                        {c.appliedRole} · {c.experienceYears} yrs
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        {renderDepartment(c)}
                         {c.visitDate?.split('T')[0] || c.visitDate}
-                      </td>
-
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md border ${statusInfo.bg} ${statusInfo.color} ${statusInfo.border}`}
-                        >
-                          {statusInfo.title}
-                        </span>
-                        {c.rejectionReason && (
-                          <div className="text-[10px] text-rose-600 dark:text-rose-400 truncate max-w-xs mt-0.5">
-                            Reason: {c.rejectionReason}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-5 py-3.5 text-right">{renderListAction(c)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'department',
+                header: 'Dept',
+                className: `${FROM_WIDE} px-3 w-28`,
+                cell: renderDepartment,
+              },
+              {
+                key: 'role',
+                header: 'Role Applied',
+                className: `${FROM_MEDIUM} px-3 w-[22%]`,
+                cell: (c) => (
+                  <>
+                    <div className="font-semibold text-slate-800 dark:text-slate-200 line-clamp-2">{c.appliedRole}</div>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                      <span className="@5xl:hidden">{renderDepartment(c)}</span>
+                      {c.experienceYears} yrs exp
+                    </div>
+                  </>
+                ),
+              },
+              {
+                key: 'visit',
+                header: 'Visit Date',
+                className: `${FROM_MEDIUM} px-2 w-24 font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap`,
+                cell: (c) => c.visitDate?.split('T')[0] || c.visitDate,
+              },
+              {
+                key: 'status',
+                header: <>Status &amp; Decision</>,
+                className: `${FROM_MEDIUM} px-2 w-36 @5xl:w-[17%]`,
+                cell: renderCandidateStatus,
+              },
+              {
+                // Holds the status too while the table is narrow.
+                key: 'actions',
+                header: (
+                  <>
+                    <span className="@min-[44rem]:hidden">Status</span>
+                    <span className="hidden @min-[44rem]:inline">Actions</span>
+                  </>
+                ),
+                className: 'pl-1.5 pr-2.5 w-[10.25rem] @min-[44rem]:text-right @min-[44rem]:pr-4 @min-[44rem]:w-44',
+                cell: (c) => (
+                  <>
+                    <div className="@min-[44rem]:hidden mb-1.5">{renderCandidateStatus(c)}</div>
+                    {renderListAction(c)}
+                  </>
+                ),
+              },
+            ]}
+          />
           <Pagination
             total={candidateTotal}
             page={candidatePage}
             pageSize={CANDIDATE_PAGE_SIZE}
             onPageChange={setCandidatePage}
+            compact
+            loading={loading}
           />
         </div>
       )}

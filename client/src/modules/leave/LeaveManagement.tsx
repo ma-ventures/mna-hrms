@@ -8,7 +8,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { CountUp } from '../../components/ui/CountUp';
+import { StatStrip } from '../../components/ui/StatStrip';
+import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useRefresh } from '../../components/ui/useRefresh';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -337,11 +338,11 @@ export function LeaveManagement() {
       else setFocusId(null);
       return;
     }
-    // Scroll the page area only (scrollIntoView would also move the top bar).
-    const main = document.querySelector('main');
-    if (main) {
-      const top = el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - main.clientHeight / 3;
-      main.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    // Scroll the list only (scrollIntoView would also move the top bar).
+    const area = el.closest('[data-scroll-area]');
+    if (area) {
+      const top = el.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop - area.clientHeight / 3;
+      area.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }
     const timer = window.setTimeout(() => setFocusId(null), 4000);
     return () => window.clearTimeout(timer);
@@ -769,10 +770,11 @@ export function LeaveManagement() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    // The request list fills the screen and scrolls inside; the calendar scrolls as a page.
+    <div className={`${activeTab === 'requests' ? PAGE_FILL : 'space-y-4'} max-w-7xl mx-auto`}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 dark:border-slate-800">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 sm:pb-2 sm:border-b border-slate-200 dark:border-slate-800">
+        <div className="hidden sm:block">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-lg bg-[#072b53] text-amber-400 shadow-sm">
               <CalendarDays className="w-5 h-5" />
@@ -820,78 +822,39 @@ export function LeaveManagement() {
         </div>
       )}
 
-      {/* LOP Policy Summary Cards */}
-      <div className={`grid grid-cols-2 ${user?.role === 'SUPER_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-3 sm:gap-4`}>
-        {user?.role !== 'SUPER_ADMIN' && (
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-xs font-bold px-2 sm:px-2.5 py-1 rounded-lg border bg-amber-50 border-amber-200 text-amber-700 truncate">
-                Loss of Pay (LOP)
-              </span>
-              <span className="text-[11px] font-semibold text-slate-400">
-                {new Date().getUTCFullYear()}
-              </span>
-            </div>
-            <div className="mt-4">
-              <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-                {loading ? (
-                  <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-                ) : (
-                  <CountUp value={approvedLopDays} />
-                )}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                {isEmployeePortalView ? 'Your approved LOP days' : 'Approved LOP days (all staff in view)'} · salary deducted
-              </p>
-            </div>
-          </div>
-        )}
-
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
-          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Pending Requests
-          </span>
-          <div className="mt-4">
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {loading ? (
-                <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-              ) : (
-                <CountUp value={requestSummary.pending} />
-              )}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Awaiting TL / HR approval</p>
-          </div>
-        </div>
-
-        <div className="animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between min-w-0">
-          <span className="text-[11px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Approved Requests
-          </span>
-          <div className="mt-4">
-            <p className="text-2xl font-extrabold text-slate-900 dark:text-white">
-              {loading ? (
-                <span className="inline-block h-7 w-10 rounded skeleton-shimmer" />
-              ) : (
-                <CountUp value={requestSummary.approved} />
-              )}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">Synced to Attendance as LOP</p>
-          </div>
-        </div>
-
-        <div className={`${user?.role === 'SUPER_ADMIN' ? 'col-span-2' : 'col-span-2 sm:col-span-1'} lg:col-span-1 bg-amber-50/60 dark:bg-amber-950/20 rounded-lg border border-amber-200/80 dark:border-amber-800/60 p-3.5 sm:p-5 shadow-xs flex flex-col justify-between`}>
-          <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
-            Leave &amp; Salary Policy
-          </span>
-          <p className="text-[11px] text-amber-700 dark:text-amber-400 mt-2 leading-relaxed">
-            <strong>Half Day:</strong> 0.5 day salary cut &bull; <strong>Leave (LOP):</strong> full day salary cut &bull; <strong>Work From Home:</strong> no salary deduction.
-          </p>
-        </div>
-      </div>
+      <StatStrip
+        loading={loading}
+        items={[
+          ...(user?.role !== 'SUPER_ADMIN'
+            ? [
+                {
+                  label: `Approved LOP Days ${new Date().getUTCFullYear()}`,
+                  short: 'LOP days',
+                  value: approvedLopDays,
+                  icon: MinusCircle,
+                  color: 'text-amber-600',
+                  note: isEmployeePortalView ? 'salary deducted' : 'all staff in view',
+                },
+              ]
+            : []),
+          { label: 'Pending Requests', short: 'Pending', value: requestSummary.pending, icon: Clock3, color: 'text-amber-600' },
+          { label: 'Approved Requests', short: 'Approved', value: requestSummary.approved, icon: CheckCircle2, color: 'text-emerald-600' },
+        ]}
+      />
+      <p className="px-3 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300">
+        <strong>Half Day:</strong> 0.5 day salary cut &bull; <strong>Leave (LOP):</strong> full day salary cut &bull;{' '}
+        <strong>Work From Home:</strong> no salary deduction.
+      </p>
 
       {/* Tabs & Filters */}
-      <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div
+        className={
+          activeTab === 'requests'
+            ? FILL_CARD
+            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+        }
+      >
+        <div className="shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
             <button
               type="button"
@@ -940,7 +903,15 @@ export function LeaveManagement() {
         </div>
 
         {activeTab === 'requests' ? (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
+          <>
+          <div
+            key={requestPage}
+            data-scroll-area
+            role="region"
+            aria-label="Leave requests"
+            tabIndex={0}
+            className={`${FILL_SCROLL} divide-y divide-slate-100 dark:divide-slate-800/70`}
+          >
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-500">
                 <div className="space-y-3">
@@ -1094,7 +1065,7 @@ export function LeaveManagement() {
                     aria-label={`Open ${req.user.name}'s leave request`}
                     onClick={(e) => openFromRow(e, req.id)}
                     onKeyDown={(e) => openFromKey(e, req.id)}
-                    className={`group hidden sm:flex cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 p-4 sm:p-5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
+                    className={`group hidden sm:flex cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#072b53]/30 px-4 py-3 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${focusId === req.id ? 'ring-2 ring-inset ring-amber-400 bg-amber-50/70 dark:bg-amber-500/10' : ''}`}
                   >
                     <div className="lg:flex-1 space-y-1.5 min-w-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1231,15 +1202,16 @@ export function LeaveManagement() {
                 );
               })
             )}
-            {!loading && (
-              <Pagination
-                total={requestTotal}
-                page={requestPage}
-                pageSize={REQUEST_PAGE_SIZE}
-                onPageChange={setRequestPage}
-              />
-            )}
           </div>
+          <Pagination
+            total={requestTotal}
+            page={requestPage}
+            pageSize={REQUEST_PAGE_SIZE}
+            onPageChange={setRequestPage}
+            compact
+            loading={loading}
+          />
+          </>
         ) : (
           <div className="p-3 sm:p-6 space-y-4 sm:space-y-5">
             {/* Calendar Controls & Legend */}

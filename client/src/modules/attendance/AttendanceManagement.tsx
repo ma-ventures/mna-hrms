@@ -5,7 +5,9 @@ import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
-import { TabStrip, TH, TD, type StripTab } from './components/attendanceUi';
+import { TabStrip, type StripTab } from './components/attendanceUi';
+import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable';
+import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -397,14 +399,20 @@ export function AttendanceManagement() {
         }; a first punch after ${latePolicy.mine.cutoffLabel} is marked late.`
     : '';
 
+  // These tabs are one long list: the panel fills the screen and only its rows scroll.
+  // The daily board and the calendar keep their own layout and scroll as a page.
+  const listTab = activeTab !== 'day' && activeTab !== 'calendar';
+
   return (
-    <div className="space-y-3">
+    <div className={listTab ? PAGE_FILL : 'space-y-3'}>
       {/* Header: title, one plain line, the actions */}
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 px-1">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">Attendance</h1>
+          <h1 className="hidden sm:block text-2xl font-black text-slate-900 dark:text-white">Attendance</h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {reviewerView ? 'Daily records, corrections and the monthly calendar.' : 'Your days, hours and correction requests.'}{' '}
+            <span className="hidden sm:inline">
+              {reviewerView ? 'Daily records, corrections and the monthly calendar.' : 'Your days, hours and correction requests.'}{' '}
+            </span>
             {policyLine}
           </p>
         </div>
@@ -475,8 +483,14 @@ export function AttendanceManagement() {
         </div>
       )}
 
-      <section className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
-        <div className="flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+      <section
+        className={
+          listTab
+            ? FILL_CARD
+            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+        }
+      >
+        <div className="shrink-0 flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
           <div className="flex-1 min-w-0">
             <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} />
           </div>
@@ -528,7 +542,7 @@ export function AttendanceManagement() {
         {activeTab === 'master' && (
           <>
           {heatmapDateFilter && (
-            <div className="px-3 py-2 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
+            <div className="shrink-0 px-3 py-2 bg-sky-50/70 dark:bg-sky-950/30 border-b border-sky-100 dark:border-sky-900 flex items-center justify-between text-xs">
               <span className="font-semibold text-sky-800 dark:text-sky-200">
                 Showing {formatDate(`${heatmapDateFilter.date}T00:00:00Z`)} from the calendar
               </span>
@@ -541,98 +555,179 @@ export function AttendanceManagement() {
               </button>
             </div>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr>
-                  <th className={TH}>Employee</th>
-                  <th className={TH}>Date</th>
-                  <th className={TH}>In → Out</th>
-                  <th className={TH} title="Office hours + site hours">Hours</th>
-                  <th className={TH}>Status</th>
-                  <th className={TH}>From / note</th>
-                  {canHrEdit && <th className={TH} aria-label="Actions" />}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {loading && master.length === 0 ? (
-                  <TableSkeleton rows={6} cols={canHrEdit ? 7 : 6} />
-                ) : visibleMaster.length === 0 ? (
-                  <tr>
-                    <td colSpan={canHrEdit ? 7 : 6} className="py-12 text-center text-slate-500 dark:text-slate-400">
-                      No attendance records yet.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleMaster.map((row) => (
-                    <tr key={row.id} className="h-[52px] hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className={TD}>
-                        <p className="font-semibold text-slate-900 dark:text-white">{row.user.name}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{row.user.employeeId}</p>
-                        {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && (
-                          <div className="mt-0.5">
-                            <ExitAlert exit={row.afterExit} />
-                          </div>
-                        )}
-                      </td>
-                      <td className={`${TD} whitespace-nowrap text-slate-700 dark:text-slate-200`}>{formatDate(row.attendanceDate)}</td>
-                      <td className={`${TD} whitespace-nowrap text-slate-700 dark:text-slate-200`}>
-                        {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)}
-                      </td>
-                      <td className={`${TD} whitespace-nowrap`}>
-                        <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{row.totalWorkHours}h</span>
-                        {row.siteVisitHours > 0 && (
-                          <span className="ml-1 text-[11px] text-slate-400">
-                            ({row.officeHours}h office + {row.siteVisitHours}h site)
-                          </span>
-                        )}
-                      </td>
-                      <td className={`${TD} whitespace-nowrap`}>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
-                          {STATUS_LABEL[row.status] ?? row.status}
-                        </span>
-                        {row.isLate && (
-                          <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-                            Late
-                          </span>
-                        )}
-                      </td>
-                      <td className={`${TD} text-slate-500 dark:text-slate-400 max-w-[260px] truncate`} title={row.remarks ?? undefined}>
-                        {rowNote(row.remarks)}
-                      </td>
-                      {canHrEdit && (
-                        <td className={`${TD} text-right`}>
-                          {canEditRow(row) && (
-                            <button
-                              type="button"
-                              onClick={() => setEditing(row)}
-                              title="Edit in/out time"
-                              aria-label={`Edit attendance for ${row.user.name}`}
-                              className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            label="Attendance records"
+            rows={visibleMaster}
+            rowKey={(row) => row.id}
+            loading={loading && master.length === 0}
+            skeletonRows={MASTER_PAGE_SIZE}
+            resetKey={masterPage}
+            empty="No attendance records yet."
+            columns={[
+              {
+                key: 'employee',
+                header: 'Employee',
+                className: 'pl-3 pr-2',
+                cell: (row) => (
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 dark:text-white truncate" title={row.user.name}>{row.user.name}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {row.user.employeeId}
+                      <span className="@min-[44rem]:hidden"> · {formatDate(row.attendanceDate)}</span>
+                    </p>
+                    <p className="@min-[44rem]:hidden text-[11px] text-slate-700 dark:text-slate-200">
+                      {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)} ·{' '}
+                      <span className="font-semibold">{row.totalWorkHours}h</span>
+                    </p>
+                    <p className="@5xl:hidden text-[11px] text-slate-500 dark:text-slate-400 truncate" title={row.remarks ?? undefined}>
+                      {rowNote(row.remarks)}
+                    </p>
+                  </div>
+                ),
+              },
+              {
+                key: 'date',
+                header: 'Date',
+                className: `${FROM_MEDIUM} px-2 w-28 whitespace-nowrap text-slate-700 dark:text-slate-200`,
+                cell: (row) => formatDate(row.attendanceDate),
+              },
+              {
+                key: 'times',
+                header: 'In → Out',
+                className: `${FROM_MEDIUM} px-2 w-44 whitespace-nowrap text-slate-700 dark:text-slate-200`,
+                cell: (row) => (
+                  <>
+                    {formatTime(row.firstPunchIn)} &rarr; {formatTime(row.lastPunchOut)}
+                  </>
+                ),
+              },
+              {
+                key: 'hours',
+                header: <span title="Office hours + site hours">Hours</span>,
+                className: `${FROM_MEDIUM} px-2 w-24 @5xl:w-40`,
+                cell: (row) => (
+                  <>
+                    <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{row.totalWorkHours}h</span>
+                    {row.siteVisitHours > 0 && (
+                      <span className="block text-[11px] text-slate-500">
+                        {row.officeHours}h office + {row.siteVisitHours}h site
+                      </span>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                className: 'px-1.5 w-28 @min-[44rem]:px-2 @min-[44rem]:w-36',
+                cell: (row) => (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${statusBadge(row.status)}`}>
+                      {STATUS_LABEL[row.status] ?? row.status}
+                    </span>
+                    {row.isLate && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                        Late
+                      </span>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                key: 'note',
+                header: 'From / note',
+                className: `${FROM_WIDE} px-2 w-[22%] text-slate-500 dark:text-slate-400`,
+                cell: (row) => (
+                  <div className="truncate" title={row.remarks ?? undefined}>
+                    {rowNote(row.remarks)}
+                  </div>
+                ),
+              },
+              ...(canHrEdit
+                ? [
+                    {
+                      key: 'actions',
+                      header: <span className="sr-only">Actions</span>,
+                      className: 'pl-0 pr-2 w-10 text-right',
+                      cell: (row: AttendanceMasterRecord) =>
+                        canEditRow(row) && (
+                          <button
+                            type="button"
+                            onClick={() => setEditing(row)}
+                            title="Edit in/out time"
+                            aria-label={`Edit attendance for ${row.user.name}`}
+                            className="p-1 rounded text-slate-400 hover:text-[#072b53] hover:bg-slate-100 dark:hover:text-white dark:hover:bg-slate-800"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+
+
           {!heatmapDateFilter && (
             <Pagination
               total={effectiveMasterTotal}
               page={masterPage}
               pageSize={MASTER_PAGE_SIZE}
               onPageChange={setMasterPage}
+              compact
+              loading={loading}
             />
           )}
           </>
         )}
 
         {activeTab === 'raw' && (
+          <DataTable
+            label="Punches"
+            rows={rawLogs}
+            rowKey={(log) => log.id}
+            loading={loading && rawLogs.length === 0}
+            empty="No punches yet."
+            columns={[
+              {
+                key: 'employee',
+                header: 'Employee',
+                className: 'pl-3 pr-2',
+                cell: (log) => (
+                  <>
+                    <div className="font-semibold text-slate-900 dark:text-white truncate" title={log.user.name}>{log.user.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      {log.user.employeeId}
+                      <span className="@min-[44rem]:hidden"> · {PUNCH_SOURCE_LABEL[log.source] ?? log.source}</span>
+                    </div>
+                  </>
+                ),
+              },
+              {
+                key: 'punch',
+                header: 'Punch',
+                className: 'px-2 w-16 @min-[44rem]:w-[15%] font-semibold text-slate-700 dark:text-slate-200',
+                cell: (log) => (log.direction === 'IN' ? 'In' : 'Out'),
+              },
+              {
+                key: 'from',
+                header: 'From',
+                className: `${FROM_MEDIUM} px-2 w-[25%] text-slate-600 dark:text-slate-300`,
+                cell: (log) => PUNCH_SOURCE_LABEL[log.source] ?? log.source,
+              },
+              {
+                key: 'when',
+                header: 'When',
+                className: 'pl-2 pr-3 w-28 @min-[44rem]:w-[28%] text-slate-500 dark:text-slate-400',
+                cell: (log) => (
+                  <>
+                    <span className="whitespace-nowrap">{formatDate(log.rawTimestamp)}</span>{' '}
+                    <span className="whitespace-nowrap">{formatTime(log.rawTimestamp)}</span>
+                  </>
+                ),
+              },
+            ]}
+          />
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-xs">
               <thead>
@@ -668,40 +763,67 @@ export function AttendanceManagement() {
         )}
 
         {activeTab === 'site-visits' && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead>
-                <tr>
-                  <th className={TH}>Employee</th>
-                  <th className={TH}>Site</th>
-                  <th className={TH}>In → Out</th>
-                  <th className={TH}>Distance from site</th>
-                  <th className={TH}>Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {siteVisits.map((sv) => (
-                  <tr key={sv.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                    <td className={`${TD} font-semibold text-slate-900 dark:text-white`}>{sv.user.name}</td>
-                    <td className={`${TD} text-slate-700 dark:text-slate-200`}>{sv.projectName}</td>
-                    <td className={`${TD} whitespace-nowrap text-slate-700 dark:text-slate-200`}>
-                      {formatTime(sv.checkInTime)} &rarr; {formatTime(sv.checkOutTime)}
-                    </td>
-                    <td className={`${TD} text-slate-500 dark:text-slate-400`}>{sv.distanceMeters ?? 0} m</td>
-                    <td className={TD}>
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 first-letter:uppercase">
-                        {String(sv.status).toLowerCase().replace(/_/g, ' ')}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            label="Site visits"
+            rows={siteVisits}
+            rowKey={(sv) => sv.id}
+            loading={loading && siteVisits.length === 0}
+            empty="No site visits yet."
+            columns={[
+              {
+                key: 'employee',
+                header: 'Employee',
+                className: 'pl-3 pr-2',
+                cell: (sv) => (
+                  <>
+                    <div className="font-semibold text-slate-900 dark:text-white truncate" title={sv.user.name}>{sv.user.name}</div>
+                    <div className="@min-[44rem]:hidden text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="truncate">{sv.projectName}</div>
+                      <div>
+                        {formatTime(sv.checkInTime)} &rarr; {formatTime(sv.checkOutTime)} · {sv.distanceMeters ?? 0} m
+                      </div>
+                    </div>
+                  </>
+                ),
+              },
+              {
+                key: 'site',
+                header: 'Site',
+                className: `${FROM_MEDIUM} px-2 w-[24%] text-slate-700 dark:text-slate-200 break-words`,
+                cell: (sv) => sv.projectName,
+              },
+              {
+                key: 'times',
+                header: 'In → Out',
+                className: `${FROM_MEDIUM} px-2 w-44 whitespace-nowrap text-slate-700 dark:text-slate-200`,
+                cell: (sv) => (
+                  <>
+                    {formatTime(sv.checkInTime)} &rarr; {formatTime(sv.checkOutTime)}
+                  </>
+                ),
+              },
+              {
+                key: 'distance',
+                header: 'Distance from site',
+                className: `${FROM_MEDIUM} px-2 w-28 @5xl:w-44 text-slate-500 dark:text-slate-400`,
+                cell: (sv) => `${sv.distanceMeters ?? 0} m`,
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                className: 'pl-2 pr-3 w-32',
+                cell: (sv) => (
+                  <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 first-letter:uppercase">
+                    {String(sv.status).toLowerCase().replace(/_/g, ' ')}
+                  </span>
+                ),
+              },
+            ]}
+          />
         )}
 
         {activeTab === 'regularizations' && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
+          <div className={`${FILL_SCROLL} divide-y divide-slate-100 dark:divide-slate-800/70`}>
             {regularizations.length === 0 ? (
               <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 No correction requests yet.

@@ -62,7 +62,7 @@ export function DateNav({ value, max, onChange }: { value: string; max: string; 
 
 export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
-    <div className="relative flex-1 min-w-[180px] max-w-[280px]">
+    <div className="relative flex-1 min-w-[180px] sm:max-w-[280px]">
       <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
       <input
         value={value}

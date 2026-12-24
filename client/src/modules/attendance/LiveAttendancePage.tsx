@@ -1,5 +1,6 @@
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { LiveAttendanceBoard } from './components/LiveAttendanceBoard';
 import { LiveMapPanel } from './components/LiveMapPanel';
 import { List, Map as MapIcon } from 'lucide-react';
@@ -32,12 +33,13 @@ export function LiveAttendancePage() {
   if (pathname.startsWith(MAP_PATH) && !canSeeMap) return <Navigate to={LIVE_ATTENDANCE_PATH} replace />;
 
   return (
-    <div className="space-y-3">
+    <div className={view === 'people' ? PAGE_FILL : 'space-y-3'}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">Live attendance</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {teamOnly ? 'Your team' : 'Everyone'} today, from the CRM app and the office biometrics machine together.
+          <h1 className="hidden sm:block text-2xl font-black text-slate-900 dark:text-white">Live attendance</h1>
+          <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
+            {teamOnly ? 'Your team' : 'Everyone'} today, from the CRM app and the office machine together.
+
           </p>
         </div>
         {canSeeMap && (
@@ -71,7 +73,13 @@ export function LiveAttendancePage() {
         )}
       </div>
 
-      <section className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden">
+      <section
+        className={
+          view === 'people'
+            ? FILL_CARD
+            : 'rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden'
+        }
+      >
         {view === 'map' ? (
           <LiveMapPanel />
         ) : (

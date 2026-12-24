@@ -62,7 +62,8 @@ export function CountUp({
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
-      const t = Math.min(1, (now - t0) / duration);
+      // The first frame can be stamped just before t0; without the floor it would show a negative number.
+      const t = Math.min(1, Math.max(0, now - t0) / duration);
       const n = Math.round((start + (target - start) * easeOutCubic(t)) * scale) / scale;
       from.current = n;
       setShown(t < 1 ? format(n, p) : value);
