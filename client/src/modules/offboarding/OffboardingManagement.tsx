@@ -496,12 +496,6 @@ export function OffboardingManagement() {
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Offboarding &amp; NOC</h1>
 
-      {!isHr && !isTlPortal && (
-        <p data-tour="off-note" className="px-1 text-xs text-slate-500 dark:text-slate-400">
-          Use this page only if you decide to resign. Your last working day is 30 days after the resignation date.
-        </p>
-      )}
-
       {error && (
         <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -610,7 +604,7 @@ export function OffboardingManagement() {
           <p className="text-xs text-slate-500">
             {isHr
               ? 'Use "Initiate Offboarding" for 30-day notice or "Terminate Employee" for immediate termination.'
-              : 'You have no resignation request. Click "Submit Resignation" only if you decide to leave the company.'}
+              : 'You have no resignation request. Click "Submit Resignation" only if you decide to leave the company. Your last working day is 30 days after the resignation date.'}
           </p>
         </div>
       ) : (

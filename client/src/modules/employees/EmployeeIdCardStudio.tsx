@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import {
   BadgeCheck,
@@ -18,6 +18,7 @@ import { employeesApi } from './employees.api';
 import type { EmployeeQrBadge, EmployeeRecord } from './types';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 import { ID_CARD_PRINT_ZOOM, IdCardBack, IdCardFront, Lanyard, type IdCardData } from './IdCardFaces';
+import { FILL_CARD, FILL_SCROLL } from '../../components/ui/tableLayout';
 import { LazyImage } from '../../components/ui/LazyImage';
 import logoImg from '../../assets/malogo.png';
 
@@ -85,11 +86,17 @@ export function EmployeeIdCardStudio({
   qrBadge: _qrBadge,
   canEditPhoto = true,
   onPhotoUpdated,
+  fullPage = false,
+  toolbarEnd,
 }: {
   employee: EmployeeRecord;
   qrBadge: EmployeeQrBadge | null;
   canEditPhoto?: boolean;
   onPhotoUpdated?: (updated: EmployeeRecord) => void;
+  /** The card is the whole page (My ID Card): fill the screen, notes beside the card. */
+  fullPage?: boolean;
+  /** Extra control at the end of the toolbar, such as Refresh. */
+  toolbarEnd?: ReactNode;
 }) {
   const [cardMode, setCardMode] = useState<'DIGITAL' | 'PHYSICAL'>('DIGITAL');
   // Phones show one side of the physical card at a time.
@@ -351,10 +358,63 @@ export function EmployeeIdCardStudio({
         ? 'bg-amber-500 text-white'
         : 'bg-rose-500 text-white';
 
+  // Full page, from lg up: the card and its notes sit together in the middle of the space.
+  const centred = 'w-full max-w-5xl mx-auto lg:my-auto items-start lg:items-center';
+  // Where the photo comes from, and how to change it (not printed).
+  const photoInfo = (
+    <div data-tour="id-photo" className="flex gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs text-slate-600 dark:text-slate-300">
+      <Info className="w-4 h-4 shrink-0 mt-0.5 text-slate-400" />
+      <div className="space-y-1.5 min-w-0">
+        <p>
+          <span className="font-semibold text-slate-800 dark:text-slate-100">About the photo:</span> the ID card
+          photo is taken from the biometric attendance device by default.{' '}
+          {photoSource === 'uploaded'
+            ? 'This card is using a photo uploaded in HRMS instead.'
+            : photoSource === 'biometric'
+              ? 'This card is using the biometric photo.'
+              : 'No photo is available yet, so the initials are shown.'}
+        </p>
+        {canEditPhoto ? (
+          <ul className="list-disc pl-4 space-y-0.5">
+            <li>
+              To change it, click <span className="font-semibold">{photoUrl ? 'Change Photo' : 'Upload Photo'}</span>{' '}
+              above and choose a clear, front-facing photo (JPG, PNG or WEBP). It replaces the biometric photo on
+              both cards and on the employee&apos;s profile.
+            </li>
+            {biometricPhoto && (
+              <li>
+                To go back to the biometric photo, click{' '}
+                <span className="font-semibold">Use biometric photo</span> (shown once a photo has been uploaded).
+              </li>
+            )}
+            <li>Print the physical card again after changing the photo.</li>
+          </ul>
+        ) : (
+          <p>Want a different photo, or is a detail on the card wrong? Contact HR and they can update it for you.</p>
+        )}
+      </div>
+    </div>
+  );
+  const physicalNote = (
+    <p className="text-xs text-slate-500">
+      Standard CR80 (54mm &times; 85.6mm) front &amp; back layout ready for physical card printing or PDF export.
+    </p>
+  );
+
   return (
-    <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs space-y-5 min-w-0">
+    <div
+      className={
+        fullPage
+          ? FILL_CARD
+          : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs space-y-5 min-w-0'
+      }
+    >
       {/* Mode Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <div
+        className={`flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b ${
+          fullPage ? 'shrink-0 p-2 sm:p-3 border-slate-200/80 dark:border-slate-800' : 'pb-3 border-slate-100 dark:border-slate-800'
+        }`}
+      >
         <div data-tour="id-modes" className="grid grid-cols-2 sm:flex sm:items-center gap-2">
           <button data-tour-tab="id:digital" data-tour-on={cardMode === 'DIGITAL' || undefined}
             type="button"
@@ -384,7 +444,8 @@ export function EmployeeIdCardStudio({
           </button>
         </div>
 
-        <div data-tour="id-actions" className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
+        <div className="flex items-center gap-2">
+        <div data-tour="id-actions" className="flex flex-1 min-w-0 flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           {canEditPhoto && (
             <>
               <input
@@ -453,8 +514,11 @@ export function EmployeeIdCardStudio({
             </>
           )}
         </div>
+        {toolbarEnd}
+        </div>
       </div>
 
+      <div className={fullPage ? `${FILL_SCROLL} p-3 sm:p-5 flex flex-col gap-5` : 'space-y-5'}>
       {photoSource === 'biometric' && (
         <div data-tour="id-photo-notice"
           role="status"
@@ -482,7 +546,7 @@ export function EmployeeIdCardStudio({
 
       {/* Live Digital ID Card View */}
       {cardMode === 'DIGITAL' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+        <div className={`grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 ${fullPage ? centred : 'items-start'}`}>
           <div className="lg:col-span-7 flex justify-center min-w-0">
             {/* A card, always: ID-card proportions (85.6 × 54 mm), scaled to the width. */}
             <div data-tour="id-digital"
@@ -572,7 +636,8 @@ export function EmployeeIdCardStudio({
             </div>
           </div>
 
-          <div data-tour="id-vcard" className="lg:col-span-5 space-y-3 text-xs min-w-0">
+          <div className="lg:col-span-5 space-y-5 min-w-0">
+          <div data-tour="id-vcard" className="space-y-3 text-xs min-w-0">
             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
               <BadgeCheck className="w-4 h-4 text-emerald-600" />
               Scannable vCard Payload
@@ -584,13 +649,15 @@ export function EmployeeIdCardStudio({
               {vCardText}
             </pre>
           </div>
+          {fullPage && photoInfo}
+          </div>
         </div>
       ) : (
         /* Physical ID Card (CR80 Front & Back Preview) */
-        <div className="space-y-4">
-          <p className="text-xs text-slate-500">
-            Standard CR80 (54mm &times; 85.6mm) front &amp; back layout ready for physical card printing or PDF export.
-          </p>
+        <div className={fullPage ? `grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 ${centred}` : ''}>
+        {/* On short desktop screens the preview is drawn smaller so both sides fit; printing uses its own size. */}
+        <div className={`space-y-4 min-w-0 ${fullPage ? 'lg:col-span-8 lg:[@media(max-height:820px)]:[zoom:0.76]' : ''}`}>
+          {!fullPage && physicalNote}
           {/* Phones: one side at a time (both are still printed). */}
           <div role="tablist" aria-label="Card side" className="sm:hidden grid grid-cols-2 p-1 rounded-lg bg-slate-100 dark:bg-slate-800">
             {(['FRONT', 'BACK'] as const).map((side) => (
@@ -622,40 +689,16 @@ export function EmployeeIdCardStudio({
             </Lanyard>
           </div>
         </div>
+        {fullPage && (
+          <div className="lg:col-span-4 space-y-5 min-w-0">
+            {physicalNote}
+            {photoInfo}
+          </div>
+        )}
+        </div>
       )}
 
-      {/* Where the photo comes from, and how to change it (not printed). */}
-      <div data-tour="id-photo" className="flex gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs text-slate-600 dark:text-slate-300">
-        <Info className="w-4 h-4 shrink-0 mt-0.5 text-slate-400" />
-        <div className="space-y-1.5 min-w-0">
-          <p>
-            <span className="font-semibold text-slate-800 dark:text-slate-100">About the photo:</span> the ID card
-            photo is taken from the biometric attendance device by default.{' '}
-            {photoSource === 'uploaded'
-              ? 'This card is using a photo uploaded in HRMS instead.'
-              : photoSource === 'biometric'
-                ? 'This card is using the biometric photo.'
-                : 'No photo is available yet, so the initials are shown.'}
-          </p>
-          {canEditPhoto ? (
-            <ul className="list-disc pl-4 space-y-0.5">
-              <li>
-                To change it, click <span className="font-semibold">{photoUrl ? 'Change Photo' : 'Upload Photo'}</span>{' '}
-                above and choose a clear, front-facing photo (JPG, PNG or WEBP). It replaces the biometric photo on
-                both cards and on the employee&apos;s profile.
-              </li>
-              {biometricPhoto && (
-                <li>
-                  To go back to the biometric photo, click{' '}
-                  <span className="font-semibold">Use biometric photo</span> (shown once a photo has been uploaded).
-                </li>
-              )}
-              <li>Print the physical card again after changing the photo.</li>
-            </ul>
-          ) : (
-            <p>Want a different photo? Contact HR and they can update it for you.</p>
-          )}
-        </div>
+      {!fullPage && photoInfo}
       </div>
     </div>
   );
