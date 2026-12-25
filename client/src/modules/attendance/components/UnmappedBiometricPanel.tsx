@@ -120,7 +120,7 @@ export function UnmappedBiometricPanel({
     // Opens smoothly (height grows from 0 and fades in) instead of shoving the page down at once.
     <div className="reveal-down">
     <div className="min-h-0 overflow-hidden">
-    <div
+    <div data-tour="att-unmapped"
       ref={ref}
       className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/5 p-4 space-y-3"
     >

@@ -34,7 +34,7 @@ export function StatStrip({ items, loading = false, wide = false }: { items: Sta
   const number = (item: StatItem): ReactNode =>
     loading ? <span className="inline-block h-4 w-10 rounded skeleton-shimmer align-middle" /> : <CountUp value={item.value} />;
   return (
-    <dl
+    <dl data-tour="stats"
       className={`shrink-0 grid gap-px overflow-hidden rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-200/80 dark:bg-slate-800 shadow-xs ${
         wide ? 'grid-cols-2 lg:grid-cols-4' : (COLUMNS[items.length] ?? 'grid-cols-4')
       }`}

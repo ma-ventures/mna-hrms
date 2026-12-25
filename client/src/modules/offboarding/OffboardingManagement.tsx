@@ -497,7 +497,7 @@ export function OffboardingManagement() {
       <h1 className="sr-only">Offboarding &amp; NOC</h1>
 
       {!isHr && !isTlPortal && (
-        <p className="px-1 text-xs text-slate-500 dark:text-slate-400">
+        <p data-tour="off-note" className="px-1 text-xs text-slate-500 dark:text-slate-400">
           Use this page only if you decide to resign. Your last working day is 30 days after the resignation date.
         </p>
       )}
@@ -531,7 +531,7 @@ export function OffboardingManagement() {
           ]}
         />
       </div>
-      <div className="hidden xl:flex flex-1 min-w-0 items-center gap-2 overflow-x-auto">
+      <div data-tour="off-stages" className="hidden xl:flex flex-1 min-w-0 items-center gap-2 overflow-x-auto">
         {(
           [
             { key: 'ALL', label: 'All Requests' },
@@ -624,7 +624,7 @@ export function OffboardingManagement() {
             const isLastDayOrPast = !isTermination && rec.status === 'IN_NOTICE' && daysLeft <= 0;
 
             return (
-              <div
+              <div data-tour="off-record"
                 key={rec.id}
                 className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 min-w-0"
               >
@@ -724,7 +724,7 @@ export function OffboardingManagement() {
 
                 {/* 2-Thing Procedure Grid: 1. Assets & 2. Experience Letter (for both Resignation & Termination) */}
                 {(rec.status === 'IN_NOTICE' || rec.status === 'COMPLETED') && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div data-tour="off-clearance" className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     {CHECKPOINTS.map((cp) => {
                       const cpStatus = rec[cp.statusField] as NocStatus;
                       const clearedBy = rec[cp.byField] as string | null;
@@ -834,7 +834,7 @@ export function OffboardingManagement() {
                 )}
 
                 {/* Action Footer */}
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 empty:hidden [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
+                <div data-tour="off-actions" className="flex flex-wrap items-center justify-end gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800 empty:hidden [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
                   {isHr && rec.status === 'PENDING_APPROVAL' && (
                     <button
                       type="button"

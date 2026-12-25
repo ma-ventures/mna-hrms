@@ -250,7 +250,7 @@ export function DailyPresenceBoard({
     <OpenPersonContext.Provider value={openPerson}>
     <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
       {/* Phones: date stepper full width, search full width under it. */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div data-tour="day-toolbar" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex items-center gap-2">
           <div className="flex flex-1 sm:flex-none h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
             <button
@@ -328,7 +328,7 @@ export function DailyPresenceBoard({
       />
 
       {leftEarlyCount > 0 && (
-        <p className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+        <p data-tour="day-early" className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
           <Info className="w-3.5 h-3.5 shrink-0 mt-px text-sky-600 dark:text-sky-400" />
           <span>
             Early punch-outs show as{" "}
@@ -616,7 +616,7 @@ function Panel({
     sky: "bg-sky-50/80 text-sky-800 border-sky-200/70 dark:bg-sky-950/30 dark:text-sky-200 dark:border-sky-900/50",
   }[tone];
   return (
-    <div
+    <div data-tour={`day-${title}`}
       className={`animate-card-enter rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col ${fill ? "md:h-full" : ""}`}
     >
       <div
@@ -764,7 +764,7 @@ function Row({
   const openPerson = useContext(OpenPersonContext);
   const open = openPerson && r.userId ? () => openPerson(r.userId) : undefined;
   return (
-    <div
+    <div data-tour="day-row"
       onClick={open}
       title={open ? `Open ${r.user?.name ?? "this person"}'s calendar` : undefined}
       className={`px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40 ${open ? "cursor-pointer group" : ""}`}
@@ -873,7 +873,7 @@ function DayStatCards({
     { key: "wfh", label: "WFH", value: wfh, icon: Home, tone: "text-violet-600 bg-violet-50 dark:text-violet-400 dark:bg-violet-500/10", note: "working from home" },
   ];
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3" aria-live="polite">
+    <div data-tour="day-stats" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3" aria-live="polite">
       {cards.map((c) => (
         <div
           key={c.key}

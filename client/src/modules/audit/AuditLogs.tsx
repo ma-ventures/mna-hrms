@@ -239,7 +239,7 @@ export function AuditLogs() {
             />
           </div>
 
-          <div className="min-w-0 sm:w-44">
+          <div data-tour="audit-action" className="min-w-0 sm:w-44">
             <span className="sr-only">
               Action
             </span>
@@ -250,7 +250,7 @@ export function AuditLogs() {
             />
           </div>
 
-          <label className="min-w-0 max-sm:space-y-1 sm:flex sm:items-center sm:gap-1.5">
+          <label data-tour="audit-from" className="min-w-0 max-sm:space-y-1 sm:flex sm:items-center sm:gap-1.5">
             <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
               From
             </span>
@@ -278,7 +278,7 @@ export function AuditLogs() {
 
           {/* A section shows everything in it; only "All" leaves out the high-volume events. */}
           {filters.module === ALL_MODULES && !filters.action && (
-            <label
+            <label data-tour="audit-routine"
               title="Include punches, sign-ins and automatic events"
               className="inline-flex items-center gap-2 py-1 sm:py-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
               <input

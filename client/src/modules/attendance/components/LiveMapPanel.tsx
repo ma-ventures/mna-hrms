@@ -231,7 +231,7 @@ export function LiveMapPanel() {
           ))}
         </div>
         {showCrm && (
-        <div className="flex flex-wrap gap-1.5">
+        <div data-tour="map-states" className="flex flex-wrap gap-1.5">
           {ORDER.map((s) => (
             <button
               key={s}
@@ -288,7 +288,7 @@ export function LiveMapPanel() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-3 p-3">
+      <div data-tour="map-area" className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-3 p-3">
         <OsmMap
           pins={pins}
           selectedId={selected}
@@ -309,7 +309,7 @@ export function LiveMapPanel() {
               : []
           }
         />
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-y-auto max-h-[520px]">
+        <div data-tour="map-list" className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-y-auto max-h-[520px]">
           {showOffice && office.length > 0 && (
             <div className="border-b border-slate-200 dark:border-slate-700">
               <button
@@ -413,7 +413,7 @@ export function LiveMapPanel() {
           )}
         </div>
       </div>
-      <p className="px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+      <p data-tour="map-note" className="px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
         Positions come live from the CRM app and are not stored in HRMS; a faded pin is more than 30 minutes old.
         Biometric punches have no GPS, so they show at the office: everyone who punched counts as in the office until{' '}
         {minutesLabel(officeEnd)} (office hours in Settings), even after a punch-out. Updates every minute.

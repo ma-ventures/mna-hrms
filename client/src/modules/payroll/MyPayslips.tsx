@@ -157,13 +157,29 @@ export function MyPayslips() {
   const showPayslips = activeTab === 'all' || activeTab === 'payslips';
   const showLetters = activeTab === 'all' || activeTab === 'letters';
   const totalCount = payslips.length + displayedLetters.length;
+  // What the picked tab holds: none gets a message instead of a blank page.
+  const shownCount = (showPayslips ? payslips.length : 0) + (showLetters ? displayedLetters.length : 0);
+  const emptyText = {
+    all: {
+      title: 'No Official Letters Available Yet',
+      hint: 'Your Offer Letters and HR-released Monthly Salary Slips will appear here automatically.',
+    },
+    payslips: {
+      title: 'No Salary Slips Yet',
+      hint: 'Your salary slip appears here once HR closes the month and releases it.',
+    },
+    letters: {
+      title: 'No Offer or HR Letters Yet',
+      hint: 'Letters that HR issues to you will appear here automatically.',
+    },
+  }[activeTab];
 
   return (
     <div className="space-y-4 max-w-5xl mx-auto">
       <h1 className="sr-only">Official Letters</h1>
 
       {/* Category Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-tour="doc-tabs" className="flex flex-wrap items-center gap-2">
         {(
           [
             { key: 'all', label: `All Documents (${totalCount})` },
@@ -171,7 +187,7 @@ export function MyPayslips() {
             { key: 'letters', label: `Offer & HR Letters (${displayedLetters.length})` },
           ] as const
         ).map((tab) => (
-          <button
+          <button data-tour-tab={`docs:${tab.key}`} data-tour-on={activeTab === tab.key || undefined}
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key)}
@@ -197,14 +213,14 @@ export function MyPayslips() {
 
       {loading ? (
         <div className="p-10 text-center text-xs text-slate-500">Loading official letters...</div>
-      ) : totalCount === 0 ? (
+      ) : error && totalCount === 0 ? null : shownCount === 0 ? (
         <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-2.5">
           <FileText className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
-            No Official Letters Available Yet
+            {emptyText.title}
           </div>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Your Offer Letters and HR-released Monthly Salary Slips will appear here automatically.
+            {emptyText.hint}
           </p>
         </div>
       ) : (
@@ -218,7 +234,7 @@ export function MyPayslips() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {displayedLetters.map((letter) => (
-                  <div
+                  <div data-tour="doc-letter"
                     key={letter.id}
                     className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >
@@ -288,7 +304,7 @@ export function MyPayslips() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {payslips.map((slip) => (
-                  <div
+                  <div data-tour="doc-slip"
                     key={slip.id}
                     className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >

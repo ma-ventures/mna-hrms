@@ -505,7 +505,7 @@ export function LiveAttendanceBoard({
       </div>
 
       {(unmapped.length > 0 || board?.holiday) && (
-        <div className="px-3 py-2 space-y-1.5 border-b border-slate-200/80 dark:border-slate-800">
+        <div data-tour="live-notices" className="px-3 py-2 space-y-1.5 border-b border-slate-200/80 dark:border-slate-800">
           {board?.holiday && (
             <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Company holiday: {board.holiday}</p>
           )}

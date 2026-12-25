@@ -382,7 +382,7 @@ export function LettersManagement() {
         />
 
         {/* Filter Dropdowns */}
-        <div className="max-md:w-full grid grid-cols-2 md:flex md:items-center gap-2.5">
+        <div data-tour="letter-filters" className="max-md:w-full grid grid-cols-2 md:flex md:items-center gap-2.5">
           <SelectDropdown
             value={selectedType}
             onChange={(val) => setSelectedType(val as any)}

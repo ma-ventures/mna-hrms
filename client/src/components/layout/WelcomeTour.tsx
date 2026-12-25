@@ -9,6 +9,8 @@ const CARD_HEIGHT = 220;
 const GAP = 14;
 const MIN_SCREEN_WIDTH = 1024; // the side menu is hidden below this width
 const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
+const TAB_WAIT_MS = 1500; // how long an optional part may take to show after its tab is opened
+const OPTIONAL_WAIT_MS = 600; // the page is already open: a missing part is skipped quickly
 const SETTLE_MS = 350; // after opening a page: lets its enter animation finish before measuring
 const SAME_PAGE_SETTLE_MS = 40; // same page: only wait for the scroll to apply
 const CLOSE_MS = 180; // matches .tour-closing in index.css
@@ -40,17 +42,17 @@ function boxOf(el: Element): Box | null {
 }
 
 /**
- * Brings the element into view by scrolling only its own scroll area.
- * scrollIntoView is avoided because it also moves the whole app shell.
+ * Brings the element into view by scrolling only the scroll areas around it, inner first
+ * (e.g. a list, then the page). scrollIntoView is avoided because it also moves the whole app shell.
  */
 function scrollWithin(el: Element) {
-  let area = el.parentElement;
-  while (area) {
+  for (let area = el.parentElement; area && area !== document.body; area = area.parentElement) {
     const overflow = getComputedStyle(area).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && area.scrollHeight > area.clientHeight) break;
-    area = area.parentElement;
+    if ((overflow === 'auto' || overflow === 'scroll') && area.scrollHeight > area.clientHeight) scrollArea(area, el);
   }
-  if (!area) return;
+}
+
+function scrollArea(area: Element, el: Element) {
   const er = el.getBoundingClientRect();
   const ar = area.getBoundingClientRect();
   const offset = er.top - ar.top + area.scrollTop;
@@ -58,6 +60,15 @@ function scrollWithin(el: Element) {
   const top = tall ? offset - 12 : offset - (area.clientHeight - er.height) / 2;
   area.scrollTo({ top: Math.max(0, top) });
 }
+
+const TAB_ATTR = 'data-tour-tab';
+const findTab = (name: string) => document.querySelector<HTMLElement>(`main [${TAB_ATTR}="${name}"]`);
+const isOpen = (tab: Element) => tab.hasAttribute('data-tour-on');
+/** False when the page shows no tabs of this group to this user (e.g. Recruitment for a Team Leader):
+ *  its only section is then already on screen. */
+const hasTabGroup = (name: string) => !!document.querySelector(`main [${TAB_ATTR}^="${name.split(':')[0]}:"]`);
+/** The page's tables are still loading. */
+const pageBusy = () => !!document.querySelector('main [aria-busy="true"]');
 
 /**
  * Full-screen shape with a rounded hole over the highlighted element (even-odd fill),
@@ -138,6 +149,11 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   const [moving, setMoving] = useState(false);
   const direction = useRef(1);
   const startPath = useRef('/dashboard');
+  /** Tabs that were open before the tour switched them, to put back at the end. */
+  const tabsBefore = useRef<string[]>([]);
+  /** Page and tab where an optional part was just waited for in vain: the next ones there need no wait. */
+  const waitedAt = useRef('');
+  const nextButton = useRef<HTMLButtonElement>(null);
   const pathRef = useRef(location.pathname);
   pathRef.current = location.pathname;
 
@@ -161,6 +177,8 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     setIsPageTour(pageSteps.length > 0);
     startPath.current = pathRef.current;
     direction.current = 1;
+    tabsBefore.current = [];
+    waitedAt.current = '';
     setIndex(0);
     setReady(false);
     setShown(null);
@@ -201,6 +219,11 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   const finish = useCallback(() => {
     localStorage.setItem(storageKey(userId), '1');
+    for (const name of tabsBefore.current) {
+      const tab = findTab(name);
+      if (tab && !isOpen(tab)) tab.click();
+    }
+    tabsBefore.current = [];
     setClosing(true); // fade out first, then unmount
     window.setTimeout(() => {
       setSteps(null);
@@ -222,6 +245,20 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     [ready],
   );
 
+  /** Opens a tab of the page, remembering the one that was open in the same group. */
+  const openTab = useCallback((tab: HTMLElement) => {
+    const group = [...(tab.parentElement?.querySelectorAll(`[${TAB_ATTR}]`) ?? [])];
+    const names = group.map((t) => t.getAttribute(TAB_ATTR) ?? '');
+    const before = group.findIndex(isOpen);
+    if (before >= 0 && !names.some((n) => tabsBefore.current.includes(n))) tabsBefore.current.push(names[before]);
+    tab.click();
+  }, []);
+
+  // A tab may put the cursor in its own search box: keep Enter on the tour's button.
+  useEffect(() => {
+    if (ready) nextButton.current?.focus({ preventScroll: true });
+  }, [ready]);
+
   const step = steps ? steps[index] : undefined;
 
   // Open the step's page, wait for its element, then point at it.
@@ -238,7 +275,10 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     if (changesPage) navigate(step.path!);
 
     const began = Date.now();
+    let switchedTab = false;
+    const place = `${step.path ?? ''} ${step.tab ?? ''}`;
     const show = (el: Element | null) => {
+      waitedAt.current = '';
       if (el) {
         scrollWithin(el);
       }
@@ -249,18 +289,35 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
         window.setTimeout(() => !cancelled && setMoving(false), MOVE_MS);
         setShown({ step, index });
         setReady(true);
-      }, el ? (changesPage ? SETTLE_MS : SAME_PAGE_SETTLE_MS) : 0);
+      }, el ? (changesPage || switchedTab ? SETTLE_MS : SAME_PAGE_SETTLE_MS) : 0);
     };
     const look = () => {
       if (cancelled) return;
       if (!step.find) return show(null);
       const onPage = !step.path || onStepPage(step.path, pathRef.current);
-      const el = onPage ? step.find() : null;
+      const tab = onPage && step.tab ? findTab(step.tab) : null;
+      if (tab && !isOpen(tab) && !switchedTab) {
+        switchedTab = true;
+        openTab(tab);
+      }
+      const inPlace = onPage && (!step.tab || (tab ? isOpen(tab) : !hasTabGroup(step.tab)));
+      const el = inPlace ? step.find() : null;
       if (el) return show(el);
-      if (Date.now() - began < (step.optional ? 2500 : FIND_TIMEOUT_MS)) {
+      const patience =
+        !step.optional || (inPlace && pageBusy())
+          ? FIND_TIMEOUT_MS
+          : changesPage || !isPageTour
+            ? 2500
+            : switchedTab
+              ? TAB_WAIT_MS
+              : waitedAt.current === place
+                ? 0
+                : OPTIONAL_WAIT_MS;
+      if (Date.now() - began < patience) {
         timer = window.setTimeout(look, 150);
       } else if (step.optional) {
         // Not on this page for this user: drop the step so the count stays right.
+        waitedAt.current = place;
         const back = direction.current < 0;
         setReady(false);
         setSteps((list) => (list ? list.filter((s) => s !== step) : list));
@@ -388,6 +445,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
                   </button>
                 )}
                 <button
+                  ref={nextButton}
                   type="button"
                   autoFocus
                   onClick={() => (isLast ? finish() : go(1))}
