@@ -163,6 +163,27 @@ export function AttendanceTodayCard({
 
 type TrendRange = number | 'MONTH';
 
+/**
+ * The axis fits the data (with a little room) instead of always 0–100%, so a few points'
+ * difference between days is visible. Ticks fall on round numbers.
+ */
+function trendAxis(values: Array<number | null | undefined>): { min: number; max: number; ticks: number[] } {
+  const v = values.filter((x): x is number => typeof x === 'number');
+  if (!v.length) return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+  const lo = Math.max(0, Math.min(...v) - 5);
+  const hi = Math.min(100, Math.max(...v) + 5);
+  const step = [5, 10, 20, 25].find((st) => (Math.ceil(hi / st) - Math.floor(lo / st)) <= 8) ?? 25;
+  let min = Math.floor(lo / step) * step;
+  let max = Math.min(100, Math.ceil(hi / step) * step);
+  if (max - min < step * 2) {
+    if (max + step <= 100) max += step;
+    else min = Math.max(0, min - step);
+  }
+  const ticks: number[] = [];
+  for (let t = min; t <= max + 1e-9; t += step) ticks.push(t);
+  return { min, max, ticks };
+}
+
 export function AttendanceTrendCard({
   rows,
   headcount,
@@ -281,6 +302,7 @@ export function AttendanceTrendCard({
   }
 
   const hasData = points.some((p) => p.value !== null || (p.compare ?? null) !== null);
+  const axis = trendAxis(points.flatMap((p) => [p.value, p.compare ?? null]));
   return (
     <ChartCard
       title="Attendance trend"
@@ -314,7 +336,7 @@ export function AttendanceTrendCard({
         <p className="text-xs text-slate-500 py-6 text-center">No attendance recorded in this period yet.</p>
       ) : (
         <>
-          <LineChart points={points} yMax={100} yTicks={[0, 25, 50, 75, 100]} ySuffix="%" />
+          <LineChart points={points} yMin={axis.min} yMax={axis.max} yTicks={axis.ticks} ySuffix="%" animateKey={String(range)} pointLabels={points.length <= 10} />
           {legend && (
             <div className="flex items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300 shrink-0">
               <span className="inline-flex items-center gap-1.5">

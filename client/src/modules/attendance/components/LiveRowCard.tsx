@@ -134,7 +134,7 @@ export function LiveRowCard({
       <PersonPhoto
         name={row.user.name}
         sources={photoSources}
-        className="h-[132px] w-full rounded-xl object-cover text-3xl"
+        className="h-[176px] w-full rounded-xl object-cover object-[50%_22%] text-3xl"
         initialsClassName="bg-[#072b53] text-white font-bold"
       />
       <div className="px-1 pt-2 pb-0.5 space-y-0.5">
@@ -162,6 +162,12 @@ export function LiveRowCard({
             </p>
           )}
         </div>
+      )}
+      {/* An app check-in with no position to show (the CRM didn't answer, or sent none). */}
+      {!place && !loading && fromApp(row) && (row.openSession?.siteName || detail?.sessions[0]?.siteName) && (
+        <p className="mt-2 px-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+          At {row.openSession?.siteName ?? detail?.sessions[0]?.siteName} · no map: {detail?.crmError ? 'the CRM could not be reached' : 'the CRM sent no position'}
+        </p>
       )}
     </>
   );
