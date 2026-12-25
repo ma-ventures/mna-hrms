@@ -264,10 +264,17 @@ export function AttendanceHeatmap({
           ) : (
             <>
               {canSelectEmployee && !picking && (
-                <div className="col-span-2 sm:w-56" style={{ viewTransitionName: 'cal-emp-search' }}>
+                <div
+                  className="col-span-2 sm:w-80"
+                  style={{ viewTransitionName: 'cal-emp-search' }}
+                  title="Search for another person by name or employee ID"
+                >
                   <SelectDropdown
                     searchable
-                    searchPlaceholder="Search employee..."
+                    searchPlaceholder="Search another person…"
+                    ariaLabel="Employee: search for another person"
+                    icon={<Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />}
+                    hint="Change"
                     value={selectedUserId}
                     onChange={(id) => id && pickEmployee(id)}
                     className="w-full"

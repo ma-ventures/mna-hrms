@@ -6,6 +6,7 @@ import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 import { DayTimeline, type TimelineSpan } from './DayHistory';
 import { ExitAlert } from './ExitAlert';
 import { PunchMethodBadge } from './PunchMethodBadge';
+import { NotReconciledNote, WorkedHours } from './WorkedHours';
 import { DepartmentTag } from './attendanceUi';
 
 const istDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -94,6 +95,7 @@ export function CalendarDayCard({
               </span>
             )}
             {record?.afterExit && (record.firstPunchIn || record.lastPunchOut) && <ExitAlert exit={record.afterExit} />}
+            <NotReconciledNote record={record} />
           </div>
           <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             <span className="font-mono">{user.employeeId}</span>
@@ -114,7 +116,7 @@ export function CalendarDayCard({
               <PunchMethodBadge method={record.punchOutMethod} source={appDay ? 'CRM' : record.source} className="ml-1 opacity-70" />
             )}
           </Stat>
-          <Stat label="Hours">{record?.totalWorkHours ? `${record.totalWorkHours}h` : '—'}</Stat>
+          <Stat label="Hours"><WorkedHours record={record} /></Stat>
         </dl>
       </div>
       <div className="mt-4 xl:mt-3">
