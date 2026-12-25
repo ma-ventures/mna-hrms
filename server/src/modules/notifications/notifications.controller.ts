@@ -16,6 +16,12 @@ export class NotificationsController {
     private readonly celebrations: CelebrationsService,
   ) {}
 
+  @Get()
+  @ApiOperation({ summary: 'Get portal notifications for current user' })
+  getMyNotifications(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationsService.getMyNotifications(user.id);
+  }
+
   @Get('celebrations')
   @ApiOperation({ summary: "Today's birthdays and work anniversaries (no dates are returned)" })
   todaysCelebrations(@CurrentUser() user: AuthenticatedUser) {
