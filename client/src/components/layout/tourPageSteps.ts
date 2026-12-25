@@ -119,8 +119,9 @@ const ATTENDANCE = page(
     part('Records', list('Attendance records'), 'In and out times, hours, status and where the punches came from, for each day of the month.', 'calendar'),
 
     part('Corrections', at('att-corrections'), {
-      EMPLOYEE: 'Your requests to fix a punch: Waiting, Approved or Rejected. Your Team Lead or HR decides.',
-      all: 'Requests to fix a missed or wrong punch, with the date and reason. Click Approve or Reject on each waiting request.',
+      EMPLOYEE: 'Your requests to fix a punch: Waiting, Approved or Rejected. HR decides.',
+      TEAM_LEADER: 'Requests from your team to fix a missed or wrong punch: Waiting, Approved or Rejected. HR decides on them.',
+      all: 'Requests to fix a missed or wrong punch, with the date and reason. Click Approve or Reject on each waiting request, then confirm.',
     }, 'regularizations'),
     part('Punch log', list('Punches'), 'Every single punch as it was recorded: in or out, from which source, and when.', 'raw'),
     part('Site visits', list('Site visits'), 'Check-ins at project sites, with in and out times and how far from the site the person was.', 'site-visits'),
