@@ -635,12 +635,20 @@ export function AttendanceManagement() {
 
   // These tabs are one long list: the panel fills the screen and only its rows scroll.
   // The daily board does the same from md up (on phones its lists stack and the page scrolls);
-  // the calendar keeps its own layout and scrolls as a page.
+  // the calendar does it from xl up, where the chosen day fits beside the month.
   const listTab = activeTab !== 'day' && activeTab !== 'calendar';
   const dayTab = activeTab === 'day' && reviewerView;
+  const calendarTab = activeTab === 'calendar';
+  const pageClass = listTab
+    ? PAGE_FILL
+    : dayTab
+      ? `${PAGE_FILL} max-md:!h-auto max-md:pb-2`
+      : calendarTab
+        ? `${PAGE_FILL} max-xl:!h-auto max-xl:pb-2 sm:max-xl:pb-3 lg:max-xl:pb-4`
+        : 'space-y-3';
 
   return (
-    <div className={listTab ? PAGE_FILL : dayTab ? `${PAGE_FILL} max-md:!h-auto max-md:pb-2` : 'space-y-3'}>
+    <div className={pageClass}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Attendance</h1>
       {/* The Day tab shows this under its lists instead. */}
@@ -669,7 +677,9 @@ export function AttendanceManagement() {
           listTab
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''}`}
+        } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''} ${
+          calendarTab ? 'xl:flex-1 xl:!shrink xl:min-h-[28rem] xl:flex xl:flex-col' : ''
+        }`}
       >
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
         <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
@@ -744,7 +754,9 @@ export function AttendanceManagement() {
           />
         )}
 
-        {activeTab === 'calendar' && (
+        {calendarTab && (
+          <div className="xl:flex-1 xl:min-h-0 xl:flex">
+          <div className="min-w-0 xl:flex-1 xl:overflow-y-auto">
           <AttendanceHeatmap
             embedded
             records={visibleHeatmapRecords}
@@ -756,10 +768,10 @@ export function AttendanceManagement() {
             onSelectDate={(date, userId) => setHeatmapDateFilter(date ? { date, userId } : null)}
             initialUserId={heatmapDateFilter?.userId || null}
           />
-        )}
+          </div>
 
-        {activeTab === 'calendar' && calendarPerson && (
-          <div className="px-4 pb-4 space-y-3">
+        {calendarPerson && (
+          <div className="px-4 pb-4 space-y-3 xl:w-[38%] xl:shrink-0 xl:overflow-y-auto xl:py-3 xl:border-l border-slate-200/80 dark:border-slate-800">
             {calendarPerson && heatmapDateFilter && (
               <CalendarDayCard
                 user={calendarPerson}
@@ -796,6 +808,8 @@ export function AttendanceManagement() {
                 columns={recordColumns}
               />
             </div>
+          </div>
+        )}
           </div>
         )}
 

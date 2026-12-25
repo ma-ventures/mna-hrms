@@ -74,14 +74,14 @@ export function CalendarDayCard({
     <section
       key={`${user.id}-${date}`}
       aria-label={`${user.name}, ${dayLabel}`}
-      className="animate-card-enter rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4"
+      className="animate-card-enter rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 xl:p-3"
     >
-      {/* Phones: a small photo beside the name, and the times across the whole card below */}
+      {/* Phones, and beside the calendar (xl): a small photo by the name, and the times across the whole card below */}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-rows-[auto_1fr] items-start gap-x-3 sm:gap-x-4">
         <PersonPhoto
           name={user.name}
           sources={[idPhotos.get(user.id), bioPhotos.get(user.id), user.biometricPhotoUrl]}
-          className="w-14 h-14 sm:w-24 sm:h-24 sm:row-span-2 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-sm dark:ring-slate-700 text-lg sm:text-2xl"
+          className="w-14 h-14 sm:max-xl:w-24 sm:max-xl:h-24 sm:max-xl:row-span-2 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-sm dark:ring-slate-700 text-lg sm:max-xl:text-2xl"
           initialsClassName="bg-[#072b53] text-white font-bold"
         />
         <div className="min-w-0">
@@ -101,7 +101,7 @@ export function CalendarDayCard({
             <span>· {dayLabel}</span>
           </p>
         </div>
-        <dl className="max-sm:col-span-2 mt-3 grid grid-cols-3 gap-2 sm:max-w-md">
+        <dl className="max-sm:col-span-2 xl:col-span-2 mt-3 grid grid-cols-3 gap-2 sm:max-xl:max-w-md">
           <Stat label="First in">
             {clock(record?.firstPunchIn)}
             {record?.firstPunchIn && (
@@ -117,7 +117,7 @@ export function CalendarDayCard({
           <Stat label="Hours">{record?.totalWorkHours ? `${record.totalWorkHours}h` : '—'}</Stat>
         </dl>
       </div>
-      <div className="mt-4">
+      <div className="mt-4 xl:mt-3">
         {spans.length ? (
           <DayTimeline spans={spans} cutoffLabel={cutoffLabel} isToday={isToday} />
         ) : (
