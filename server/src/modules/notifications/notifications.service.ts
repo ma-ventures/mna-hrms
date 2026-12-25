@@ -78,6 +78,24 @@ export class NotificationsService {
     }
   }
 
+  /** The same notification to several people. Never throws, like notifyUser. */
+  async notifyUsers(userIds: string[], payload: NotificationPayload) {
+    if (!userIds.length) return;
+    try {
+      await this.prisma.portalNotification.createMany({
+        data: userIds.map((userId) => ({
+          userId,
+          title: payload.title,
+          message: payload.message,
+          type: payload.type || 'GENERAL',
+          link: payload.link,
+        })),
+      });
+    } catch (err: any) {
+      this.logger.warn(`Failed to notify ${userIds.length} user(s): ${err?.message}`);
+    }
+  }
+
   /**
    * "Install the app" reminder for someone using HRMS in a phone browser. The
    * client asks at most once a day; this sends one only if the last one is

@@ -28,6 +28,7 @@ import { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
 import { RegularizeAttendanceDto } from './dto/regularize-attendance.dto.js';
 import { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
+import { HrFullDayDto } from './dto/hr-full-day.dto.js';
 import { SitePunchDto } from './dto/site-punch.dto.js';
 
 @ApiTags('Attendance & Site Visits')
@@ -154,6 +155,22 @@ export class AttendanceController {
     @Req() req: Request,
   ) {
     return this.attendanceService.hrEditAttendance(user, dto, this.extractMeta(req));
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
+  @Get('hr-full-day')
+  @ApiOperation({ summary: 'People who came in on a day but are short of a full day' })
+  getShortDays(@CurrentUser() user: AuthenticatedUser, @Query('date') date?: string) {
+    return this.attendanceService.getShortDays(user, date);
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
+  @Post('hr-full-day')
+  @ApiOperation({ summary: 'HR counts a day as a full day for several people (e.g. the office closed early)' })
+  hrMarkFullDay(@Body() dto: HrFullDayDto, @CurrentUser() user: AuthenticatedUser, @Req() req: Request) {
+    return this.attendanceService.hrMarkFullDay(user, dto, this.extractMeta(req));
   }
 
   @ApiBearerAuth('JWT-auth')

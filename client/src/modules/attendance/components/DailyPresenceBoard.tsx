@@ -191,6 +191,7 @@ export function DailyPresenceBoard({
   canEdit,
   onEdit,
   onOpenPerson,
+  onMarkFullDay,
   policyLine,
 }: {
   date: string;
@@ -204,6 +205,8 @@ export function DailyPresenceBoard({
   onEdit?: (r: AttendanceMasterRecord) => void;
   /** Clicking a person opens their calendar on this day. */
   onOpenPerson?: (userId: string, date: string) => void;
+  /** HR: count this day as a full day for everyone who came in (e.g. the office closed early). */
+  onMarkFullDay?: () => void;
   /** When a first punch counts as late; shown under the lists. */
   policyLine?: string;
 }) {
@@ -362,7 +365,7 @@ export function DailyPresenceBoard({
               title="Present"
               count={present.length}
               extra={
-                lateCount || leftEarlyCount || (noAbsentees && !firstLoad) ? (
+                lateCount || leftEarlyCount || (noAbsentees && !firstLoad) || onMarkFullDay ? (
                   <span className="inline-flex items-center gap-2">
                     {lateCount > 0 && (
                       <span className="text-amber-700 dark:text-amber-300">
@@ -378,6 +381,17 @@ export function DailyPresenceBoard({
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/70 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
                         <UserX className="w-3 h-3" /> Nobody absent
                       </span>
+                    )}
+                    {onMarkFullDay && present.length > 0 && !firstLoad && (
+                      <button
+                        type="button"
+                        data-tour="day-full-all"
+                        onClick={onMarkFullDay}
+                        title="Mark this day as a full day for everyone who came in, for example when the office closed early"
+                        className="rounded-md border border-emerald-300 bg-white px-2 py-0.5 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60 whitespace-nowrap cursor-pointer"
+                      >
+                        Full day for all
+                      </button>
                     )}
                   </span>
                 ) : undefined

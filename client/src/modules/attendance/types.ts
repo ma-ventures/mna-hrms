@@ -58,6 +58,15 @@ export interface MissingPerson {
   /** e.g. "09:35 AM": when this person counts as late. */
   cutoffLabel: string;
 }
+/** Someone who came in on a day but is short of a full day (HR's "Mark full day for everyone"). */
+export interface ShortDayPerson {
+  userId: string;
+  user: { id: string; employeeId: string; name: string };
+  firstPunchIn: string;
+  lastPunchOut?: string | null;
+  totalWorkHours: number;
+}
+
 export interface DayMissing {
   date: string;
   /** Company holiday name, when the day is one (then nobody is listed). */

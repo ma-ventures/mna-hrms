@@ -131,6 +131,9 @@ export function classifyMonthDay({
   if (holiday) return { kind: 'HOLIDAY', label: `Holiday: ${holiday}`, marker: 'H' };
   if (isWeekOff) return { kind: 'WEEKOFF', label: `Week off (${weekOffName})`, marker: 'W' };
 
+  // Marked as a full day by HR with no punches at all.
+  if (rec?.status === 'PRESENT') return { kind: 'FULL', label: DAY_KIND.FULL.label };
+
   if (leave?.leaveType === 'HALF_DAY') return { kind: 'HALF', label: 'Half day leave', marker: '½' };
   if (leave || rec?.status === 'ON_LEAVE') return { kind: 'LEAVE', label: 'On leave (full day)' };
 
