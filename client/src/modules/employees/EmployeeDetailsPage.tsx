@@ -150,6 +150,7 @@ export function EmployeeDetailsPage() {
   const canManageIntern = isHrAdminOrSuper || user?.role === 'HR_COORDINATOR';
   const [internBusy, setInternBusy] = useState(false);
   const [convertModalOpen, setConvertModalOpen] = useState(false);
+  const [rejectPpoOpen, setRejectPpoOpen] = useState(false);
   const [convertJobTitle, setConvertJobTitle] = useState('');
   const [convertSalary, setConvertSalary] = useState('');
 
@@ -415,18 +416,7 @@ export function EmployeeDetailsPage() {
               <button
                 type="button"
                 disabled={internBusy}
-                onClick={async () => {
-                  if (!window.confirm('Reject PPO, mark intern inactive for asset collection, and issue Internship Completion Certificate?')) return;
-                  try {
-                    setInternBusy(true);
-                    await employeesApi.rejectInternPpo(employee.id, 'PPO not offered');
-                    navigate('/offboarding');
-                  } catch {
-                    setSaveMessage('Failed to process PPO rejection.');
-                  } finally {
-                    setInternBusy(false);
-                  }
-                }}
+                onClick={() => setRejectPpoOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100 disabled:opacity-50"
               >
                 <span className="sm:hidden">Reject PPO</span>
@@ -1185,6 +1175,27 @@ export function EmployeeDetailsPage() {
         tone="danger"
         onConfirm={confirmArchive}
         onCancel={() => setArchiveConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={rejectPpoOpen}
+        title="Reject PPO"
+        message={`Reject the PPO for ${employee.user.name} (${employee.user.employeeId})? They will be marked inactive for asset collection, and the Internship Completion Certificate will be issued.`}
+        confirmLabel="Reject PPO"
+        tone="danger"
+        onConfirm={async () => {
+          setInternBusy(true);
+          try {
+            await employeesApi.rejectInternPpo(employee.id, 'PPO not offered');
+            navigate('/offboarding');
+          } catch {
+            setSaveMessage('Failed to process PPO rejection.');
+          } finally {
+            setInternBusy(false);
+            setRejectPpoOpen(false);
+          }
+        }}
+        onCancel={() => setRejectPpoOpen(false)}
       />
 
       {convertModalOpen && (
