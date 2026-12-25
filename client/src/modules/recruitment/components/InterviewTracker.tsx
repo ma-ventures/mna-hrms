@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRefresh } from '../../../components/ui/useRefresh';
 import { createPortal } from 'react-dom';
 import {
@@ -20,6 +20,7 @@ import {
   Users,
   Copy,
   UserCheck,
+  Info,
 } from 'lucide-react';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -390,56 +391,9 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="space-y-4 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-4">
-      {/* Toolbar: period on the left, view + actions on the right. Every control is h-9. */}
-      <div className="lg:shrink-0 flex flex-wrap items-center justify-between gap-2">
-        <div data-tour="int-period" className="max-sm:w-full flex items-center gap-2 min-w-0 sm:shrink-0">
-          <div className="inline-flex h-9 min-w-0 items-stretch rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
-            <button type="button" onClick={() => navigate('prev')} aria-label="Previous" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <h2 className="min-w-0 sm:min-w-[160px] px-3 flex items-center justify-center text-sm sm:text-base font-black tracking-tight text-slate-900 dark:text-white truncate">{title}</h2>
-            <button type="button" onClick={() => navigate('next')} aria-label="Next" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-          <button type="button" onClick={() => setCurrentDate(new Date())} className="h-9 px-3 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">
-            {view === 'month' ? 'This Month' : view === 'week' ? 'This Week' : 'Today'}
-          </button>
-          <input
-            type="date"
-            aria-label="Jump to date"
-            title="Jump to a date"
-            value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`}
-            onChange={(e) => {
-              if (!e.target.value) return;
-              const [y, m, d] = e.target.value.split('-').map(Number);
-              setCurrentDate(new Date(y, m - 1, d));
-            }}
-            className="hidden sm:block h-9 shrink-0 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
-          />
-        </div>
-
-        <div className="max-sm:w-full sm:ml-auto flex items-center gap-2">
-          <div data-tour="int-views" className="grid grid-cols-4 sm:inline-flex h-9 min-w-0 flex-1 sm:flex-none items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5">
-            {viewBtn('month', CalendarIcon, 'Month')}
-            {viewBtn('week', Grid3x3, 'Week')}
-            {viewBtn('day', Clock, 'Day')}
-            {viewBtn('list', ListIcon, 'List')}
-          </div>
-          <button type="button" disabled={refreshing || loading} onClick={() => void refresh()} className="h-9 w-9 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60" title="Refresh">
-            <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
-          </button>
-          {canManage && (
-            <button type="button" onClick={() => openSchedule()} className="h-9 px-3 sm:px-4 shrink-0 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-1.5" title="Schedule interview">
-              <Plus className="w-4 h-4 text-amber-400" /> <span className="hidden sm:inline">Schedule</span>
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Search + filters — same h-9 baseline as the toolbar */}
-      <div className="lg:shrink-0 flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap sm:items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-        <div className="relative w-full sm:w-auto sm:flex-1 lg:flex-none lg:w-72 shrink-0">
+      <div className="lg:shrink-0 flex flex-col sm:flex-row sm:flex-wrap xl:flex-nowrap sm:items-center gap-2">
+        <div className="relative w-full sm:w-auto sm:flex-1 xl:min-w-[14rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             value={search}
@@ -453,19 +407,24 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div data-tour="int-status" className="hidden sm:flex flex-1 min-w-0 sm:order-last sm:basis-full lg:order-none lg:basis-0 items-center gap-1.5 flex-wrap">
+        <CalendarGuide />
+        <div data-tour="int-status" className="hidden sm:flex min-w-0 sm:order-last sm:basis-full xl:order-none xl:basis-auto xl:flex-initial items-center gap-1.5 flex-wrap">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
+              // Drawn exactly like an interview on the calendar (same colours, left edge and size),
+              // so the chip doubles as the key. Picked: tick and ring; the rest fade back.
               <button
                 key={s}
                 type="button"
+                aria-pressed={on}
                 onClick={() => setStatusFilter((prev) => (on ? prev.filter((x) => x !== s) : [...prev, s]))}
-                className={`h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-semibold border transition-colors ${
-                  on ? `${metaFor(s).chip} border-transparent` : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
+                className={`h-7 shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded px-2 text-[11px] font-semibold transition cursor-pointer ${metaFor(s).bar} ${metaFor(s).fg} ${
+                  on ? 'ring-2 ring-offset-1 ring-[#072b53]/50 dark:ring-amber-400/60 dark:ring-offset-slate-950' : ''
+                } ${statusFilter.length > 0 && !on ? 'opacity-40 hover:opacity-75' : 'hover:brightness-95 dark:hover:brightness-125'}`}
               >
-                <span className={`w-2 h-2 rounded-full ${metaFor(s).dot}`} /> {metaFor(s).label}
+                {on && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                {metaFor(s).label}
               </button>
             );
           })}
@@ -495,8 +454,56 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         </div>
       </div>
 
+      {/* One card: the toolbar on top, the calendar below. The views drop their own card frame. */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
+        {/* Toolbar inside the card: period on the left, view + actions on the right. Every control is h-9. */}
+        <div className="lg:shrink-0 flex flex-wrap items-center justify-between gap-2 px-2 sm:px-3 py-2.5 border-b border-slate-200/80 dark:border-slate-800">
+          <div data-tour="int-period" className="max-sm:w-full flex items-center gap-2 min-w-0 sm:shrink-0">
+            <div className="inline-flex h-9 min-w-0 items-stretch rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
+              <button type="button" onClick={() => navigate('prev')} aria-label="Previous" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <h2 className="min-w-0 sm:min-w-[160px] px-3 flex items-center justify-center text-sm sm:text-base font-black tracking-tight text-slate-900 dark:text-white truncate">{title}</h2>
+              <button type="button" onClick={() => navigate('next')} aria-label="Next" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+            <button type="button" onClick={() => setCurrentDate(new Date())} className="h-9 px-3 shrink-0 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap">
+              {view === 'month' ? 'This Month' : view === 'week' ? 'This Week' : 'Today'}
+            </button>
+            <input
+              type="date"
+              aria-label="Jump to date"
+              title="Jump to a date"
+              value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                const [y, m, d] = e.target.value.split('-').map(Number);
+                setCurrentDate(new Date(y, m - 1, d));
+              }}
+              className="hidden sm:block h-9 shrink-0 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+            />
+          </div>
+
+          <div className="max-sm:w-full sm:ml-auto flex items-center gap-2">
+            <div data-tour="int-views" className="grid grid-cols-4 sm:inline-flex h-9 min-w-0 flex-1 sm:flex-none items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5">
+              {viewBtn('month', CalendarIcon, 'Month')}
+              {viewBtn('week', Grid3x3, 'Week')}
+              {viewBtn('day', Clock, 'Day')}
+              {viewBtn('list', ListIcon, 'List')}
+            </div>
+            <button type="button" disabled={refreshing || loading} onClick={() => void refresh()} className="h-9 w-9 shrink-0 grid place-items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60" title="Refresh">
+              <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin' : ''}`} />
+            </button>
+            {canManage && (
+              <button type="button" onClick={() => openSchedule()} className="h-9 px-3 sm:px-4 shrink-0 rounded-lg text-xs font-bold text-white bg-[#072b53] hover:bg-[#0a3869] shadow-sm inline-flex items-center gap-1.5" title="Schedule interview">
+                <Plus className="w-4 h-4 text-amber-400" /> <span className="hidden sm:inline">Schedule</span>
+              </button>
+            )}
+          </div>
+        </div>
       {/* Views — re-keyed on view/date so the data gently fades in */}
-      <div data-tour="int-calendar" className="relative lg:flex-1 lg:min-h-0" aria-busy={!ready || showLoader}>
+      <div data-tour="int-calendar" className="relative lg:flex-1 lg:min-h-0 [&_.cal-frame]:rounded-none! [&_.cal-frame]:border-0! [&_.cal-frame]:shadow-none!" aria-busy={!ready || showLoader}>
       {!ready ? (
         <CalendarSkeleton view={view} currentDate={currentDate} />
       ) : (
@@ -544,6 +551,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
       </>
       )}
+      </div>
       </div>
 
       {scheduleOpen && scheduleDefault && (
@@ -754,6 +762,93 @@ function StageTag({ status, cancelled, size = 'sm' }: { status?: CandidateStatus
   );
 }
 
+/**
+ * Everything the calendar's colours and tags mean, in one place: an ⓘ button in the toolbar
+ * that opens a small panel. A native popover: it sits above everything, and a click outside
+ * or Escape closes it.
+ */
+function CalendarGuide() {
+  const id = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  const slot = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    // Place it under the button (kept inside the screen) each time it opens.
+    const place = (e: Event) => {
+      if ((e as ToggleEvent).newState !== 'open' || !slot.current) return;
+      const r = slot.current.getBoundingClientRect();
+      const w = Math.min(340, window.innerWidth - 16);
+      el.style.width = `${w}px`;
+      el.style.top = `${r.bottom + 6}px`;
+      el.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - w - 8))}px`;
+    };
+    el.addEventListener('beforetoggle', place);
+    return () => el.removeEventListener('beforetoggle', place);
+  }, []);
+  const heading = 'text-[10px] font-bold uppercase tracking-wide text-slate-400 dark:text-slate-500';
+  return (
+    <>
+      {/* "Need help?" slides out of the button when the page opens, then tucks back in (and on hover). */}
+      {/* A fixed slot: the label grows leftwards over the search bar's empty end, so nothing shifts. */}
+      <span ref={slot} className="relative h-9 w-9 shrink-0">
+      <button
+        ref={btn}
+        type="button"
+        popoverTarget={id}
+        title="How to read the calendar"
+        aria-label="Need help? How to read the calendar"
+        className="guide-btn group absolute right-0 top-0 z-10 h-9 inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+      >
+        <Info className="w-4 h-4 shrink-0" />
+        <span aria-hidden className="guide-label overflow-hidden whitespace-nowrap">
+          <span className="pl-1.5">Need help?</span>
+        </span>
+      </button>
+      </span>
+      <div
+        ref={panel}
+        id={id}
+        popover="auto"
+        className="guide-panel fixed m-0 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] text-slate-600 dark:text-slate-300 space-y-3"
+      >
+        <div className="space-y-1">
+          <p className={heading}>How to use</p>
+          <p>Click a day to open it; &ldquo;+ more&rdquo; shows the rest of a busy day. Click a name for the details. Drag an interview to another day or time to move it.</p>
+        </div>
+        <div className="space-y-1.5">
+          <p className={heading}>Day dot</p>
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />Past</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#072b53]" />Today</span>
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-400" />Upcoming</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-[repeating-linear-gradient(135deg,#cbd5e1_0_2px,transparent_2px_5px)]" />Sunday (closed)</span>
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <p className={heading}>Stage tag</p>
+          <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
+            {([
+              ['AT_HR', 'In the HR round'],
+              ['AT_MR', 'Cleared HR, in the MR round'],
+              ['SELECTED', 'Cleared HR and MR'],
+              ['OUT_HR', 'Rejected in the HR round'],
+              ['OUT_MR', 'Rejected in the MR round'],
+              ['CANCELLED', 'Interview cancelled'],
+            ] as Array<[StageTagKey, string]>).map(([k, text]) => (
+              <span key={k} className="contents">
+                <span className={`justify-self-start text-[10px] px-1 leading-[14px] rounded border font-bold whitespace-nowrap ${STAGE_TAG[k].cls}`}>{STAGE_TAG[k].label}</span>
+                <span>{text}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** Hover card for an interview: who, when, where they stand, and what you can do. */
 /**
  * Name styling on a chip: rejected ("Out at …") candidates in a soft red, and
@@ -921,8 +1016,7 @@ function CalendarSkeleton({ view, currentDate }: { view: CalView; currentDate: D
     const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
     const weeks = Math.ceil((first.getDay() + daysInMonth) / 7);
     return (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col" aria-label="Loading interviews">
-        <div className="lg:shrink-0 px-1 pb-1.5"><div className={`h-3 w-64 ${bar}`} /></div>
+      <div className="cal-frame rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col" aria-label="Loading interviews">
         <div className="lg:shrink-0 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
           {WEEKDAYS.map((d) => (
             <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-300 dark:text-slate-600">{d}</div>
@@ -942,7 +1036,7 @@ function CalendarSkeleton({ view, currentDate }: { view: CalView; currentDate: D
   }
   // Week / day / list: rows of placeholder lines.
   return (
-    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-3 space-y-3 lg:h-full lg:overflow-hidden" aria-label="Loading interviews">
+    <div className="cal-frame rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs p-3 space-y-3 lg:h-full lg:overflow-hidden" aria-label="Loading interviews">
       {Array.from({ length: 8 }, (_, i) => (
         <div key={i} className="flex items-center gap-3">
           <div className={`h-3 w-12 shrink-0 ${bar}`} />
@@ -1065,28 +1159,7 @@ function MonthView({
   }, [expandedDay]);
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col">
-      <p className="lg:shrink-0 px-1 pb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-        {/* One line on wide screens; wraps on tablets so no label is cut. */}
-        <span className="hidden sm:flex flex-wrap xl:flex-nowrap items-center gap-x-3 gap-y-1 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <span>Click a day to open it · &ldquo;+ more&rdquo; expands it</span>
-          <span className="h-3 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
-          <span className="inline-flex items-center gap-2">
-            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />Past</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-[#072b53]" />Today</span>
-            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sky-400" />Upcoming</span>
-          </span>
-          <span className="h-3 w-px bg-slate-200 dark:bg-slate-700 shrink-0" />
-          <span className="inline-flex items-center gap-1.5">
-            <span>Stage:</span>
-            {(['AT_HR', 'AT_MR', 'SELECTED', 'OUT_HR', 'CANCELLED'] as StageTagKey[]).map((k) => (
-              <span key={k} className={`text-[10px] px-1 leading-[14px] rounded border font-bold ${STAGE_TAG[k].cls}`}>{STAGE_TAG[k].label}</span>
-            ))}
-            <span>· click a name for details</span>
-          </span>
-        </span>
-        <span className="sm:hidden">Tap a day to see its interviews.</span>
-      </p>
+    <div className="cal-frame rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col">
       <div className="lg:shrink-0 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
@@ -1279,7 +1352,7 @@ function WeekView({
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const today = new Date();
   return (
-    <div className="rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px] lg:max-h-full">
+    <div className="cal-frame rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px] lg:max-h-full">
       <div className="min-w-[640px] sm:min-w-0">
       <div className="grid grid-cols-8 border-b border-slate-200/80 dark:border-slate-800 sticky top-0 bg-white dark:bg-slate-900 z-10">
         <div className="p-2 text-center text-[11px] font-bold text-slate-400">Time</div>
@@ -1348,7 +1421,7 @@ function DayView({
 }) {
   const closed = dragging && isSunday(currentDate);
   return (
-    <div className="relative rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px] lg:max-h-full">
+    <div className="cal-frame relative rounded-2xl overflow-auto border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs max-h-[640px] lg:max-h-full">
       {closed && (
         <div className="closed-label sticky top-0 z-10 bg-slate-50/95 dark:bg-slate-900/95 border-b border-slate-200 dark:border-slate-700 px-3 py-1.5 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400">
           {SUNDAY_MESSAGE}
@@ -1414,7 +1487,7 @@ function ListView({ events, onEventClick }: { events: Ev[]; onEventClick: (i: In
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-xs space-y-6">
+    <div className="cal-frame rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 sm:p-4 shadow-xs space-y-6">
       {Object.entries(groups).map(([date, items]) => (
         <div key={date} className="space-y-2">
           <h3 className="text-xs font-bold text-slate-400">{date}</h3>

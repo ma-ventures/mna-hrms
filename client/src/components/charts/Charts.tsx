@@ -306,18 +306,27 @@ export interface LinePoint {
 
 export function LineChart({
   points,
+  yMin = 0,
   yMax,
   yTicks,
   ySuffix = '',
   color = 'var(--viz-blue)',
   compareColor = 'var(--viz-text-2)',
+  animateKey,
+  pointLabels = false,
 }: {
   points: LinePoint[];
+  /** Print each point's value above it (for short ranges). */
+  pointLabels?: boolean;
+  /** Bottom of the axis (default 0); raise it so small differences show. */
+  yMin?: number;
   yMax: number;
   yTicks: number[];
   ySuffix?: string;
   color?: string;
   compareColor?: string;
+  /** Change it (e.g. the selected range) to replay the draw-in animation. */
+  animateKey?: string;
 }) {
   const [boxRef, box] = useSize<HTMLDivElement>();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -326,7 +335,7 @@ export function LineChart({
   const h = Math.max(0, box.height - pad.t - pad.b);
   const n = points.length;
   const x = (i: number) => pad.l + (n <= 1 ? w / 2 : (i / (n - 1)) * w);
-  const y = (v: number) => pad.t + h - (Math.min(v, yMax) / yMax) * h;
+  const y = (v: number) => pad.t + h - ((Math.min(Math.max(v, yMin), yMax) - yMin) / Math.max(1, yMax - yMin)) * h;
 
   // Every day that has a value, in order. The curve runs through all of them;
   // a stretch over missing days (Sundays, holidays) is drawn dashed instead of
@@ -352,7 +361,7 @@ export function LineChart({
     const segments = pts.slice(1).map((p, k) => ({ d: `M${pts[k].px} ${pts[k].py} ${seg(k)}`, gap: p.i - pts[k].i > 1 }));
     const area =
       pts.length > 1
-        ? `M${pts[0].px} ${y(0)} L${pts[0].px} ${pts[0].py} ${pts.slice(1).map((_, k) => seg(k)).join(' ')} L${pts[pts.length - 1].px} ${y(0)} Z`
+        ? `M${pts[0].px} ${y(yMin)} L${pts[0].px} ${pts[0].py} ${pts.slice(1).map((_, k) => seg(k)).join(' ')} L${pts[pts.length - 1].px} ${y(yMin)} Z`
         : '';
     return { pts, segments, area };
   };
@@ -377,6 +386,7 @@ export function LineChart({
     <div ref={boxRef} className="relative flex-1 min-h-0">
       {box.width > 0 && box.height > 40 && (
         <svg width={box.width} height={box.height} role="img" aria-label="Line chart">
+          <g key={`ticks-${animateKey ?? ''}`} className="viz-fade-in">
           {yTicks.map((t) => (
             <g key={t}>
               <line x1={pad.l} x2={pad.l + w} y1={y(t)} y2={y(t)} stroke="var(--viz-grid)" strokeWidth={1} />
@@ -386,6 +396,7 @@ export function LineChart({
               </text>
             </g>
           ))}
+          </g>
           {points.map((p, i) =>
             showLabel(i) ? (
               <text key={p.key} x={x(i)} y={box.height - 6} textAnchor="middle" className="viz-axis">
@@ -400,7 +411,7 @@ export function LineChart({
             </linearGradient>
           </defs>
           {/* Drawn in left to right once there is data; keyed so it plays when data first loads. */}
-          <g key={pts.length ? 'data' : 'empty'} className="viz-reveal-x">
+          <g key={`${animateKey ?? ''}-${pts.length ? 'data' : 'empty'}`} className="viz-reveal-x">
           {cmp?.segments.map((sg, k) => (
             <path
               key={`c${k}`}
@@ -429,6 +440,15 @@ export function LineChart({
           {pts.map((p) => (
             <circle key={p.i} cx={p.px} cy={p.py} r={2.25} fill={color} />
           ))}
+          {pointLabels &&
+            pts.map((p) =>
+              p.i === lastIdx ? null : (
+                <text key={`v${p.i}`} x={p.px} y={p.py - 8} textAnchor="middle" className="viz-end-label" style={{ fontSize: 10 }}>
+                  {p.v}
+                  {ySuffix}
+                </text>
+              ),
+            )}
           {lastIdx !== undefined && (
             <>
               <circle cx={x(lastIdx)} cy={y(points[lastIdx].value!)} r={4} fill={color} stroke="var(--viz-surface)" strokeWidth={2} />
