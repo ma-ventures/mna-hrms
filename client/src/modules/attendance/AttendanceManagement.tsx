@@ -75,13 +75,42 @@ const DECISION_TONE: Record<string, string> = {
 
 /** The times a correction asks for, in plain words. */
 function requestedTimes(reg: AttendanceRegularization): string {
-  const time = (iso: string) =>
-    new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
   const parts = [
-    ...(reg.requestedIn ? [`in time ${time(reg.requestedIn)}`] : []),
-    ...(reg.requestedOut ? [`out time ${time(reg.requestedOut)}`] : []),
+    ...(reg.requestedIn ? [`in time ${istTime(reg.requestedIn)}`] : []),
+    ...(reg.requestedOut ? [`out time ${istTime(reg.requestedOut)}`] : []),
   ];
   return parts.length ? parts.join(', ') : 'the whole day as present';
+}
+
+function istTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+}
+
+/** The same times as coloured boxes for the list: green In and blue Out, like the Day tab. */
+function RequestedTimeChips({ reg }: { reg: AttendanceRegularization }) {
+  const box = 'inline-flex items-center gap-1.5 h-7 px-2 rounded-md border text-[13px] font-bold tabular-nums whitespace-nowrap';
+  const green =
+    'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30';
+  const blue = 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 my-1.5">
+      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+        {/* HR's own edits are listed here too; nobody requested those. */}
+        {reg.remarks === 'Edited directly by HR' ? 'Set by HR' : 'Requested'}
+      </span>
+      {reg.requestedIn && (
+        <span className={`${box} ${green}`}>
+          <span className="text-[10px] uppercase opacity-70">In</span> {istTime(reg.requestedIn)}
+        </span>
+      )}
+      {reg.requestedOut && (
+        <span className={`${box} ${blue}`}>
+          <span className="text-[10px] uppercase opacity-70">Out</span> {istTime(reg.requestedOut)}
+        </span>
+      )}
+      {!reg.requestedIn && !reg.requestedOut && <span className={`${box} ${green}`}>Full day present</span>}
+    </div>
+  );
 }
 
 /** System notes ("Synced from …", device sync text) say where a day came from; show that in plain words. */
@@ -605,14 +634,17 @@ export function AttendanceManagement() {
     : '';
 
   // These tabs are one long list: the panel fills the screen and only its rows scroll.
-  // The daily board and the calendar keep their own layout and scroll as a page.
+  // The daily board does the same from md up (on phones its lists stack and the page scrolls);
+  // the calendar keeps its own layout and scrolls as a page.
   const listTab = activeTab !== 'day' && activeTab !== 'calendar';
+  const dayTab = activeTab === 'day' && reviewerView;
 
   return (
-    <div className={listTab ? PAGE_FILL : 'space-y-3'}>
+    <div className={listTab ? PAGE_FILL : dayTab ? `${PAGE_FILL} max-md:!h-auto max-md:pb-2` : 'space-y-3'}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Attendance</h1>
-      {policyLine && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
+      {/* The Day tab shows this under its lists instead. */}
+      {policyLine && !dayTab && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
 
       {canBiometricSync && (
         <UnmappedBiometricPanel
@@ -637,7 +669,7 @@ export function AttendanceManagement() {
           listTab
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }`}
+        } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''}`}
       >
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
         <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
@@ -698,7 +730,7 @@ export function AttendanceManagement() {
         </div>
         </div>
 
-        {activeTab === 'day' && reviewerView && (
+        {dayTab && (
           <DailyPresenceBoard
             date={dayDate}
             onDateChange={setDayDate}
@@ -708,6 +740,7 @@ export function AttendanceManagement() {
             canEdit={canEditRow}
             onEdit={canHrEdit ? setEditing : undefined}
             onOpenPerson={canReviewReg && !employeeMode ? openPersonCalendar : undefined}
+            policyLine={policyLine}
           />
         )}
 
@@ -930,6 +963,7 @@ export function AttendanceManagement() {
                     <div className="font-semibold text-slate-900 dark:text-white">
                       {reg.user.name} <span className="font-normal text-slate-500">({reg.user.employeeId})</span> &bull; {formatDate(reg.attendanceDate)}
                     </div>
+                    <RequestedTimeChips reg={reg} />
                     <div className="text-slate-500 dark:text-slate-400 mt-0.5">{reg.reason}</div>
                   </div>
                   <div className="flex items-center gap-2">
