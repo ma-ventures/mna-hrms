@@ -469,10 +469,11 @@ export function AssetsManagement() {
         <h1 className="sr-only">{isTlPortal ? 'Team Assigned Assets' : 'My Assigned Assets'}</h1>
 
         <div className={FILL_CARD}>
-          <div className="shrink-0 px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isTlPortal ? 'Company items with your team members.' : 'Company items given to you.'}
-            </p>
+          <div className="shrink-0 px-3 sm:px-4 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <h2 className="text-xs font-bold text-slate-900 dark:text-white">
+              {isTlPortal ? 'Team Assets' : 'My Assets'}
+              {!loading && ` (${assets.length})`}
+            </h2>
             <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
           </div>
           {loading ? (

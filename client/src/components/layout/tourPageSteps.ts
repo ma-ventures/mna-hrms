@@ -223,9 +223,8 @@ const OFFBOARDING = page(
     HR: 'Resignations, terminations and exit clearance.',
   },
   [
-    part('Notice period', at('off-note'), 'Your last working day is 30 days after the resignation date.'),
     part('Requests by stage', either(at('off-stages'), dropdown('Stage')), 'Pending Approval is waiting for HR, In Notice is serving the notice period, Completed / Terminated has left, and Withdrawn was taken back.'),
-    part('Submit a resignation', btn('Submit Resignation', 'Resign'), { EMPLOYEE: 'Click here only if you decide to resign. Choose the date and write the reason; HR then reviews it.' }),
+    part('Submit a resignation', btn('Submit Resignation', 'Resign'), { EMPLOYEE: 'Click here only if you decide to resign. Choose the date and write the reason; HR then reviews it. Your last working day is 30 days after the resignation date.' }),
     part('Terminate an employee', btn('Terminate'), { HR: "Ends an employee's service straight away, without a notice period, and emails them. Use it with care." }),
     part('Records', list('Offboarding records'), {
       EMPLOYEE: 'Your resignation, once you submit one: its status, last working day and clearance. You can withdraw it while it is pending approval.',
@@ -275,10 +274,10 @@ const ID_CARD = page('/my-id-card', 'My ID Card', 'Your employee ID card, in two
   part('Digital card', at('id-digital'), 'Your photo, name, job, employee ID, status and KYC. Show it on your phone when someone asks for your ID.', 'id:digital'),
   part('QR code', at('id-vcard'), 'Anyone who scans the QR code on the card gets your contact details on their phone. This is the information inside it.', 'id:digital'),
   part('Copy or print the digital card', at('id-actions'), 'Copy vCard copies your contact details. Print prints the digital card or saves it as a PDF.', 'id:digital'),
-  part('Physical card', at('id-physical'), 'The front and back of the card in its real size, 54 × 85.6 mm.', 'id:physical'),
+  part('Physical card', at('id-physical'), 'The front and back of the card. It prints in the real size, 54 × 85.6 mm.', 'id:physical'),
   part('Print the physical card', btn('Print Physical'), 'Prints both sides, or saves them as a PDF from the print window.', 'id:physical'),
   part('About the photo', at('id-photo'), 'Where the photo comes from. To change it, or to correct any other detail, ask HR.'),
-  part('Refresh', btn('Refresh'), 'Loads your card again after HR has updated your details.'),
+  part('Refresh', refreshButton, 'Loads your card again after HR has updated your details.'),
 ]);
 
 const PAYROLL = page('/payroll', 'Payroll', 'Monthly salary calculation and salary slips.', [

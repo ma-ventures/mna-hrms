@@ -252,9 +252,6 @@ export function AttendanceHeatmap({
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
             Attendance Overview
           </h3>
-          <p className="text-[11px] text-slate-500">
-            Daily presence &amp; holiday calendar per employee
-          </p>
         </div>
 
         {/* Phones: employee search full width, month and year side by side below it. */}

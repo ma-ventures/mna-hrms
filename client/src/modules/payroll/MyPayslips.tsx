@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CountUp } from '../../components/ui/CountUp';
 import { RefreshButton } from '../../components/ui/RefreshButton';
+import { FILL_CARD, FILL_SCROLL, PAGE_FILL } from '../../components/ui/tableLayout';
 import { useRefresh } from '../../components/ui/useRefresh';
 import {
   Briefcase,
@@ -175,11 +176,20 @@ export function MyPayslips() {
   }[activeTab];
 
   return (
-    <div className="space-y-4 max-w-5xl mx-auto">
+    <div className={PAGE_FILL}>
+      {/* The top bar names the page, so the documents start right away. */}
       <h1 className="sr-only">Official Letters</h1>
 
-      {/* Category Tabs */}
-      <div data-tour="doc-tabs" className="flex flex-wrap items-center gap-2">
+      {error && (
+        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
+          {error}
+        </div>
+      )}
+
+      {/* Tabs + documents: the card fills the screen, only the documents scroll */}
+      <div className={FILL_CARD}>
+      <div className="shrink-0 flex items-start gap-2 sm:gap-3 p-2 sm:p-3 border-b border-slate-200/80 dark:border-slate-800">
+      <div data-tour="doc-tabs" className="flex flex-1 min-w-0 flex-wrap items-center gap-2">
         {(
           [
             { key: 'all', label: `All Documents (${totalCount})` },
@@ -200,21 +210,20 @@ export function MyPayslips() {
             {tab.label}
           </button>
         ))}
-        <div className="ml-auto">
-          <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
-        </div>
+      </div>
+      <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
       </div>
 
-      {error && (
-        <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 font-medium">
-          {error}
-        </div>
-      )}
-
+      <div
+        role="region"
+        aria-label="Documents"
+        tabIndex={0}
+        className={`${FILL_SCROLL} p-2 sm:p-4 bg-slate-50/70 dark:bg-slate-950/40`}
+      >
       {loading ? (
         <div className="p-10 text-center text-xs text-slate-500">Loading official letters...</div>
       ) : error && totalCount === 0 ? null : shownCount === 0 ? (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-2.5">
+        <div className="p-10 text-center space-y-2.5">
           <FileText className="w-8 h-8 text-slate-300 mx-auto" />
           <div className="text-sm font-bold text-slate-800 dark:text-white">
             {emptyText.title}
@@ -232,7 +241,7 @@ export function MyPayslips() {
                 <Briefcase className="w-3.5 h-3.5" />
                 Offer &amp; HR Letters
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 min-[90rem]:grid-cols-3 gap-3 sm:gap-4">
                 {displayedLetters.map((letter) => (
                   <div data-tour="doc-letter"
                     key={letter.id}
@@ -302,7 +311,7 @@ export function MyPayslips() {
                 <IndianRupee className="w-3.5 h-3.5" />
                 Monthly Salary Slips
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 min-[90rem]:grid-cols-3 gap-3 sm:gap-4">
                 {payslips.map((slip) => (
                   <div data-tour="doc-slip"
                     key={slip.id}
@@ -364,6 +373,8 @@ export function MyPayslips() {
           )}
         </div>
       )}
+      </div>
+      </div>
 
       {/* Salary Slip Preview Modal */}
       {previewSlip && (

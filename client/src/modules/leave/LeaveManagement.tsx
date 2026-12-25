@@ -783,13 +783,6 @@ export function LeaveManagement() {
         </div>
       )}
 
-      {canApplyLeave && (
-        <p data-tour="leave-policy" className="px-3 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300">
-          <strong>Salary-cut days in {new Date().getUTCFullYear()}: {approvedLopDays}</strong> &bull; Half Day cuts 0.5 day, Leave (LOP) a
-          full day, Work From Home nothing. Requests go to your Team Lead, then HR.
-        </p>
-      )}
-
       {/* Tabs & Filters */}
       <div
         className={
@@ -1691,6 +1684,16 @@ export function LeaveManagement() {
               )}
             </div>
           </div>
+        )}
+
+        {/* Under the list, so the requests come first. The apply form explains the approvals. */}
+        {canApplyLeave && (
+          <p data-tour="leave-policy" className="shrink-0 px-3 sm:px-4 py-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+            <strong className="text-amber-800 dark:text-amber-300">
+              Salary-cut days in {new Date().getUTCFullYear()}: {approvedLopDays}
+            </strong>{' '}
+            &bull; Half Day cuts 0.5 day, Leave (LOP) a full day, Work From Home nothing.
+          </p>
         )}
       </div>
 

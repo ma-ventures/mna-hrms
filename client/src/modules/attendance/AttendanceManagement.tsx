@@ -651,8 +651,6 @@ export function AttendanceManagement() {
     <div className={pageClass}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Attendance</h1>
-      {/* The Day tab shows this under its lists instead. */}
-      {policyLine && !dayTab && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
 
       {canBiometricSync && (
         <UnmappedBiometricPanel
@@ -811,6 +809,13 @@ export function AttendanceManagement() {
           </div>
         )}
           </div>
+        )}
+
+        {/* Under the calendar, so the month comes first; the Day tab shows it under its lists. */}
+        {calendarTab && policyLine && (
+          <p data-tour="att-policy" className="shrink-0 px-4 py-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+            {policyLine}
+          </p>
         )}
 
         {activeTab === 'raw' && (
