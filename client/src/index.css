@@ -103,22 +103,15 @@
   color-scheme: light;
 }
 
-/* Phones: the layout is desktop-dense (mostly 12 px text), so scale everything sized in rem
-   (text, spacing, buttons, icons) up to read like a phone app instead of a zoomed-out page.
-   Text set in fixed pixels (text-[10px] and friends) doesn't follow rem, so each size gets
-   its own step up here too. Plain CSS outside Tailwind's layers, so these win on phones. */
+/* Phones: normal (100%) scale so a screen holds a useful amount; only the tiniest
+   fixed-pixel text (text-[9px] … text-[11px]) steps up a little so it stays readable.
+   Plain CSS outside Tailwind's layers, so these win on phones. */
 @media (max-width: 767px) {
-  html { font-size: 112.5%; }
-  .text-\[9px\] { font-size: 10.5px; }
-  .text-\[9\.5px\] { font-size: 11px; }
-  .text-\[10px\] { font-size: 11.5px; }
-  .text-\[10\.5px\] { font-size: 12px; }
-  .text-\[11px\] { font-size: 12.5px; }
-  .text-\[11\.5px\] { font-size: 13px; }
-  .text-\[12px\] { font-size: 13.5px; }
-  .text-\[12\.5px\] { font-size: 14px; }
-  .text-\[13px\] { font-size: 14.5px; }
-  .text-\[13\.5px\] { font-size: 15px; }
+  .text-\[9px\] { font-size: 10px; }
+  .text-\[9\.5px\] { font-size: 10.5px; }
+  .text-\[10px\] { font-size: 11px; }
+  .text-\[10\.5px\] { font-size: 11.5px; }
+  .text-\[11px\] { font-size: 12px; }
 }
 
 html, body {
@@ -168,15 +161,15 @@ html, body {
 }
 /* Phones: a taller top bar with a bigger page title and roomier buttons. */
 @media (max-width: 767px) {
-  .app-topbar-h { height: 72px; }
-  .app-topbar { padding-inline: 1rem; }
-  .app-topbar > div { gap: 0.6rem; }
-  .app-topbar .app-topbar-title { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+  .app-topbar-h { height: 60px; }
+  .app-topbar { padding-inline: 0.75rem; }
+  .app-topbar > div { gap: 0.5rem; }
+  .app-topbar .app-topbar-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
   .app-topbar button:not(.hidden, [data-notif-root] *),
   .app-topbar [data-notif-root] > button {
-    width: 46px; height: 46px; padding: 0; display: grid; place-items: center; border-radius: 0.85rem;
+    width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border-radius: 0.75rem;
   }
-  .app-topbar button svg { width: 22px; height: 22px; }
+  .app-topbar button svg { width: 20px; height: 20px; }
 }
 /* Section wrappers are flattened so titles and items share one column:
    items then grow to fill the free height (whatever the role's item count)
@@ -305,6 +298,13 @@ main div:has(.page-fill) {
   .dashboard-fit-row {
     flex: 1 1 0;
     min-height: 0;
+  }
+  /* The SwipeRow wrapper around each widget row passes the height through. */
+  .dashboard-fit-row > section:has(> .dashboard-fit-grid) {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .dashboard-fit-grid {
     flex: 1 1 0;
@@ -463,6 +463,13 @@ main div:has(.page-fill) {
     transform: translateY(0);
   }
 }
+
+/* Live attendance: People and Map share this header row height, so the switch never moves. */
+.live-view-bar { min-height: 3.25rem; }
+/* Switching view inside a page: only the content swaps, with a quick fade. */
+@keyframes viewIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.animate-view-in { animation: viewIn 0.22s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .animate-view-in { animation: none; } }
 
 .animate-page-enter {
   animation: pageEnter 0.22s ease-out;
@@ -1135,17 +1142,49 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 }
 .Toastify__toast-container.phone-toasts {
   width: auto;
-  left: 0.5rem;
-  right: 0.5rem;
+  /* Floats with a gap on every side, like Android's heads-up notifications. */
+  left: 0.75rem;
+  right: 0.75rem;
   margin: 0;
   padding: 0;
   transform: none;
   z-index: 10000;
 }
-.Toastify__toast-container--top-center.phone-toasts { top: calc(env(safe-area-inset-top) + 0.5rem); bottom: auto; }
+.Toastify__toast-container--top-center.phone-toasts { top: calc(env(safe-area-inset-top) + 1rem); bottom: auto; }
+/* While a notification is up, the strip around it (from the screen's top edge to just below the
+   card) is frosted, so the header and its badges don't peek out around the card. It fades in as
+   the card slides down and out as the card slides away, with a long soft edge at the bottom. */
+.Toastify__toast-container--top-center.phone-toasts::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: calc(-1 * (env(safe-area-inset-top) + 1rem));
+  left: -0.75rem;
+  right: -0.75rem;
+  bottom: -3rem;
+  background: rgb(248 250 252 / 0.45);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 4rem), rgb(0 0 0 / 0.55) calc(100% - 2rem), rgb(0 0 0 / 0.15) calc(100% - 0.75rem), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 4rem), rgb(0 0 0 / 0.55) calc(100% - 2rem), rgb(0 0 0 / 0.15) calc(100% - 0.75rem), transparent 100%);
+  opacity: 0;
+  transition: opacity 0.3s ease-in-out;
+}
+/* Showing (a card that isn't on its way out): fade the frost in, in step with the card. */
+.Toastify__toast-container--top-center.phone-toasts:has(.Toastify__toast:not(.phone-toast-out--top-center))::before {
+  opacity: 1;
+  transition: opacity 0.35s ease-in-out 0.1s;
+}
+@starting-style {
+  .Toastify__toast-container--top-center.phone-toasts:has(.Toastify__toast:not(.phone-toast-out--top-center))::before { opacity: 0; }
+}
+.dark .Toastify__toast-container--top-center.phone-toasts::before { background: rgb(15 23 42 / 0.45); }
+@media (prefers-reduced-motion: reduce) {
+  .Toastify__toast-container--top-center.phone-toasts::before { transition: none; }
+}
 .Toastify__toast-container--bottom-center.phone-toasts {
-  /* Sits above the bottom tab bar, not down at the edge. */
-  bottom: calc(env(safe-area-inset-bottom) + 6.25rem);
+  bottom: calc(env(safe-area-inset-bottom) + 1rem);
   top: auto;
   display: flex;
   flex-direction: column;
@@ -1155,66 +1194,73 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 .phone-toasts .Toastify__toast {
   --toastify-toast-width: 100%;
   min-height: 0;
-  margin: 0 0 1rem;
-  padding: 0.85rem 0.95rem 1.05rem;
-  border-radius: 1.15rem;
-  /* Raised card with a second card peeking out below (stacked notifications), so it floats
-     clearly above the white page. The peek is drawn with shadows (always behind the card):
-     shrunk 10px per side, showing 7px below, with a 1px edge line. */
-  background: linear-gradient(180deg, #ffffff 0%, #f4f7fb 100%);
+  margin: 0 0 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 1rem;
+  /* Soft blue-grey, nearly solid so nothing behind shows through; the blur only softens the edge. */
+  background: linear-gradient(180deg, rgb(243 247 252 / 0.97) 0%, rgb(230 237 247 / 0.98) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
   color: #0f172a;
-  border: 1px solid rgb(15 23 42 / 0.07);
+  border: 1px solid #cfdbea;
+  /* Depth: a crisp contact shadow, a mid shadow and a wide dark one, so it clearly floats. */
   box-shadow:
     inset 0 1px 0 #ffffff,
-    0 17px 0 -10px #e9eef5,
-    0 18px 0 -10px rgb(15 23 42 / 0.1),
-    0 1px 2px rgb(15 23 42 / 0.08),
-    0 6px 12px -4px rgb(15 23 42 / 0.12),
-    0 26px 44px -14px rgb(7 43 83 / 0.38);
+    0 1px 2px rgb(15 23 42 / 0.1),
+    0 6px 14px -4px rgb(7 43 83 / 0.18),
+    0 20px 40px -12px rgb(7 43 83 / 0.35);
   font-family: inherit;
   font-size: 0.9rem;
   line-height: 1.4;
   touch-action: none;
 }
 .dark .phone-toasts .Toastify__toast {
-  /* Same navy family, a few shades lighter than the dark page, with a soft light edge so it lifts off. */
-  background: linear-gradient(180deg, rgb(20 62 110 / 0.98), rgb(12 46 86 / 0.98));
+  /* The dark page is navy too: a lighter blue-navy glass with a visible edge. */
+  background: linear-gradient(180deg, rgb(29 75 128 / 0.97) 0%, rgb(22 61 107 / 0.98) 100%);
   color: #f8fafc;
-  border-color: rgb(147 197 253 / 0.18);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 16px 36px -10px rgb(0 0 0 / 0.85);
+  border-color: rgb(147 197 253 / 0.3);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 6px 14px -4px rgb(0 0 0 / 0.5),
+    0 24px 48px -10px rgb(0 0 0 / 0.85);
 }
 .phone-toasts .Toastify__toast-icon {
-  width: 2.5rem;
-  height: 2.5rem;
-  margin-inline-end: 0.8rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-inline-end: 0.75rem;
   flex-shrink: 0;
   display: grid;
   place-items: center;
-  border-radius: 0.7rem;
-  /* Raised navy tile with a gold glyph, like an app icon. */
-  background: linear-gradient(145deg, #0d4a8a, #072b53);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 4px 10px -2px rgb(7 43 83 / 0.45);
-}
-.phone-toasts .Toastify__toast-icon svg { fill: #fbbf24; }
-.dark .phone-toasts .Toastify__toast-icon { background: rgb(255 255 255 / 0.12); }
-.phone-toasts .Toastify__toast-icon svg { width: 1.25rem; height: 1.25rem; }
-/* Grab handle, like a system banner: hints that it can be swiped up. */
-.phone-toasts .Toastify__toast::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 0.25rem;
-  width: 2rem;
-  height: 0.2rem;
   border-radius: 999px;
-  transform: translateX(-50%);
-  background: currentColor;
-  opacity: 0.3;
+  background: #072b53;
 }
+.phone-toasts .Toastify__toast-icon svg { width: 1.1rem; height: 1.1rem; fill: #fbbf24; }
+.dark .phone-toasts .Toastify__toast-icon { background: rgb(251 191 36 / 0.15); }
+.dark .phone-toasts .Toastify__toast-icon svg { fill: #fbbf24; }
 /* Title in navy (gold in dark mode), message slightly dimmed. */
 .phone-toasts .toast-title { color: #072b53; }
 .dark .phone-toasts .toast-title { color: #fbbf24; }
 .toast-title { display: block; font-weight: 700; }
+/* The text block fills the card, so "See all" reaches the right edge even with a short message. */
+.phone-toasts .toast-content { flex: 1 1 auto; }
+/* "See all" on a summary pop-up: phones only (the desktop pop-up keeps its documented look). */
+.toast-action { display: none; }
+.phone-toasts .toast-action {
+  /* Bottom-right of the card, like an action on a phone notification. */
+  display: flex;
+  width: max-content;
+  margin-left: auto;
+  align-items: center;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: #072b53;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.phone-toasts .toast-action::after { content: '›'; margin-left: 0.35rem; font-size: 1rem; line-height: 1; }
+.dark .phone-toasts .toast-action { background: #fbbf24; color: #0f172a; }
 .toast-message {
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1963,10 +2009,6 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 .viz-fade-in { animation: vizFadeIn 0.4s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .viz-fade-in { animation: none; } }
 
-/* Phone bottom bar: the amber marker drops in on the tab that becomes active. */
-@keyframes tabPipIn { from { transform: scaleX(0.2); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
-.tab-pip { animation: tabPipIn 0.22s ease-out both; }
-@media (prefers-reduced-motion: reduce) { .tab-pip { animation: none; } }
 
 /* Light/dark switch (services/theme.ts): every part changes together, as one fade of the whole page. */
 .theme-switching *,
@@ -1978,4 +2020,82 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 .theme-switching::view-transition-new(root) {
   animation-duration: 0.25s;
   animation-timing-function: ease-in-out;
+}
+
+/* ==========================================================
+   SwipeRow (components/ui/SwipeRow.tsx): a grid from sm up, a sideways
+   swipe strip on phones so related cards don't stack into a long page.
+   ========================================================== */
+@media (min-width: 640px) {
+  .swipe-slide { display: contents; }
+  .swipe-dots { display: none; }
+}
+@media (max-width: 639.98px) {
+  .swipe-row {
+    display: flex !important;
+    gap: 0.75rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    touch-action: pan-x pan-y;
+    /* Bleed to the screen edge so the next card visibly peeks in. */
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    scroll-padding-inline: 0.75rem;
+  }
+  .swipe-row::-webkit-scrollbar { display: none; }
+  .swipe-slide {
+    flex: 0 0 88%;
+    min-width: 0;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+  }
+  .swipe-slide > * { flex: 1 1 auto; min-height: 0; }
+  /* Every card in a strip is the same height, so short ones don't stretch into empty
+     boxes and tall ones don't make the page long. Lists show the rows that fit (the
+     rest wrap into a hidden column, like the one-screen desktop layout); "View all"
+     opens the rest. */
+  .swipe-slide { height: 21rem; }
+  .swipe-row .dash-card { min-height: 0; }
+  .swipe-row { gap: 0.875rem; }
+  .swipe-row .fit-list { flex: 1 1 0; flex-wrap: wrap; }
+  .swipe-row .dash-scroll-list,
+  .swipe-row .dash-fit-unclamp { max-height: none; }
+  /* The card peeking in at the edge is visible straight away; its chart still waits
+     to animate until it is swiped into view. */
+  .swipe-row .kpi-reveal { opacity: 1; transform: none; }
+  .swipe-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+  }
+  /* 24px tap target around a small visible dot; the current one is wider, not just darker. */
+  .swipe-dots button {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .swipe-dots button::before {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 999px;
+    background: rgb(148 163 184);
+    transition: width 0.2s ease, background-color 0.2s ease;
+  }
+  .swipe-dots button[aria-current='true']::before {
+    width: 1.1rem;
+    background: #072b53;
+  }
+  .dark .swipe-dots button[aria-current='true']::before { background: #fbbf24; }
+  .swipe-dots button:focus-visible { outline: 2px solid #072b53; outline-offset: -2px; border-radius: 999px; }
+}
+@media (max-width: 639.98px) and (prefers-reduced-motion: no-preference) {
+  .swipe-row { scroll-behavior: smooth; }
 }

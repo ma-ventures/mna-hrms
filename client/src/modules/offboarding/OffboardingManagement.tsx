@@ -578,7 +578,7 @@ export function OffboardingManagement() {
         role="region"
         aria-label="Offboarding records"
         tabIndex={0}
-        className={`${FILL_SCROLL} p-2 sm:p-3 bg-slate-50/70 dark:bg-slate-950/40`}
+        className={`${FILL_SCROLL} p-2 sm:p-3 bg-slate-200/55 dark:bg-slate-950/70`}
       >
       {loading ? (
         <div className="space-y-3">

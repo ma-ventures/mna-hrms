@@ -33,11 +33,9 @@ import {
   CreditCard,
   Compass,
   Radio,
-  House,
 } from 'lucide-react';
 import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
 import { useSidebarSwipe } from '../../hooks/useSidebarSwipe';
-import { useTabBadges } from './useTabBadges';
 import { PullToRefreshIndicator } from './PullToRefreshIndicator';
 import { checkForAppUpdate } from '../pwa/appUpdate';
 import { RefreshGlow } from './RefreshGlow';
@@ -224,152 +222,12 @@ async function waitForPageData(): Promise<RefreshOutcome> {
 }
 
 /**
- * Home sits in the middle with two pages either side: Employees, Attendance | Home | Payroll,
- * Recruitment. Someone who can't open one of those gets the next page they can see instead;
- * if fewer than four fit, More (the full menu) takes the last spot. The header's menu button
- * always opens the full menu.
+ * Pages whose views have their own addresses (Live attendance: People and Map). Switching view
+ * stays on the same page, so the page isn't rebuilt and its enter animation doesn't replay.
  */
-const TAB_PRIORITY = ['/dashboard', '/employees', '/attendance', '/payroll', '/recruitment', '/live-attendance', '/leave', '/my-id-card', '/official-letters'];
-const TAB_LABEL: Record<string, string> = {
-  '/dashboard': 'Home',
-  '/live-attendance': 'Live',
-  '/attendance': 'Attendance',
-  '/leave': 'Leave',
-  '/employees': 'Employees',
-  '/recruitment': 'Recruitment',
-  '/my-id-card': 'ID card',
-  '/payroll': 'Payroll',
-  '/official-letters': 'Letters',
-};
-
-/** Home plus the three pages the bottom bar shows for this person. */
-function barTabs(items: NavItem[]): { home?: NavItem; others: NavItem[] } {
-  const seen = new Set<string>();
-  const unique = items.filter((i) => (seen.has(i.path) ? false : (seen.add(i.path), true)));
-  // Two tabs either side of Home.
-  const others = TAB_PRIORITY.filter((p) => p !== '/dashboard')
-    .map((p) => unique.find((i) => i.path === p))
-    .filter((i): i is NavItem => !!i)
-    .slice(0, 4);
-  return { home: unique.find((i) => i.path === '/dashboard'), others };
-}
-
-/** Fields that bring up the on-screen keyboard. */
-const TYPE_FIELD = 'textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="file"], [type="color"], [type="date"], [type="month"], [type="time"])';
-
-/** True while a text field has focus, so the bottom bar can step out of the keyboard's way. */
-function useTyping(): boolean {
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const check = () => setTyping(!!(document.activeElement as Element | null)?.matches?.(TYPE_FIELD));
-    // Focus moving from one field to the next fires focusout then focusin; wait a frame
-    // so the bar doesn't flicker between them.
-    let frame = 0;
-    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(check); };
-    document.addEventListener('focusin', later);
-    document.addEventListener('focusout', later);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener('focusin', later);
-      document.removeEventListener('focusout', later);
-    };
-  }, []);
-  return typing;
-}
-
-/**
- * Phones and tablets: the most used pages one tap away at the bottom of the screen,
- * plus More, which opens the full menu. Hidden on desktop, where the sidebar is always there.
- */
-function MobileTabBar({
-  items,
-  here,
-  menuOpen,
-  onOpen,
-  onMore,
-  badges,
-}: {
-  items: NavItem[];
-  here: string;
-  menuOpen: boolean;
-  onOpen: (path: string) => void;
-  onMore: () => void;
-  /** Small counts on a tab, by path (pending approvals, things to look at). */
-  badges: Record<string, number>;
-}) {
-  const typing = useTyping();
-  const { home, others } = barTabs(items);
-  if (!home || others.length < 1) return null;
-  const isHere = (path: string) => here === path || here.startsWith(`${path}/`);
-  const moreActive = menuOpen || ![home, ...others].some((t) => isHere(t.path));
-  const cell = 'relative flex-1 min-w-0 flex flex-col items-center justify-center gap-1 pt-2.5 pb-2 text-[11.5px] font-semibold transition-colors cursor-pointer active:scale-95';
-  const tab = (t: NavItem) => {
-    const Icon = t.icon;
-    const active = isHere(t.path) && !menuOpen;
-    return (
-      <button
-        key={t.path}
-        type="button"
-        onClick={() => onOpen(t.path)}
-        aria-current={active ? 'page' : undefined}
-        aria-label={badges[t.path] ? `${TAB_LABEL[t.path] ?? t.name}, ${badges[t.path]} to look at` : undefined}
-        className={`${cell} ${active ? 'text-[#072b53] dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}
-      >
-        {active && <span aria-hidden className="tab-pip absolute top-0 h-1 w-10 rounded-b-full bg-amber-400" />}
-        <span className={`relative grid place-items-center h-9 w-14 rounded-full transition-colors ${active ? 'bg-[#072b53]/10 dark:bg-amber-400/15' : ''}`}>
-          <Icon className="w-[23px] h-[23px]" />
-          {!!badges[t.path] && (
-            <span className="absolute -top-1 right-1.5 min-w-[20px] h-5 px-1 grid place-items-center rounded-full bg-rose-500 text-white text-[10.5px] font-bold leading-none ring-2 ring-white dark:ring-[#0f172a] tabular-nums">
-              {badges[t.path] > 99 ? '99+' : badges[t.path]}
-            </span>
-          )}
-        </span>
-        <span className="max-w-full truncate tracking-[-0.01em]">{TAB_LABEL[t.path] ?? t.name}</span>
-      </button>
-    );
-  };
-  const homeActive = isHere(home.path) && !menuOpen;
-  return (
-    <nav
-      aria-label="Main pages"
-      inert={typing}
-      className={`lg:hidden fixed inset-x-0 bottom-0 z-30 transition-transform duration-200 ease-out ${typing ? 'translate-y-full' : ''} border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-8px_rgb(15_23_42/0.18)]`}
-    >
-      <div className="mx-auto flex max-w-lg items-end">
-        {others.slice(0, 2).map(tab)}
-        {/* Home in the middle: a raised round button that sits a little above the bar. */}
-        <button
-          type="button"
-          onClick={() => onOpen(home.path)}
-          aria-current={homeActive ? 'page' : undefined}
-          aria-label="Home"
-          className="relative flex-1 min-w-0 flex flex-col items-center justify-end gap-1 pb-2 text-[11.5px] font-semibold cursor-pointer active:scale-95 transition-transform"
-        >
-          <span
-            className={`-mt-6 grid place-items-center h-[60px] w-[60px] rounded-full ring-4 ring-white dark:ring-[#0f172a] shadow-[0_6px_16px_-4px_rgb(7_43_83/0.55)] transition-colors ${
-              homeActive ? 'bg-gradient-to-br from-[#0d4a8a] to-[#072b53] text-amber-300' : 'bg-[#072b53] text-white dark:bg-slate-700'
-            }`}
-          >
-            <House className="w-7 h-7" />
-          </span>
-          <span className={homeActive ? 'text-[#072b53] dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}>Home</span>
-        </button>
-        {others.slice(2).map(tab)}
-        {others.length < 4 && <button
-          type="button"
-          onClick={onMore}
-          aria-label="More pages"
-          className={`${cell} ${moreActive ? 'text-[#072b53] dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}
-        >
-          {moreActive && !menuOpen && <span aria-hidden className="tab-pip absolute top-0 h-1 w-10 rounded-b-full bg-amber-400" />}
-          <span className={`grid place-items-center h-9 w-14 rounded-full ${moreActive ? 'bg-[#072b53]/10 dark:bg-amber-400/15' : ''}`}>
-            <Menu className="w-[23px] h-[23px]" />
-          </span>
-          <span>More</span>
-        </button>}
-      </div>
-    </nav>
-  );
+const PAGES_WITH_VIEWS = ['/live-attendance'];
+function pageKeyOf(pathname: string): string {
+  return PAGES_WITH_VIEWS.find((p) => pathname === p || pathname.startsWith(`${p}/`)) ?? pathname;
 }
 
 export function AppLayout({ children }: { children: ReactNode }) {
@@ -455,8 +313,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
     }, SIDEBAR_SELECT_MS);
   };
   useSidebarSwipe(mobileOpen, setMobileOpen);
-  const tabItems = NAVIGATION_SECTIONS.flatMap((sec) => sec.items).filter(navItemVisible);
-  const tabBadges = useTabBadges(user?.role, barTabs(tabItems).others.map((t) => t.path));
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   useInstallReminder(user?.id);
@@ -531,10 +387,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
               toastId: `notif-${initialUnread[0].id}`,
             });
           } else if (initialUnread.length > 1) {
-            notifyInfo(`Latest: ${initialUnread[0].title}`, `${initialUnread.length} unread notifications`, {
-              onClick: openNotifPanel,
-              toastId: 'notif-unread-summary',
-            });
+            const more = initialUnread.length - 1;
+            notifyInfo(
+              `${initialUnread[0].title} and ${more} more`,
+              `${initialUnread.length} pending notifications`,
+              { onClick: openNotifPanel, toastId: 'notif-unread-summary', action: 'See all' },
+            );
           }
         } else {
           const freshUnread = items.filter(
@@ -1002,7 +860,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
         <main
           ref={mainRef}
-          className="relative flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-3 lg:p-4 max-lg:pb-[calc(5.75rem+env(safe-area-inset-bottom))] min-w-0 max-w-full"
+          className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 lg:p-4 min-w-0 max-w-full"
         >
           <PullToRefreshIndicator phase={pullPhase} armed={pullArmed} />
           <RefreshGlow active={pullPhase === 'refreshing'} />
@@ -1027,21 +885,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
           >
             {/* The enter animation runs on page changes only; a refresh remounts
                 the inner div without replaying it. */}
-            <div key={location.pathname} className="animate-page-enter min-h-full">
+            <div key={pageKeyOf(location.pathname)} className="animate-page-enter min-h-full">
               <div key={refreshKey} className="min-h-full">
                 {children}
               </div>
             </div>
           </div>
         </main>
-        {user && <MobileTabBar
-          items={tabItems}
-          here={pendingPath ?? location.pathname}
-          menuOpen={mobileOpen}
-          onOpen={(path) => navigate(path)}
-          onMore={() => setMobileOpen(true)}
-          badges={tabBadges}
-        />}
       </div>
 
       {/* Notification Message Modal */}

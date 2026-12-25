@@ -436,9 +436,9 @@ export function LiveAttendanceBoard({
   };
 
   return (
-    <div ref={swipeRef} className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0">
-      {/* Status tabs */}
-      <div className="flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+    <div ref={swipeRef} className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0 [&>*:not(:first-child)]:animate-view-in">
+      {/* Status tabs (the Map view's header row matches this height, so the switch stays put) */}
+      <div className="live-view-bar flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex-1 min-w-0">
           <TabStrip tabs={tabs} active={tab} onSelect={setTab} size="sm" phoneMenu />
         </div>
