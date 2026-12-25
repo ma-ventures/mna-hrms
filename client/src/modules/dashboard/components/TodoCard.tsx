@@ -63,8 +63,8 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
     hasPermission('recruitment:question_bank_manage');
 
   useEffect(() => {
-    attendanceApi.getRegularizations().then((r) => setRegularizations(r || [])).catch(() => {});
     if (scope === 'HR') {
+      attendanceApi.getRegularizations().then((r) => setRegularizations(r || [])).catch(() => {});
       offboardingApi
         .list('PENDING_APPROVAL')
         .then((rows) => setPendingResignations((rows || []).length))
@@ -116,7 +116,9 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
         ? l.teamLeadStatus === 'PENDING'
         : l.teamLeadStatus !== 'PENDING' && l.hrStatus === 'PENDING'),
   ).length;
-  const regsForMe = regularizations.filter((r) => r.status === 'PENDING' && r.userId !== userId).length;
+  // Attendance corrections are decided by HR only.
+  const regsForMe =
+    scope === 'HR' ? regularizations.filter((r) => r.status === 'PENDING' && r.userId !== userId).length : 0;
 
   const items: TodoItem[] = [
     {

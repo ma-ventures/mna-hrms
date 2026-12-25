@@ -2,6 +2,7 @@ import { DataTable, FROM_MEDIUM, FROM_WIDE } from '../../components/ui/DataTable
 import { CardId, ListCard } from '../../components/ui/ListCard';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { FILL_CARD, PAGE_FILL, FILL_SCROLL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
@@ -174,6 +175,7 @@ export function AssetsManagement() {
   const [assignTarget, setAssignTarget] = useState<AssetAssignment | null>(null);
   const [previewAsset, setPreviewAsset] = useState<AssetAssignment | null>(null);
   const [returnTarget, setReturnTarget] = useState<AssetAssignment | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AssetAssignment | null>(null);
   const [returnStatus, setReturnStatus] = useState<AssetStatus>('AVAILABLE');
   const [returnNotes, setReturnNotes] = useState('');
 
@@ -449,7 +451,6 @@ export function AssetsManagement() {
   };
 
   const handleDelete = async (asset: AssetAssignment) => {
-    if (!window.confirm(`Delete asset record ${asset.assetTag} (${asset.serialNumber})?`)) return;
     setBusy(true);
     try {
       await assetsApi.remove(asset.id);
@@ -468,10 +469,11 @@ export function AssetsManagement() {
         <h1 className="sr-only">{isTlPortal ? 'Team Assigned Assets' : 'My Assigned Assets'}</h1>
 
         <div className={FILL_CARD}>
-          <div className="shrink-0 px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isTlPortal ? 'Company items with your team members.' : 'Company items given to you.'}
-            </p>
+          <div className="shrink-0 px-3 sm:px-4 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+            <h2 className="text-xs font-bold text-slate-900 dark:text-white">
+              {isTlPortal ? 'Team Assets' : 'My Assets'}
+              {!loading && ` (${assets.length})`}
+            </h2>
             <RefreshButton onClick={() => void refresh()} busy={refreshing || loading} />
           </div>
           {loading ? (
@@ -650,7 +652,7 @@ export function AssetsManagement() {
       </button>
       <button
         type="button"
-        onClick={() => void handleDelete(asset)}
+        onClick={() => setDeleteTarget(asset)}
         className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 inline-flex items-center"
         title="Delete"
         aria-label="Delete asset"
@@ -1441,6 +1443,26 @@ export function AssetsManagement() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={deleteTarget !== null}
+        title="Delete Asset"
+        message={
+          deleteTarget
+            ? `Delete asset record ${deleteTarget.assetTag}${deleteTarget.serialNumber ? ` (${deleteTarget.serialNumber})` : ''}?${
+                deleteTarget.employeeName ? ` It is with ${deleteTarget.employeeName}.` : ''
+              } This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          await handleDelete(deleteTarget);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

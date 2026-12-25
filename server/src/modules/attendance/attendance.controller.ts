@@ -129,8 +129,8 @@ export class AttendanceController {
   @ApiBearerAuth('JWT-auth')
   @Get('regularizations')
   @ApiOperation({ summary: 'List attendance regularization requests scoped by role' })
-  getRegularizations(@CurrentUser() user: AuthenticatedUser) {
-    return this.attendanceService.getRegularizations(user);
+  getRegularizations(@CurrentUser() user: AuthenticatedUser, @Query() query: QueryAttendanceDto) {
+    return this.attendanceService.getRegularizations(user, query.mine);
   }
 
   @ApiBearerAuth('JWT-auth')

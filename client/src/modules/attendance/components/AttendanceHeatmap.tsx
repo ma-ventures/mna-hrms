@@ -246,15 +246,12 @@ export function AttendanceHeatmap({
     return embedded ? <p className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">No attendance this month yet.</p> : null;
 
   return (
-    <div className={embedded ? 'p-4 space-y-4' : 'animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4'}>
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+    <div className={embedded ? 'p-4 space-y-4 xl:min-h-full xl:flex xl:flex-col' : 'animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4'}>
+      <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
             Attendance Overview
           </h3>
-          <p className="text-[11px] text-slate-500">
-            Daily presence &amp; holiday calendar per employee
-          </p>
         </div>
 
         {/* Phones: employee search full width, month and year side by side below it. */}
@@ -362,8 +359,9 @@ export function AttendanceHeatmap({
       </div>
       )}
 
+      {/* From xl up the weeks share the height that is left. */}
       {/* Tall enough while picking that the search results never get cut off by the card. */}
-      <div className={`relative ${picking ? 'min-h-[25rem]' : ''}`}>
+      <div className={`relative xl:flex-1 xl:flex xl:flex-col ${picking ? 'min-h-[25rem]' : ''}`}>
         {picking && !(loading && employees.length === 0) && (
           <EmployeeSearchHero employees={employees} recentIds={recentIds} onPick={pickEmployee} />
         )}
@@ -376,7 +374,7 @@ export function AttendanceHeatmap({
           <span>Fri</span>
           <span>Sat</span>
         </div>
-        <div data-tour="cal-grid" className="grid grid-cols-7 gap-1.5">
+        <div data-tour="cal-grid" className="grid grid-cols-7 gap-1.5 xl:flex-1 xl:auto-rows-[minmax(2rem,1fr)]">
           {Array.from({ length: days[0].getUTCDay() }).map((_, i) => (
             <div key={`pad-${i}`} />
           ))}
@@ -384,7 +382,7 @@ export function AttendanceHeatmap({
             ? days.map((d) => (
                 <div
                   key={d.toISOString()}
-                  className="h-8 rounded-md skeleton-shimmer"
+                  className="h-8 xl:h-full rounded-md skeleton-shimmer"
                 />
               ))
             : days.map((d) => {
@@ -397,7 +395,7 @@ export function AttendanceHeatmap({
                     <div
                       key={iso}
                       aria-hidden
-                      className="h-8 rounded-md border border-slate-100 bg-slate-50/60 text-slate-300 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-600 flex items-center px-2.5 text-[11px] font-semibold"
+                      className="h-8 xl:h-full rounded-md border border-slate-100 bg-slate-50/60 text-slate-300 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-600 flex items-center px-2.5 text-[11px] font-semibold"
                     >
                       {d.getUTCDate()}
                     </div>
@@ -410,7 +408,7 @@ export function AttendanceHeatmap({
                     onClick={() => onSelectDate?.(iso, selectedUserId)}
                     aria-pressed={isSelected}
                     title={`${iso} · ${cell.label}`}
-                    className={`h-8 rounded-md border flex items-center justify-between px-2.5 text-[11px] font-semibold transition-all cursor-pointer ${cell.cls} ${
+                    className={`h-8 xl:h-full rounded-md border flex items-center justify-between px-2.5 text-[11px] font-semibold transition-all cursor-pointer ${cell.cls} ${
                       isSelected ? 'ring-2 ring-[#072b53] dark:ring-amber-400 scale-[1.03]' : ''
                     }`}
                   >

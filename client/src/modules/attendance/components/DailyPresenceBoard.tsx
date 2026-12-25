@@ -190,6 +190,7 @@ export function DailyPresenceBoard({
   canEdit,
   onEdit,
   onOpenPerson,
+  policyLine,
 }: {
   date: string;
   onDateChange: (date: string) => void;
@@ -202,6 +203,8 @@ export function DailyPresenceBoard({
   onEdit?: (r: AttendanceMasterRecord) => void;
   /** Clicking a person opens their calendar on this day. */
   onOpenPerson?: (userId: string, date: string) => void;
+  /** When a first punch counts as late; shown under the lists. */
+  policyLine?: string;
 }) {
   const openPerson = useMemo(
     () => (onOpenPerson ? (userId: string) => onOpenPerson(userId, date) : null),
@@ -252,9 +255,10 @@ export function DailyPresenceBoard({
 
   return (
     <OpenPersonContext.Provider value={openPerson}>
-    <div ref={swipeRef} className="p-3 sm:p-4 space-y-3 sm:space-y-4">
-      {/* Phones: date stepper full width, search full width under it. */}
-      <div data-tour="day-toolbar" className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    {/* From md up the board fills the screen and only the lists scroll; on phones the page scrolls. */}
+    <div ref={swipeRef} className="p-3 sm:p-4 md:pb-3 flex flex-col gap-3 md:flex-1 md:min-h-0">
+      {/* Date, counts and search share one row, so the lists start near the top. Too narrow: they wrap. */}
+      <div data-tour="day-toolbar" className="shrink-0 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex items-center gap-2">
           <div className="flex flex-1 sm:flex-none h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
             <button
@@ -301,13 +305,24 @@ export function DailyPresenceBoard({
             </button>
           )}
         </div>
-        <div className="relative sm:ml-auto">
+        <DayStatCards
+          date={date}
+          isToday={isToday}
+          loading={firstLoad}
+          present={totals.present.length}
+          late={totals.present.filter((r) => r.isLate).length}
+          absent={totals.absent.length}
+          notInYet={totals.notInYet.length}
+          onLeave={totals.onLeave.length}
+          wfh={totals.wfh.length}
+        />
+        <div className="relative sm:ml-auto sm:flex-1 sm:basis-28 sm:max-w-48">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name or ID"
-            className="h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none w-full sm:w-48"
+            className="h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none w-full text-ellipsis"
           />
         </div>
       </div>
@@ -319,50 +334,15 @@ export function DailyPresenceBoard({
         </div>
       )}
 
-      <DayStatCards
-        date={date}
-        isToday={isToday}
-        loading={firstLoad}
-        present={totals.present.length}
-        late={totals.present.filter((r) => r.isLate).length}
-        absent={totals.absent.length}
-        notInYet={totals.notInYet.length}
-        onLeave={totals.onLeave.length}
-        wfh={totals.wfh.length}
-      />
-
-      {leftEarlyCount > 0 && (
-        <p data-tour="day-early" className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-          <Info className="w-3.5 h-3.5 shrink-0 mt-px text-sky-600 dark:text-sky-400" />
-          <span>
-            Early punch-outs show as{" "}
-            <b className="font-semibold text-slate-700 dark:text-slate-200">
-              Half day?
-            </b>{" "}
-            or{" "}
-            <b className="font-semibold text-slate-700 dark:text-slate-200">
-              Under {rules.halfDayHours}h
-            </b>{" "}
-            for now. Their final status (full day, half day or absent) is set
-            overnight and shows here tomorrow.
-          </span>
-        </p>
-      )}
-
       {/* With nobody missing, Present takes the full width (no half-empty side column). */}
-      {/* Side by side, Present stretches to the height of the right-hand column and scrolls inside,
-          so both columns end on the same line. */}
+      {/* Side by side, both columns are as tall as the screen allows and end on the same line. */}
       <div
-        className={`grid grid-cols-1 gap-4 ${sideEmpty ? "items-start" : "md:grid-cols-2"}`}
+        className={`grid grid-cols-1 gap-4 md:flex-1 md:min-h-0 md:grid-rows-[minmax(0,1fr)] ${sideEmpty ? "" : "md:grid-cols-2"}`}
       >
-        <div
-          className={
-            sideEmpty ? "min-w-0" : "relative min-w-0 md:min-h-[420px]"
-          }
-        >
-          <div className={sideEmpty ? "" : "md:absolute md:inset-0"}>
+        <div className="min-w-0 md:min-h-0">
+          <div className="md:h-full">
             <Panel
-              fill={!sideEmpty}
+              fill
               title="Present"
               count={present.length}
               extra={
@@ -455,7 +435,7 @@ export function DailyPresenceBoard({
         </div>
 
         {firstLoad && (
-          <div className="space-y-4 min-w-0">
+          <div className="min-w-0 flex flex-col gap-4 md:min-h-0 md:overflow-y-auto">
             <Panel
               title="Absent"
               count={0}
@@ -470,7 +450,7 @@ export function DailyPresenceBoard({
         )}
 
         {!sideEmpty && !firstLoad && (
-          <div className="space-y-4 min-w-0">
+          <div className="min-w-0 flex flex-col gap-4 md:min-h-0 md:overflow-y-auto">
             {notInYet.length > 0 && (
               <Panel
                 title="Not in yet"
@@ -561,11 +541,11 @@ export function DailyPresenceBoard({
             )}
 
             {weekOff.length > 0 && (
-              <details className="group rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden">
+              <details className="group shrink-0 rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden">
                 <summary className="px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900/60 cursor-pointer select-none">
                   Week off ({weekOff.length}), not counted as absent
                 </summary>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[320px] overflow-y-auto">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[320px] md:max-h-[200px] overflow-y-auto">
                   {weekOff.map((r) => (
                     <Row key={r.id} r={r}>
                       <StateBadge className="bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
@@ -578,6 +558,33 @@ export function DailyPresenceBoard({
             )}
           </div>
         )}
+      </div>
+
+      {/* Explanations go under the lists, so the people come first. One line when it fits. */}
+      <div className="shrink-0 flex flex-wrap gap-x-5 gap-y-1 empty:hidden">
+      {leftEarlyCount > 0 && (
+        <p data-tour="day-early" className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <Info className="w-3.5 h-3.5 shrink-0 mt-px text-sky-600 dark:text-sky-400" />
+          <span>
+            Early punch-outs show as{" "}
+            <b className="font-semibold text-slate-700 dark:text-slate-200">
+              Half day?
+            </b>{" "}
+            or{" "}
+            <b className="font-semibold text-slate-700 dark:text-slate-200">
+              Under {rules.halfDayHours}h
+            </b>{" "}
+            for now. Their final status (full day, half day or absent) is set
+            overnight and shows here tomorrow.
+          </span>
+        </p>
+      )}
+      {policyLine && (
+        <p data-tour="att-policy" className="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <Clock3 className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden />
+          <span>{policyLine}</span>
+        </p>
+      )}
       </div>
     </div>
     </OpenPersonContext.Provider>
@@ -605,7 +612,7 @@ function Panel({
   empty: string;
   /** Show children even when count is 0 (e.g. only week-off rows). */
   hasContent?: boolean;
-  /** From md up, fill the parent's height and scroll the list inside (instead of a fixed cap). */
+  /** From md up, take the parent's full height (otherwise as tall as its rows, shrinking to fit). */
   fill?: boolean;
   children: React.ReactNode;
 }) {
@@ -620,11 +627,13 @@ function Panel({
     sky: "bg-sky-50/80 text-sky-800 border-sky-200/70 dark:bg-sky-950/30 dark:text-sky-200 dark:border-sky-900/50",
   }[tone];
   return (
+    // When the column is short of room, long lists shrink first: each keeps its header and up to two rows.
     <div data-tour={`day-${title}`}
-      className={`animate-card-enter rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col ${fill ? "md:h-full" : ""}`}
+      style={{ "--panel-min": `${40 + Math.min(count, 2) * 57}px` } as React.CSSProperties}
+      className={`animate-card-enter rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-hidden flex flex-col ${fill ? "md:h-full" : "max-md:shrink-0 md:min-h-(--panel-min)"}`}
     >
       <div
-        className={`px-4 py-2.5 border-b flex items-center justify-between text-xs font-bold ${head}`}
+        className={`shrink-0 px-4 py-2.5 border-b flex items-center justify-between text-xs font-bold ${head}`}
       >
         <span className="inline-flex items-center gap-1.5">
           {icon} {title} ({count})
@@ -632,7 +641,7 @@ function Panel({
         {extra && <span className="text-[11px] font-semibold">{extra}</span>}
       </div>
       <div
-        className={`divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[480px] overflow-y-auto ${fill ? "md:max-h-none md:flex-1 md:min-h-0" : ""}`}
+        className="divide-y divide-slate-100 dark:divide-slate-800/70 max-h-[480px] overflow-y-auto md:max-h-none md:flex-auto md:min-h-0"
       >
         {loading ? (
           <PanelSkeleton />
@@ -835,7 +844,7 @@ function Row({
   );
 }
 
-/** Count cards for the day shown: they follow the date picker, so "Today" becomes e.g. "Mon 22 Dec". */
+/** Counts for the day in the date picker, kept to one slim line. The detail is in each one's tooltip. */
 function DayStatCards({
   date,
   isToday,
@@ -857,11 +866,6 @@ function DayStatCards({
   onLeave: number;
   wfh: number;
 }) {
-  const when = isToday
-    ? "Today"
-    : new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
-        new Date(`${date}T00:00:00Z`),
-      );
   const cards = [
     { key: "present", label: "Present", value: present, icon: UserCheck, tone: "text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-500/10", note: late ? `incl. ${late} late` : "on time" },
     { key: "late", label: "Late", value: late, icon: Clock3, tone: "text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-500/10", note: present ? `${Math.round((late / present) * 100)}% of present` : "nobody in" },
@@ -877,28 +881,23 @@ function DayStatCards({
     { key: "wfh", label: "WFH", value: wfh, icon: Home, tone: "text-violet-600 bg-violet-50 dark:text-violet-400 dark:bg-violet-500/10", note: "working from home" },
   ];
   return (
-    <div data-tour="day-stats" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3" aria-live="polite">
+    <div data-tour="day-stats" className="grid grid-cols-5 gap-1.5 sm:flex sm:flex-wrap" aria-live="polite">
       {cards.map((c) => (
+        // Phones: number above label, five across. Wider: icon, number and label on one line.
         <div
           key={c.key}
-          className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/40 px-3 py-2.5 flex items-center gap-3 min-w-0"
+          title={c.note}
+          className={`flex min-w-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 sm:h-9 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:py-0 ${c.tone}`}
         >
-          <span className={`h-9 w-9 shrink-0 rounded-lg flex items-center justify-center ${c.tone}`}>
-            <c.icon className="w-4 h-4" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-              {when} · {c.label}
-            </div>
-            {loading ? (
-              <div className="mt-1 h-5 w-10 rounded skeleton-shimmer" />
-            ) : (
-              <div key={`${date}-${c.value}`} className="stat-pop text-lg font-extrabold leading-tight text-slate-900 dark:text-white tabular-nums">
-                {c.value}
-              </div>
-            )}
-            <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">{c.note}</div>
-          </div>
+          <c.icon className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden />
+          {loading ? (
+            <span className="h-4 w-6 rounded skeleton-shimmer" />
+          ) : (
+            <span key={`${date}-${c.value}`} className="stat-pop text-base font-extrabold leading-tight text-slate-900 dark:text-white tabular-nums">
+              {c.value}
+            </span>
+          )}
+          <span className="text-[11px] font-semibold whitespace-nowrap text-slate-600 dark:text-slate-300">{c.label}</span>
         </div>
       ))}
     </div>

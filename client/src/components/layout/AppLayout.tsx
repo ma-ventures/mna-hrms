@@ -835,6 +835,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
+              data-tour="menu-button"
               className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               aria-label="Open Navigation"
             >
@@ -844,7 +845,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               HRMS
             </span>
             <span className="hidden sm:inline text-slate-300 dark:text-slate-600">/</span>
-            <span className="app-topbar-title text-base sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
+            <span data-tour="page-title" className="app-topbar-title text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
               <span key={currentPageTitle} className="title-swap max-w-full truncate align-bottom">{currentPageTitle}</span>
             </span>
             <span className="hidden md:inline-block ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/60 text-[#072b53] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
@@ -869,12 +870,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               data-tour="tour-button"
               onClick={() => setTourSignal((n) => n + 1)}
-              className={`${user?.role === 'SUPER_ADMIN' ? 'hidden' : 'hidden lg:flex'} items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shadow-2xs`}
+              className={`${user?.role === 'SUPER_ADMIN' ? 'hidden' : 'flex'} items-center gap-1.5 p-2 lg:px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shadow-2xs`}
               title="Take a tour of the portal"
               aria-label="Take a tour of the portal"
             >
               <Compass className="w-4 h-4" />
-              <span className="text-xs font-semibold">Tour</span>
+              <span className="hidden lg:inline text-xs font-semibold">Tour</span>
             </button>
 
             {/* Light / Dark Mode Toggle */}

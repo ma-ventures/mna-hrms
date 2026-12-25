@@ -10,6 +10,7 @@ import { CardId, ListCard } from '../../components/ui/ListCard';
 import { CalendarDayCard } from './components/CalendarDayCard';
 import { isListedStaff } from './staffFilter';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL, PHONE_CARD, PHONE_CARDS } from '../../components/ui/tableLayout';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -71,6 +72,46 @@ const DECISION_TONE: Record<string, string> = {
   APPROVED: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
   REJECTED: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
 };
+
+/** The times a correction asks for, in plain words. */
+function requestedTimes(reg: AttendanceRegularization): string {
+  const parts = [
+    ...(reg.requestedIn ? [`in time ${istTime(reg.requestedIn)}`] : []),
+    ...(reg.requestedOut ? [`out time ${istTime(reg.requestedOut)}`] : []),
+  ];
+  return parts.length ? parts.join(', ') : 'the whole day as present';
+}
+
+function istTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+}
+
+/** The same times as coloured boxes for the list: green In and blue Out, like the Day tab. */
+function RequestedTimeChips({ reg }: { reg: AttendanceRegularization }) {
+  const box = 'inline-flex items-center gap-1.5 h-7 px-2 rounded-md border text-[13px] font-bold tabular-nums whitespace-nowrap';
+  const green =
+    'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30';
+  const blue = 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30';
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 my-1.5">
+      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+        {/* HR's own edits are listed here too; nobody requested those. */}
+        {reg.remarks === 'Edited directly by HR' ? 'Set by HR' : 'Requested'}
+      </span>
+      {reg.requestedIn && (
+        <span className={`${box} ${green}`}>
+          <span className="text-[10px] uppercase opacity-70">In</span> {istTime(reg.requestedIn)}
+        </span>
+      )}
+      {reg.requestedOut && (
+        <span className={`${box} ${blue}`}>
+          <span className="text-[10px] uppercase opacity-70">Out</span> {istTime(reg.requestedOut)}
+        </span>
+      )}
+      {!reg.requestedIn && !reg.requestedOut && <span className={`${box} ${green}`}>Full day present</span>}
+    </div>
+  );
+}
 
 /** System notes ("Synced from …", device sync text) say where a day came from; show that in plain words. */
 function rowNote(remarks?: string | null): string {
@@ -159,6 +200,12 @@ export function AttendanceManagement() {
   const [dayMissing, setDayMissing] = useState<DayMissing | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
 
+  /** The Approve or Reject waiting for a yes in the confirmation box. */
+  const [regDecision, setRegDecision] = useState<{
+    reg: AttendanceRegularization;
+    decision: 'APPROVED' | 'REJECTED';
+  } | null>(null);
+
   // Regularization Modal
   const [regModalOpen, setRegModalOpen] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -189,11 +236,21 @@ export function AttendanceManagement() {
     isHrAdminOrSuper ||
     user?.role === 'HR_COORDINATOR' ||
     user?.role === 'TEAM_LEADER';
+  /** Only HR decides on corrections; a Team Lead sees the requests and their result. */
+  const canDecideReg = !employeeMode && (isHrAdminOrSuper || user?.role === 'HR_COORDINATOR');
   // A Team Lead's own view shows their team only; their own attendance is in Employee View.
   const teamView = user?.role === 'TEAM_LEADER' && !employeeMode;
-  const notMe = useCallback(
-    <T extends { userId: string }>(rows: T[]) => (teamView ? rows.filter((r) => r.userId !== user?.id) : rows),
-    [teamView, user?.id],
+  /** An employee, or HR / a Team Lead in Employee View: this page is about themselves only. */
+  const employeeScope = employeeMode || user?.role === 'EMPLOYEE';
+  /** Employee scope: only my rows. A Team Lead's own view: everyone's but mine. */
+  const inScope = useCallback(
+    <T extends { userId: string }>(rows: T[]) =>
+      employeeScope
+        ? rows.filter((r) => r.userId === user?.id)
+        : teamView
+          ? rows.filter((r) => r.userId !== user?.id)
+          : rows,
+    [employeeScope, teamView, user?.id],
   );
 
   // The calendar loads exactly the month it shows. It used to take the newest 200
@@ -228,19 +285,20 @@ export function AttendanceManagement() {
     setError(null);
     try {
       void loadHeatmap();
+      const own = employeeScope ? { mine: true } : undefined;
       const [mRes, rRes, sRes, regRes] = await Promise.all([
         attendanceApi.getMasterPage({ page: 1, limit: MASTER_PAGE_SIZE, ...masterScope }),
-        attendanceApi.getRawLogs(),
-        attendanceApi.getSiteVisits(),
-        attendanceApi.getRegularizations(),
+        attendanceApi.getRawLogs(own),
+        attendanceApi.getSiteVisits(own),
+        attendanceApi.getRegularizations(own),
       ]);
       setMaster(mRes.data);
       // Live site: MNA staff only; local development shows everyone (see staffFilter).
       const listed = <T extends { user?: { employeeId?: string | null } | null }>(rows: T[]) =>
         rows.filter((r) => isListedStaff(r.user?.employeeId));
-      setRawLogs(listed(notMe(rRes || [])));
-      setSiteVisits(listed(notMe(sRes || [])));
-      setRegularizations(listed(notMe(regRes || [])));
+      setRawLogs(listed(inScope(rRes || [])));
+      setSiteVisits(listed(inScope(sRes || [])));
+      setRegularizations(listed(inScope(regRes || [])));
     } catch (err: any) {
       const msg = err?.message || 'Failed to load attendance data';
       setError(msg);
@@ -248,7 +306,7 @@ export function AttendanceManagement() {
     } finally {
       setLoading(false);
     }
-  }, [loadHeatmap, masterScope, notMe]);
+  }, [loadHeatmap, masterScope, employeeScope, inScope]);
 
   useEffect(() => {
     void loadData();
@@ -367,7 +425,7 @@ export function AttendanceManagement() {
       setRegModalOpen(false);
       setRegForm({ attendanceDate: istToday(), inTime: '', outTime: '', reason: '' });
       await loadData();
-      notifySuccess('Request sent. Your Team Lead or HR will review it, and you will get a notification with the result.');
+      notifySuccess('Request sent. HR will review it, and you will get a notification with the result.');
     } catch (err: any) {
       const msg = err?.message || 'Could not send the request';
       setRegError(msg);
@@ -576,14 +634,23 @@ export function AttendanceManagement() {
     : '';
 
   // These tabs are one long list: the panel fills the screen and only its rows scroll.
-  // The daily board and the calendar keep their own layout and scroll as a page.
+  // The daily board does the same from md up (on phones its lists stack and the page scrolls);
+  // the calendar does it from xl up, where the chosen day fits beside the month.
   const listTab = activeTab !== 'day' && activeTab !== 'calendar';
+  const dayTab = activeTab === 'day' && reviewerView;
+  const calendarTab = activeTab === 'calendar';
+  const pageClass = listTab
+    ? PAGE_FILL
+    : dayTab
+      ? `${PAGE_FILL} max-md:!h-auto max-md:pb-2`
+      : calendarTab
+        ? `${PAGE_FILL} max-xl:!h-auto max-xl:pb-2 sm:max-xl:pb-3 lg:max-xl:pb-4`
+        : 'space-y-3';
 
   return (
-    <div className={listTab ? PAGE_FILL : 'space-y-3'}>
+    <div className={pageClass}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Attendance</h1>
-      {policyLine && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
 
       {canBiometricSync && (
         <UnmappedBiometricPanel
@@ -608,6 +675,8 @@ export function AttendanceManagement() {
           listTab
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+        } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''} ${
+          calendarTab ? 'xl:flex-1 xl:!shrink xl:min-h-[28rem] xl:flex xl:flex-col' : ''
         }`}
       >
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
@@ -653,7 +722,7 @@ export function AttendanceManagement() {
               </button>
             </div>
           )}
-          {user?.role !== 'SUPER_ADMIN' && (
+          {employeeScope && (
             <button
               type="button"
               onClick={() => {
@@ -669,7 +738,7 @@ export function AttendanceManagement() {
         </div>
         </div>
 
-        {activeTab === 'day' && reviewerView && (
+        {dayTab && (
           <DailyPresenceBoard
             date={dayDate}
             onDateChange={setDayDate}
@@ -679,10 +748,13 @@ export function AttendanceManagement() {
             canEdit={canEditRow}
             onEdit={canHrEdit ? setEditing : undefined}
             onOpenPerson={canReviewReg && !employeeMode ? openPersonCalendar : undefined}
+            policyLine={policyLine}
           />
         )}
 
-        {activeTab === 'calendar' && (
+        {calendarTab && (
+          <div className="xl:flex-1 xl:min-h-0 xl:flex">
+          <div className="min-w-0 xl:flex-1 xl:overflow-y-auto">
           <AttendanceHeatmap
             embedded
             records={visibleHeatmapRecords}
@@ -694,10 +766,10 @@ export function AttendanceManagement() {
             onSelectDate={(date, userId) => setHeatmapDateFilter(date ? { date, userId } : null)}
             initialUserId={heatmapDateFilter?.userId || null}
           />
-        )}
+          </div>
 
-        {activeTab === 'calendar' && calendarPerson && (
-          <div className="px-4 pb-4 space-y-3">
+        {calendarPerson && (
+          <div className="px-4 pb-4 space-y-3 xl:w-[38%] xl:shrink-0 xl:overflow-y-auto xl:py-3 xl:border-l border-slate-200/80 dark:border-slate-800">
             {calendarPerson && heatmapDateFilter && (
               <CalendarDayCard
                 user={calendarPerson}
@@ -735,6 +807,15 @@ export function AttendanceManagement() {
               />
             </div>
           </div>
+        )}
+          </div>
+        )}
+
+        {/* Under the calendar, so the month comes first; the Day tab shows it under its lists. */}
+        {calendarTab && policyLine && (
+          <p data-tour="att-policy" className="shrink-0 px-4 py-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+            {policyLine}
+          </p>
         )}
 
         {activeTab === 'raw' && (
@@ -889,7 +970,7 @@ export function AttendanceManagement() {
           <div data-tour="att-corrections" className={`${FILL_SCROLL} ${PHONE_CARDS} sm:divide-y divide-slate-100 dark:divide-slate-800/70`}>
             {regularizations.length === 0 ? (
               <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
-                No correction requests yet.
+                {employeeScope ? 'You have not asked for any correction yet.' : 'No correction requests yet.'}
               </div>
             ) : (
               regularizations.map((reg) => (
@@ -901,6 +982,7 @@ export function AttendanceManagement() {
                     <div className="font-semibold text-slate-900 dark:text-white">
                       {reg.user.name} <span className="font-normal text-slate-500">({reg.user.employeeId})</span> &bull; {formatDate(reg.attendanceDate)}
                     </div>
+                    <RequestedTimeChips reg={reg} />
                     <div className="text-slate-500 dark:text-slate-400 mt-0.5">{reg.reason}</div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -908,13 +990,13 @@ export function AttendanceManagement() {
                       {DECISION_LABEL[reg.status] ?? reg.status}
                     </span>
                     {reg.status === 'PENDING' &&
-                      canReviewReg &&
+                      canDecideReg &&
                       (reg.userId !== user?.id || user?.role === 'SUPER_ADMIN') && (
                         <>
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => void handleRegDecision(reg.id, 'APPROVED')}
+                            onClick={() => setRegDecision({ reg, decision: 'APPROVED' })}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -923,7 +1005,7 @@ export function AttendanceManagement() {
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => void handleRegDecision(reg.id, 'REJECTED')}
+                            onClick={() => setRegDecision({ reg, decision: 'REJECTED' })}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-rose-200 text-rose-700 dark:border-rose-900 dark:text-rose-300 font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" />
@@ -948,6 +1030,28 @@ export function AttendanceManagement() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={regDecision !== null}
+        title={regDecision?.decision === 'REJECTED' ? 'Reject this request?' : 'Approve this request?'}
+        message={
+          regDecision
+            ? `${regDecision.reg.user.name} (${regDecision.reg.user.employeeId}) asked for ${requestedTimes(regDecision.reg)} on ${formatDate(regDecision.reg.attendanceDate)}. ${
+                regDecision.decision === 'APPROVED'
+                  ? 'Their attendance for this day will be corrected.'
+                  : 'Their attendance for this day will not change.'
+              } This decision is final.`
+            : ''
+        }
+        confirmLabel={regDecision?.decision === 'REJECTED' ? 'Reject' : 'Approve'}
+        tone={regDecision?.decision === 'REJECTED' ? 'danger' : 'success'}
+        onCancel={() => setRegDecision(null)}
+        onConfirm={async () => {
+          if (!regDecision) return;
+          await handleRegDecision(regDecision.reg.id, regDecision.decision);
+          setRegDecision(null);
+        }}
+      />
 
       {/* Regularization Modal */}
       {regModalOpen && (
@@ -1015,7 +1119,7 @@ export function AttendanceManagement() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Your Team Lead or HR reviews it. You can follow it in the Corrections tab.
+                  HR reviews it. You can follow it in the Corrections tab.
                 </p>
               </div>
               <div className="flex justify-end gap-2 pt-2">
