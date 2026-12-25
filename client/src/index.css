@@ -1788,3 +1788,15 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 @keyframes vizFadeIn { from { opacity: 0; } to { opacity: 1; } }
 .viz-fade-in { animation: vizFadeIn 0.4s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .viz-fade-in { animation: none; } }
+
+/* Light/dark switch (services/theme.ts): every part changes together, as one fade of the whole page. */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
+.theme-switching::view-transition-old(root),
+.theme-switching::view-transition-new(root) {
+  animation-duration: 0.25s;
+  animation-timing-function: ease-in-out;
+}
