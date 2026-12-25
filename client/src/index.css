@@ -104,9 +104,21 @@
 }
 
 /* Phones: the layout is desktop-dense (mostly 12 px text), so scale everything sized in rem
-   (text, spacing, buttons) up a little to read like a phone app instead of a zoomed-out page. */
-@media (max-width: 639px) {
-  html { font-size: 108%; }
+   (text, spacing, buttons, icons) up to read like a phone app instead of a zoomed-out page.
+   Text set in fixed pixels (text-[10px] and friends) doesn't follow rem, so each size gets
+   its own step up here too. Plain CSS outside Tailwind's layers, so these win on phones. */
+@media (max-width: 767px) {
+  html { font-size: 112.5%; }
+  .text-\[9px\] { font-size: 10.5px; }
+  .text-\[9\.5px\] { font-size: 11px; }
+  .text-\[10px\] { font-size: 11.5px; }
+  .text-\[10\.5px\] { font-size: 12px; }
+  .text-\[11px\] { font-size: 12.5px; }
+  .text-\[11\.5px\] { font-size: 13px; }
+  .text-\[12px\] { font-size: 13.5px; }
+  .text-\[12\.5px\] { font-size: 14px; }
+  .text-\[13px\] { font-size: 14.5px; }
+  .text-\[13\.5px\] { font-size: 15px; }
 }
 
 html, body {
@@ -154,6 +166,18 @@ html, body {
 .app-topbar-h {
   height: clamp(52px, 8vh, 64px);
 }
+/* Phones: a taller top bar with a bigger page title and roomier buttons. */
+@media (max-width: 767px) {
+  .app-topbar-h { height: 72px; }
+  .app-topbar { padding-inline: 1rem; }
+  .app-topbar > div { gap: 0.6rem; }
+  .app-topbar .app-topbar-title { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+  .app-topbar button:not(.hidden, [data-notif-root] *),
+  .app-topbar [data-notif-root] > button {
+    width: 46px; height: 46px; padding: 0; display: grid; place-items: center; border-radius: 0.85rem;
+  }
+  .app-topbar button svg { width: 22px; height: 22px; }
+}
 /* Section wrappers are flattened so titles and items share one column:
    items then grow to fill the free height (whatever the role's item count)
    and shrink on short screens, so the menu always fits. */
@@ -191,6 +215,18 @@ html, body {
 }
 .sidebar-profile {
   padding: clamp(5px, 1vh, 10px);
+}
+/* Phones: a wider menu with taller rows, bigger text and icons, easy to hit with a thumb. */
+@media (max-width: 767px) {
+  .app-sidebar:not(.w-\[68px\]) { width: min(320px, 86vw); }
+  .sidebar-nav { gap: 4px; }
+  .sidebar-item { flex: 0 0 50px; min-height: 50px; font-size: 16px; border-radius: 0.8rem; }
+  .sidebar-item svg { width: 22px; height: 22px; }
+  .sidebar-item > div { gap: 0.85rem; }
+  .sidebar-item > span:last-child { font-size: 12.5px; }
+  .sidebar-section-title { font-size: 13px; margin-bottom: 6px; }
+  .sidebar-section-gap { flex-basis: 18px; }
+  .sidebar-profile { padding: 10px; }
 }
 
 /* Only on very short windows (e.g. a phone held sideways) can the menu move,
@@ -430,6 +466,19 @@ main div:has(.page-fill) {
 
 .animate-page-enter {
   animation: pageEnter 0.22s ease-out;
+}
+
+/* The page title in the top bar: on each page change the new name rises in out of a blur. */
+@keyframes titleSwap {
+  from { opacity: 0; transform: translateY(0.5em); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.title-swap {
+  display: inline-block;
+  animation: titleSwap 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-swap { animation: none; }
 }
 
 /* Pull-to-refresh: each new state in the band (refreshing, done, error) pops in. */
@@ -1094,13 +1143,21 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   z-index: 10000;
 }
 .Toastify__toast-container--top-center.phone-toasts { top: calc(env(safe-area-inset-top) + 0.5rem); bottom: auto; }
-.Toastify__toast-container--bottom-center.phone-toasts { bottom: calc(env(safe-area-inset-bottom) + 0.75rem); top: auto; }
+.Toastify__toast-container--bottom-center.phone-toasts {
+  /* Sits above the bottom tab bar, not down at the edge. */
+  bottom: calc(env(safe-area-inset-bottom) + 6.25rem);
+  top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
 .phone-toasts .Toastify__toast {
   --toastify-toast-width: 100%;
   min-height: 0;
   margin: 0 0 1rem;
-  padding: 0.6rem 0.8rem 0.85rem;
-  border-radius: 1rem;
+  padding: 0.85rem 0.95rem 1.05rem;
+  border-radius: 1.15rem;
   /* Raised card with a second card peeking out below (stacked notifications), so it floats
      clearly above the white page. The peek is drawn with shadows (always behind the card):
      shrunk 10px per side, showing 7px below, with a 1px edge line. */
@@ -1115,8 +1172,8 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
     0 6px 12px -4px rgb(15 23 42 / 0.12),
     0 26px 44px -14px rgb(7 43 83 / 0.38);
   font-family: inherit;
-  font-size: 0.8125rem;
-  line-height: 1.35;
+  font-size: 0.9rem;
+  line-height: 1.4;
   touch-action: none;
 }
 .dark .phone-toasts .Toastify__toast {
@@ -1127,9 +1184,9 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 16px 36px -10px rgb(0 0 0 / 0.85);
 }
 .phone-toasts .Toastify__toast-icon {
-  width: 2.1rem;
-  height: 2.1rem;
-  margin-inline-end: 0.65rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-inline-end: 0.8rem;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -1140,7 +1197,7 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 }
 .phone-toasts .Toastify__toast-icon svg { fill: #fbbf24; }
 .dark .phone-toasts .Toastify__toast-icon { background: rgb(255 255 255 / 0.12); }
-.phone-toasts .Toastify__toast-icon svg { width: 1.05rem; height: 1.05rem; }
+.phone-toasts .Toastify__toast-icon svg { width: 1.25rem; height: 1.25rem; }
 /* Grab handle, like a system banner: hints that it can be swiped up. */
 .phone-toasts .Toastify__toast::after {
   content: '';
@@ -1166,6 +1223,42 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   opacity: 0.8;
 }
 
+/* Bottom pop-ups ("Signed in successfully") are a small pill instead of a card. */
+.Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast {
+  --toastify-toast-width: auto;
+  width: auto;
+  max-width: calc(100vw - 2rem);
+  min-height: 0;
+  margin: 0 0 0.5rem;
+  padding: 0.45rem 1rem 0.45rem 0.45rem;
+  border-radius: 999px;
+  background: #072b53;
+  color: #ffffff;
+  border: 0;
+  box-shadow: 0 8px 20px -6px rgb(7 43 83 / 0.55), 0 2px 4px rgb(15 23 42 / 0.12);
+  font-size: 0.85rem;
+  font-weight: 600;
+  pointer-events: auto;
+}
+.dark .Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast {
+  background: #fbbf24;
+  color: #0f172a;
+  box-shadow: 0 8px 20px -6px rgb(0 0 0 / 0.7);
+}
+.Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast::after { display: none; }
+.Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast-icon {
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: none;
+}
+.dark .Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast-icon { background: rgb(15 23 42 / 0.15); }
+.Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast-icon svg { width: 0.95rem; height: 0.95rem; }
+.dark .Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast-icon svg { fill: #0f172a; }
+.Toastify__toast-container--bottom-center.phone-toasts .Toastify__toast-body { padding: 0; margin: 0; }
+
 /* Bottom pop-ups ("Signed in") rise from below and drop back down. */
 @keyframes phoneToastUpIn {
   0% { opacity: 0; transform: translate3d(0, 120%, 0) scale(0.96); }
@@ -1176,17 +1269,17 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   from { opacity: 1; transform: translate3d(0, 0, 0); }
   to { opacity: 0; transform: translate3d(0, 120%, 0) scale(0.96); }
 }
+/* Like a phone's notification: drops from above while growing from 75% and coming into focus. */
 @keyframes phoneToastIn {
-  0% { opacity: 0; transform: translate3d(0, -120%, 0) scale(0.96); }
-  60% { opacity: 1; transform: translate3d(0, 4%, 0) scale(1); }
-  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  0% { opacity: 0; transform: translate3d(0, -72px, 0) scale(0.75); filter: blur(10px); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
 }
 @keyframes phoneToastOut {
-  from { opacity: 1; transform: translate3d(0, 0, 0); }
-  to { opacity: 0; transform: translate3d(0, -120%, 0) scale(0.96); }
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+  to { opacity: 0; transform: translate3d(0, -72px, 0) scale(0.75); filter: blur(10px); }
 }
-.phone-toast-in--top-center { animation: phoneToastIn 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
-.phone-toast-out--top-center { animation: phoneToastOut 0.28s cubic-bezier(0.4, 0, 1, 1) both; }
+.phone-toast-in--top-center { animation: phoneToastIn 0.35s ease-in-out 0.1s both; }
+.phone-toast-out--top-center { animation: phoneToastOut 0.3s ease-in-out both; }
 .phone-toast-in--bottom-center { animation: phoneToastUpIn 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
 .phone-toast-out--bottom-center { animation: phoneToastDownOut 0.28s cubic-bezier(0.4, 0, 1, 1) both; }
 @media (prefers-reduced-motion: reduce) {
@@ -1594,6 +1687,87 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   .holiday-sheen { display: none; }
 }
 
+/* The dashboard's celebrations card: when it arrives it grows open from nothing (a grid
+   row animating 0fr -> 1fr reaches its natural height in every current browser), and its
+   share of the column gap (gap-5) grows in with it, so the cards below glide down. */
+.celebrate-reveal {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: celebrateReveal 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.celebrate-reveal > * { min-height: 0; }
+@keyframes celebrateReveal {
+  from { grid-template-rows: 0fr; margin-top: -1.25rem; opacity: 0; transform: translateY(-6px); }
+  60% { opacity: 1; }
+  to { grid-template-rows: 1fr; margin-top: 0; opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebrate-reveal { animation: none; }
+}
+/* Celebration pop-ups (read wishes, write a wish) open with a soft rise. */
+.celebrate-dialog[open] { animation: celebrateDialogIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.celebrate-dialog[open]::backdrop { animation: celebrateBackdropIn 0.32s ease-out both; }
+@keyframes celebrateDialogIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes celebrateBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .celebrate-dialog[open], .celebrate-dialog[open]::backdrop { animation: none; }
+}
+
+/* Work anniversary Wish button: a soft silver shine sweeps across it every few seconds. */
+.silver-flair {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.silver-flair::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, rgb(226 232 240 / 0.35) 42%, rgb(248 250 252 / 0.7) 50%, rgb(226 232 240 / 0.35) 58%, transparent 68%);
+  transform: translateX(-120%);
+  animation: silverFlair 4.5s ease-in-out 0.8s infinite;
+}
+.silver-flair > * { position: relative; }
+@keyframes silverFlair {
+  0% { transform: translateX(-120%); }
+  28% { transform: translateX(120%); }
+  100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .silver-flair::after { animation: none; opacity: 0; }
+}
+
+/* Birthday: confetti rains down over the whole screen once, then is gone. */
+.birthday-confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+.birthday-confetti i {
+  position: absolute;
+  top: -20px;
+  opacity: 0;
+  animation-name: birthdayConfetti;
+  animation-timing-function: cubic-bezier(0.3, 0.5, 0.5, 1);
+  animation-fill-mode: forwards;
+}
+@keyframes birthdayConfetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0deg); }
+  8% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--drift), 105vh) rotate(var(--spin)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .birthday-confetti { display: none; }
+}
+
 /* Day timeline: bars grow in from the left when a day is shown, markers fade in after. */
 .timeline-bar { transform-origin: left center; animation: timelineGrow 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes timelineGrow {
@@ -1788,6 +1962,11 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 @keyframes vizFadeIn { from { opacity: 0; } to { opacity: 1; } }
 .viz-fade-in { animation: vizFadeIn 0.4s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .viz-fade-in { animation: none; } }
+
+/* Phone bottom bar: the amber marker drops in on the tab that becomes active. */
+@keyframes tabPipIn { from { transform: scaleX(0.2); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+.tab-pip { animation: tabPipIn 0.22s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .tab-pip { animation: none; } }
 
 /* Light/dark switch (services/theme.ts): every part changes together, as one fade of the whole page. */
 .theme-switching *,

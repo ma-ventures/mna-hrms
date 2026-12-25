@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { EDGE_ZONE } from './useSwipeDays';
 
 /** Below Tailwind's `lg` breakpoint the sidebar is a slide-in drawer. */
 const DRAWER_QUERY = '(max-width: 1023px)';
@@ -35,6 +36,8 @@ export function useSidebarSwipe(open: boolean, setOpen: (open: boolean) => void)
       start = null;
       if (!media.matches || e.touches.length !== 1) return;
       if (!openRef.current && inHorizontalScroller(e.target)) return;
+      // On pages where swiping changes the day, only a swipe from the left edge opens the menu.
+      if (!openRef.current && e.touches[0].clientX >= EDGE_ZONE && (e.target as Element | null)?.closest?.('[data-day-swipe]')) return;
       start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     };
     const onEnd = (e: TouchEvent) => {

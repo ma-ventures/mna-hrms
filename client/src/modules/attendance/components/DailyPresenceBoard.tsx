@@ -1,7 +1,8 @@
 import { DepartmentTag } from "./attendanceUi";
 import { ExitAlert } from "./ExitAlert";
 import { isListedStaff } from "../staffFilter";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { useSwipeDays } from "../../../hooks/useSwipeDays";
 import {
   CalendarOff,
   ChevronLeft,
@@ -213,6 +214,9 @@ export function DailyPresenceBoard({
     onEdit && (!canEdit || canEdit(r)) ? () => onEdit(r) : undefined;
   const [query, setQuery] = useState("");
   const today = istToday();
+  // Phones: swipe sideways to step through the days.
+  const swipeRef = useRef<HTMLDivElement>(null);
+  useSwipeDays(swipeRef, () => onDateChange(shiftDay(date, -1)), () => onDateChange(shiftDay(date, 1)), date < today);
 
   const groups = useMemo(() => groupDay(records, missing, date, query), [records, missing, query, date]);
   // The count cards ignore the search box, so they always show the whole day.
@@ -252,7 +256,7 @@ export function DailyPresenceBoard({
   return (
     <OpenPersonContext.Provider value={openPerson}>
     {/* From md up the board fills the screen and only the lists scroll; on phones the page scrolls. */}
-    <div className="p-3 sm:p-4 md:pb-3 flex flex-col gap-3 md:flex-1 md:min-h-0">
+    <div ref={swipeRef} className="p-3 sm:p-4 md:pb-3 flex flex-col gap-3 md:flex-1 md:min-h-0">
       {/* Date, counts and search share one row, so the lists start near the top. Too narrow: they wrap. */}
       <div data-tour="day-toolbar" className="shrink-0 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex items-center gap-2">

@@ -32,6 +32,9 @@ import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { Tooltip } from '../../../components/ui/Tooltip';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 import { LiveRowCard } from './LiveRowCard';
+import { shiftDay } from './attendanceUi';
+import { useSwipeDays } from '../../../hooks/useSwipeDays';
+import { exitedButPunching, hasIssue, hasPunched } from '../liveIssues';
 
 const TZ = 'Asia/Kolkata';
 const REFRESH_MS = 60_000;
@@ -74,9 +77,6 @@ export const STATE_META: Record<LiveState, Meta> = {
   WEEK_OFF: { label: 'Week off', tone: 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800', dot: 'bg-slate-300', icon: CalendarOff },
   ABSENT: { label: 'Absent', tone: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900', dot: 'bg-rose-500', icon: UserX },
 };
-
-/** Any punch this day, from the app or the machine. */
-const hasPunched = (r: LiveRow) => !!(r.firstIn || r.lastOut || r.openSession);
 
 const CARD_ORDER: LiveState[] = ['IN_OFFICE', 'ON_SITE', 'ON_BREAK', 'PRESENT', 'DAY_ENDED', 'NOT_IN_YET', 'ON_LEAVE', 'WFH', 'ABSENT', 'WEEK_OFF'];
 const NO_DEPT = 'No department';
@@ -141,9 +141,6 @@ function lastPunchMs(r: LiveRow): number {
   return times.length ? Math.max(...times) : 0;
 }
 
-/** Left the company but still punching on this day. */
-const exitedButPunching = (r: LiveRow) => !!r.afterExit && !!(r.firstIn || r.lastOut || r.openSession);
-const hasIssue = (r: LiveRow) => exitedButPunching(r) || r.flags.open > 0 || r.outsideFence || r.autoClosed || r.breaksOverCap > 0;
 
 /** Soft tints for the count pills of the status tabs. */
 const PILL: Partial<Record<StatusTab, string>> = {
@@ -242,6 +239,9 @@ export function LiveAttendanceBoard({
   const [open, setOpen] = useState<LiveRow | null>(null);
   const [unmapped, setUnmapped] = useState<Array<{ code: string; events: number }>>([]);
   const today = istToday();
+  // Phones: swipe sideways to step through the days.
+  const swipeRef = useRef<HTMLDivElement>(null);
+  useSwipeDays(swipeRef, () => setDate(shiftDay(date, -1)), () => setDate(shiftDay(date, 1)), date < today);
   const isToday = date === today;
 
   const load = useCallback(
@@ -436,7 +436,7 @@ export function LiveAttendanceBoard({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0">
+    <div ref={swipeRef} className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0">
       {/* Status tabs */}
       <div className="flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex-1 min-w-0">

@@ -69,6 +69,15 @@ export function leaveCovers(l: LeaveRequest, date: string) {
   return l.status === 'APPROVED' && day10(l.startDate) <= date && day10(l.endDate) >= date;
 }
 
+
+/** Hours as clock time: 9.32 -> "9h 19m" ("9h19m" when compact), so 9.3 isn't read as 9 h 30 min. */
+function hoursMinutes(hours: number, compact = false): string {
+  const total = Math.round(hours * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (!m) return `${h}h`;
+  return compact ? `${h}h${m}m` : `${h}h ${m}m`;
+}
 /** One person's attendance on a day: punch first, then approved leave. */
 export function classifyDay(
   userId: string,
@@ -566,18 +575,124 @@ const LEAVE_LABEL: Record<string, string> = {
   WFH: 'Work from home',
 };
 
-export function leaveByType(leaves: LeaveRequest[], monthPrefix: string): BarRow[] {
+const LEAVE_SHORT: Record<string, string> = {
+  CASUAL: 'Casual',
+  SICK: 'Sick',
+  EARNED: 'Earned',
+  LOP: 'LOP',
+  HALF_DAY: 'Half day',
+  WFH: 'WFH',
+};
+const LEAVE_TONE: Record<string, string> = {
+  LOP: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
+  WFH: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900',
+  HALF_DAY: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
+  SICK: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900',
+  CASUAL: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900',
+  EARNED: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-900',
+};
+/** Bar colour per leave type, matching the tags. */
+const LEAVE_BAR: Record<string, string> = {
+  LOP: '#e11d48',
+  HALF_DAY: '#f59e0b',
+  WFH: '#38bdf8',
+  SICK: '#8b5cf6',
+  CASUAL: '#10b981',
+  EARNED: '#14b8a6',
+};
+/** Bars stack in this order: time off first, WFH last. */
+const LEAVE_ORDER = ['LOP', 'SICK', 'CASUAL', 'EARNED', 'HALF_DAY', 'WFH'];
+const daysLabel = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+/** Time actually away: WFH is still a working day, and a half day is half a day off. */
+const daysOff = (type: string, days: number) => (type === 'WFH' ? 0 : type === 'HALF_DAY' ? days * 0.5 : days);
+
+/**
+ * Who is on approved leave this month: one row per person with their days by type,
+ * most days off first (WFH doesn't count as off; a half day counts as half). The totals by type sit in the subtitle.
+ */
+export function LeaveThisMonthCard({
+  leaves,
+  monthPrefix,
+  action,
+}: {
+  leaves: LeaveRequest[];
+  monthPrefix: string;
+  action?: ReactNode;
+}) {
   const inMonth = leaves.filter(
     (l) => l.status === 'APPROVED' && (day10(l.startDate).startsWith(monthPrefix) || day10(l.endDate).startsWith(monthPrefix)),
   );
-  return countBy(inMonth, (l) => LEAVE_LABEL[l.leaveType] ?? l.leaveType, (l) => Number(l.totalDays || 1)).map(
-    ([label, value]) => ({
-      key: label,
-      label,
-      value,
-      valueLabel: `${value} ${value === 1 ? 'day' : 'days'}`,
-      tooltip: `${label}: ${value} approved ${value === 1 ? 'day' : 'days'} this month`,
-    }),
+  const people = new Map<string, { name: string; code: string; off: number; byType: Map<string, number> }>();
+  const typeTotals = new Map<string, number>();
+  inMonth.forEach((l) => {
+    const days = Number(l.totalDays || 1);
+    const key = l.user?.id ?? l.userId;
+    const p = people.get(key) ?? { name: l.user?.name ?? 'Employee', code: l.user?.employeeId ?? '', off: 0, byType: new Map() };
+    p.off += daysOff(l.leaveType, days);
+    p.byType.set(l.leaveType, (p.byType.get(l.leaveType) ?? 0) + days);
+    people.set(key, p);
+    typeTotals.set(l.leaveType, (typeTotals.get(l.leaveType) ?? 0) + days);
+  });
+  const rows = [...people.entries()].sort((a, b) => b[1].off - a[1].off || a[1].name.localeCompare(b[1].name));
+  // Bars share one scale: the person with the most leave days (WFH included) fills the width.
+  const sumDays = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
+  const maxDays = Math.max(1, ...rows.map(([, p]) => sumDays(p.byType)));
+  const ordered = (m: Map<string, number>) =>
+    [...m.entries()].sort((a, b) => (LEAVE_ORDER.indexOf(a[0]) + 99) % 99 - (LEAVE_ORDER.indexOf(b[0]) + 99) % 99);
+  const subtitle = typeTotals.size
+    ? `${people.size} ${people.size === 1 ? 'person' : 'people'} · ${[...typeTotals.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([t, n]) => `${n} ${LEAVE_SHORT[t] ?? t}`)
+        .join(' · ')}`
+    : 'Approved leave, by person';
+  return (
+    <ChartCard title="Leave this month" subtitle={subtitle} action={action}>
+      {rows.length === 0 ? (
+        <p className="text-xs text-slate-500 py-6 text-center w-full">No approved leave this month.</p>
+      ) : (
+        <ul className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 divide-y divide-slate-100 dark:divide-slate-800">
+          {rows.map(([key, p], i) => (
+            <li key={key} className="punch-row-enter py-2" style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}>
+              <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  {p.name}
+                  {p.code && <span className="ml-1.5 font-normal text-slate-400">{p.code}</span>}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {ordered(p.byType).map(([t, n]) => (
+                    <span key={t} className={`px-1.5 py-px rounded border text-[10px] font-bold whitespace-nowrap ${LEAVE_TONE[t] ?? LEAVE_TONE.CASUAL}`}>
+                      {LEAVE_SHORT[t] ?? t} {n}d
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <span className="shrink-0 text-right tabular-nums">
+                {p.off > 0 ? (
+                  <>
+                    <span className="block text-xs font-bold text-slate-900 dark:text-white">{daysLabel(p.off)}</span>
+                    <span className="block text-[10px] text-slate-400">off</span>
+                  </>
+                ) : (
+                  <span className="text-[11px] font-semibold text-slate-400">Working</span>
+                )}
+              </span>
+              </div>
+              {/* The bar, split by leave type in the tags' colours. */}
+              <div
+                className="viz-grow-x mt-1.5 flex h-2.5 overflow-hidden rounded-r-[4px]"
+                style={{ width: `${(sumDays(p.byType) / maxDays) * 100}%`, minWidth: 3, animationDelay: `${Math.min(i, 12) * 50}ms` }}
+                title={ordered(p.byType).map(([t, n]) => `${LEAVE_SHORT[t] ?? t} ${n}d`).join(' · ')}
+              >
+                {ordered(p.byType).map(([t, n]) => (
+                  <span key={t} className="h-full" style={{ flexGrow: n, background: LEAVE_BAR[t] ?? 'var(--viz-blue)', opacity: t === 'WFH' ? 0.55 : 1 }} />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </ChartCard>
   );
 }
 
@@ -774,7 +889,7 @@ export function MyMonthCard({
       <>
         <strong>{pretty}</strong> · {info.label}
         {rec?.firstPunchIn ? ` · in ${timeLabel(rec.firstPunchIn)} · out ${timeLabel(rec.lastPunchOut)}` : ''}
-        {hrs > 0 ? ` · ${hrs.toFixed(1)}h` : ''}
+        {hrs > 0 ? ` · ${hoursMinutes(hrs)}` : ''}
       </>
     );
     const base = { date, day: i + 1, tooltip, marker: info.marker };
@@ -815,17 +930,17 @@ export function MyWeekHoursCard({
   const columns = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i - 6);
     const rec = recByDate.get(date);
-    const hrs = rec ? Math.round(hoursOf(rec) * 10) / 10 : 0;
+    const hrs = rec ? hoursOf(rec) : 0;
     total += hrs;
     const pretty = dayName(date, { weekday: 'long', day: 'numeric', month: 'short' });
     return {
       key: date,
       label: dayName(date, { weekday: 'short' }),
-      capLabel: hrs > 0 ? `${hrs}h` : undefined,
+      capLabel: hrs > 0 ? hoursMinutes(hrs, true) : undefined,
       segments: [{ key: 'h', value: hrs, color: hrs >= 9 ? 'var(--viz-green)' : 'var(--viz-blue)' }],
       tooltip: rec?.firstPunchIn ? (
         <>
-          <strong>{pretty}</strong> · {hrs}h · in {timeLabel(rec.firstPunchIn)} · out {timeLabel(rec.lastPunchOut)}
+          <strong>{pretty}</strong> · {hoursMinutes(hrs)} · in {timeLabel(rec.firstPunchIn)} · out {timeLabel(rec.lastPunchOut)}
         </>
       ) : (
         <>
@@ -837,7 +952,7 @@ export function MyWeekHoursCard({
   const maxH = Math.max(10, ...columns.map((c) => c.segments[0].value));
   const top = Math.ceil(maxH / 3) * 3;
   return (
-    <ChartCard title="My hours, last 7 days" subtitle={`${Math.round(total * 10) / 10}h in total · target 9h a day`} action={action}>
+    <ChartCard title="My hours, last 7 days" subtitle={`${hoursMinutes(total)} in total · target 9h a day`} action={action}>
       <ColumnChart columns={columns} yMax={top} yTicks={[0, 3, 6, 9].filter((t) => t <= top)} ySuffix="h" reference={{ value: 9, label: '9h target' }} />
     </ChartCard>
   );

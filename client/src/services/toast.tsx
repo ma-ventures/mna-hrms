@@ -17,12 +17,24 @@ export function notifyError(err: unknown, fallback = 'Something went wrong') {
  * `onClick` runs when it is tapped (it also closes). `toastId` stops the same pop-up showing twice
  * while one with that id is still on screen.
  */
+/** Ids asked for but not shown yet (waiting for the launch screen), so a second call can't slip in. */
+const pendingIds = new Set<string>();
+
 export function notifyInfo(
   message: string,
   title?: string,
   options?: { onClick?: () => void; toastId?: string },
 ) {
+  const id = options?.toastId;
+  if (id) {
+    if (pendingIds.has(id) || toast.isActive(id)) return;
+    pendingIds.add(id);
+  }
   afterAppSplash(() => {
+    if (id) {
+      pendingIds.delete(id);
+      if (toast.isActive(id)) return;
+    }
     if (!title) {
       toast.info(message, options);
       return;

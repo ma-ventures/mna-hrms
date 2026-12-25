@@ -13,6 +13,7 @@ import { useAppSplashGone } from '../../components/pwa/appSplash';
 import { FloatingInput } from '../../components/ui/FloatingInput';
 import { InstallAppButton } from '../../components/pwa/InstallApp';
 import { afterSignInPath } from './afterSignIn';
+import { syncStatusBar } from '../../services/theme';
 
 /** Today's date and the time, ticking every second in step with the clock. */
 function useNow() {
@@ -109,6 +110,16 @@ export function Login() {
   const navigate = useNavigate();
   const { login, loading } = useAuth();
 
+  // Phones: the login's top is navy, so the status bar stays navy here (white inside the app).
+  useEffect(() => {
+    document.documentElement.dataset.statusBar = 'navy';
+    syncStatusBar();
+    return () => {
+      delete document.documentElement.dataset.statusBar;
+      syncStatusBar();
+    };
+  }, []);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -162,7 +173,7 @@ export function Login() {
     try {
       const profile = await login(email, password);
       // Phones: at the bottom, apart from the notification pop-ups at the top. Desktop: the usual top right.
-      const isPhone = window.matchMedia('(max-width: 639px)').matches;
+      const isPhone = window.matchMedia('(max-width: 767px)').matches;
       notifySuccess('Signed in successfully.', isPhone ? { position: 'bottom-center' } : undefined);
       // Same destination as GuestOnlyRoute, which also redirects once the user
       // is set (induction on a first sign-in, the saved page, or the dashboard).

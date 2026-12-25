@@ -3,6 +3,8 @@ import { CountUp } from '../../components/ui/CountUp';
 import { useInView } from '../../components/ui/useInView';
 import { Reveal } from '../../components/ui/Reveal';
 import { useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { CelebrationGreeting } from './components/CelebrationGreeting';
 import {
   Users,
   Clock,
@@ -38,6 +40,7 @@ import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
+import { CelebrationsStrip, type MyCelebration } from './components/CelebrationsStrip';
 import { isListedStaff } from '../attendance/staffFilter';
 import { useHoverTip } from '../../components/charts/Charts';
 import { recruitmentApi } from '../recruitment/recruitment.api';
@@ -46,6 +49,7 @@ import {
   AssetsDonutCard,
   AttendanceTodayCard,
   AttendanceTrendCard,
+  LeaveThisMonthCard,
   BarCard,
   MyMonthCard,
   MyWeekHoursCard,
@@ -56,7 +60,6 @@ import {
   kycRows,
   lateByDepartment,
   leaveBalanceRows,
-  leaveByType,
   recruitmentFunnel,
 } from './components/DashboardCharts';
 
@@ -108,6 +111,44 @@ function KpiCard({
   );
 }
 
+/**
+ * Birthday: confetti rains over the whole screen once when the dashboard opens. Drawn in
+ * document.body so the page's enter animation (a transform) can't trap it inside the page.
+ */
+const CONFETTI_COLOURS = ['#f59e0b', '#ec4899', '#3b82f6', '#10b981', '#a855f7', '#f43f5e', '#facc15'];
+/** Work anniversaries: gold and cream confetti instead of the birthday colours. */
+const GOLD_CONFETTI = ['#c9a24a', '#e2c77f', '#b08a3e', '#efdfb2', '#d6b66a', '#a3802f', '#f5ead0'];
+function BirthdayConfetti({ gold = false }: { gold?: boolean }) {
+  const colours = gold ? GOLD_CONFETTI : CONFETTI_COLOURS;
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setOn(false), 6000);
+    return () => window.clearTimeout(t);
+  }, []);
+  if (!on) return null;
+  return createPortal(
+    <div aria-hidden className="birthday-confetti">
+      {Array.from({ length: 90 }, (_, i) => (
+        <i
+          key={i}
+          style={{
+            left: `${(i * 37 + (i % 3) * 11) % 100}%`,
+            background: colours[i % colours.length],
+            width: `${6 + (i % 4) * 2}px`,
+            height: `${9 + (i % 3) * 3}px`,
+            borderRadius: i % 5 === 0 ? '50%' : '2px',
+            animationDelay: `${((i * 13) % 30) / 10}s`,
+            animationDuration: `${2.6 + ((i * 7) % 12) / 10}s`,
+            ['--drift' as string]: `${((i * 53) % 160) - 80}px`,
+            ['--spin' as string]: `${((i * 97) % 720) + 360}deg`,
+          }}
+        />
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
 export function Dashboard() {
   const { user, employeeMode, hasPermission } = useAuth();
   const navigate = useNavigate();
@@ -120,6 +161,13 @@ export function Dashboard() {
   const [myLetters, setMyLetters] = useState<OfficialLetterItem[]>([]);
   const [myAttendance, setMyAttendance] = useState<AttendanceMasterRecord[]>([]);
   const [myJoiningDate, setMyJoiningDate] = useState<string | null>(null);
+  // What the viewer celebrates today (birthday, work anniversary), reported by the celebrations card.
+  const [mine, setMine] = useState<MyCelebration>({ birthday: false, anniversaryYears: null });
+  const isBirthday = mine.birthday;
+  const anniversaryYears = mine.anniversaryYears;
+  const celebrating = isBirthday || !!anniversaryYears;
+  // Bumped each time the greeting pop-up opens, so the confetti plays again.
+  const [confettiRun, setConfettiRun] = useState(0);
   const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
   const [todoCount, setTodoCount] = useState(0);
   // Chart data: today's attendance, a range for trends, candidates.
@@ -585,6 +633,7 @@ export function Dashboard() {
   const firstWord = (user.name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/)[0] || '';
   const firstName = firstWord ? firstWord[0].toUpperCase() + firstWord.slice(1).toLowerCase() : '';
   const todayLabel = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  // Birthday today (India time)? A 29 February birthday is wished on 28 February in other years.
   const holidayDateLabel = (d: string) =>
     new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   const holidayCountdown = (d: string) => {
@@ -865,7 +914,7 @@ export function Dashboard() {
           [
             mainCard,
             punchesCard,
-            <BarCard key="leave" title="Leave this month" subtitle="Approved days by type" rows={leaveByType(leaves, monthPrefix)} empty="No approved leave this month." action={openLink('Open', '/leave')} />,
+            <LeaveThisMonthCard key="leave" leaves={leaves} monthPrefix={monthPrefix} action={openLink('Open', '/leave')} />,
           ],
         ];
       case 'HR_COORDINATOR':
@@ -908,7 +957,8 @@ export function Dashboard() {
     <div className="dashboard-fit flex flex-col gap-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
-        <div className="min-w-0">
+        <div className="relative min-w-0">
+          {celebrating && <BirthdayConfetti key={confettiRun} gold={!isBirthday} />}
           <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-500 dark:text-slate-400">
             <span>{todayLabel}</span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#072b53]/10 text-[#072b53] dark:bg-amber-500/20 dark:text-amber-300">
@@ -916,7 +966,7 @@ export function Dashboard() {
             </span>
           </div>
           <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-            {greeting}
+            {isBirthday ? 'Happy birthday' : anniversaryYears ? 'Happy work anniversary' : greeting}
             {firstName && (
               <>
                 , <span className="text-[#072b53] dark:text-amber-300">{firstName}</span>
@@ -934,6 +984,16 @@ export function Dashboard() {
                     ? 'Your team’s attendance, leave approvals, and assigned assets. Your own records are in Employee View.'
                     : 'Your personal work schedule, leave balance, holidays, and official documents.'}
           </p>
+          {celebrating && user?.id && (
+            <CelebrationGreeting
+              userId={user.id}
+              firstName={firstName}
+              birthday={isBirthday}
+              anniversaryYears={anniversaryYears}
+              onOpen={() => setConfettiRun((n) => n + 1)}
+            />
+          )}
+          {celebrating && <br />}
           {upcomingHolidays[0] && (activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR') && (
             <div className="holiday-chip relative overflow-hidden mt-2 inline-flex items-center gap-1.5 rounded-full border border-purple-200 dark:border-purple-800/60 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1 text-[11px] font-semibold text-purple-700 dark:text-purple-300">
               {/* A soft sheen: a few passes when the page opens, then one now and then. */}
@@ -969,6 +1029,13 @@ export function Dashboard() {
           })}
         </div>
       </div>
+
+      {/* Birthdays today, with a Wish button (everyone sees it) */}
+      <CelebrationsStrip
+        meId={user.id}
+        canAnnounce={!employeeMode && ['SUPER_ADMIN', 'HR_ADMIN', 'HR_COORDINATOR'].includes(user.role)}
+        onMine={setMine}
+      />
 
       {/* KPI Grid: each card opens its page */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
