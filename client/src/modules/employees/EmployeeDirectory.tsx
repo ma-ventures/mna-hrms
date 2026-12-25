@@ -13,6 +13,8 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  Award,
+  Cake,
   Eye,
   FileUp,
   Maximize2,
@@ -34,6 +36,9 @@ import type {
 import { PersonPhoto } from '../../components/ui/PersonPhoto';
 import { biometricPhotoFor } from '../attendance/components/BiometricAvatar';
 import { EmployeeIdChip } from '../../components/ui/EmployeeIdChip';
+import { anniversarySoon, birthdaySoon } from '../../utils/birthday';
+import { joiningDayOf } from '../attendance/dayKind';
+import { istToday } from '../attendance/components/DailyPresenceBoard';
 
 /**
  * Turns a hire date from an import sheet into YYYY-MM-DD.
@@ -394,6 +399,32 @@ export function EmployeeDirectory() {
           ON NOTICE
         </span>
       )}
+      {(() => {
+        // A heads-up the day before (and on the day), so HR can decide whether to announce it.
+        if (emp.user.employmentStatus !== 'ACTIVE' && emp.user.employmentStatus !== 'ON_NOTICE') return null;
+        const today = istToday();
+        const birthday = birthdaySoon(emp.dateOfBirth, today);
+        const anniversary = anniversarySoon(joiningDayOf(emp.hireDate, emp.user.dateOfJoining), today);
+        return (
+          <>
+            {birthday && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-pink-50 text-pink-700 border border-pink-200 dark:bg-pink-950/40 dark:text-pink-300 dark:border-pink-900">
+                <Cake className="w-3 h-3" />
+                {birthday === 'today' ? 'Birthday today' : 'Birthday tomorrow'}
+              </span>
+            )}
+            {anniversary && (
+              <span
+                title={`${anniversary.years} ${anniversary.years === 1 ? 'year' : 'years'} with the company`}
+                className="inline-flex items-center gap-1 whitespace-nowrap text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900"
+              >
+                <Award className="w-3 h-3" />
+                {anniversary.years}-yr anniversary {anniversary.when}
+              </span>
+            )}
+          </>
+        );
+      })()}
     </>
   );
 

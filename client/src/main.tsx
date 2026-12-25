@@ -8,6 +8,10 @@ import './components/pwa/pwaInstall'
 // Installed app: the launch screen stays until the sign-in check is done (AuthContext).
 import './components/pwa/appSplash'
 import { BrowserRouter } from 'react-router-dom'
+import { syncStatusBar } from './services/theme'
+
+// The phone's status bar takes the app's colours from the start (login included).
+syncStatusBar()
 
 createRoot(document.getElementById('root')!).render(  
   <StrictMode>

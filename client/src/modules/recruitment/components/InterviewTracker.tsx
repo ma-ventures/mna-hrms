@@ -392,8 +392,8 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-4 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-4">
       {/* Search + filters — same h-9 baseline as the toolbar */}
-      <div className="lg:shrink-0 flex flex-col sm:flex-row sm:flex-wrap xl:flex-nowrap sm:items-center gap-2">
-        <div className="relative w-full sm:w-auto sm:flex-1 xl:min-w-[14rem]">
+      <div className="lg:shrink-0 flex flex-wrap xl:flex-nowrap items-center gap-2">
+        <div className="relative flex-1 min-w-0 xl:min-w-[14rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             value={search}

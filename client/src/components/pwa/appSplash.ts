@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { syncStatusBar } from '../../services/theme';
 
 /** Longest the launch screen may stay, even if something keeps the app loading. */
 const MAX_SPLASH_MS = 8000;
@@ -66,6 +67,7 @@ export function hideAppSplash() {
     return;
   }
   el.classList.add('is-hidden');
+  syncStatusBar();
   // Waiting work (pop-ups, the login's typing) starts part-way through the fade, so it
   // plays as the app comes into view rather than behind the launch screen.
   window.setTimeout(() => waiting.splice(0).forEach((fn) => fn()), 300);

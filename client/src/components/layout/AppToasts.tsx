@@ -3,7 +3,7 @@ import { ToastContainer, cssTransition, toast } from 'react-toastify';
 import { playNotifySound, unlockNotifySound } from '../../services/notifySound';
 import 'react-toastify/dist/ReactToastify.css';
 
-const PHONE_QUERY = '(max-width: 639px)';
+const PHONE_QUERY = '(max-width: 767px)';
 
 /**
  * Phones: drops in from the top like a system notification and slides back up when it goes;
