@@ -179,7 +179,7 @@ export function MyPayslips() {
       <h1 className="sr-only">Official Letters</h1>
 
       {/* Category Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div data-tour="doc-tabs" className="flex flex-wrap items-center gap-2">
         {(
           [
             { key: 'all', label: `All Documents (${totalCount})` },
@@ -187,7 +187,7 @@ export function MyPayslips() {
             { key: 'letters', label: `Offer & HR Letters (${displayedLetters.length})` },
           ] as const
         ).map((tab) => (
-          <button
+          <button data-tour-tab={`docs:${tab.key}`} data-tour-on={activeTab === tab.key || undefined}
             key={tab.key}
             type="button"
             onClick={() => setActiveTab(tab.key)}
@@ -234,7 +234,7 @@ export function MyPayslips() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {displayedLetters.map((letter) => (
-                  <div
+                  <div data-tour="doc-letter"
                     key={letter.id}
                     className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >
@@ -304,7 +304,7 @@ export function MyPayslips() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {payslips.map((slip) => (
-                  <div
+                  <div data-tour="doc-slip"
                     key={slip.id}
                     className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between gap-4"
                   >

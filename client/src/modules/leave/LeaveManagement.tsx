@@ -784,7 +784,7 @@ export function LeaveManagement() {
       )}
 
       {canApplyLeave && (
-        <p className="px-3 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300">
+        <p data-tour="leave-policy" className="px-3 py-1.5 rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/20 text-[11px] text-amber-800 dark:text-amber-300">
           <strong>Salary-cut days in {new Date().getUTCFullYear()}: {approvedLopDays}</strong> &bull; Half Day cuts 0.5 day, Leave (LOP) a
           full day, Work From Home nothing. Requests go to your Team Lead, then HR.
         </p>
@@ -799,8 +799,8 @@ export function LeaveManagement() {
         }
       >
         <div className="shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 lg:gap-3">
-          <div className="flex items-center gap-1 sm:gap-2">
-            <button
+          <div data-tour="leave-tabs" className="flex items-center gap-1 sm:gap-2">
+            <button data-tour-tab="leave:requests" data-tour-on={activeTab === 'requests' || undefined}
               type="button"
               onClick={() => setActiveTab('requests')}
               className={`justify-center inline-flex items-center px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'requests'
@@ -812,7 +812,7 @@ export function LeaveManagement() {
               <span className="hidden sm:inline">Leave Requests</span>
               &nbsp;({requestTotal})
             </button>
-            <button
+            <button data-tour-tab="leave:calendar" data-tour-on={activeTab === 'calendar' || undefined}
               type="button"
               onClick={() => setActiveTab('calendar')}
               className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${activeTab === 'calendar'
@@ -845,7 +845,7 @@ export function LeaveManagement() {
                 { value: 'CANCELLED', label: 'Cancelled' },
               ]}
             />
-            <div className="hidden sm:flex max-lg:order-last max-lg:w-full lg:ml-auto min-w-0 items-center gap-1.5 overflow-x-auto">
+            <div data-tour="leave-status" className="hidden sm:flex max-lg:order-last max-lg:w-full lg:ml-auto min-w-0 items-center gap-1.5 overflow-x-auto">
               {(['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const).map((st) => (
                 <button
                   key={st}
@@ -1093,7 +1093,7 @@ export function LeaveManagement() {
                           Cancelled by the employee before any approval.
                         </div>
                       ) : (
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <div data-tour="leave-approval" className="flex flex-wrap items-center gap-2 pt-1">
                         <span
                           className={`inline-flex h-6 items-center gap-1 text-[11px] leading-none font-semibold px-2.5 rounded-md border ${decisionBadge(req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus)}`}
                         >
@@ -1119,7 +1119,7 @@ export function LeaveManagement() {
                     </div>
 
                     {/* Action Buttons */}
-                    <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
+                    <div data-tour="leave-actions" className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center">
                       {showTeamLeadActions && (
                         <>
                           <button
@@ -1201,7 +1201,7 @@ export function LeaveManagement() {
           <div className="animate-card-enter-soft p-3 sm:p-6 space-y-4 sm:space-y-5">
             {/* Calendar Controls & Legend */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+              <div data-tour="leave-month" className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => shiftCalendarMonth(-1)}
@@ -1236,7 +1236,7 @@ export function LeaveManagement() {
                 </button>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+              <div data-tour="leave-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
                   Today
@@ -1266,7 +1266,7 @@ export function LeaveManagement() {
 
             {/* Selection Action Bar for Employee Leave Application */}
             {canApplyLeave && (
-              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div data-tour="leave-select" className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 {calSelectStart ? (
                   <>
                     <div className="text-xs text-slate-700 dark:text-slate-200">
@@ -1318,7 +1318,7 @@ export function LeaveManagement() {
             {/* 7-Column Month Grid */}
             <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
               {canActAsHr && (
-                <div className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                <div data-tour="leave-holiday" className="p-3 bg-purple-50/70 dark:bg-purple-950/20 border-b border-purple-200/70 dark:border-purple-900/40 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <span className="col-span-2 text-[11px] font-bold text-purple-900 dark:text-purple-300 uppercase tracking-wider mr-1">
                     Announce Holiday:
                   </span>
@@ -1392,7 +1392,7 @@ export function LeaveManagement() {
                   </div>
                 ))}
               </div>
-              <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div data-tour="leave-grid" className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800/80">
                 {monthCells.map((cell, idx) => {
                   if (!cell) {
                     return (

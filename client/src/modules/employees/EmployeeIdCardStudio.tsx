@@ -355,8 +355,8 @@ export function EmployeeIdCardStudio({
     <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs space-y-5 min-w-0">
       {/* Mode Switcher */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
-          <button
+        <div data-tour="id-modes" className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+          <button data-tour-tab="id:digital" data-tour-on={cardMode === 'DIGITAL' || undefined}
             type="button"
             onClick={() => setCardMode('DIGITAL')}
             className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
@@ -369,7 +369,7 @@ export function EmployeeIdCardStudio({
             <span className="sm:hidden">Digital Card</span>
             <span className="hidden sm:inline">Live Digital ID Card</span>
           </button>
-          <button
+          <button data-tour-tab="id:physical" data-tour-on={cardMode === 'PHYSICAL' || undefined}
             type="button"
             onClick={() => setCardMode('PHYSICAL')}
             className={`justify-center inline-flex items-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
@@ -384,7 +384,7 @@ export function EmployeeIdCardStudio({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
+        <div data-tour="id-actions" className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           {canEditPhoto && (
             <>
               <input
@@ -456,7 +456,7 @@ export function EmployeeIdCardStudio({
       </div>
 
       {photoSource === 'biometric' && (
-        <div
+        <div data-tour="id-photo-notice"
           role="status"
           className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
         >
@@ -485,7 +485,7 @@ export function EmployeeIdCardStudio({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
           <div className="lg:col-span-7 flex justify-center min-w-0">
             {/* A card, always: ID-card proportions (85.6 × 54 mm), scaled to the width. */}
-            <div
+            <div data-tour="id-digital"
               ref={digitalCardRef}
               className="@container relative w-full max-w-md aspect-[85.6/54] flex flex-col rounded-2xl overflow-hidden bg-gradient-to-br from-[#0b3c70] via-[#072b53] to-[#041a33] text-white shadow-[0_20px_40px_-16px_rgba(7,43,83,0.6)] ring-1 ring-white/10"
             >
@@ -572,7 +572,7 @@ export function EmployeeIdCardStudio({
             </div>
           </div>
 
-          <div className="lg:col-span-5 space-y-3 text-xs min-w-0">
+          <div data-tour="id-vcard" className="lg:col-span-5 space-y-3 text-xs min-w-0">
             <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
               <BadgeCheck className="w-4 h-4 text-emerald-600" />
               Scannable vCard Payload
@@ -610,7 +610,7 @@ export function EmployeeIdCardStudio({
               </button>
             ))}
           </div>
-          <div
+          <div data-tour="id-physical"
             ref={physicalCardsRef}
             className="flex flex-wrap items-center justify-center gap-5 sm:gap-8 p-4 sm:p-8 rounded-lg bg-slate-50 bg-[radial-gradient(circle_at_1px_1px,rgba(148,163,184,0.3)_1px,transparent_0)] bg-[length:14px_14px] dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800"
           >
@@ -625,7 +625,7 @@ export function EmployeeIdCardStudio({
       )}
 
       {/* Where the photo comes from, and how to change it (not printed). */}
-      <div className="flex gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs text-slate-600 dark:text-slate-300">
+      <div data-tour="id-photo" className="flex gap-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs text-slate-600 dark:text-slate-300">
         <Info className="w-4 h-4 shrink-0 mt-0.5 text-slate-400" />
         <div className="space-y-1.5 min-w-0">
           <p>

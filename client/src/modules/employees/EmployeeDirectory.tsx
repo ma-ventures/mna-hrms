@@ -608,7 +608,7 @@ export function EmployeeDirectory() {
           </div>
 
           {/* Four equal filters; their labels are visually hidden on the single-line layout */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 xl:gap-2 xl:w-[540px] 2xl:w-[640px] xl:shrink-0">
+          <div data-tour="emp-filters" className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 xl:gap-2 xl:w-[540px] 2xl:w-[640px] xl:shrink-0">
             <div>
               <label className={FILTER_LABEL}>Department</label>
               <SelectDropdown

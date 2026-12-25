@@ -371,7 +371,7 @@ export function EmployeeDetailsPage() {
           <span className="hidden sm:inline">Back to Employee Directory</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
+        <div data-tour="emp-actions" className="flex flex-wrap items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none [&>button]:justify-center [&>button]:whitespace-nowrap">
           <button
             type="button"
             disabled={refreshing || loading}
@@ -562,14 +562,14 @@ export function EmployeeDetailsPage() {
         </div>
 
         {/* Section Tabs */}
-        <div className="mt-4 sm:mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 max-[359px]:gap-0 sm:gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+        <div data-tour="emp-tabs" className="mt-4 sm:mt-6 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 max-[359px]:gap-0 sm:gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
           {(['profile', 'assets', 'vault', 'qr'] as const).map((tab) => {
             const assetCount = Math.max(
               assignedAssets.length,
               employee.assignedAssetIds?.length ?? 0,
             );
             return (
-              <button
+              <button data-tour-tab={`profile:${tab}`} data-tour-on={activeTab === tab || undefined}
                 key={tab}
                 type="button"
                 onClick={() => setActiveTab(tab)}
@@ -607,7 +607,7 @@ export function EmployeeDetailsPage() {
       {activeTab === 'profile' && !editing && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Employment & Organization */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
+          <div data-tour="emp-job" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Building2 className="w-4 h-4 text-[#072b53]" />
               Employment &amp; Organization
@@ -668,7 +668,7 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Personal & Emergency Contact */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
+          <div data-tour="emp-personal" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <UserCheck className="w-4 h-4 text-[#072b53]" />
               Personal &amp; Emergency Contact
@@ -718,7 +718,7 @@ export function EmployeeDetailsPage() {
           </div>
 
           {/* Banking & Statutory KYC */}
-          <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
+          <div data-tour="emp-bank" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Landmark className="w-4 h-4 text-[#072b53]" />
               Banking &amp; Statutory KYC
@@ -1011,7 +1011,7 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 2: Assigned Assets */}
       {activeTab === 'assets' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
+        <div data-tour="emp-assets" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Laptop className="w-4 h-4 text-[#072b53]" />
@@ -1068,7 +1068,7 @@ export function EmployeeDetailsPage() {
 
       {/* Tab 3: Manual KYC Status */}
       {activeTab === 'vault' && (
-        <div className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs">
+        <div data-tour="emp-kyc" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-lg bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-start gap-3">
               <div

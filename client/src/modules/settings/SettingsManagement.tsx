@@ -516,11 +516,11 @@ export function SettingsManagement() {
           onChange={(v) => setActiveTab(v as typeof activeTab)}
           options={tabs.map((t) => ({ value: t.id, label: t.label }))}
         />
-        <div className="hidden sm:flex flex-1 min-w-0 flex-wrap items-center gap-2">
+        <div data-tour="set-tabs" className="hidden sm:flex flex-1 min-w-0 flex-wrap items-center gap-2">
           {tabs.map((tab) => {
               const Icon = tab.icon;
               return (
-                <button
+                <button data-tour-tab={`settings:${tab.id}`} data-tour-on={activeTab === tab.id || undefined}
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
@@ -652,7 +652,7 @@ export function SettingsManagement() {
         {/* TAB 2: RBAC ROLES & PERMISSIONS */}
         {activeTab === 'rbac' && isSuperAdmin && (
           <div className="p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
-            <div className="space-y-3 min-w-0">
+            <div data-tour="set-roles" className="space-y-3 min-w-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase text-slate-500">Roles</h3>
                 <button
@@ -688,7 +688,7 @@ export function SettingsManagement() {
               </div>
             </div>
 
-            <div ref={permissionsPanelRef} className="lg:col-span-2 space-y-4 min-w-0 scroll-mt-4">
+            <div data-tour="set-permissions" ref={permissionsPanelRef} className="lg:col-span-2 space-y-4 min-w-0 scroll-mt-4">
               {selectedRole && (
                 <>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/80 dark:border-slate-800 pb-3">
@@ -762,7 +762,7 @@ export function SettingsManagement() {
         {activeTab === 'org' && (
           <div className="p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Departments */}
-            <div className="space-y-4">
+            <div data-tour="set-departments" className="space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Departments</h3>
               <form onSubmit={(e) => void handleCreateDept(e)} className="flex gap-2">
                 <input
@@ -809,7 +809,7 @@ export function SettingsManagement() {
             </div>
 
             {/* Teams */}
-            <div className="space-y-4">
+            <div data-tour="set-teams" className="space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Teams</h3>
               <form onSubmit={(e) => void handleCreateTeam(e)} className="flex gap-2">
                 <input
@@ -857,7 +857,7 @@ export function SettingsManagement() {
 
         {/* TAB 4: DESIGNATIONS */}
         {activeTab === 'designations' && (
-          <div className="p-3 sm:p-6 space-y-4">
+          <div data-tour="set-designations" className="p-3 sm:p-6 space-y-4">
             <form
               onSubmit={(e) => void handleCreateDesignation(e)}
               className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
@@ -949,7 +949,7 @@ export function SettingsManagement() {
         {/* TAB 5: SHIFT & GRACE PERIODS */}
         {activeTab === 'shifts' && (
           <div className="p-3 sm:p-6 space-y-6">
-            <form
+            <form data-tour="set-shift-form"
               onSubmit={(e) => void handleCreateShift(e)}
               className="p-3 sm:p-4 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-6 gap-3 items-end text-xs"
             >
@@ -1006,7 +1006,7 @@ export function SettingsManagement() {
               </button>
             </form>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg">
+            <div data-tour="set-shifts" className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg">
               {shifts.map((s) => (
                 <div
                   key={s.id}
