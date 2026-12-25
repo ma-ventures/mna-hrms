@@ -634,14 +634,17 @@ export function AttendanceManagement() {
     : '';
 
   // These tabs are one long list: the panel fills the screen and only its rows scroll.
-  // The daily board and the calendar keep their own layout and scroll as a page.
+  // The daily board does the same from md up (on phones its lists stack and the page scrolls);
+  // the calendar keeps its own layout and scrolls as a page.
   const listTab = activeTab !== 'day' && activeTab !== 'calendar';
+  const dayTab = activeTab === 'day' && reviewerView;
 
   return (
-    <div className={listTab ? PAGE_FILL : 'space-y-3'}>
+    <div className={listTab ? PAGE_FILL : dayTab ? `${PAGE_FILL} max-md:!h-auto max-md:pb-2` : 'space-y-3'}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Attendance</h1>
-      {policyLine && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
+      {/* The Day tab shows this under its lists instead. */}
+      {policyLine && !dayTab && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
 
       {canBiometricSync && (
         <UnmappedBiometricPanel
@@ -666,7 +669,7 @@ export function AttendanceManagement() {
           listTab
             ? FILL_CARD
             : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }`}
+        } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''}`}
       >
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
         <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
@@ -727,7 +730,7 @@ export function AttendanceManagement() {
         </div>
         </div>
 
-        {activeTab === 'day' && reviewerView && (
+        {dayTab && (
           <DailyPresenceBoard
             date={dayDate}
             onDateChange={setDayDate}
@@ -737,6 +740,7 @@ export function AttendanceManagement() {
             canEdit={canEditRow}
             onEdit={canHrEdit ? setEditing : undefined}
             onOpenPerson={canReviewReg && !employeeMode ? openPersonCalendar : undefined}
+            policyLine={policyLine}
           />
         )}
 
