@@ -84,14 +84,15 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         ]
           .filter(Boolean)
           .join('\n')}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${
+        role="status"
+        className={`inline-flex h-9 items-center gap-1.5 px-3 rounded-lg border text-xs font-semibold whitespace-nowrap ${
           online
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
-            : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
+            : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30'
         }`}
       >
-        <span className={`h-1.5 w-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-        Machine {online ? 'connected' : 'offline'}
+        <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+        Biometric sync {online ? 'online' : 'offline'}
       </span>
 
       {last && (
@@ -101,11 +102,14 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
         </span>
       )}
 
+      {/* Offline: nothing to sync from, so the buttons are not shown at all. */}
+      {online && (
+      <>
       <button
         type="button"
-        disabled={!online || busy}
+        disabled={busy}
         onClick={() => void runSync(false)}
-        title={online ? 'Fetch new punches from the office biometrics machine now' : 'The office biometrics machine is offline'}
+        title="Fetch new punches from the office biometrics machine now"
         className="inline-flex h-9 items-center justify-center gap-1.5 px-2 sm:px-3.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {busy ? <RefreshCw size={14} className="animate-spin" /> : <Fingerprint size={14} />}
@@ -113,13 +117,15 @@ export function BiometricSyncPanel({ onSynced }: { onSynced?: () => void }) {
       </button>
       <button
         type="button"
-        disabled={!online || busy}
+        disabled={busy}
         onClick={() => setConfirmFull(true)}
         title="Re-upload everything since the 1st of last month (use after adding a missing employee)"
         className="inline-flex h-9 items-center justify-center px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Resync all
       </button>
+      </>
+      )}
 
       <ConfirmDialog
         isOpen={confirmFull}

@@ -117,6 +117,7 @@ export function TabStrip<K extends string>({
   onSelect,
   size = 'md',
   phoneMenu = false,
+  phonePinned,
 }: {
   tabs: Array<StripTab<K>>;
   active: K;
@@ -124,6 +125,8 @@ export function TabStrip<K extends string>({
   size?: 'md' | 'sm';
   /** Phones show a dropdown instead: for strips with too many tabs to fit. */
   phoneMenu?: boolean;
+  /** With phoneMenu: these tabs stay as buttons on phones; only the rest go in a "More" menu. */
+  phonePinned?: K[];
 }) {
   // One underline that slides to the picked tab (instead of jumping), measured from the tab.
   const list = useRef<HTMLDivElement>(null);
@@ -140,7 +143,9 @@ export function TabStrip<K extends string>({
   }, [active, tabs]);
   return (
     <>
-    {phoneMenu && (
+    {phoneMenu && phonePinned?.length ? (
+      <PhonePinnedTabs tabs={tabs} active={active} onSelect={onSelect} pinned={phonePinned} />
+    ) : phoneMenu && (
       <SelectDropdown
         ariaLabel="Show"
         className="sm:hidden py-1.5"
@@ -191,6 +196,66 @@ export function TabStrip<K extends string>({
       )}
     </div>
     </>
+  );
+}
+
+/**
+ * Phones: the main tabs as a two-or-three button switch that is always visible, and the
+ * remaining tabs in a small "More" menu beside it (it shows the tab's name when one is open).
+ */
+function PhonePinnedTabs<K extends string>({
+  tabs,
+  active,
+  onSelect,
+  pinned,
+}: {
+  tabs: Array<StripTab<K>>;
+  active: K;
+  onSelect: (k: K) => void;
+  pinned: K[];
+}) {
+  const main = tabs.filter((t) => pinned.includes(t.key));
+  const rest = tabs.filter((t) => !pinned.includes(t.key));
+  const restActive = rest.some((t) => t.key === active);
+  const pendingRest = rest.reduce((n, t) => n + (t.count ?? 0), 0);
+  return (
+    <div className="sm:hidden flex items-center gap-2 py-1">
+      <div role="tablist" aria-label="Show" className="flex-1 flex h-9 p-0.5 gap-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/70 ring-1 ring-slate-200/80 dark:ring-slate-700">
+        {main.map((t) => {
+          const on = t.key === active;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => onSelect(t.key)}
+              className={`flex-1 min-w-0 inline-flex items-center justify-center gap-1 px-1 rounded-md text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors duration-200 ${
+                on
+                  ? 'bg-[#072b53] text-white shadow-md dark:bg-amber-500 dark:text-slate-950'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+              }`}
+            >
+              {t.label}
+              {!!t.count && <span className="rounded-full bg-amber-400 text-slate-950 px-1.5 text-[11px] font-bold leading-[18px] tabular-nums">{t.count}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {rest.length > 0 && (
+        <SelectDropdown
+          ariaLabel="More views"
+          className="shrink-0"
+          buttonClassName="h-9 py-0 font-semibold [&_.text-slate-400]:text-slate-700 dark:[&_.text-slate-400]:text-slate-200"
+          menuMinWidth={210}
+          placeholder={pendingRest ? `More (${pendingRest})` : 'More'}
+          value={restActive ? active : ''}
+          onChange={(v) => onSelect(v as K)}
+          highlighted={restActive}
+          options={rest.map((t) => ({ value: t.key, label: t.label, badge: t.count == null ? undefined : t.count.toLocaleString('en-IN') }))}
+        />
+      )}
+    </div>
   );
 }
 

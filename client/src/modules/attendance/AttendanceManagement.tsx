@@ -453,7 +453,22 @@ export function AttendanceManagement() {
     }
   };
 
+  // On the Day tab the day being looked at is the one recalculated (no second date picker);
+  // elsewhere the picker beside the button chooses it.
+  // On the Calendar tab it is the day picked in the calendar.
+  const reconcileFromView =
+    activeTab === 'day' && reviewerView
+      ? dayDate
+      : activeTab === 'calendar' && heatmapDateFilter?.date
+        ? heatmapDateFilter.date
+        : null;
+  const reconcileTarget = reconcileFromView
+    ? reconcileFromView > localIsoDate(0)
+      ? localIsoDate(0)
+      : reconcileFromView
+    : reconcileDate;
   const handleReconcile = async () => {
+    const reconcileDate = reconcileTarget;
     setBusy(true);
     setError(null);
     try {
@@ -615,11 +630,16 @@ export function AttendanceManagement() {
   ];
 
   // Day tab → that person's calendar, opened on the same day.
+  // The calendar reads the person when it mounts, so a new key opens it fresh even when
+  // the Calendar tab is already showing someone else.
+  const [calendarKey, setCalendarKey] = useState(0);
   const openPersonCalendar = useCallback((userId: string, date: string) => {
     setHeatmapDateFilter({ date, userId });
+    setCalendarKey((k) => k + 1);
     setActiveTab('calendar');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
 
   const tabs: Array<StripTab<PageTab>> = [
     ...(reviewerView ? [{ key: 'day' as const, label: 'Day' }] : []),
@@ -685,14 +705,15 @@ export function AttendanceManagement() {
         {/* Tabs and actions share one row; the actions drop below the tabs when it is too narrow */}
         <div className="shrink-0 flex flex-wrap items-center gap-x-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
           <div className="min-w-0 max-w-full max-sm:w-full">
-            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} phoneMenu />
+            <TabStrip tabs={tabs} active={activeTab} onSelect={setActiveTab} phoneMenu phonePinned={['day', 'calendar', 'regularizations']} />
           </div>
           {lastCptamsSync && (
             <span className="hidden min-[1800px]:inline text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
               Machine data till {lastCptamsSync}
             </span>
           )}
-        <div className="flex flex-wrap items-center gap-2 py-1 ml-auto">
+        {/* Phones: one full-width row (status stretches, buttons on the right) instead of a ragged right-aligned cluster. */}
+        <div className="flex flex-wrap items-center gap-2 py-1 ml-auto max-sm:ml-0 max-sm:w-full max-sm:flex-nowrap max-sm:pb-1.5 max-sm:[&_.h-9]:h-8 max-sm:[&_.text-xs]:text-[11px] max-sm:[&_[role=status]]:flex-1 max-sm:[&_[role=status]]:justify-center">
           {canBiometricSync && (
             <BiometricSyncPanel
               onSynced={() => {
@@ -705,8 +726,11 @@ export function AttendanceManagement() {
           {isHrAdminOrSuper && !employeeMode && (
             <div
               className="inline-flex h-9 items-stretch rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700"
-              title="Settle half days and absences for a finished day again, after fixing punches or leave"
+              title={`Settle half days and absences for ${
+                reconcileTarget === localIsoDate(0) ? 'today' : formatDate(`${reconcileTarget}T00:00:00Z`)
+              } again, after fixing punches or leave`}
             >
+              {!reconcileFromView && (
               <input
                 type="date"
                 aria-label="Day to recalculate"
@@ -715,11 +739,12 @@ export function AttendanceManagement() {
                 onChange={(e) => e.target.value && setReconcileDate(e.target.value)}
                 className="min-w-0 px-2 text-xs font-semibold bg-white dark:bg-[#0f172a] text-slate-700 dark:text-slate-200 outline-none dark:[color-scheme:dark]"
               />
+              )}
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleReconcile()}
-                className="shrink-0 px-3 border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+                className="shrink-0 px-3 [&:not(:first-child)]:border-l border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
               >
                 {busy ? 'Working…' : 'Recalculate'}
               </button>
@@ -759,6 +784,7 @@ export function AttendanceManagement() {
           <div className="xl:flex-1 xl:min-h-0 xl:flex">
           <div className="min-w-0 xl:flex-1 xl:overflow-y-auto">
           <AttendanceHeatmap
+            key={calendarKey}
             embedded
             records={visibleHeatmapRecords}
             loading={loading}
