@@ -114,8 +114,9 @@ export function ChartCard({
     <div
       className={`dash-card flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-col gap-3 overflow-hidden ${className}`}
     >
-      <div className="flex items-start justify-between gap-2 shrink-0">
-        <div className="min-w-0">
+      {/* The title keeps at least 8rem; a wide action (range buttons) wraps under it on a phone. */}
+      <div className="flex flex-wrap items-start justify-between gap-2 shrink-0">
+        <div className="min-w-0 flex-1 basis-32">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white truncate">{title}</h2>
           {subtitle && <p className="text-[11px] text-slate-500 truncate">{subtitle}</p>}
         </div>

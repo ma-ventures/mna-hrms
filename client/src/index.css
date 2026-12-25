@@ -103,22 +103,15 @@
   color-scheme: light;
 }
 
-/* Phones: the layout is desktop-dense (mostly 12 px text), so scale everything sized in rem
-   (text, spacing, buttons, icons) up to read like a phone app instead of a zoomed-out page.
-   Text set in fixed pixels (text-[10px] and friends) doesn't follow rem, so each size gets
-   its own step up here too. Plain CSS outside Tailwind's layers, so these win on phones. */
+/* Phones: normal (100%) scale so a screen holds a useful amount; only the tiniest
+   fixed-pixel text (text-[9px] … text-[11px]) steps up a little so it stays readable.
+   Plain CSS outside Tailwind's layers, so these win on phones. */
 @media (max-width: 767px) {
-  html { font-size: 112.5%; }
-  .text-\[9px\] { font-size: 10.5px; }
-  .text-\[9\.5px\] { font-size: 11px; }
-  .text-\[10px\] { font-size: 11.5px; }
-  .text-\[10\.5px\] { font-size: 12px; }
-  .text-\[11px\] { font-size: 12.5px; }
-  .text-\[11\.5px\] { font-size: 13px; }
-  .text-\[12px\] { font-size: 13.5px; }
-  .text-\[12\.5px\] { font-size: 14px; }
-  .text-\[13px\] { font-size: 14.5px; }
-  .text-\[13\.5px\] { font-size: 15px; }
+  .text-\[9px\] { font-size: 10px; }
+  .text-\[9\.5px\] { font-size: 10.5px; }
+  .text-\[10px\] { font-size: 11px; }
+  .text-\[10\.5px\] { font-size: 11.5px; }
+  .text-\[11px\] { font-size: 12px; }
 }
 
 html, body {
@@ -168,15 +161,15 @@ html, body {
 }
 /* Phones: a taller top bar with a bigger page title and roomier buttons. */
 @media (max-width: 767px) {
-  .app-topbar-h { height: 72px; }
-  .app-topbar { padding-inline: 1rem; }
-  .app-topbar > div { gap: 0.6rem; }
-  .app-topbar .app-topbar-title { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+  .app-topbar-h { height: 60px; }
+  .app-topbar { padding-inline: 0.75rem; }
+  .app-topbar > div { gap: 0.5rem; }
+  .app-topbar .app-topbar-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
   .app-topbar button:not(.hidden, [data-notif-root] *),
   .app-topbar [data-notif-root] > button {
-    width: 46px; height: 46px; padding: 0; display: grid; place-items: center; border-radius: 0.85rem;
+    width: 42px; height: 42px; padding: 0; display: grid; place-items: center; border-radius: 0.75rem;
   }
-  .app-topbar button svg { width: 22px; height: 22px; }
+  .app-topbar button svg { width: 20px; height: 20px; }
 }
 /* Section wrappers are flattened so titles and items share one column:
    items then grow to fill the free height (whatever the role's item count)
@@ -305,6 +298,13 @@ main div:has(.page-fill) {
   .dashboard-fit-row {
     flex: 1 1 0;
     min-height: 0;
+  }
+  /* The SwipeRow wrapper around each widget row passes the height through. */
+  .dashboard-fit-row > section:has(> .dashboard-fit-grid) {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .dashboard-fit-grid {
     flex: 1 1 0;
@@ -2020,4 +2020,82 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 .theme-switching::view-transition-new(root) {
   animation-duration: 0.25s;
   animation-timing-function: ease-in-out;
+}
+
+/* ==========================================================
+   SwipeRow (components/ui/SwipeRow.tsx): a grid from sm up, a sideways
+   swipe strip on phones so related cards don't stack into a long page.
+   ========================================================== */
+@media (min-width: 640px) {
+  .swipe-slide { display: contents; }
+  .swipe-dots { display: none; }
+}
+@media (max-width: 639.98px) {
+  .swipe-row {
+    display: flex !important;
+    gap: 0.75rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    touch-action: pan-x pan-y;
+    /* Bleed to the screen edge so the next card visibly peeks in. */
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+    scroll-padding-inline: 0.75rem;
+  }
+  .swipe-row::-webkit-scrollbar { display: none; }
+  .swipe-slide {
+    flex: 0 0 88%;
+    min-width: 0;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+  }
+  .swipe-slide > * { flex: 1 1 auto; min-height: 0; }
+  /* Every card in a strip is the same height, so short ones don't stretch into empty
+     boxes and tall ones don't make the page long. Lists show the rows that fit (the
+     rest wrap into a hidden column, like the one-screen desktop layout); "View all"
+     opens the rest. */
+  .swipe-slide { height: 21rem; }
+  .swipe-row .dash-card { min-height: 0; }
+  .swipe-row { gap: 0.875rem; }
+  .swipe-row .fit-list { flex: 1 1 0; flex-wrap: wrap; }
+  .swipe-row .dash-scroll-list,
+  .swipe-row .dash-fit-unclamp { max-height: none; }
+  /* The card peeking in at the edge is visible straight away; its chart still waits
+     to animate until it is swiped into view. */
+  .swipe-row .kpi-reveal { opacity: 1; transform: none; }
+  .swipe-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+  }
+  /* 24px tap target around a small visible dot; the current one is wider, not just darker. */
+  .swipe-dots button {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .swipe-dots button::before {
+    content: '';
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 999px;
+    background: rgb(148 163 184);
+    transition: width 0.2s ease, background-color 0.2s ease;
+  }
+  .swipe-dots button[aria-current='true']::before {
+    width: 1.1rem;
+    background: #072b53;
+  }
+  .dark .swipe-dots button[aria-current='true']::before { background: #fbbf24; }
+  .swipe-dots button:focus-visible { outline: 2px solid #072b53; outline-offset: -2px; border-radius: 999px; }
+}
+@media (max-width: 639.98px) and (prefers-reduced-motion: no-preference) {
+  .swipe-row { scroll-behavior: smooth; }
 }

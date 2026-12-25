@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as Re
 import { CountUp } from '../../components/ui/CountUp';
 import { useInView } from '../../components/ui/useInView';
 import { Reveal } from '../../components/ui/Reveal';
+import { SwipeRow } from '../../components/ui/SwipeRow';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { CelebrationGreeting } from './components/CelebrationGreeting';
@@ -88,18 +89,18 @@ function KpiCard({
       type="button"
       onClick={onOpen}
       style={{ '--reveal-delay': `${(index % 4) * 60}ms` } as CSSProperties}
-      className={`kpi-reveal ${inView ? 'kpi-reveal--in' : ''} group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex items-center gap-4 min-w-0 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer`}
+      className={`kpi-reveal ${inView ? 'kpi-reveal--in' : ''} group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 shadow-xs flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer`}
     >
-      <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${card.accent}`}>
-        <Icon className="w-5 h-5" />
+      <div className={`w-8 h-8 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center shrink-0 ${card.accent}`}>
+        <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-semibold text-slate-500 leading-snug line-clamp-2">{card.title}</div>
-        <div className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
+        <div className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
           <CountUp value={card.value} active={inView} />
         </div>
         <div
-          className="text-[11px] text-slate-500 line-clamp-2 leading-snug"
+          className="text-[11px] text-slate-500 line-clamp-1 sm:line-clamp-2 leading-snug"
           onMouseMove={onSubHover}
           onMouseLeave={onSubLeave}
         >
@@ -969,7 +970,7 @@ export function Dashboard() {
   return (
     // On a large screen the dashboard is exactly one screen tall: nothing scrolls,
     // lists show as many whole rows as fit and "View all" opens the rest.
-    <div className="dashboard-fit flex flex-col gap-5">
+    <div className="dashboard-fit flex flex-col gap-4 sm:gap-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
         <div className="relative min-w-0">
@@ -988,7 +989,7 @@ export function Dashboard() {
               </>
             )}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
+          <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
             {activeScope === 'SUPER_ADMIN'
               ? 'Organization-wide headcount, payroll, and operational pulse.'
               : activeScope === 'HR_ADMIN'
@@ -1027,7 +1028,7 @@ export function Dashboard() {
         </div>
 
         {/* Phones: three equal tiles (icon over label). Wider: one row of buttons (no wrapping on xl). */}
-        <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap xl:flex-nowrap xl:shrink-0 sm:items-center">
+        <div className="grid grid-cols-3 gap-3 sm:flex sm:flex-wrap xl:flex-nowrap xl:shrink-0 sm:items-center">
           {quickActions.map((act) => {
             const Icon = act.icon;
             return (
@@ -1055,7 +1056,7 @@ export function Dashboard() {
       {!ready && <DashboardSkeleton />}
       {/* KPI Grid: each card opens its page */}
       {ready && (
-      <div className="animate-view-in grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
+      <div className="animate-view-in grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 shrink-0">
         {kpiCards.map((card, i) => (
           <KpiCard
             key={card.title}
@@ -1074,12 +1075,12 @@ export function Dashboard() {
       {ready && (
       <div className="animate-view-in dashboard-fit-row flex flex-col gap-4">
         {widgetRows.map((row, i) => (
-          <div key={i} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
-            {/* Each column fades up as it scrolls into view (stacked on phones). */}
+          // Phones: the three cards of a row sit side by side in a swipe strip.
+          <SwipeRow key={i} label={i === 0 ? 'Overview' : 'Lists'} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
             <Reveal className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
             <Reveal delayMs={80} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
             <Reveal delayMs={160} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</Reveal>
-          </div>
+          </SwipeRow>
         ))}
       </div>
       )}
@@ -1099,11 +1100,11 @@ function DashboardSkeleton() {
   );
   return (
     <>
-      <div aria-hidden className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
+      <div aria-hidden className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 shrink-0">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className={`${card} p-4 flex items-center gap-4`}>
-            <div className="w-11 h-11 rounded-lg skeleton-shimmer shrink-0" />
-            <div className="flex-1 space-y-2">
+          <div key={i} className={`${card} p-3 sm:p-4 flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-4`}>
+            <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg skeleton-shimmer shrink-0" />
+            <div className="flex-1 w-full space-y-2">
               <div className="h-2.5 w-2/5 rounded skeleton-shimmer" />
               <div className="h-5 w-1/3 rounded skeleton-shimmer" />
               <div className="h-2.5 w-3/5 rounded skeleton-shimmer" />
@@ -1113,10 +1114,11 @@ function DashboardSkeleton() {
       </div>
       <div aria-hidden className="dashboard-fit-row flex flex-col gap-4">
         {[0, 1].map((row) => (
-          <div key={row} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
-            {widget('a', 'lg:col-span-2 2xl:col-span-6')}
-            {widget('b', '2xl:col-span-3')}
-            {widget('c', '2xl:col-span-3')}
+          // Phones: one card with the next peeking in, like the swipe strip it turns into.
+          <div key={row} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4 max-sm:flex max-sm:gap-3 max-sm:overflow-hidden max-sm:-mx-3 max-sm:px-3">
+            {widget('a', 'lg:col-span-2 2xl:col-span-6 max-sm:shrink-0 max-sm:basis-[88%]')}
+            {widget('b', '2xl:col-span-3 max-sm:shrink-0 max-sm:basis-[88%]')}
+            {widget('c', '2xl:col-span-3 max-sm:shrink-0 max-sm:basis-[88%]')}
           </div>
         ))}
       </div>

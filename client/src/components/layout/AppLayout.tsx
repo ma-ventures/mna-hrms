@@ -860,7 +860,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
         <main
           ref={mainRef}
-          className="relative flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-3 lg:p-4 min-w-0 max-w-full"
+          className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 lg:p-4 min-w-0 max-w-full"
         >
           <PullToRefreshIndicator phase={pullPhase} armed={pullArmed} />
           <RefreshGlow active={pullPhase === 'refreshing'} />
