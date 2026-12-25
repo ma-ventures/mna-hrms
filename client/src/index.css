@@ -1740,3 +1740,51 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 .scroll-hint { animation: drawerFadeIn 0.25s ease-out both, scrollHintBob 1.6s ease-in-out 0.25s infinite; }
 @keyframes scrollHintBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .scroll-hint { animation: none; } }
+
+/* Interview calendar: "Need help?" slides out of the ⓘ button when the page opens, then back in. */
+.guide-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  transition: max-width 0.3s ease, opacity 0.2s ease;
+  animation: guideLabelPeek 3.2s ease-in-out 0.6s;
+}
+.guide-btn:hover .guide-label,
+.guide-btn:focus-visible .guide-label,
+.guide-slot-open .guide-label {
+  max-width: 7rem;
+  opacity: 1;
+}
+@keyframes guideLabelPeek {
+  0% { max-width: 0; opacity: 0; }
+  15%, 80% { max-width: 7rem; opacity: 1; }
+  100% { max-width: 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-label { transition: none; animation: none; }
+}
+
+/* The guide panel lifts off the calendar: a deep layered shadow, and the calendar behind dims a little. */
+.guide-panel {
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 8px 16px -4px rgb(15 23 42 / 0.12),
+    0 24px 48px -12px rgb(15 23 42 / 0.35);
+}
+.dark .guide-panel {
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.4),
+    0 8px 16px -4px rgb(0 0 0 / 0.45),
+    0 24px 48px -12px rgb(0 0 0 / 0.7);
+}
+.guide-panel::backdrop { background: rgb(15 23 42 / 0.18); }
+.guide-panel:popover-open { animation: guideHintIn 0.18s ease-out both; }
+.guide-panel:popover-open::backdrop { animation: drawerFadeIn 0.18s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .guide-panel:popover-open { animation: drawerFadeIn 0.15s ease-out both; }
+}
+
+/* Charts: axis labels fade in when the range changes. */
+@keyframes vizFadeIn { from { opacity: 0; } to { opacity: 1; } }
+.viz-fade-in { animation: vizFadeIn 0.4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .viz-fade-in { animation: none; } }
