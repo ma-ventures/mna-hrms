@@ -538,6 +538,35 @@ describe('AttendanceService', () => {
       expect(update.isLate).toBe(false);
     });
 
+    it('a request is sent to HR only, not to the Team Lead', async () => {
+      prisma.attendanceRegularization.create.mockResolvedValue({ id: 'reg-2', user: { name: 'Asha', employeeId: 'MNA0388' } });
+      await service.requestRegularization(salesRep, { attendanceDate: '2026-12-01', reason: 'Forgot' }, {} as never);
+      expect(notifications.notifyRoles).toHaveBeenCalledTimes(1);
+      expect(notifications.notifyRoles.mock.calls[0][0]).toEqual(['HR_ADMIN', 'HR_COORDINATOR']);
+      expect(notifications.notifyUser).not.toHaveBeenCalled();
+    });
+
+    it('Employee View asks for own rows only, whatever the role', async () => {
+      prisma.attendanceRawLog.findMany.mockResolvedValue([]);
+      prisma.siteVisit.findMany.mockResolvedValue([]);
+      await service.getRegularizations(hrAdmin, true);
+      await service.getRawLogs(hrAdmin, { mine: true });
+      await service.getSiteVisits(hrAdmin, { mine: true });
+      for (const model of [prisma.attendanceRegularization, prisma.attendanceRawLog, prisma.siteVisit]) {
+        expect(model.findMany.mock.calls[0][0].where).toEqual({ userId: 'hr-1' });
+      }
+      await service.getRegularizations(hrAdmin);
+      expect(prisma.attendanceRegularization.findMany.mock.calls[1][0].where).toEqual({});
+    });
+
+    it('a Team Lead cannot approve or reject a request', async () => {
+      const teamLead: AuthenticatedUser = { ...hrAdmin, id: 'tl-1', role: AppRole.TEAM_LEADER };
+      for (const decision of ['APPROVED', 'REJECTED'] as const) {
+        await expect(service.decideRegularization('reg-1', teamLead, { decision }, {} as never)).rejects.toThrow('Only HR');
+      }
+      expect(prisma.attendanceMaster.upsert).not.toHaveBeenCalled();
+    });
+
     it('HR edit records an approved regularization and corrects the day', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u-1', name: 'Asha', isArchived: false });
       prisma.attendanceRegularization.create.mockResolvedValue({ id: 'reg-9' });

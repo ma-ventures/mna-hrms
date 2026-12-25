@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../../modules/auth';
 import { onStepPage, TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
@@ -7,7 +7,8 @@ import { wantsHomeTour } from '../../modules/onboarding/firstLogin';
 const CARD_WIDTH = 340;
 const CARD_HEIGHT = 220;
 const GAP = 14;
-const MIN_SCREEN_WIDTH = 1024; // the side menu is hidden below this width
+const DESKTOP_WIDTH = 1024; // the side menu is hidden below this width
+const PHONE_CARD_SPACE = 270; // height kept free for the card at the bottom (or top) of a small screen
 const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
 const TAB_WAIT_MS = 1500; // how long an optional part may take to show after its tab is opened
 const OPTIONAL_WAIT_MS = 600; // the page is already open: a missing part is skipped quickly
@@ -29,13 +30,26 @@ interface Box {
   height: number;
 }
 
-/** Position of the element, cut to the part that is on screen. */
+/** Phones and tablets: the side menu is a drawer that is out of view. */
+const isSmall = () => window.innerWidth < DESKTOP_WIDTH;
+/** The card then sits across the bottom or top of the screen. A phone on its side is too low for that. */
+const isDocked = () => isSmall() && window.innerHeight >= 520;
+
+/** The element a step points at. For an item in the closed drawer: the page's name, or the button that opens the menu. */
+function targetOf(step: TourStep): Element | null {
+  const el = step.find?.() ?? null;
+  if (!el || !isSmall() || !el.closest('aside') || el.closest('main')) return el;
+  return document.querySelector(`[data-tour="${step.path ? 'page-title' : 'menu-button'}"]`);
+}
+
+/** Position of the element, cut to the part that is on screen (and, on a phone, clear of the card). */
 function boxOf(el: Element): Box | null {
   const r = el.getBoundingClientRect();
   if (r.width === 0 || r.height === 0) return null;
   const top = Math.max(r.top, 8);
   const left = Math.max(r.left, 8);
-  const bottom = Math.min(r.bottom, window.innerHeight - 8);
+  const limit = isDocked() && top < PHONE_CARD_SPACE ? window.innerHeight - PHONE_CARD_SPACE : window.innerHeight - 8;
+  const bottom = Math.min(r.bottom, limit);
   const right = Math.min(r.right, window.innerWidth - 8);
   if (bottom <= top || right <= left) return null;
   return { top, left, width: right - left, height: bottom - top };
@@ -47,16 +61,28 @@ function boxOf(el: Element): Box | null {
  */
 function scrollWithin(el: Element) {
   for (let area = el.parentElement; area && area !== document.body; area = area.parentElement) {
-    const overflow = getComputedStyle(area).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && area.scrollHeight > area.clientHeight) scrollArea(area, el);
+    const { overflowX, overflowY } = getComputedStyle(area);
+    if (scrolls(overflowY) && area.scrollHeight > area.clientHeight) scrollArea(area, el);
+    if (scrolls(overflowX) && area.scrollWidth > area.clientWidth) scrollSideways(area, el);
   }
+}
+
+const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll';
+
+/** Only when part of the element is cut off at the side. */
+function scrollSideways(area: Element, el: Element) {
+  const er = el.getBoundingClientRect();
+  const ar = area.getBoundingClientRect();
+  if (er.left >= ar.left && er.right <= ar.right) return;
+  area.scrollLeft += er.width < ar.width ? er.left - ar.left - (ar.width - er.width) / 2 : er.left - ar.left - 8;
 }
 
 function scrollArea(area: Element, el: Element) {
   const er = el.getBoundingClientRect();
   const ar = area.getBoundingClientRect();
   const offset = er.top - ar.top + area.scrollTop;
-  const tall = er.height > area.clientHeight * 0.7;
+  // A phone has the card across the bottom, so the element goes to the top.
+  const tall = isDocked() || er.height > area.clientHeight * 0.7;
   const top = tall ? offset - 12 : offset - (area.clientHeight - er.height) / 2;
   area.scrollTo({ top: Math.max(0, top) });
 }
@@ -196,7 +222,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     const clearFlag = () =>
       // Drop the flag from history so a reload or Back does not ask again.
       navigate(location.pathname + location.search, { replace: true, state: null });
-    if (!allowed || window.innerWidth < MIN_SCREEN_WIDTH || localStorage.getItem(homeTourKey(userId))) {
+    if (!allowed || localStorage.getItem(homeTourKey(userId))) {
       clearFlag();
       return;
     }
@@ -301,7 +327,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
         openTab(tab);
       }
       const inPlace = onPage && (!step.tab || (tab ? isOpen(tab) : !hasTabGroup(step.tab)));
-      const el = inPlace ? step.find() : null;
+      const el = inPlace ? targetOf(step) : null;
       if (el) return show(el);
       const patience =
         !step.optional || (inPlace && pageBusy())
@@ -342,7 +368,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       else if (e.key === 'ArrowLeft' && index > 0) go(-1);
     };
     const onResize = () => {
-      const el = step?.find?.();
+      const el = step ? targetOf(step) : null;
       setBox(el ? boxOf(el) : null);
     };
     document.addEventListener('keydown', onKey);
@@ -361,7 +387,14 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   const isFirst = index === 0;
   const isLast = index >= steps.length - 1;
-  const cardStyle = cardPosition(box);
+  const docked = isDocked();
+  // Bottom of the screen, unless the highlighted item is down there.
+  const dockTop = docked && !!box && box.top + box.height > window.innerHeight - PHONE_CARD_SPACE;
+  const cardStyle: CSSProperties = !docked
+    ? { ...cardPosition(box), width: CARD_WIDTH }
+    : dockTop
+      ? { left: 12, right: 12, top: 'calc(12px + env(safe-area-inset-top))' }
+      : { left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))' };
   // With no target the spotlight shrinks to a point in the middle, so the whole
   // screen dims; with one it glides to it. It never unmounts between steps.
   const spot = box
@@ -377,6 +410,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       role="dialog"
       aria-modal="true"
       aria-label="Portal tour"
+      data-no-sidebar-swipe
     >
       {/* Everything except the highlighted item: darkened, greyed out and softly blurred. */}
       <div className={`tour-dim absolute inset-0 ${moving ? 'tour-dim-moving' : ''}`} style={{ clipPath: holePath(spot) }} />
@@ -389,8 +423,9 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
       {(
         <div
-          className="tour-card absolute bg-white dark:bg-[#0f172a] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
-          style={{ ...cardStyle, width: CARD_WIDTH }}
+          key={docked ? (dockTop ? 'top' : 'bottom') : 'beside'}
+          className="tour-card absolute max-lg:mx-auto max-lg:max-w-md bg-white dark:bg-[#0f172a] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
+          style={cardStyle}
         >
           {/* Progress, or a moving bar while the next page loads */}
           <div className="h-1 bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
@@ -421,7 +456,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
                 </p>
               )}
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
-                {tourText(view.step, role)}
+                {tourText(view.step, role, isSmall())}
               </p>
             </div>
 
@@ -429,7 +464,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
               <button
                 type="button"
                 onClick={finish}
-                className="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
+                className="max-lg:py-2.5 max-lg:pr-3 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer transition-colors"
               >
                 {isLast ? 'Close' : 'Skip tour'}
               </button>
@@ -439,7 +474,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
                     type="button"
                     onClick={() => go(-1)}
                     disabled={!ready}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-all hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 disabled:cursor-wait"
+                    className="px-3 py-1.5 max-lg:px-4 max-lg:py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-all hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-95 disabled:cursor-wait"
                   >
                     Back
                   </button>
@@ -450,7 +485,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
                   autoFocus
                   onClick={() => (isLast ? finish() : go(1))}
                   disabled={!ready}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#072b53] text-white text-xs font-bold cursor-pointer transition-all hover:bg-[#0f3d75] hover:shadow-md active:scale-95 disabled:cursor-wait"
+                  className="px-3.5 py-1.5 max-lg:px-5 max-lg:py-2.5 rounded-lg bg-[#072b53] text-white text-xs font-bold cursor-pointer transition-all hover:bg-[#0f3d75] hover:shadow-md active:scale-95 disabled:cursor-wait"
                 >
                   {isLast ? 'Got it' : 'Next'}
                 </button>

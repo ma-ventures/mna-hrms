@@ -228,7 +228,7 @@ export function AuditLogs() {
           </label>
 
           {/* Phones: the sections tab row doesn't fit, so it becomes a dropdown. */}
-          <div className="sm:hidden min-w-0 space-y-1">
+          <div data-tour="audit-section" className="sm:hidden min-w-0 space-y-1">
             <span className="sr-only">
               Section
             </span>

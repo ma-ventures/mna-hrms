@@ -81,14 +81,15 @@ export const attendanceApi = {
       totalPages: number;
     }>('/attendance/master', { params }),
 
-  getRawLogs: (params?: { startDate?: string; endDate?: string }) =>
+  /** `mine`: only my own rows, even if my role can see everyone's (also below). */
+  getRawLogs: (params?: { startDate?: string; endDate?: string; mine?: boolean }) =>
     httpClient.get<AttendanceRawLog[]>('/attendance/raw-logs', { params }),
 
-  getSiteVisits: (params?: { startDate?: string; endDate?: string }) =>
+  getSiteVisits: (params?: { startDate?: string; endDate?: string; mine?: boolean }) =>
     httpClient.get<SiteVisitRecord[]>('/attendance/site-visits', { params }),
 
-  getRegularizations: () =>
-    httpClient.get<AttendanceRegularization[]>('/attendance/regularizations'),
+  getRegularizations: (params?: { mine?: boolean }) =>
+    httpClient.get<AttendanceRegularization[]>('/attendance/regularizations', { params }),
 
   requestRegularization: (payload: {
     attendanceDate: string;

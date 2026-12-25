@@ -358,7 +358,7 @@ export class AttendanceService {
   }
 
   async getRawLogs(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
-    const scopeWhere = await this.buildUserScope(currentUser);
+    const scopeWhere = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
     const dateFilter = this.buildDateRange(query.startDate, query.endDate);
 
     const logs = await this.prisma.attendanceRawLog.findMany({
@@ -517,7 +517,7 @@ export class AttendanceService {
   }
 
   async getSiteVisits(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
-    const scopeWhere = await this.buildUserScope(currentUser);
+    const scopeWhere = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
     const dateFilter = this.buildDateRange(query.startDate, query.endDate);
 
     return this.prisma.siteVisit.findMany({
@@ -574,34 +574,14 @@ export class AttendanceService {
       type: 'ATTENDANCE_REGULARIZATION',
       link: '/attendance?tab=regularizations',
     };
+    // HR decides. The Team Lead only sees the request and its result in their Corrections list.
     await this.notificationsService.notifyRoles([Role.HR_ADMIN, Role.HR_COORDINATOR], regNotice);
-
-    // Only the requester's own Team Lead(s) can review it, so only they are told.
-    const requester = await this.prisma.user.findUnique({
-      where: { id: currentUser.id },
-      select: { teamId: true },
-    });
-    if (requester?.teamId) {
-      const teamLeads = await this.prisma.user.findMany({
-        where: {
-          role: Role.TEAM_LEADER,
-          teamId: requester.teamId,
-          id: { not: currentUser.id },
-          isArchived: false,
-          employmentStatus: { in: ['ACTIVE', 'ON_NOTICE'] },
-        },
-        select: { id: true },
-      });
-      for (const tl of teamLeads) {
-        await this.notificationsService.notifyUser(tl.id, regNotice);
-      }
-    }
 
     return created;
   }
 
-  async getRegularizations(currentUser: AuthenticatedUser) {
-    const scopeWhere = await this.buildUserScope(currentUser);
+  async getRegularizations(currentUser: AuthenticatedUser, mine?: boolean) {
+    const scopeWhere = mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
     return this.prisma.attendanceRegularization.findMany({
       where: scopeWhere,
       include: {
@@ -622,15 +602,13 @@ export class AttendanceService {
     if (
       currentUser.role !== AppRole.SUPER_ADMIN &&
       currentUser.role !== AppRole.HR_ADMIN &&
-      currentUser.role !== AppRole.HR_COORDINATOR &&
-      currentUser.role !== AppRole.TEAM_LEADER
+      currentUser.role !== AppRole.HR_COORDINATOR
     ) {
-      throw new ForbiddenException('Not authorized to review attendance regularizations');
+      throw new ForbiddenException('Only HR can approve or reject attendance corrections');
     }
 
     const reg = await this.prisma.attendanceRegularization.findUnique({
       where: { id },
-      include: { user: { select: { id: true, teamId: true } } },
     });
 
     if (!reg) {
@@ -643,16 +621,6 @@ export class AttendanceService {
 
     if (reg.userId === currentUser.id && currentUser.role !== AppRole.SUPER_ADMIN) {
       throw new ForbiddenException('You cannot approve your own regularization request');
-    }
-
-    if (currentUser.role === AppRole.TEAM_LEADER) {
-      const actor = await this.prisma.user.findUnique({
-        where: { id: currentUser.id },
-        select: { teamId: true },
-      });
-      if (!actor?.teamId || actor.teamId !== reg.user.teamId) {
-        throw new ForbiddenException('You can only review regularizations for your own team');
-      }
     }
 
     const decisionEnum =
@@ -695,7 +663,7 @@ export class AttendanceService {
 
     await this.notificationsService.notifyUser(reg.userId, {
       title: `Attendance Regularization ${dto.decision}`,
-      message: `Your attendance regularization request was ${dto.decision.toLowerCase()}.${dto.remarks ? ` Remarks: ${dto.remarks}` : ''}`,
+      message: `Your attendance regularization request was ${dto.decision.toLowerCase()} by HR.${dto.remarks ? ` Remarks: ${dto.remarks}` : ''}`,
       type: `ATTENDANCE_${dto.decision}`,
       link: '/attendance?tab=regularizations',
     });

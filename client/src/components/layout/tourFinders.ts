@@ -17,6 +17,8 @@ export interface TourStep {
   tab?: string;
   title: string;
   text: StepText;
+  /** Used below 1024px instead of `text`, where the page works differently on a phone. */
+  phoneText?: string;
 }
 
 // ---------- element finders ----------
@@ -62,7 +64,9 @@ export const grow = (find: () => Element | null, minWidth: number, minHeight: nu
   return null;
 };
 
-export const row = (find: () => Element | null) => grow(find, 640, 60); // a full-width row of cards
+/** A full-width row of cards; on a phone, as wide as most of the page. */
+export const row = (find: () => Element | null) => () =>
+  grow(find, Math.min(640, (document.querySelector('main')?.clientWidth ?? 640) * 0.8), 60)();
 
 /** The card around a panel whose heading (h2) starts with one of the given texts. */
 export const panel = (...titles: string[]) => () =>
@@ -75,7 +79,8 @@ export const at = (name: string) => vis(`[data-tour="${name}"]`);
 
 /** The first visible element in the page that matches the selector. */
 export function vis(selector: string) {
-  return () => [...document.querySelectorAll(`main ${selector}`)].find(visible) ?? null;
+  return (inside?: Element | null) =>
+    [...(inside ? inside.querySelectorAll(selector) : document.querySelectorAll(`main ${selector}`))].find(visible) ?? null;
 }
 
 /** A search box, found by how its placeholder starts, with its icon. */
@@ -87,10 +92,23 @@ export const dropdown = (name: string) => vis(`button[aria-label^="${name}:"]`);
 /** A DataTable (or other list region), found by its accessible label. */
 export const list = (name: string) => vis(`[role="region"][aria-label^="${name}"]`);
 
-/** One column of a DataTable: its cell in the first row, or the heading while there are no rows. */
+/** The first of several finders that finds something, e.g. a row of chips or the dropdown phones get instead. */
+export const either = (...finds: Array<() => Element | null>) => () => {
+  for (const find of finds) {
+    const el = find();
+    if (el) return el;
+  }
+  return null;
+};
+
+/** One column of a DataTable: its cell in the first row, or the heading while there are no rows.
+ *  Where the table shows cards instead (phones), the first card, which holds the same details. */
 export const column = (table: string, heading: string) => () => {
   const region = list(table)();
-  const th = [...(region?.querySelectorAll('th') ?? [])].find((h) => visible(h) && starts(h, [heading]));
+  const named = [...(region?.querySelectorAll('th') ?? [])].filter((h) => starts(h, [heading]));
+  const thead = region?.querySelector('thead');
+  if (named.length > 0 && thead && !visible(thead)) return vis('tbody tr:first-child > td')(region);
+  const th = named.find(visible);
   if (!th) return null;
   const left = th.getBoundingClientRect().left;
   const cells = [...(region?.querySelectorAll('tbody tr:first-child > td') ?? [])];

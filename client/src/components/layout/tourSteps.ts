@@ -10,11 +10,13 @@ export const TOUR_STEPS: TourStep[] = [
   {
     title: 'Welcome to the HRMS portal',
     text: { all: 'Here is a quick look at the main parts of the portal. Later, on any page, click Tour to see what that page is for.' },
+    phoneText: 'Here is a quick look at the main parts of the portal. Later, on any page, tap the compass at the top to see what that page is for.',
   },
   {
     find: sel('[data-tour="menu"]'),
     title: 'Your menu',
     text: { all: 'Every page opens from this menu on the left. You see only the pages your role is allowed to use.' },
+    phoneText: 'Tap here to open the menu. Every page opens from it, and you see only the pages your role is allowed to use.',
   },
 
   // ---- Dashboard ----
@@ -217,6 +219,7 @@ export const TOUR_STEPS: TourStep[] = [
     find: sel('[data-tour="employee-mode"]'),
     title: 'Your own employee view',
     text: { all: 'Switch here to see your personal attendance, leave and letters as an employee. Switch back the same way.' },
+    phoneText: 'Open the menu and tap Employee View at the bottom to see your personal attendance, leave and letters. Switch back the same way.',
   },
   {
     find: sel('[data-tour="bell"]'),
@@ -227,24 +230,28 @@ export const TOUR_STEPS: TourStep[] = [
     find: sel('[data-tour="tour-button"]'),
     title: 'Help on any page',
     text: { all: 'Stuck on a page? Click Tour and it explains that page in a few steps.' },
+    phoneText: 'Stuck on a page? Tap this compass and it explains that page in a few steps.',
   },
   {
     find: sel('[data-tour="logout"]'),
     title: 'Sign out',
     text: { all: 'Click here when you finish. Always sign out on a shared computer.' },
+    phoneText: 'To sign out, open the menu and tap the red button next to your name. Always sign out on a shared phone.',
   },
 ];
 
 /** Super Admin sees the company-wide pages HR sees, so it falls back to the HR text. */
 const HR_ROLES: UserRole[] = ['HR_COORDINATOR', 'HR_ADMIN', 'SUPER_ADMIN'];
 
-export function tourText(step: TourStep, role: UserRole): string {
-  return (
+/** The step's text for a role ('' when it has none). `phone` gives the wording for touch screens. */
+export function tourText(step: TourStep, role: UserRole, phone = false): string {
+  const text =
     step.text[role] ??
     (HR_ROLES.includes(role) ? step.text.HR : undefined) ??
     step.text.all ??
-    ''
-  );
+    '';
+  if (!phone || !text) return text;
+  return step.phoneText ?? text.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap');
 }
 
 /** True when the step's page is the one open; `:name` parts match any value (e.g. /employees/:id). */
