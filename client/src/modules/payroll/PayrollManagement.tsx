@@ -621,7 +621,7 @@ export function PayrollManagement() {
         />
       </div>
       )}
-      <div className="max-sm:order-1 max-sm:w-full grid grid-cols-[1fr_6rem] sm:flex items-center gap-2">
+      <div data-tour="pay-month" className="max-sm:order-1 max-sm:w-full grid grid-cols-[1fr_6rem] sm:flex items-center gap-2">
         <SelectDropdown
           value={String(month)}
           onChange={(val) => void handleSelectMonthYear(Number(val), year)}
@@ -645,14 +645,14 @@ export function PayrollManagement() {
       )}
       {activeRun ? (
         <>
-          <span
+          <span data-tour="pay-status"
             title={`${MONTHS[activeRun.month - 1]} ${activeRun.year} cycle`}
             className={`max-sm:order-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadge(activeRun.status)}`}
           >
             {activeRun.status}
           </span>
           {outOfSync > 0 && (
-            <p
+            <p data-tour="pay-outdated"
               title="Attendance changed since this draft was generated, so these payslips no longer match the present / half-day / LOP days. Recalculate before locking."
               className="max-sm:order-1 max-sm:flex-1 px-2.5 py-1 rounded-lg border border-amber-200 bg-amber-50 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
             >

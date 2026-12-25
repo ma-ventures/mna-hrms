@@ -433,7 +433,7 @@ export function RecruitmentPipeline() {
           candidates, and their refresh sits with the filters. */}
       {!isTeamLeader && (
         <div className="flex items-center justify-between gap-2 lg:shrink-0">
-              <nav
+              <nav data-tour="rec-sections"
                 className="inline-flex min-w-0 h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold"
                 aria-label="Recruitment sections"
               >
@@ -445,7 +445,7 @@ export function RecruitmentPipeline() {
                 ).map(({ key, label, short, Icon }) => {
                   const active = mainTab === key;
                   return (
-                    <button
+                    <button data-tour-tab={`recruitment:${key}`} data-tour-on={active || undefined}
                       key={key}
                       type="button"
                       onClick={() => setMainTab(key)}
@@ -528,7 +528,7 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Department Filter (Only Digital or Sales) */}
-          <div className="flex-1 sm:flex-none min-w-0">
+          <div data-tour="rec-department" className="flex-1 sm:flex-none min-w-0">
             <SelectDropdown
               value={selectedDept}
               onChange={(val) => setSelectedDept(val as any)}
@@ -542,7 +542,7 @@ export function RecruitmentPipeline() {
           </div>
 
           {/* Status Filter */}
-          <div className="flex-1 sm:flex-none min-w-0">
+          <div data-tour="rec-stage" className="flex-1 sm:flex-none min-w-0">
             <SelectDropdown
               value={selectedStatus}
               onChange={(val) => setSelectedStatus(val)}
@@ -560,7 +560,7 @@ export function RecruitmentPipeline() {
           </div>
 
         {/* Visit date */}
-        <div className="max-sm:order-1 flex items-center gap-1.5 basis-full sm:basis-auto min-w-0">
+        <div data-tour="rec-date" className="max-sm:order-1 flex items-center gap-1.5 basis-full sm:basis-auto min-w-0">
           {([
             { value: todayStr, label: 'Today' },
             { value: 'ALL', label: 'All Time' },
@@ -588,7 +588,7 @@ export function RecruitmentPipeline() {
         </div>
 
         {/* View Mode Toggle */}
-        <div className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
+        <div data-tour="rec-view" className="flex items-center gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0">
           <button
             title="Kanban"
             aria-pressed={viewMode === 'KANBAN'}
@@ -623,7 +623,7 @@ export function RecruitmentPipeline() {
       {viewMode === 'KANBAN' ? (
         <>
         {/* Desktop / tablet: horizontal board */}
-        <div className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none">
+        <div data-tour="rec-board" className="animate-fade-in hidden md:flex gap-4 overflow-x-auto pb-4 pt-1 snap-x select-none">
           {PIPELINE_COLUMNS.map((colStatus) => {
             const colCands = filteredCandidates.filter((c) => c.status === colStatus);
             const statusConfig = STATUS_CONFIG[colStatus];

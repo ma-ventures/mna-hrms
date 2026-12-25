@@ -258,7 +258,7 @@ export function AttendanceHeatmap({
         </div>
 
         {/* Phones: employee search full width, month and year side by side below it. */}
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+        <div data-tour="cal-pick" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           {loading && employees.length === 0 ? (
             <>
               <div className="col-span-2 h-9 sm:w-56 rounded-lg skeleton-shimmer" />
@@ -307,7 +307,7 @@ export function AttendanceHeatmap({
 
       {picking ? null : (
       <div className="flex flex-wrap items-center justify-between gap-3 border-y border-slate-100 dark:border-slate-800 py-2.5 text-[11px]">
-        <div className="flex flex-wrap items-center gap-4 font-semibold text-slate-600 dark:text-slate-300">
+        <div data-tour="cal-totals" className="flex flex-wrap items-center gap-4 font-semibold text-slate-600 dark:text-slate-300">
           <span>
             Present:{' '}
             {loading && employees.length === 0 ? (
@@ -342,7 +342,7 @@ export function AttendanceHeatmap({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+        <div data-tour="cal-legend" className="flex flex-wrap items-center gap-3 text-[10px] font-medium text-slate-500 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-500" /> Present
           </span>
@@ -376,7 +376,7 @@ export function AttendanceHeatmap({
           <span>Fri</span>
           <span>Sat</span>
         </div>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div data-tour="cal-grid" className="grid grid-cols-7 gap-1.5">
           {Array.from({ length: days[0].getUTCDay() }).map((_, i) => (
             <div key={`pad-${i}`} />
           ))}
@@ -461,7 +461,7 @@ function EmployeeSearchHero({
 
   return (
     <div className="absolute inset-0 z-10 flex items-start justify-center pt-10 sm:pt-14 px-4 bg-white/55 dark:bg-[#0f172a]/55 backdrop-blur-[1.5px]">
-      <div className="w-full max-w-md text-center">
+      <div data-tour="cal-search" className="w-full max-w-md text-center">
         <p className="mb-3 text-sm font-bold text-slate-800 dark:text-slate-100">Pick an employee to see their month</p>
         <div className="relative" style={{ viewTransitionName: 'cal-emp-search' }}>
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden />

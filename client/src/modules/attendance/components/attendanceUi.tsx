@@ -159,7 +159,7 @@ export function TabStrip<K extends string>({
           <button
             key={t.key}
             type="button"
-            role="tab"
+            role="tab" data-tour-tab={t.key} data-tour-on={on || undefined}
             aria-selected={on}
             title={t.title}
             onClick={() => onSelect(t.key)}
@@ -197,7 +197,7 @@ export function TabStrip<K extends string>({
 /** Small note under a list (rules, data freshness). */
 export function FootNote({ children }: { children: ReactNode }) {
   return (
-    <p className="px-3 py-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+    <p data-tour="foot-note" className="px-3 py-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
       {children}
     </p>
   );

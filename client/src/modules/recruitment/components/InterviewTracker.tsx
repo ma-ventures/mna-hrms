@@ -392,7 +392,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
     <div className="space-y-4 lg:space-y-0 lg:h-full lg:flex lg:flex-col lg:gap-4">
       {/* Toolbar: period on the left, view + actions on the right. Every control is h-9. */}
       <div className="lg:shrink-0 flex flex-wrap items-center justify-between gap-2">
-        <div className="max-sm:w-full flex items-center gap-2 min-w-0 sm:shrink-0">
+        <div data-tour="int-period" className="max-sm:w-full flex items-center gap-2 min-w-0 sm:shrink-0">
           <div className="inline-flex h-9 min-w-0 items-stretch rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden divide-x divide-slate-200 dark:divide-slate-700">
             <button type="button" onClick={() => navigate('prev')} aria-label="Previous" className="w-9 grid place-items-center text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">
               <ChevronLeft className="w-4 h-4" />
@@ -420,7 +420,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
         </div>
 
         <div className="max-sm:w-full sm:ml-auto flex items-center gap-2">
-          <div className="grid grid-cols-4 sm:inline-flex h-9 min-w-0 flex-1 sm:flex-none items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5">
+          <div data-tour="int-views" className="grid grid-cols-4 sm:inline-flex h-9 min-w-0 flex-1 sm:flex-none items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5">
             {viewBtn('month', CalendarIcon, 'Month')}
             {viewBtn('week', Grid3x3, 'Week')}
             {viewBtn('day', Clock, 'Day')}
@@ -453,7 +453,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
             </button>
           )}
         </div>
-        <div className="hidden sm:flex flex-1 min-w-0 sm:order-last sm:basis-full lg:order-none lg:basis-0 items-center gap-1.5 flex-wrap">
+        <div data-tour="int-status" className="hidden sm:flex flex-1 min-w-0 sm:order-last sm:basis-full lg:order-none lg:basis-0 items-center gap-1.5 flex-wrap">
           {ALL_STATUSES.map((s) => {
             const on = statusFilter.includes(s);
             return (
@@ -471,7 +471,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
           })}
         </div>
         {/* Phones: status and department side by side */}
-        <div className="w-full sm:w-36 shrink-0 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2 [&>div>button]:h-9 [&>div>button]:py-0">
+        <div data-tour="int-department" className="w-full sm:w-36 shrink-0 max-sm:grid max-sm:grid-cols-2 max-sm:gap-2 [&>div>button]:h-9 [&>div>button]:py-0">
           <SelectDropdown
             ariaLabel="Status"
             className="sm:hidden min-w-0"
@@ -496,7 +496,7 @@ export function InterviewTracker({ canManage }: { canManage: boolean }) {
       </div>
 
       {/* Views — re-keyed on view/date so the data gently fades in */}
-      <div className="relative lg:flex-1 lg:min-h-0" aria-busy={!ready || showLoader}>
+      <div data-tour="int-calendar" className="relative lg:flex-1 lg:min-h-0" aria-busy={!ready || showLoader}>
       {!ready ? (
         <CalendarSkeleton view={view} currentDate={currentDate} />
       ) : (
@@ -833,7 +833,7 @@ function EventChip({
     <>
     {tip.card}
     <div
-      draggable={canDrag}
+      draggable={canDrag} data-tour="int-chip"
       onMouseEnter={showTip}
       onMouseLeave={tip.hide}
       onDragStart={() => {

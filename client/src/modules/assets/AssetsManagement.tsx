@@ -490,7 +490,7 @@ export function AssetsManagement() {
             isTlPortal ? (
               <div className={`${FILL_SCROLL} content-start p-3 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4`}>
                 {teamEmployeeGroups.map((group) => (
-                  <button
+                  <button data-tour="asset-team"
                     key={group.key}
                     type="button"
                     onClick={() => setTlEmployeeModal(group)}
@@ -754,7 +754,7 @@ export function AssetsManagement() {
               badge: chipCount[value] === undefined ? undefined : String(chipCount[value]),
             }))}
           />
-          <div className="hidden sm:flex max-xl:w-full items-center gap-1.5 overflow-x-auto">
+          <div data-tour="asset-status" className="hidden sm:flex max-xl:w-full items-center gap-1.5 overflow-x-auto">
             {(['ALL', 'AVAILABLE', 'ASSIGNED', 'RETURNED', 'DAMAGED', 'LOST'] as const).map(
               (st) => (
                 <button

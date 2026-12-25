@@ -583,7 +583,7 @@ export function AttendanceManagement() {
     <div className={listTab ? PAGE_FILL : 'space-y-3'}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Attendance</h1>
-      {policyLine && <p className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
+      {policyLine && <p data-tour="att-policy" className="px-1 text-xs text-slate-500 dark:text-slate-400">{policyLine}</p>}
 
       {canBiometricSync && (
         <UnmappedBiometricPanel
@@ -886,7 +886,7 @@ export function AttendanceManagement() {
         )}
 
         {activeTab === 'regularizations' && (
-          <div className={`${FILL_SCROLL} ${PHONE_CARDS} sm:divide-y divide-slate-100 dark:divide-slate-800/70`}>
+          <div data-tour="att-corrections" className={`${FILL_SCROLL} ${PHONE_CARDS} sm:divide-y divide-slate-100 dark:divide-slate-800/70`}>
             {regularizations.length === 0 ? (
               <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                 No correction requests yet.
@@ -894,7 +894,7 @@ export function AttendanceManagement() {
             ) : (
               regularizations.map((reg) => (
                 <div
-                  key={reg.id}
+                  key={reg.id} data-tour="att-correction"
                   className={`${PHONE_CARD} max-sm:p-2.5 sm:px-3 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 max-sm:gap-2 text-xs`}
                 >
                   <div>
