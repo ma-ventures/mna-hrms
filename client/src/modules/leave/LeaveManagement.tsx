@@ -990,7 +990,7 @@ export function LeaveManagement() {
                     {cancelledEarly ? (
                       <div className="text-[11px] font-medium text-slate-500">Cancelled before any approval.</div>
                     ) : (
-                      <div className="flex items-center gap-2 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5">
+                      <div data-tour="leave-approval" className="flex items-center gap-2 text-[11px] rounded-lg bg-slate-50 dark:bg-slate-900/60 px-2.5 py-1.5">
                         <ApprovalStep
                           label="TL"
                           decision={req.status === 'CANCELLED' && req.teamLeadStatus === 'PENDING' ? 'CANCELLED' : req.teamLeadStatus}

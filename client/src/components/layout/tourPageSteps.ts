@@ -3,6 +3,7 @@ import {
   btn,
   column,
   dropdown,
+  either,
   grow,
   label,
   list,
@@ -89,11 +90,11 @@ const ATTENDANCE = page(
   [
     part('Late rule', at('att-policy'), 'The time after which a first punch counts as late.'),
     part('Unknown employee numbers', at('att-unmapped'), 'People who punched on the machine but are not in HRMS. Map the number to an employee or add a new one; their saved punches are then added to attendance.'),
-    part('Sections of this page', vis('[role="tablist"]'), {
+    part('Sections of this page', either(vis('[role="tablist"]'), dropdown('Show')), {
       EMPLOYEE: 'Calendar shows your month and Corrections shows your requests to fix a punch. Punch log and Site visits appear once you have some.',
       all: 'Day shows everyone on one date, Calendar shows one person for a month, and Corrections holds requests to fix a punch. Punch log and Site visits appear when there are any.',
     }),
-    part('Machine status', label('Machine connected', 'Machine offline'), 'Shows whether the office biometric machine is connected. Rest the mouse on it to see when it last synced.'),
+    { ...part('Machine status', label('Machine connected', 'Machine offline'), 'Shows whether the office biometric machine is connected. Rest the mouse on it to see when it last synced.'), phoneText: 'Shows whether the office biometric machine is connected.' },
     part('Sync machine', btn('Sync machine'), 'New punches arrive by themselves every 15 minutes. Click here to fetch them now.'),
     part('Resync all', btn('Resync all'), 'Sends every punch again from the 1st of last month. Use it after adding or linking an employee who was missing.'),
     part('Recalculate a day', parent(vis('input[aria-label="Day to recalculate"]')), 'Pick a finished day and click Recalculate to settle its half days and absences again, for example after fixing punches or leave.'),
@@ -126,6 +127,8 @@ const ATTENDANCE = page(
   ],
 );
 
+const SETTINGS_TEXT = "Opens the person's day, where you can set their office and whether their punches come from the app or the machine.";
+
 const LIVE = page(
   '/live-attendance',
   'Live Attendance',
@@ -134,7 +137,7 @@ const LIVE = page(
     all: 'Who is in the office, on site or on a break right now. Only people who have punched on this day are listed.',
   },
   [
-    part('Status tabs', vis('[role="tablist"]'), 'Show only one group: in office, on site, on break, checked out, late, or Needs a look. The number is how many people are in it. Empty groups are hidden.'),
+    part('Status tabs', either(vis('[role="tablist"]:not([aria-label="View"])'), dropdown('Show')), 'Show only one group: in office, on site, on break, checked out, late, or Needs a look. The number is how many people are in it. Empty groups are hidden.'),
     part('People or Map', vis('[role="tablist"][aria-label="View"]'), 'Switch from this list to a map of where people were last seen. Click Tour on the map to have it explained.'),
     part('Choose a day', grow(vis('input[aria-label="Day"]'), 180, 30), 'It opens on today. Use the arrows or the date to see an earlier day.'),
     part('Search', search('Search name or employee ID'), 'Find one person by name or employee ID.'),
@@ -143,14 +146,14 @@ const LIVE = page(
     part('Sort', dropdown('Sort by'), 'Put the latest punch first, or sort by name or status.'),
     part('Refresh', refreshButton, "Today's list updates by itself. Click here to load it right away."),
     part('Notices', at('live-notices'), 'A company holiday on this day, or app punches from employee IDs that are not in HRMS. Those punches are kept until the ID matches an employee.'),
-    part('People', list('People'), 'One row per person. Rest the mouse on a row for a quick preview, or click it for the full day: times, sessions, breaks and the place of the punch.'),
+    { ...part('People', list('People'), 'One row per person. Rest the mouse on a row for a quick preview, or click it for the full day: times, sessions, breaks and the place of the punch.'), phoneText: 'One card per person. Tap it for the full day: times, sessions, breaks and place. App punches arrive within a minute, machine punches every 15 minutes; final hours are settled overnight.' },
     part('Name and punch source', column('People', 'Employee'), 'The phone icon means the CRM app and the fingerprint means the machine. Green is punched in, blue punched out, orange late. A pencil means HR corrected the times.'),
     part('Status', column('People', 'Right now'), 'Where the person is at this moment and since when: in office, on site, on break or punched out.'),
     part('First in', column('People', 'First in'), 'The first punch of the day. Late means it was after the allowed time.'),
     part('Last out', column('People', 'Last out'), 'The latest punch-out of the day.'),
     part('Hours', column('People', 'Hours'), 'Time worked on this day so far.'),
     part('Needs a look', column('People', 'Needs a look'), 'Problems to check: punched away from the site, forgot to check out, a long break, or someone who has left but still punches.'),
-    part('Attendance settings', vis('button[aria-label^="Attendance settings for"]'), "Opens the person's day, where you can set their office and whether their punches come from the app or the machine."),
+    { ...part('Attendance settings', either(vis('button[aria-label^="Attendance settings for"]'), column('People', 'Employee')), { HR_ADMIN: SETTINGS_TEXT, SUPER_ADMIN: SETTINGS_TEXT }), phoneText: 'Tap a person to open their day. There you can set their office and whether their punches come from the app or the machine.' },
     part('How fresh the data is', at('foot-note'), 'App punches arrive within a minute, machine punches every 15 minutes. The final status and hours are settled overnight.'),
   ],
 );
@@ -186,7 +189,7 @@ const LEAVE = page(
     part('Apply for leave', btn('Apply'), {
       EMPLOYEE: 'Click here, choose Half Day, Leave or Work From Home, pick the date or dates, write the reason and submit. Past dates cannot be chosen; holidays and week offs are not counted.',
     }),
-    part('Filter by status', at('leave-status'), {
+    part('Filter by status', either(at('leave-status'), dropdown('Status')), {
       EMPLOYEE: 'Show only pending, approved, rejected or cancelled requests.',
       all: 'Show only one status. PENDING lists the requests still waiting for a decision.',
     }, 'leave:requests'),
@@ -220,7 +223,7 @@ const OFFBOARDING = page(
   },
   [
     part('Notice period', at('off-note'), 'Your last working day is 30 days after the resignation date.'),
-    part('Requests by stage', at('off-stages'), 'Pending Approval is waiting for HR, In Notice is serving the notice period, Completed / Terminated has left, and Withdrawn was taken back.'),
+    part('Requests by stage', either(at('off-stages'), dropdown('Stage')), 'Pending Approval is waiting for HR, In Notice is serving the notice period, Completed / Terminated has left, and Withdrawn was taken back.'),
     part('Submit a resignation', btn('Submit Resignation', 'Resign'), { EMPLOYEE: 'Click here only if you decide to resign. Choose the date and write the reason; HR then reviews it.' }),
     part('Terminate an employee', btn('Terminate'), { HR: "Ends an employee's service straight away, without a notice period, and emails them. Use it with care." }),
     part('Records', list('Offboarding records'), {
@@ -253,7 +256,7 @@ const ASSETS = page(
     part('Items by team member', at('asset-team'), 'One card per team member with how many items they have. Click a card to see the items and serial numbers.'),
     part('Search', search('Search asset tag'), 'Find an item by asset tag, brand, model, serial number or the employee who has it.'),
     part('Add an asset', btn('Add Asset', 'Add'), 'Add a laptop, mouse, keyboard, SIM card or other item to the inventory. It starts as unassigned, ready to hand out.'),
-    part('Filter by status', at('asset-status'), 'Show only items that are unassigned, assigned, returned, damaged or lost. The numbers show how many there are.'),
+    part('Filter by status', either(at('asset-status'), dropdown('Status')), 'Show only items that are unassigned, assigned, returned, damaged or lost. The numbers show how many there are.'),
     part('Asset list', list('Assets'), 'Every item the company owns, one per row.'),
     part('Item and serial number', column('Assets', 'Asset & Serial'), 'The type, brand and model, and the serial number to check against the device.'),
     part('Included items', column('Assets', 'Included Items'), 'What goes with it: charger, mouse, keyboard or SIM card. All of it must come back when the item is returned.'),
@@ -319,9 +322,9 @@ const RECRUITMENT = page(
     part('Calendar views', at('int-views'), 'See interviews by month, week or day, or as a simple list.', 'recruitment:INTERVIEWS'),
     part('Schedule an interview', vis('button[title="Schedule interview"]'), 'Book an interview: choose the candidate, day and a free time between 9 am and 7 pm. Sundays are closed.', 'recruitment:INTERVIEWS'),
     part('Search interviews', search('Search name, role, phone'), 'Find an interview by candidate name, role or phone number.', 'recruitment:INTERVIEWS'),
-    part('Filter by status', at('int-status'), 'Click one or more statuses, such as scheduled, arrived, selected or no-show. The colours are the same in the calendar.', 'recruitment:INTERVIEWS'),
+    { ...part('Filter by status', either(at('int-status'), dropdown('Status')), 'Click one or more statuses, such as scheduled, arrived, selected or no-show. The colours are the same in the calendar.', 'recruitment:INTERVIEWS'), phoneText: 'Show only one status, such as scheduled, arrived, selected or no-show. The colours in the calendar show the same statuses.' },
     part('Filter by department', at('int-department'), 'Show only Sales or only Digital interviews.', 'recruitment:INTERVIEWS'),
-    part('Interview calendar', at('int-calendar'), 'Every interview on its day. Click a day to see all of them. Drag an upcoming interview to another day to reschedule it.', 'recruitment:INTERVIEWS'),
+    { ...part('Interview calendar', at('int-calendar'), 'Every interview on its day. Click a day to see all of them. Drag an upcoming interview to another day to reschedule it.', 'recruitment:INTERVIEWS'), phoneText: 'Each day shows its interviews as coloured dots; the colour is the interview status. Tap a day to see them, then tap one for details, to mark the candidate arrived or to reschedule.' },
     part('One interview', at('int-chip'), 'The colour is the interview status and the tag is the stage. Click it for details, to mark the candidate arrived or to reschedule.', 'recruitment:INTERVIEWS'),
     part('Refresh interviews', vis('button[title="Refresh"]'), 'Loads the latest interviews.', 'recruitment:INTERVIEWS'),
 
@@ -330,7 +333,7 @@ const RECRUITMENT = page(
     part('Stage', at('rec-stage'), 'Show only one stage. The numbers show how many candidates are in each.', 'recruitment:PIPELINE'),
     part('Visit date', at('rec-date'), "The page opens on today's walk-ins. Click All Time to see everyone, or pick a date.", 'recruitment:PIPELINE'),
     part('Board or list', at('rec-view'), 'Kanban shows one column per stage. List View shows one row per candidate.', 'recruitment:PIPELINE'),
-    part('Stages', at('rec-board'), 'Candidates move from left to right: walk-in registered, HR round, MR (management) round, then selected. Rejected candidates are in the last two columns.', 'recruitment:PIPELINE'),
+    { ...part('Stages', either(at('rec-board'), dropdown('Stage')), 'Candidates move from left to right: walk-in registered, HR round, MR (management) round, then selected. Rejected candidates are in the last two columns.', 'recruitment:PIPELINE'), phoneText: 'Pick a stage to see its candidates: walk-in registered, HR round, MR (management) round, then selected. The rejected stages come last.' },
     part('Candidate card', vis('[data-candidate-id]'), {
       TEAM_LEADER: 'Role, experience and expected salary. Open it for full details. Evaluate MR records the result of your interview.',
       SUPER_ADMIN: 'Role, experience, Team Lead and expected salary. The button is the next step: verify and forward, evaluate the round, or issue the offer.',
@@ -358,7 +361,7 @@ const LETTERS = page('/letters', 'Release Letters', 'Offer, experience and relie
 ]);
 
 const SETTINGS = page('/settings', 'Settings & Roles', 'Company set-up: user accounts, what each role may do, departments, teams, designations and shifts.', [
-  part('Settings sections', at('set-tabs'), 'Each tab holds one part of the set-up. The next steps open them one by one.'),
+  part('Settings sections', either(at('set-tabs'), dropdown('Settings section')), 'Each tab holds one part of the set-up. The next steps open them one by one.'),
   part('Refresh', refreshButton, 'Loads the latest settings.'),
   part('Find a user', search('Search user'), 'Search by name, email or employee ID.', 'settings:users'),
   part('Users', list('Users'), 'Everyone who can sign in. A change in a row is saved as soon as you choose it.', 'settings:users'),
@@ -376,7 +379,7 @@ const SETTINGS = page('/settings', 'Settings & Roles', 'Company set-up: user acc
 ]);
 
 const AUDIT = page('/audit-logs', 'Audit Logs', 'A record of every important action in the portal: who did it, when, and what changed.', [
-  part('Sections', vis('[role="tablist"][aria-label="Log sections"]'), 'Show only one part of the portal, such as attendance or leave. All shows everything together.'),
+  part('Sections', either(vis('[role="tablist"][aria-label="Log sections"]'), at('audit-section')), 'Show only one part of the portal, such as attendance or leave. All shows everything together.'),
   part('Person', search('Name, email or employee ID'), 'Show only entries about one person.'),
   part('Action', at('audit-action'), 'Show only one kind of action.'),
   part('Dates', at('audit-from'), 'Choose the From date here and the To date next to it to see only that period.'),
