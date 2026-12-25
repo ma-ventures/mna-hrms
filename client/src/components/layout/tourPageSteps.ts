@@ -115,7 +115,7 @@ const ATTENDANCE = page(
     part('Pick an employee', at('cal-search'), { TEAM_LEADER: 'Type a name or ID to open that team member\'s month.', HR: 'Type a name or ID to open that person\'s month. People you opened recently are listed first.' }, 'calendar'),
     part('Totals of the month', at('cal-totals'), 'Days present, late or half days, absent or LOP days, and total hours in this month.', 'calendar'),
     part('What the colours mean', at('cal-legend'), 'Green is present, blue is week off or holiday, orange is late or half day, red is absent or LOP. Grey means no data.', 'calendar'),
-    part('Calendar', at('cal-grid'), 'Each box is one day, coloured by status. Click a day to see its punches and details below the calendar.', 'calendar'),
+    part('Calendar', at('cal-grid'), 'Each box is one day, coloured by status. Click a day to see its punches and details.', 'calendar'),
     part('Records', list('Attendance records'), 'In and out times, hours, status and where the punches came from, for each day of the month.', 'calendar'),
 
     part('Corrections', at('att-corrections'), {
