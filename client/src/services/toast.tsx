@@ -23,8 +23,9 @@ const pendingIds = new Set<string>();
 export function notifyInfo(
   message: string,
   title?: string,
-  options?: { onClick?: () => void; toastId?: string },
+  options?: { onClick?: () => void; toastId?: string; /** A tap hint on phones, e.g. "See all". */ action?: string },
 ) {
+  const { action, ...toastOptions } = options ?? {};
   const id = options?.toastId;
   if (id) {
     if (pendingIds.has(id) || toast.isActive(id)) return;
@@ -36,15 +37,16 @@ export function notifyInfo(
       if (toast.isActive(id)) return;
     }
     if (!title) {
-      toast.info(message, options);
+      toast.info(message, toastOptions);
       return;
     }
     toast.info(
-      <div className="min-w-0">
+      <div className="toast-content min-w-0">
         <span className="toast-title">{title}</span>
         <span className="toast-message">{message}</span>
+        {action && <span className="toast-action">{action}</span>}
       </div>,
-      options,
+      toastOptions,
     );
   });
 }

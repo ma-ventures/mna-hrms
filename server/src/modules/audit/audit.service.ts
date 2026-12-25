@@ -72,6 +72,9 @@ export function targetHints(payload: unknown) {
     code: str('employeeCode') ?? (rawId && !UUID.test(rawId) ? rawId : undefined),
     email: str('recipientEmail') ?? str('email'),
     name: str('recipientName') ?? str('employeeName') ?? str('candidateName') ?? str('fullName'),
+    // Recruitment entries are about a candidate: their tracking code (MAV/CAND/2026/0042), or their record id to look it up.
+    candidateCode: str('candidateCode'),
+    candidateId: str('candidateId'),
   };
 }
 
@@ -235,7 +238,21 @@ export class AuditService {
     if (codes.size) or.push({ employeeId: { in: [...codes] } });
     if (emails.size) or.push({ email: { in: [...emails] } });
     const found = or.length ? await this.prisma.user.findMany({ where: { OR: or }, select: PERSON_SELECT }) : [];
+    // Recruitment entries: fetch the candidates' tracking codes and names in the same pass.
+    const candidateIds = new Set<string>();
+    for (const row of rows) {
+      if (row.targetUser) continue;
+      const h = targetHints(row.newValuePayload);
+      if (h.candidateId) candidateIds.add(h.candidateId);
+    }
+    const candidates = candidateIds.size
+      ? await this.prisma.candidate.findMany({
+          where: { id: { in: [...candidateIds] } },
+          select: { id: true, candidateCode: true, fullName: true },
+        })
+      : [];
     return {
+      candidates: new Map(candidates.map((c) => [c.id, c])),
       byId: new Map(found.map((u) => [u.id, u])),
       byCode: new Map(found.map((u) => [u.employeeId.toUpperCase(), u])),
       byEmail: new Map(found.map((u) => [u.email.toLowerCase(), u])),
@@ -248,6 +265,14 @@ export class AuditService {
   ): AuditTarget | null {
     if (row.targetUser) return row.targetUser;
     const h = targetHints(row.newValuePayload);
+    // A recruitment entry is about the candidate, even if they were hired later: show their candidate ID.
+    const candidate = h.candidateId ? people.candidates.get(h.candidateId) : undefined;
+    if (candidate || h.candidateCode) {
+      const name = h.name ?? candidate?.fullName;
+      if (name) {
+        return { id: null, name, email: h.email ?? null, employeeId: h.candidateCode ?? candidate?.candidateCode ?? null, role: null };
+      }
+    }
     const user =
       (h.userId && people.byId.get(h.userId)) ||
       (h.code && people.byCode.get(h.code.toUpperCase())) ||

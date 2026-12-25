@@ -114,6 +114,7 @@ describe('AuditService', () => {
       findUnique: ReturnType<typeof vi.fn>;
     };
     user: { findMany: ReturnType<typeof vi.fn> };
+    candidate: { findMany: ReturnType<typeof vi.fn> };
   };
   let service: AuditService;
 
@@ -121,6 +122,7 @@ describe('AuditService', () => {
     prisma = {
       systemAuditLog: { findMany: vi.fn(), count: vi.fn(), findUnique: vi.fn() },
       user: { findMany: vi.fn().mockResolvedValue([]) },
+      candidate: { findMany: vi.fn().mockResolvedValue([]) },
     };
     service = new AuditService(prisma as unknown as PrismaService);
   });
@@ -223,6 +225,45 @@ describe('AuditService', () => {
     expect(items.map((i) => i.target?.name ?? null)).toEqual(['Mayur', 'Amar', 'Ravi', 'Neha', null]);
     expect(items[2].target?.id).toBe(ravi.id);
     expect(items[3].target).toMatchObject({ id: null, name: 'Neha' });
+  });
+
+  it("shows the candidate's ID on recruitment entries, even after they were hired", async () => {
+    const row = (id: string, newValuePayload: unknown) => ({
+      id,
+      createdAt: new Date(),
+      actionType: 'CANDIDATE_INTERVIEW_RESCHEDULED',
+      ipAddress: null,
+      actorUser: person('u1', 'Asha'),
+      targetUser: null,
+      newValuePayload,
+    });
+    const rohan = { ...person('9f1c2d3e-0000-4000-8000-000000000009', 'Rohan'), employeeId: 'MNA0588', email: 'rohan@example.invalid' };
+    prisma.systemAuditLog.findMany.mockResolvedValue([
+      // Code saved in the entry.
+      row('a', { candidateId: 'c1', candidateCode: 'MAV/CAND/2026/0022', candidateName: 'Kavya' }),
+      // Only the record id: code looked up.
+      row('b', { candidateId: 'c2', candidateName: 'Rohan' }),
+      // Walk-in before he was hired: his email now matches an employee, but the entry is about the candidate.
+      row('c', { candidateId: 'c2', fullName: 'Rohan', email: 'rohan@example.invalid' }),
+      // No name saved: taken from the candidate record.
+      row('d', { candidateId: 'c2', round: 'HR_ROUND' }),
+    ]);
+    prisma.systemAuditLog.count.mockResolvedValue(4);
+    prisma.user.findMany.mockResolvedValue([rohan]);
+    prisma.candidate.findMany.mockResolvedValue([
+      { id: 'c1', candidateCode: 'MAV/CAND/2026/0022', fullName: 'Kavya Iyer' },
+      { id: 'c2', candidateCode: 'MAV/CAND/2026/0040', fullName: 'Rohan Desmuskh' },
+    ]);
+
+    const { items } = await service.findLogs({});
+
+    expect(items.map((i) => [i.target?.employeeId, i.target?.name])).toEqual([
+      ['MAV/CAND/2026/0022', 'Kavya'],
+      ['MAV/CAND/2026/0040', 'Rohan'],
+      ['MAV/CAND/2026/0040', 'Rohan'],
+      ['MAV/CAND/2026/0040', 'Rohan Desmuskh'],
+    ]);
+    expect(prisma.candidate.findMany).toHaveBeenCalledTimes(1);
   });
 
   it('throws NotFoundException for an unknown entry', async () => {

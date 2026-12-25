@@ -321,12 +321,16 @@ export function LiveMapPanel() {
                     : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-900/60 dark:text-slate-200'
                 }`}
               >
-                <Building2 className="w-3.5 h-3.5" />
-                {BIOMETRIC_OFFICE.label} · biometric machine
-                <span className="font-medium opacity-60">
-                  {officeOpen ? `· in till ${minutesLabel(officeEnd)}` : '· after hours'}
+                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block truncate">{BIOMETRIC_OFFICE.label}</span>
+                  <span className="block truncate text-[10px] font-medium opacity-60">
+                    Biometric machine · {officeOpen ? `in till ${minutesLabel(officeEnd)}` : 'after hours'}
+                  </span>
                 </span>
-                <span className="ml-auto font-semibold opacity-70">{office.length}</span>
+                <span className="ml-auto shrink-0 rounded-full bg-[#072b53]/10 px-2 py-0.5 text-[10px] font-bold text-[#072b53] dark:bg-slate-700 dark:text-slate-100">
+                  {office.length}
+                </span>
               </button>
               {office.map((r) => (
                 <button
@@ -340,19 +344,20 @@ export function LiveMapPanel() {
                     <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{r.user.name}</span>
                     <span className="ml-auto text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{r.user.employeeId}</span>
                   </div>
-                  <p className="mt-0.5 pl-5 flex flex-wrap items-center gap-x-3 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      In {liveTime(r.firstIn)}
-                      <PunchMethodBadge method={r.punchInMethod} variant="label" short className="font-medium text-emerald-700 dark:text-emerald-400" />
-                    </span>
+                  {/* Label, time and method in fixed columns, so they line up down the list. */}
+                  <div className="mt-0.5 pl-5 grid grid-cols-[3.75rem_4rem_auto] items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>In</span>
+                    <span className="tabular-nums text-slate-700 dark:text-slate-300">{liveTime(r.firstIn)}</span>
+                    <PunchMethodBadge method={r.punchInMethod} variant="label" short className="font-medium text-emerald-700 dark:text-emerald-400" />
                     {r.lastOut && r.lastOut !== r.firstIn && (
-                      <span className="inline-flex items-center gap-1">
+                      <>
                         {/* Before closing time a machine "out" doesn't mean they left. */}
-                        {officeOpen ? 'Last punch' : 'Out'} {liveTime(r.lastOut)}
+                        <span>{officeOpen ? 'Last punch' : 'Out'}</span>
+                        <span className="tabular-nums text-slate-700 dark:text-slate-300">{liveTime(r.lastOut)}</span>
                         <PunchMethodBadge method={r.punchOutMethod} variant="label" short className="font-medium text-sky-700 dark:text-sky-400" />
-                      </span>
+                      </>
                     )}
-                  </p>
+                  </div>
                 </button>
               ))}
             </div>

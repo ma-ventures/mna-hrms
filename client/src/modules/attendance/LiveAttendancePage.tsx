@@ -33,7 +33,7 @@ export function LiveAttendancePage() {
   if (pathname.startsWith(MAP_PATH) && !canSeeMap) return <Navigate to={LIVE_ATTENDANCE_PATH} replace />;
 
   const viewSwitch = canSeeMap ? (
-      <div role="tablist" aria-label="View" className="inline-flex h-9 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a]">
+      <div role="tablist" aria-label="View" className="inline-flex h-10 p-1 gap-1 rounded-xl bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800/80 dark:ring-slate-700">
         {(
           [
             { key: 'people', label: 'People', icon: List, to: LIVE_ATTENDANCE_PATH },
@@ -48,14 +48,14 @@ export function LiveAttendancePage() {
               role="tab"
               aria-selected={on}
               onClick={() => navigate(t.to)}
-              className={`inline-flex items-center gap-1.5 px-3 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+              className={`inline-flex items-center gap-2 px-4 rounded-lg text-[13px] font-bold cursor-pointer transition-all ${
                 on
-                  ? 'bg-[#072b53] text-white dark:bg-slate-200 dark:text-slate-900'
-                  : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
+                  ? 'bg-[#072b53] text-white shadow-md shadow-[#072b53]/25 dark:bg-amber-400 dark:text-slate-900 dark:shadow-none'
+                  : 'text-slate-700 hover:bg-white hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              <t.icon className="w-3.5 h-3.5" />
-              <span className="max-sm:sr-only">{t.label}</span>
+              <t.icon className="w-4 h-4" />
+              <span>{t.label}</span>
             </button>
           );
         })}
@@ -75,8 +75,15 @@ export function LiveAttendancePage() {
       >
         {view === 'map' ? (
           <>
-            <div className="flex justify-end p-2 border-b border-slate-200/80 dark:border-slate-800">{viewSwitch}</div>
-            <LiveMapPanel />
+            <div className="live-view-bar flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+              <p className="flex-1 min-w-0 px-2 truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+                Where people punched in today
+              </p>
+              {viewSwitch}
+            </div>
+            <div className="animate-view-in">
+              <LiveMapPanel />
+            </div>
           </>
         ) : (
           <LiveAttendanceBoard viewSwitch={viewSwitch} teamOnly={teamOnly} canEditSettings={canEditSettings} canSeeUnmapped={canSeeUnmapped} />

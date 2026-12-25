@@ -176,9 +176,20 @@ export function Dashboard() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   // Same dark hover tooltip as the charts, for the number cards' subtitles.
   const subTip = useHoverTip();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (!user) return;
+    // The core data (people, attendance, leave, holidays): the cards and charts wait for all of it
+    // behind a skeleton and then appear together, instead of filling in one request at a time.
+    setReady(false);
+    let alive = true;
+    const core: Promise<unknown>[] = [];
+    const track = <T,>(p: Promise<T>) => {
+      core.push(p);
+      return p;
+    };
+    const settle = () => void Promise.allSettled(core).then(() => alive && setReady(true));
     const isPersonal = user.role === 'EMPLOYEE' || employeeMode;
     // A Team Lead's dashboard is about their team only; their own records live
     // in Employee View. The API includes the lead in their team, so drop them.
@@ -186,11 +197,10 @@ export function Dashboard() {
     const notMe = <T extends { userId?: string | null }>(rows: T[]) =>
       teamOnly ? rows.filter((r) => r.userId !== user.id) : rows;
 
-    leaveApi.getHolidays().then((h) => setHolidays(h || [])).catch(() => {});
+    track(leaveApi.getHolidays()).then((h) => setHolidays(h || [])).catch(() => {});
     // In the personal (employee) view only my own records count. An HR Admin or
     // Team Lead using Employee View still receives everyone's rows from the server.
-    leaveApi
-      .getRequests()
+    track(leaveApi.getRequests())
       .then((l) => setLeaves(notMe((l || []).filter((x) => !isPersonal || x.userId === user.id))))
       .catch(() => {});
 
@@ -201,19 +211,18 @@ export function Dashboard() {
       const monthEndStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
       // The API scopes by the real role, so an HR user in Employee View gets
       // everyone's rows; keep only the signed-in user's own.
-      attendanceApi
+      track(attendanceApi
         .getMaster({
           // This month for the calendar, and at least the last 7 days for "my hours".
           startDate: [monthStartStr, addDays(istToday(), -6)].sort()[0],
           endDate: monthEndStr,
           mine: true,
-        })
+        }))
         .then((rows) => setMyAttendance((rows || []).filter((r) => r.userId === user.id)))
         .catch(() => {});
       assetsApi.getMyAssets().then((a) => setAssets(a || [])).catch(() => {});
       // Attendance only counts from the joining date: earlier days are never shown absent.
-      employeesApi
-        .getMyProfile()
+      track(employeesApi.getMyProfile())
         .then((me) => setMyJoiningDate(joiningDayOf(me?.hireDate, me?.user?.dateOfJoining)))
         .catch(() => {});
       // Same source as the Official Letters page: it matches letters by account, employee
@@ -222,13 +231,15 @@ export function Dashboard() {
         .getMyOfficialLetters()
         .then((lt) => setMyLetters(lt || []))
         .catch(() => {});
-      return;
+      settle();
+      return () => {
+        alive = false;
+      };
     }
 
-    employeesApi.getAll().then((e) => setEmployees(notMe(e || []))).catch(() => {});
+    track(employeesApi.getAll()).then((e) => setEmployees(notMe(e || []))).catch(() => {});
     const today = istToday();
-    attendanceApi
-      .getMaster({ startDate: today, endDate: today })
+    track(attendanceApi.getMaster({ startDate: today, endDate: today }))
       .then((rows) => setTodayRows(notMe(rows || [])))
       .catch(() => setTodayRows([]));
     // Trends: 30 days for Super Admin / HR Admin (covering this whole month too),
@@ -236,12 +247,12 @@ export function Dashboard() {
     const trendDays = user.role === 'TEAM_LEADER' ? 7 : user.role === 'SUPER_ADMIN' || user.role === 'HR_ADMIN' ? 30 : 0;
     if (trendDays) {
       const monthStart = `${today.slice(0, 7)}-01`;
-      attendanceApi
+      track(attendanceApi
         // Admins also get last month in full, for the month-vs-last-month comparison.
         .getMaster({
           startDate: [trendDays === 30 ? `${addDays(monthStart, -1).slice(0, 7)}-01` : monthStart, addDays(today, -(trendDays - 1))].sort()[0],
           endDate: today,
-        })
+        }))
         .then((rows) => setRangeRows(notMe(rows || [])))
         .catch(() => {});
     }
@@ -264,6 +275,10 @@ export function Dashboard() {
         .then((lt) => setLetters(lt || []))
         .catch(() => {});
     }
+    settle();
+    return () => {
+      alive = false;
+    };
   }, [user, employeeMode, hasPermission]);
 
   const activeScope = useMemo(() => {
@@ -566,7 +581,7 @@ export function Dashboard() {
     if (activeScope === 'SUPER_ADMIN') {
       return [
         { label: 'Add Employee', path: '/employees', icon: UserPlus },
-        { label: 'Payroll Engine', path: '/payroll', icon: IndianRupee },
+        { label: 'Payroll', path: '/payroll', icon: IndianRupee },
         { label: 'Announce Holiday', path: '/leave?tab=calendar', icon: CalendarDays },
       ];
     }
@@ -1037,8 +1052,10 @@ export function Dashboard() {
         onMine={setMine}
       />
 
+      {!ready && <DashboardSkeleton />}
       {/* KPI Grid: each card opens its page */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
+      {ready && (
+      <div className="animate-view-in grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
         {kpiCards.map((card, i) => (
           <KpiCard
             key={card.title}
@@ -1051,9 +1068,11 @@ export function Dashboard() {
         ))}
         {subTip.tooltip}
       </div>
+      )}
 
       {/* Widgets: two rows of charts and lists that fill the rest of the screen */}
-      <div className="dashboard-fit-row flex flex-col gap-4">
+      {ready && (
+      <div className="animate-view-in dashboard-fit-row flex flex-col gap-4">
         {widgetRows.map((row, i) => (
           <div key={i} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
             {/* Each column fades up as it scrolls into view (stacked on phones). */}
@@ -1063,6 +1082,45 @@ export function Dashboard() {
           </div>
         ))}
       </div>
+      )}
     </div>
+  );
+}
+
+/** Placeholders shaped like the KPI cards and the two rows of widgets, while the data loads. */
+function DashboardSkeleton() {
+  const card = 'rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs';
+  const widget = (key: string, className: string) => (
+    <div key={key} className={`${card} ${className} p-4 flex flex-col gap-3 min-h-[13rem]`}>
+      <div className="h-3.5 w-1/3 rounded skeleton-shimmer" />
+      <div className="h-2.5 w-1/2 rounded skeleton-shimmer" />
+      <div className="flex-1 rounded-md skeleton-shimmer opacity-70" />
+    </div>
+  );
+  return (
+    <>
+      <div aria-hidden className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 shrink-0">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={`${card} p-4 flex items-center gap-4`}>
+            <div className="w-11 h-11 rounded-lg skeleton-shimmer shrink-0" />
+            <div className="flex-1 space-y-2">
+              <div className="h-2.5 w-2/5 rounded skeleton-shimmer" />
+              <div className="h-5 w-1/3 rounded skeleton-shimmer" />
+              <div className="h-2.5 w-3/5 rounded skeleton-shimmer" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="dashboard-fit-row flex flex-col gap-4">
+        {[0, 1].map((row) => (
+          <div key={row} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
+            {widget('a', 'lg:col-span-2 2xl:col-span-6')}
+            {widget('b', '2xl:col-span-3')}
+            {widget('c', '2xl:col-span-3')}
+          </div>
+        ))}
+      </div>
+      <span className="sr-only" role="status">Loading the dashboard…</span>
+    </>
   );
 }
