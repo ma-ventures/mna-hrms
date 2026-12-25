@@ -4,6 +4,7 @@ import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
+import { FullDayForAllModal } from './components/FullDayForAllModal';
 import { TabStrip, type StripTab } from './components/attendanceUi';
 import { DataTable, FROM_MEDIUM, FROM_WIDE, type DataColumn } from '../../components/ui/DataTable';
 import { CardId, ListCard } from '../../components/ui/ListCard';
@@ -218,6 +219,7 @@ export function AttendanceManagement() {
 
   // HR edits a day directly (HR Admin / Super Admin, never their own row; the API enforces the same).
   const [editing, setEditing] = useState<AttendanceMasterRecord | null>(null);
+  const [fullDayFor, setFullDayFor] = useState<string | null>(null);
   const canHrEdit = user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN';
   const canEditRow = (r: AttendanceMasterRecord) => canHrEdit && r.userId !== user?.id;
 
@@ -747,6 +749,7 @@ export function AttendanceManagement() {
             loading={dayLoading}
             canEdit={canEditRow}
             onEdit={canHrEdit ? setEditing : undefined}
+            onMarkFullDay={canHrEdit && !employeeMode ? () => setFullDayFor(dayDate) : undefined}
             onOpenPerson={canReviewReg && !employeeMode ? openPersonCalendar : undefined}
             policyLine={policyLine}
           />
@@ -1020,6 +1023,16 @@ export function AttendanceManagement() {
           </div>
         )}
       </section>
+
+      {fullDayFor && (
+        <FullDayForAllModal
+          date={fullDayFor}
+          onClose={() => setFullDayFor(null)}
+          onSaved={async () => {
+            await Promise.all([loadData(), loadDay()]);
+          }}
+        />
+      )}
 
       {editing && (
         <EditAttendanceModal

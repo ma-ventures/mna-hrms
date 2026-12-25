@@ -51,8 +51,19 @@ describe('regularization merge rules', () => {
       { requestedIn: t('09:30'), requestedOut: null, reason: 'first' },
       { requestedIn: null, requestedOut: t('18:00'), reason: 'second' },
     ]);
-    expect(c).toEqual({ requestedIn: t('09:30'), requestedOut: t('18:00'), reason: 'second' });
+    expect(c).toEqual({ requestedIn: t('09:30'), requestedOut: t('18:00'), reason: 'second', fullDay: false });
     expect(combineApproved([])).toBeNull();
+  });
+
+  it('a full day marked after a time correction stays a full day and keeps the corrected time', () => {
+    const time = { requestedIn: t('09:30'), requestedOut: null, reason: 'time' };
+    const full = { requestedIn: null, requestedOut: null, reason: 'Office closed early' };
+    const m = mergeTimes(combineApproved([time, full])!, recorded('10:05', '16:24', true));
+    expect(m).toMatchObject({ fullDayCredit: true, totalWorkHours: FULL_DAY_CREDIT_HOURS, isLate: false });
+    expect(m.firstPunchIn).toEqual(t('09:30'));
+    expect(m.lastPunchOut).toEqual(t('16:24'));
+    // The other way round, the later times count again.
+    expect(mergeTimes(combineApproved([full, time])!, recorded('10:05', '16:30')).totalWorkHours).toBe(7);
   });
 
   it('fits the remark in the 191-character column', () => {
