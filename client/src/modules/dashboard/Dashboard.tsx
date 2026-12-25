@@ -38,6 +38,7 @@ import type { AttendanceMasterRecord } from '../attendance/types';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
+import { isListedStaff } from '../attendance/staffFilter';
 import { useHoverTip } from '../../components/charts/Charts';
 import { recruitmentApi } from '../recruitment/recruitment.api';
 import type { Candidate } from '../recruitment/types';
@@ -803,7 +804,19 @@ export function Dashboard() {
   );
 
   const monthPrefix = todayStr.slice(0, 7);
-  const peopleIds = activeEmployees.map((e) => e.userId);
+  // The staff attendance covers, as on the Attendance pages: working (active or on notice),
+  // not Super Admin, and on the live site MNA IDs only. Test accounts and people who left
+  // would otherwise count as "didn't come in" and pull the percentages down.
+  const staffIds = activeEmployees
+    .filter(
+      (e) =>
+        (e.user?.employmentStatus === 'ACTIVE' || e.user?.employmentStatus === 'ON_NOTICE') &&
+        e.user?.role !== 'SUPER_ADMIN' &&
+        isListedStaff(e.user?.employeeId),
+    )
+    .map((e) => e.userId);
+  const staffSet = new Set(staffIds);
+  const staffRangeRows = rangeRows.filter((r) => staffSet.has(r.userId));
   const openLink = (label: string, path: string) => (
     <button type="button" onClick={() => navigate(path)} className={linkCls}>
       {label} <ArrowRight className="w-3.5 h-3.5" />
@@ -812,7 +825,7 @@ export function Dashboard() {
   const todayDonut = (
     <AttendanceTodayCard
       title={activeScope === 'TEAM_LEADER' ? 'My team today' : "Today's attendance"}
-      userIds={peopleIds}
+      userIds={staffIds}
       todayRows={todayRows}
       leaves={leaves}
       today={todayStr}
@@ -820,7 +833,7 @@ export function Dashboard() {
     />
   );
   const trend = (
-    <AttendanceTrendCard rows={rangeRows} headcount={peopleIds.length} today={todayStr} action={openLink('Open', '/attendance')} />
+    <AttendanceTrendCard rows={staffRangeRows} headcount={staffIds.length} today={todayStr} action={openLink('Open', '/attendance')} />
   );
   const funnel = (
     <BarCard
