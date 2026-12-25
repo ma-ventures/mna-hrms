@@ -246,7 +246,7 @@ export function AttendanceHeatmap({
     return embedded ? <p className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">No attendance this month yet.</p> : null;
 
   return (
-    <div className={embedded ? 'p-4 space-y-4 xl:min-h-full xl:flex xl:flex-col' : 'animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4'}>
+    <div className={embedded ? 'p-3 sm:p-4 space-y-3 sm:space-y-4 xl:min-h-full xl:flex xl:flex-col' : 'animate-card-enter bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4'}>
       <div className="flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3">
         <div>
           <h3 className="text-sm font-extrabold text-slate-900 dark:text-white tracking-tight">
@@ -255,7 +255,7 @@ export function AttendanceHeatmap({
         </div>
 
         {/* Phones: employee search full width, month and year side by side below it. */}
-        <div data-tour="cal-pick" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
+        <div data-tour="cal-pick" className="grid grid-cols-2 gap-2 max-sm:[&_button[aria-haspopup]]:py-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           {loading && employees.length === 0 ? (
             <>
               <div className="col-span-2 h-9 sm:w-56 rounded-lg skeleton-shimmer" />
@@ -346,22 +346,21 @@ export function AttendanceHeatmap({
           </span>
         </div>
 
-        <div data-tour="cal-legend" className="flex flex-wrap items-center gap-3 text-[10px] font-medium text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" /> Present
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-sky-500" /> Week Off / Holiday
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-500" /> Late / Half Day
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-rose-500" /> Absent / LOP
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-slate-200 dark:bg-slate-700" /> No Data
-          </span>
+        <div data-tour="cal-legend" className="flex flex-wrap items-center gap-x-3 gap-y-1 max-sm:flex-nowrap max-sm:justify-between max-sm:gap-x-1.5 text-[10px] max-sm:text-[9.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {/* Phones: one line, with shorter names (the full ones are in each day's tooltip). */}
+          {[
+            { dot: 'bg-emerald-500', full: 'Present', short: 'Present' },
+            { dot: 'bg-sky-500', full: 'Week Off / Holiday', short: 'Off / Holiday' },
+            { dot: 'bg-amber-500', full: 'Late / Half Day', short: 'Late / Half' },
+            { dot: 'bg-rose-500', full: 'Absent / LOP', short: 'Absent' },
+            { dot: 'bg-slate-200 dark:bg-slate-700', full: 'No Data', short: 'No data' },
+          ].map((l) => (
+            <span key={l.full} className="inline-flex items-center gap-1 sm:gap-1.5" title={l.full}>
+              <span className={`h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full shrink-0 ${l.dot}`} />
+              <span className="sm:hidden">{l.short}</span>
+              <span className="max-sm:hidden">{l.full}</span>
+            </span>
+          ))}
         </div>
       </div>
       )}

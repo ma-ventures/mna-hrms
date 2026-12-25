@@ -129,7 +129,7 @@ export function BiometricAvatar({
       <PersonPhoto
         name={name}
         sources={[idPhotoUrl, photoUrl]}
-        className={`w-9 h-9 rounded-full ring-2 ${ring} text-[11px]`}
+        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full ring-2 ${ring} text-[11px]`}
         missingNote="Image not updated"
       />
     </div>

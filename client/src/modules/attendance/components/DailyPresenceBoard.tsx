@@ -12,6 +12,7 @@ import {
   Info,
   Palmtree,
   Pencil,
+  CalendarDays,
   Search,
   UserCheck,
   UserX,
@@ -256,9 +257,9 @@ export function DailyPresenceBoard({
   return (
     <OpenPersonContext.Provider value={openPerson}>
     {/* From md up the board fills the screen and only the lists scroll; on phones the page scrolls. */}
-    <div ref={swipeRef} className="p-3 sm:p-4 md:pb-3 flex flex-col gap-3 md:flex-1 md:min-h-0">
+    <div ref={swipeRef} className="p-2.5 sm:p-4 md:pb-3 flex flex-col gap-2.5 sm:gap-3 md:flex-1 md:min-h-0">
       {/* Date, counts and search share one row, so the lists start near the top. Too narrow: they wrap. */}
-      <div data-tour="day-toolbar" className="shrink-0 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <div data-tour="day-toolbar" className="shrink-0 flex flex-col gap-2 max-sm:[&_.h-9]:h-8 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex items-center gap-2">
           <div className="flex flex-1 sm:flex-none h-9 items-center rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
             <button
@@ -274,7 +275,7 @@ export function DailyPresenceBoard({
               value={date}
               max={today}
               onChange={(e) => e.target.value && onDateChange(e.target.value)}
-              className="h-full flex-1 sm:flex-none min-w-0 px-2 text-xs font-semibold text-center bg-transparent border-x border-slate-200 dark:border-slate-700 outline-none"
+              className="h-full flex-1 sm:flex-none min-w-0 px-1.5 text-[13px] sm:text-xs font-semibold text-center tabular-nums bg-transparent border-x border-slate-200 dark:border-slate-700 outline-none"
             />
             <button
               type="button"
@@ -292,7 +293,9 @@ export function DailyPresenceBoard({
               title="Today's attendance is live and not final yet. Full day, half day and absent are settled overnight."
             >
               <Clock3 className="w-3 h-3" aria-hidden />
-              Yet to be reconciled
+              {/* Shorter on phones so the date beside it isn't cut off. */}
+              <span className="sm:hidden">Not reconciled</span>
+              <span className="max-sm:hidden">Yet to be reconciled</span>
             </span>
           )}
           {date !== today && (
@@ -317,13 +320,26 @@ export function DailyPresenceBoard({
           wfh={totals.wfh.length}
         />
         <div className="relative sm:ml-auto sm:flex-1 sm:basis-28 sm:max-w-48">
+          <div className="relative">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name or ID"
-            className="h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none w-full text-ellipsis"
+            aria-label={openPerson ? 'Search employee; tap a person to open their calendar' : 'Search name or ID'}
+            aria-describedby={openPerson && query ? 'day-search-hint' : undefined}
+            placeholder={openPerson ? 'Search employee' : 'Search name or ID'}
+            enterKeyHint="search"
+            className="h-9 max-sm:h-8 pl-8 pr-3 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent outline-none w-full text-ellipsis"
           />
+          </div>
+          {/* One search for both: it filters the lists, and tapping a person opens their calendar. */}
+          {openPerson && query.trim() && (
+            <p id="day-search-hint" className="mt-1 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <CalendarDays className="w-3 h-3 shrink-0" aria-hidden />
+              Tap a person to open their calendar
+            </p>
+          )}
         </div>
       </div>
 
@@ -780,7 +796,7 @@ function Row({
     <div data-tour="day-row"
       onClick={open}
       title={open ? `Open ${r.user?.name ?? "this person"}'s calendar` : undefined}
-      className={`px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40 ${open ? "cursor-pointer group" : ""}`}
+      className={`px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 sm:gap-3 text-xs hover:bg-slate-50/80 dark:hover:bg-slate-800/40 ${open ? "cursor-pointer group" : ""}`}
     >
       {/* The name is the keyboard way in; the whole row takes the click for mouse and touch. */}
       <div className="min-w-0 flex items-center gap-2.5">
@@ -887,17 +903,17 @@ function DayStatCards({
         <div
           key={c.key}
           title={c.note}
-          className={`flex min-w-0 flex-col items-center justify-center rounded-lg px-1 py-1.5 sm:h-9 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:py-0 ${c.tone}`}
+          className={`flex min-w-0 flex-col items-center justify-center rounded-lg px-1 py-1 sm:h-9 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:py-0 ${c.tone}`}
         >
           <c.icon className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden />
           {loading ? (
             <span className="h-4 w-6 rounded skeleton-shimmer" />
           ) : (
-            <span key={`${date}-${c.value}`} className="stat-pop text-base font-extrabold leading-tight text-slate-900 dark:text-white tabular-nums">
+            <span key={`${date}-${c.value}`} className="stat-pop text-sm sm:text-base font-extrabold leading-tight text-slate-900 dark:text-white tabular-nums">
               {c.value}
             </span>
           )}
-          <span className="text-[11px] font-semibold whitespace-nowrap text-slate-600 dark:text-slate-300">{c.label}</span>
+          <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap text-slate-600 dark:text-slate-300">{c.label}</span>
         </div>
       ))}
     </div>
