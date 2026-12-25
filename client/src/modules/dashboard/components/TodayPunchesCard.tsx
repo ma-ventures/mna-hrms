@@ -107,6 +107,9 @@ export function TodayPunchesCard({
   }, [load]);
 
   const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => latestPunch(b) - latestPunch(a)), [rows]);
+
+  // Keep a Late column only when someone on the list is late, so names get the room otherwise.
+  const anyLate = sorted.some((r) => r.isLate);
   // The API scopes by the real role (an HR user in Employee View gets
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
@@ -218,16 +221,28 @@ export function TodayPunchesCard({
                   {r.afterExit && (r.firstPunchIn || r.lastPunchOut) && <ExitAlert exit={r.afterExit} compact />}
                 </div>
               </div>
-              <div className="text-right shrink-0 font-mono text-[11px]">
-                <div className="text-emerald-700 dark:text-emerald-400">
-                  <PunchMethodBadge method={r.punchInMethod} source={r.source} className="mr-1" />
-                  In {timeLabel(r.firstPunchIn)}
-                  {r.isLate && <span className="ml-1 font-sans font-bold text-rose-600">Late</span>}
-                </div>
-                <div className="text-sky-700 dark:text-sky-400">
-                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} source={r.source} className="mr-1" />}
-                  Out {timeLabel(r.lastPunchOut)}
-                </div>
+              {/* Fixed slots (icon, In/Out, time, Late) so icons and times line up from row to row. */}
+              <div className={`shrink-0 font-mono text-[11px] grid ${anyLate ? 'grid-cols-[0.875rem_3ch_8ch_2.1rem]' : 'grid-cols-[0.875rem_3ch_8ch]'} items-center gap-x-1 gap-y-0.5 justify-items-start`}>
+                <span className="text-emerald-700 dark:text-emerald-400 grid place-items-center">
+                  <PunchMethodBadge method={r.punchInMethod} source={r.source} />
+                </span>
+                <span className="text-emerald-700 dark:text-emerald-400">In</span>
+                <span className="text-emerald-700 dark:text-emerald-400 tabular-nums">{timeLabel(r.firstPunchIn)}</span>
+                {anyLate && (
+                  <span className="justify-self-end">
+                    {r.isLate && (
+                      <span className="block rounded bg-rose-50 px-1 py-px font-sans text-[9px] font-bold uppercase leading-[14px] tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                        Late
+                      </span>
+                    )}
+                  </span>
+                )}
+                <span className="text-sky-700 dark:text-sky-400 grid place-items-center">
+                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} source={r.source} />}
+                </span>
+                <span className="text-sky-700 dark:text-sky-400">Out</span>
+                <span className="text-sky-700 dark:text-sky-400 tabular-nums">{timeLabel(r.lastPunchOut)}</span>
+                {anyLate && <span />}
               </div>
             </div>
           ))}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 
@@ -28,6 +28,10 @@ interface SelectDropdownProps {
   buttonClassName?: string;
   /** The open list is at least this wide (px), for a narrow button with longer options. */
   menuMinWidth?: number;
+  /** Shown before the chosen value, e.g. a search icon when the list is searchable. */
+  icon?: ReactNode;
+  /** A short cue before the arrow, e.g. "Change", so people know they can pick someone else. */
+  hint?: string;
 }
 
 export function SelectDropdown({
@@ -44,6 +48,8 @@ export function SelectDropdown({
   highlighted = false,
   buttonClassName = '',
   menuMinWidth = 190,
+  icon,
+  hint,
 }: SelectDropdownProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -124,6 +130,7 @@ export function SelectDropdown({
         } ${buttonClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 truncate">
+          {icon}
           {selected ? (
             <>
               <span className="truncate font-medium">{selected.label}</span>
@@ -137,9 +144,12 @@ export function SelectDropdown({
             <span className="text-slate-400">{placeholder}</span>
           )}
         </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
+        <span className="flex items-center gap-1 shrink-0">
+          {hint && <span className="text-[11px] font-semibold text-[#072b53] dark:text-amber-300">{hint}</span>}
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </span>
       </button>
 
       {open &&
@@ -191,24 +201,22 @@ export function SelectDropdown({
                         isSelected ? 'bg-slate-50 font-semibold dark:bg-slate-800/40' : ''
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-slate-800 dark:text-slate-100">
-                            {opt.label}
-                          </span>
-                          {opt.badge && (
-                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                              {opt.badge}
-                            </span>
-                          )}
-                        </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-slate-800 dark:text-slate-100">{opt.label}</div>
                         {opt.sublabel && (
                           <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                             {opt.sublabel}
                           </div>
                         )}
                       </div>
-                      {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
+                      {/* IDs sit in one column on the right, so they line up down the list. */}
+                      {opt.badge && (
+                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {opt.badge}
+                        </span>
+                      )}
+                      {/* The tick keeps its space on every row, so the IDs don't shift. */}
+                      <Check className={`h-3.5 w-3.5 shrink-0 text-emerald-600 ${isSelected ? '' : 'invisible'}`} />
                     </button>
                   );
                 })

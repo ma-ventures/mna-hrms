@@ -19,6 +19,7 @@ import { CheckCircle2, Pencil, X, XCircle } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { useAuth } from '../auth';
 import { attendanceApi, type LateRule } from './attendance.api';
+import { NotReconciledNote, WorkedHours } from './components/WorkedHours';
 import type {
   AttendanceMasterRecord,
   DayMissing,
@@ -519,11 +520,12 @@ export function AttendanceManagement() {
       fields={[
         { label: 'First in', value: formatTime(row.firstPunchIn) },
         { label: 'Last out', value: formatTime(row.lastPunchOut) },
-        { label: 'Hours', value: `${row.totalWorkHours}h` },
+        { label: 'Hours', value: <WorkedHours record={row} /> },
       ]}
     >
       <div className="space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400 [&_span]:shrink [&_span]:whitespace-normal">
         <p className="break-words empty:hidden">{rowNote(row.remarks)}</p>
+        <NotReconciledNote record={row} />
         {row.afterExit && (row.firstPunchIn || row.lastPunchOut) && <ExitAlert exit={row.afterExit} compact />}
       </div>
     </ListCard>
@@ -574,7 +576,8 @@ export function AttendanceManagement() {
       className: `${FROM_MEDIUM} px-2 w-24 @5xl:w-40`,
       cell: (row) => (
         <>
-          <span className="font-semibold text-slate-900 dark:text-white tabular-nums">{row.totalWorkHours}h</span>
+          <WorkedHours record={row} className="font-semibold text-slate-900 dark:text-white tabular-nums" />
+          <NotReconciledNote record={row} className="mt-0.5 flex! whitespace-nowrap" />
           {row.siteVisitHours > 0 && (
             <span className="block text-[11px] text-slate-500">
               {row.officeHours}h office + {row.siteVisitHours}h site
