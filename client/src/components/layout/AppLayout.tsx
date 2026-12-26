@@ -683,7 +683,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <header
           className={`app-topbar-h app-topbar ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 ${notifMounted ? 'z-[36]' : 'z-10'} shadow-2xs transition-colors duration-200`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            {backLink ? (
+            {backLink && (
               <button
                 type="button"
                 onClick={() => navigate(backLink.url, { state: { backKeep: backLink.keep } })}
@@ -693,13 +693,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
               >
                 <ArrowLeft aria-hidden className="w-4 h-4 shrink-0 transition-transform group-hover:-translate-x-0.5" />
               </button>
-            ) : (
-              <>
-                <span className="hidden sm:inline text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
-                  HRMS
-                </span>
-                <span className="hidden sm:inline text-slate-300 dark:text-slate-600">/</span>
-              </>
             )}
             <span data-tour="page-title" className="app-topbar-title text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
               <span key={currentPageTitle} className="title-swap max-w-full truncate align-bottom">{currentPageTitle}</span>
