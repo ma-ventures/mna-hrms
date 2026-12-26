@@ -8,9 +8,10 @@
 export const PAGE_FILL = 'page-fill flex flex-col gap-2.5 sm:gap-4 [&>*]:shrink-0';
 
 /** The card holding the list. The minimum keeps rows readable when the screen is very
- *  short or a lot sits above the card; the page itself scrolls then. */
+ *  short or a lot sits above the card; the page itself scrolls then. On phones it runs
+ *  edge to edge (`.edge-card` in index.css), so the list gets the full screen width. */
 export const FILL_CARD =
-  'flex-1 !shrink min-h-[24rem] sm:min-h-[18rem] flex flex-col bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden';
+  'edge-card flex-1 !shrink min-h-[24rem] sm:min-h-[18rem] flex flex-col bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden';
 
 /** The scrolling part of a FILL_CARD that is not a DataTable. `relative` keeps hidden
  *  (sr-only) labels inside it; otherwise they stretch the page. */

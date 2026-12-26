@@ -699,7 +699,7 @@ export function AttendanceManagement() {
         className={`tab-host ${
           listTab
             ? FILL_CARD
-            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+            : 'edge-card bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
         } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''} ${
           calendarTab ? 'xl:flex-1 xl:!shrink xl:min-h-[28rem] xl:flex xl:flex-col' : ''
         }`}

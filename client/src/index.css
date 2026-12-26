@@ -286,6 +286,24 @@ main div:has(.page-fill) {
   min-height: 32rem;
 }
 
+/* Phones: a page's main card runs edge to edge, from the top bar (when nothing sits above
+   it) to the bottom bar. The margins cancel <main>'s p-3. */
+@media (max-width: 639px) {
+  .edge-card {
+    margin-inline: -0.75rem;
+    margin-bottom: -0.75rem;
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .edge-card:first-child,
+  .sr-only:first-child + .edge-card {
+    margin-top: -0.75rem;
+    border-top: 0;
+  }
+}
+
 /* One screen tall, nothing scrolls: only where there is room for it (a large
    monitor, or a 1080p screen at 100%). On smaller screens (1080p at 125% or 150%)
    the cards keep their natural size and the page scrolls instead of being cut. */
