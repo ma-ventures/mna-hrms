@@ -104,6 +104,19 @@ export class AttendanceController {
   }
 
   @ApiBearerAuth('JWT-auth')
+  @Get('daily-summary')
+  @ApiOperation({
+    summary:
+      'One row per day in the range (startDate..endDate): how many people were in, late, absent or on leave, and hours logged. Same scope as master; for the dashboard year heatmap.',
+  })
+  getDailySummary(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: QueryAttendanceDto,
+  ) {
+    return this.attendanceService.getDailySummary(user, query);
+  }
+
+  @ApiBearerAuth('JWT-auth')
   @Get('missing')
   @ApiOperation({
     summary:

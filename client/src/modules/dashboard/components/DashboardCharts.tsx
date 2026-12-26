@@ -41,11 +41,14 @@ export const ATTENDANCE = {
   ONTIME: { label: 'On time', color: 'var(--viz-green)' },
   WFH: { label: 'WFH', color: 'var(--viz-blue)' },
   LATE: { label: 'Late', color: 'var(--viz-yellow)' },
+  // Out at a client site right now (a site visit open in the CRM app). Kept between yellow
+  // and magenta, away from the green it could be mistaken for; every slice is also labelled.
+  SITE: { label: 'On site', color: 'var(--viz-aqua)' },
   LEAVE: { label: 'On leave', color: 'var(--viz-magenta)' },
   NOTIN: { label: 'Not in yet', color: 'var(--viz-neutral)' },
 } as const;
 export type AttendanceKind = keyof typeof ATTENDANCE;
-export const ATTENDANCE_ORDER: AttendanceKind[] = ['ONTIME', 'WFH', 'LATE', 'LEAVE', 'NOTIN'];
+export const ATTENDANCE_ORDER: AttendanceKind[] = ['ONTIME', 'WFH', 'LATE', 'SITE', 'LEAVE', 'NOTIN'];
 
 const TZ = 'Asia/Kolkata';
 const day10 = (v: string | null | undefined) => String(v ?? '').slice(0, 10);
@@ -137,6 +140,7 @@ export function AttendanceTodayCard({
   todayRows,
   leaves,
   today,
+  onSiteIds,
   action,
 }: {
   title: string;
@@ -144,14 +148,18 @@ export function AttendanceTodayCard({
   todayRows: AttendanceMasterRecord[] | null;
   leaves: LeaveRequest[];
   today: string;
+  /** People with a site visit open in the CRM app right now (from the live board). */
+  onSiteIds?: Set<string>;
   action?: ReactNode;
 }) {
   const byUser = new Map((todayRows ?? []).map((r) => [r.userId, r]));
-  const counts: Record<AttendanceKind, number> = { ONTIME: 0, WFH: 0, LATE: 0, LEAVE: 0, NOTIN: 0 };
+  const counts: Record<AttendanceKind, number> = { ONTIME: 0, WFH: 0, LATE: 0, SITE: 0, LEAVE: 0, NOTIN: 0 };
   userIds.forEach((id) => {
-    counts[classifyDay(id, byUser.get(id), leaves, today)] += 1;
+    const kind = classifyDay(id, byUser.get(id), leaves, today);
+    // Out on a site visit counts as working, shown as its own slice (unless on leave or WFH).
+    counts[onSiteIds?.has(id) && kind !== 'LEAVE' && kind !== 'WFH' ? 'SITE' : kind] += 1;
   });
-  const working = counts.ONTIME + counts.LATE + counts.WFH;
+  const working = counts.ONTIME + counts.LATE + counts.WFH + counts.SITE;
   return (
     <ChartCard title={title} subtitle={`${fmtInt(userIds.length)} people`} action={action}>
       {todayRows === null ? (

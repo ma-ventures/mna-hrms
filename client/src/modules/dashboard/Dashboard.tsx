@@ -42,7 +42,9 @@ import { istToday } from '../attendance/components/DailyPresenceBoard';
 import { TodayPunchesCard } from './components/TodayPunchesCard';
 import { TodoCard } from './components/TodoCard';
 import { CelebrationsStrip, type MyCelebration } from './components/CelebrationsStrip';
-import { isListedStaff } from '../attendance/staffFilter';
+import { isListedStaff, SHOW_ALL_STAFF } from '../attendance/staffFilter';
+import { liveApi } from '../attendance/live.api';
+import { PersonYearHeatmap, TeamYearHeatmap } from '../attendance/components/YearHeatmap';
 import { useHoverTip } from '../../components/charts/Charts';
 import { recruitmentApi } from '../recruitment/recruitment.api';
 import type { Candidate } from '../recruitment/types';
@@ -170,9 +172,13 @@ export function Dashboard() {
   // Bumped each time the greeting pop-up opens, so the confetti plays again.
   const [confettiRun, setConfettiRun] = useState(0);
   const [approvalTab, setApprovalTab] = useState<'TODO' | 'LEAVES' | 'INTERNS' | 'LETTERS'>('TODO');
+  // Until someone picks a tab, the queue opens on the first tab that has something in it.
+  const [approvalTabPicked, setApprovalTabPicked] = useState(false);
   const [todoCount, setTodoCount] = useState(0);
   // Chart data: today's attendance, a range for trends, candidates.
   const [todayRows, setTodayRows] = useState<AttendanceMasterRecord[] | null>(null);
+  // People out at a client site right now, from the CRM app via the live board.
+  const [onSiteIds, setOnSiteIds] = useState<Set<string>>(new Set());
   const [rangeRows, setRangeRows] = useState<AttendanceMasterRecord[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   // Same dark hover tooltip as the charts, for the number cards' subtitles.
@@ -243,6 +249,19 @@ export function Dashboard() {
     track(attendanceApi.getMaster({ startDate: today, endDate: today }))
       .then((rows) => setTodayRows(notMe(rows || [])))
       .catch(() => setTodayRows([]));
+    // Not tracked: the dashboard doesn't wait for it; the slice fills in when it arrives.
+    liveApi
+      .getLive({ startDate: today, ...(teamOnly ? { team: true } : {}) })
+      .then((board) =>
+        setOnSiteIds(
+          new Set(
+            (board?.rows ?? [])
+              .filter((r) => r.state === 'ON_SITE' || r.openSession?.kind === 'site')
+              .map((r) => r.user.id),
+          ),
+        ),
+      )
+      .catch(() => {});
     // Trends: 30 days for Super Admin / HR Admin (covering this whole month too),
     // 7 days for a Team Lead.
     const trendDays = user.role === 'TEAM_LEADER' ? 7 : user.role === 'SUPER_ADMIN' || user.role === 'HR_ADMIN' ? 30 : 0;
@@ -353,7 +372,6 @@ export function Dashboard() {
   const pendingLettersCount = pendingLetters.length;
   // HR's "Your to-do" lives in the approval queue as its first tab (Super Admin has no to-do).
   const hasTodoTab = activeScope === 'HR_ADMIN' || activeScope === 'HR_COORDINATOR';
-  const queueTab = approvalTab === 'TODO' && !hasTodoTab ? 'LEAVES' : approvalTab;
   const upcomingHolidays = useMemo(() => {
     const todayStr = istToday();
     const future = holidays
@@ -385,6 +403,18 @@ export function Dashboard() {
       ),
     [activeEmployees],
   );
+  // After internsList: the tab counts below read it.
+  const queueTabs = hasTodoTab
+    ? (['TODO', 'LEAVES', 'INTERNS', 'LETTERS'] as const)
+    : (['LEAVES', 'INTERNS', 'LETTERS'] as const);
+  const queueCount = (tab: (typeof queueTabs)[number]) =>
+    tab === 'TODO' ? todoCount : tab === 'LEAVES' ? pendingLeaves.length : tab === 'INTERNS' ? internsList.length : pendingLettersCount;
+  // Picked by hand: that tab. Otherwise the first one with items (all empty: the first tab).
+  const queueTab = approvalTabPicked
+    ? approvalTab === 'TODO' && !hasTodoTab
+      ? 'LEAVES'
+      : approvalTab
+    : (queueTabs.find((t) => queueCount(t) > 0) ?? queueTabs[0]);
 
   if (!user) return null;
   const roleConfig = ROLES[user.role];
@@ -730,9 +760,7 @@ export function Dashboard() {
     }
 
     // HR roles and Super Admin: approval queue with tabs.
-    const tabs = hasTodoTab
-      ? (['TODO', 'LEAVES', 'INTERNS', 'LETTERS'] as const)
-      : (['LEAVES', 'INTERNS', 'LETTERS'] as const);
+    const tabs = queueTabs;
     return (
       <div className={`${cardCls} flex-1`}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -742,7 +770,10 @@ export function Dashboard() {
               <button
                 key={tab}
                 type="button"
-                onClick={() => setApprovalTab(tab)}
+                onClick={() => {
+                  setApprovalTab(tab);
+                  setApprovalTabPicked(true);
+                }}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                   queueTab === tab
                     ? 'bg-[#072b53] text-white'
@@ -894,6 +925,7 @@ export function Dashboard() {
       todayRows={todayRows}
       leaves={leaves}
       today={todayStr}
+      onSiteIds={onSiteIds}
       action={openLink('Open', '/attendance')}
     />
   );
@@ -1054,9 +1086,12 @@ export function Dashboard() {
       />
 
       {!ready && <DashboardSkeleton />}
-      {/* KPI Grid: each card opens its page */}
+      {/* KPI cards and the six-month heatmap. Wide screens: the four cards as a 2x2 block with
+          the heatmap beside it, so it costs no extra row and the widgets below keep their room.
+          Narrower: the cards in a row (2x2 on phones) with the heatmap under them. */}
       {ready && (
-      <div className="animate-view-in grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 shrink-0">
+      <div className="animate-view-in grid gap-3 sm:gap-4 xl:grid-cols-2 shrink-0">
+      <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-2 gap-3 sm:gap-4">
         {kpiCards.map((card, i) => (
           <KpiCard
             key={card.title}
@@ -1068,6 +1103,27 @@ export function Dashboard() {
           />
         ))}
         {subTip.tooltip}
+      </div>
+
+      {/* The months at a glance, like a GitHub contribution graph: the company (or the team)
+          for managers, your own days in Employee View. */}
+          {activeScope === 'EMPLOYEE' ? (
+            <PersonYearHeatmap
+              userId={user.id}
+              scope={{ mine: true }}
+              weekOffDay={String(user.department ?? '').toLowerCase().includes('sales') ? 1 : 0}
+              title="Your attendance, last 4 months"
+              className={YEAR_CARD}
+            />
+          ) : (
+            <TeamYearHeatmap
+              scope={activeScope === 'TEAM_LEADER' ? { team: true } : {}}
+              employeeIdPrefix={SHOW_ALL_STAFF ? undefined : 'MNA'}
+              headcount={staffIds.length}
+              title={activeScope === 'TEAM_LEADER' ? 'Team attendance, last 4 months' : 'Attendance, last 4 months'}
+              className={YEAR_CARD}
+            />
+          )}
       </div>
       )}
 
@@ -1088,6 +1144,9 @@ export function Dashboard() {
   );
 }
 
+const YEAR_CARD =
+  'min-w-0 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs';
+
 /** Placeholders shaped like the KPI cards and the two rows of widgets, while the data loads. */
 function DashboardSkeleton() {
   const card = 'rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs';
@@ -1100,7 +1159,7 @@ function DashboardSkeleton() {
   );
   return (
     <>
-      <div aria-hidden className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 shrink-0">
+      <div aria-hidden className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 shrink-0">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={`${card} p-3 sm:p-4 flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-4`}>
             <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-lg skeleton-shimmer shrink-0" />

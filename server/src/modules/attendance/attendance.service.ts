@@ -373,6 +373,46 @@ export class AttendanceService {
     return tagAfterExit(this.prisma, logs, (l) => punchDay(l.rawTimestamp));
   }
 
+  /**
+   * Per-day counts for a date range (the dashboard's year heatmap), worked out here so the
+   * browser gets about 365 small rows instead of every person's record for a year.
+   * Same visibility as getMasterRecords: role scope, narrowed by mine / team / userId.
+   */
+  async getDailySummary(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
+    const scopeWhere = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);
+    const dateFilter = this.buildDateRange(query.startDate, query.endDate);
+    const narrow = [
+      ...(query.team && !query.mine ? [{ userId: { not: currentUser.id } }] : []),
+      ...(query.userId ? [{ userId: query.userId }] : []),
+      ...(query.employeeIdPrefix ? [{ user: { employeeId: { startsWith: query.employeeIdPrefix } } }] : []),
+    ];
+    const rows = await this.prisma.attendanceMaster.findMany({
+      where: {
+        ...scopeWhere,
+        ...(narrow.length ? { AND: narrow } : {}),
+        ...(dateFilter ? { attendanceDate: dateFilter } : {}),
+      },
+      select: { attendanceDate: true, status: true, isLate: true, totalWorkHours: true },
+    });
+
+    const days = new Map<string, { date: string; present: number; late: number; absent: number; onLeave: number; hours: number }>();
+    for (const r of rows) {
+      const date = dateColumnDay(r.attendanceDate);
+      let d = days.get(date);
+      if (!d) days.set(date, (d = { date, present: 0, late: 0, absent: 0, onLeave: 0, hours: 0 }));
+      if (r.status === 'ON_LEAVE') d.onLeave++;
+      else if (r.status === 'ABSENT' || r.status === 'LOP') d.absent++;
+      else {
+        d.present++;
+        if (r.isLate) d.late++;
+        d.hours += r.totalWorkHours ?? 0;
+      }
+    }
+    return [...days.values()]
+      .map((d) => ({ ...d, hours: Math.round(d.hours * 10) / 10 }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }
+
   async getMasterRecords(currentUser: AuthenticatedUser, query: QueryAttendanceDto) {
     // `mine` only ever narrows to the caller's own rows.
     const scopeWhere = query.mine ? { userId: currentUser.id } : await this.buildUserScope(currentUser);

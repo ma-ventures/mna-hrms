@@ -8,6 +8,7 @@ import { TabStrip, type StripTab } from './components/attendanceUi';
 import { DataTable, FROM_MEDIUM, FROM_WIDE, type DataColumn } from '../../components/ui/DataTable';
 import { CardId, ListCard } from '../../components/ui/ListCard';
 import { CalendarDayCard } from './components/CalendarDayCard';
+import { PersonYearHeatmap } from './components/YearHeatmap';
 import { isListedStaff } from './staffFilter';
 import { FILL_CARD, FILL_SCROLL, PAGE_FILL, PHONE_CARD, PHONE_CARDS } from '../../components/ui/tableLayout';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -795,6 +796,22 @@ export function AttendanceManagement() {
             onSelectDate={(date, userId) => setHeatmapDateFilter(date ? { date, userId } : null)}
             initialUserId={heatmapDateFilter?.userId || null}
           />
+          {/* The person's last 4 months at a glance; a square opens that day above. */}
+          {calendarUserId && (
+            <PersonYearHeatmap
+              userId={calendarUserId}
+              scope={masterScope}
+              weekOffDay={
+                `${calendarPerson?.employee?.department?.name ?? ''} ${calendarPerson?.team?.name ?? ''}`.toLowerCase().includes('sales') ? 1 : 0
+              }
+              selectedDate={heatmapDateFilter?.date ?? null}
+              onSelectDate={(date) => {
+                setHeatmapDateFilter({ date, userId: calendarUserId });
+                // The month calendar opens on a picked day's month only when it mounts.
+                if (date.slice(0, 7) !== (heatmapDateFilter?.date ?? '').slice(0, 7)) setCalendarKey((k) => k + 1);
+              }}
+            />
+          )}
           </div>
 
         {calendarPerson && (
