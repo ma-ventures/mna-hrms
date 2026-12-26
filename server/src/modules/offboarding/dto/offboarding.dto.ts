@@ -13,6 +13,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class CreateOffboardingDto {
   @ApiPropertyOptional({ description: 'Target Employee ID (HR/Admin can specify; employees default to self)' })
@@ -28,11 +29,13 @@ export class CreateOffboardingDto {
   @ApiProperty({ example: 'Pursuing higher studies / career growth opportunity' })
   @IsString()
   @IsNotEmpty()
+  @FitsDbText('Reason')
   reason: string;
 
   @ApiPropertyOptional({ example: 'All active client accounts documented for handover.' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Handover notes')
   handoverNotes?: string;
 }
 
@@ -50,6 +53,7 @@ export class TerminateEmployeeDto {
   @ApiProperty({ example: 'Performance / disciplinary policy violation' })
   @IsString()
   @IsNotEmpty()
+  @FitsDbText('Reason')
   reason: string;
 }
 
@@ -62,6 +66,7 @@ export class ApproveOffboardingDto {
   @ApiPropertyOptional({ example: 'Early release approved by Management.' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Remarks')
   earlyReleaseRemarks?: string;
 }
 
@@ -87,6 +92,7 @@ export class UpdateNocDto {
   @ApiPropertyOptional({ example: 'Laptop, ID card, and CRM devices returned.' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Remarks')
   remarks?: string;
 
   @ApiPropertyOptional({ description: 'Asset IDs manually checked/verified by HR before clearing Assets NOC' })

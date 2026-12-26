@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
 import { RecruitmentDepartment } from '@prisma/client';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class VerifyCandidateDto {
   @ApiPropertyOptional({ enum: RecruitmentDepartment })
@@ -31,6 +32,7 @@ export class VerifyCandidateDto {
   @ApiPropertyOptional({ example: 'Approved salary band up to 6 LPA. Strong referral.' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Confidential notes')
   confidentialNotes?: string;
 
   @ApiPropertyOptional({

@@ -31,6 +31,7 @@ import { downloadPayslipFile, buildPayslipHtml } from './downloadPayslip';
 import { exportPayrollRunToExcel } from './exportPayrollExcel';
 import { payrollApi } from './payroll.api';
 import type { PayrollRunDetail, PayrollRunSummary, PayslipItem } from './types';
+import { TEXT_MAX } from '../../components/ui/LimitedTextarea';
 
 const MONTHS = [
   'January',
@@ -822,6 +823,7 @@ export function PayrollManagement() {
               <div>
                 <label className="block font-semibold text-slate-600 mb-1">Remarks</label>
                 <input
+                  maxLength={TEXT_MAX}
                   value={editForm.remarks}
                   onChange={(e) => setEditForm({ ...editForm, remarks: e.target.value })}
                   placeholder="Optional note..."

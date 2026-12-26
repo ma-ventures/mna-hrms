@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LimitedTextarea } from './LimitedTextarea';
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -59,7 +60,7 @@ export function ConfirmDialog({
             <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
               {inputLabel}
             </label>
-            <textarea
+            <LimitedTextarea
               rows={2}
               value={inputVal}
               onChange={(e) => setInputVal(e.target.value)}

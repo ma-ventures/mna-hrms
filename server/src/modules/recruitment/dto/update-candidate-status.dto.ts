@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { CandidateRecruitmentStatus } from '@prisma/client';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class UpdateCandidateStatusDto {
   @ApiProperty({
@@ -17,5 +18,6 @@ export class UpdateCandidateStatusDto {
   })
   @IsString()
   @IsOptional()
+  @FitsDbText('Rejection reason')
   rejectionReason?: string;
 }

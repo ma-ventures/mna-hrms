@@ -1,7 +1,8 @@
 import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { AssetStatus } from '@prisma/client';
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
 import { CreateAssetDto } from './create-asset.dto.js';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class UpdateAssetDto extends PartialType(CreateAssetDto) {
   @ApiPropertyOptional({ enum: AssetStatus })
@@ -17,6 +18,6 @@ export class UpdateAssetDto extends PartialType(CreateAssetDto) {
   @ApiPropertyOptional({ example: 'Returned in good condition with charger' })
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @FitsDbText('Notes')
   returnNotes?: string;
 }

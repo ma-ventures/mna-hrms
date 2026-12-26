@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { fitDbText } from '../../shared/validators/db-text.validator.js';
 import { AuditService } from '../audit/audit.service.js';
 
 export const APP_INSTALL_TYPE = 'APP_INSTALL';
@@ -67,7 +68,7 @@ export class NotificationsService {
         data: {
           userId,
           title: payload.title,
-          message: payload.message,
+          message: fitDbText(payload.message),
           type: payload.type || 'GENERAL',
           link: payload.link,
         },
@@ -86,7 +87,7 @@ export class NotificationsService {
         data: userIds.map((userId) => ({
           userId,
           title: payload.title,
-          message: payload.message,
+          message: fitDbText(payload.message),
           type: payload.type || 'GENERAL',
           link: payload.link,
         })),
@@ -143,7 +144,7 @@ export class NotificationsService {
         data: users.map((u) => ({
           userId: u.id,
           title: payload.title,
-          message: payload.message,
+          message: fitDbText(payload.message),
           type: payload.type || 'GENERAL',
           link: payload.link,
         })),

@@ -29,6 +29,7 @@ import type {
   AttendanceStatus,
   SiteVisitRecord,
 } from './types';
+import { LimitedTextarea } from '../../components/ui/LimitedTextarea';
 
 /** India-time date (YYYY-MM-DD) `offsetDays` from today: 0 = today, -1 = yesterday. */
 function localIsoDate(offsetDays: number): string {
@@ -1151,7 +1152,7 @@ export function AttendanceManagement() {
               </p>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Reason</label>
-                <textarea
+                <LimitedTextarea
                   rows={3}
                   required
                   minLength={3}

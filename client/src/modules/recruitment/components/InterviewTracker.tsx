@@ -36,6 +36,7 @@ import type {
   RecruitmentDepartment,
   ScheduleInterviewPayload,
 } from '../types';
+import { LimitedTextarea } from '../../../components/ui/LimitedTextarea';
 
 type CalView = 'month' | 'week' | 'day' | 'list';
 
@@ -2152,7 +2153,7 @@ function ScheduleModal({
               Candidate is added to <span className="font-bold">Walk-In Registered</span> on this date. Their round is set when they arrive and a TL is allotted.
             </div>
             <div className="sm:col-span-2"><label className={label}>Interviewer</label><input className={field} value={interviewer} onChange={(e) => setInterviewer(e.target.value)} placeholder="optional" /></div>
-            <div className="sm:col-span-2"><label className={label}>Notes</label><textarea className={`${field} min-h-[64px]`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Called in, coming tomorrow morning." /></div>
+            <div className="sm:col-span-2"><label className={label}>Notes</label><LimitedTextarea className={`${field} min-h-[64px]`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Called in, coming tomorrow morning." /></div>
           </div>
         </div>
         <div className="px-4 sm:px-5 py-3 sm:py-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">

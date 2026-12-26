@@ -32,6 +32,7 @@ import type {
   OffboardingRecord,
   OffboardingStatus,
 } from './types';
+import { LimitedTextarea } from '../../components/ui/LimitedTextarea';
 
 /** Offboarding records per page; each page is fetched from the server. */
 const RECORD_PAGE_SIZE = 25;
@@ -1045,7 +1046,7 @@ export function OffboardingManagement() {
                     ? 'Termination Reason (Included in Email to Employee) *'
                     : 'Reason *'}
                 </label>
-                <textarea
+                <LimitedTextarea
                   rows={2}
                   required
                   value={reason}
@@ -1064,7 +1065,7 @@ export function OffboardingManagement() {
                   <label className="block text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300 mb-1">
                     Handover Notes (Optional)
                   </label>
-                  <textarea
+                  <LimitedTextarea
                     rows={2}
                     value={handoverNotes}
                     onChange={(e) => setHandoverNotes(e.target.value)}
@@ -1239,7 +1240,7 @@ export function OffboardingManagement() {
               <label className="block text-[11px] font-bold uppercase text-slate-600 mb-1">
                 Early Release / Buyout Remarks
               </label>
-              <textarea
+              <LimitedTextarea
                 rows={2}
                 value={earlyRemarks}
                 onChange={(e) => setEarlyRemarks(e.target.value)}

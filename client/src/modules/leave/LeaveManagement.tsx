@@ -44,6 +44,7 @@ import type {
   LeaveStatus,
   LeaveType,
 } from './types';
+import { LimitedTextarea } from '../../components/ui/LimitedTextarea';
 
 const LEAVE_TYPE_META: Record<
   LeaveType,
@@ -2015,7 +2016,7 @@ export function LeaveManagement() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Reason
                 </label>
-                <textarea
+                <LimitedTextarea
                   rows={2}
                   required
                   minLength={3}

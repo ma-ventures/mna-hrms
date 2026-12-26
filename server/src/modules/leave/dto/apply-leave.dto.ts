@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LeaveType } from '@prisma/client';
 import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class ApplyLeaveDto {
   @ApiPropertyOptional({ enum: LeaveType, default: LeaveType.LOP, example: LeaveType.LOP })
@@ -20,5 +21,6 @@ export class ApplyLeaveDto {
   @IsString()
   @IsNotEmpty()
   @MinLength(3)
+  @FitsDbText('Reason')
   reason: string;
 }
