@@ -64,6 +64,14 @@ export const attendanceApi = {
   }) =>
     httpClient.get<AttendanceMasterRecord[]>('/attendance/master', { params }),
 
+  /** One row per day: counts for the dashboard's year heatmap (same scope as getMaster). */
+  /** Live punches for the pop-ups (see PunchToasts): those after `after` the caller may see. */
+  getPunchFeed: (after?: number) =>
+    httpClient.get<PunchFeed>('/attendance/punch-feed', after === undefined ? undefined : { params: { after } }),
+
+  getDailySummary: (params: { startDate: string; endDate: string; team?: boolean; mine?: boolean; employeeIdPrefix?: string }) =>
+    httpClient.get<DailySummary[]>('/attendance/daily-summary', { params }),
+
   getMasterPage: (params: {
     startDate?: string;
     endDate?: string;
@@ -136,3 +144,27 @@ export const attendanceApi = {
   runLatecomerScan: () =>
     httpClient.post<{ flaggedCount: number }>('/attendance/latecomer-scan'),
 };
+
+/** A day's counts from /attendance/daily-summary. */
+export interface FeedPunch {
+  seq: number;
+  userId: string;
+  name: string;
+  employeeId: string;
+  kind: 'in' | 'out';
+  at: string;
+  source: string;
+}
+export interface PunchFeed {
+  seq: number;
+  punches: FeedPunch[];
+}
+
+export interface DailySummary {
+  date: string;
+  present: number;
+  late: number;
+  absent: number;
+  onLeave: number;
+  hours: number;
+}

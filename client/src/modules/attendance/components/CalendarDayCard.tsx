@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { PersonPhoto } from '../../../components/ui/PersonPhoto';
+import { ZoomablePhoto } from '../../../components/ui/ZoomablePhoto';
 import { liveApi, type LiveDayDetail } from '../live.api';
 import type { AttendanceMasterRecord, AttendanceUserSummary } from '../types';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
@@ -79,8 +79,10 @@ export function CalendarDayCard({
     >
       {/* Phones, and beside the calendar (xl): a small photo by the name, and the times across the whole card below */}
       <div className="grid grid-cols-[auto_minmax(0,1fr)] sm:grid-rows-[auto_1fr] items-start gap-x-3 sm:gap-x-4">
-        <PersonPhoto
+        {/* Hover to enlarge, click to open full size. */}
+        <ZoomablePhoto
           name={user.name}
+          caption={user.employeeId}
           sources={[idPhotos.get(user.id), bioPhotos.get(user.id), user.biometricPhotoUrl]}
           className="w-14 h-14 sm:max-xl:w-24 sm:max-xl:h-24 sm:max-xl:row-span-2 rounded-2xl object-cover shrink-0 ring-1 ring-slate-200 shadow-sm dark:ring-slate-700 text-lg sm:max-xl:text-2xl"
           initialsClassName="bg-[#072b53] text-white font-bold"

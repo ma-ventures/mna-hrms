@@ -101,6 +101,39 @@ describe('CrmAttendanceService', () => {
     expect(prisma.attendanceMaster.upsert).not.toHaveBeenCalled();
   });
 
+  it('passes check-ins and check-outs on for punch notifications', async () => {
+    const notify = vi.fn().mockResolvedValue(undefined);
+    const withNotifier = new CrmAttendanceService(
+      prisma as never,
+      {} as never,
+      { log: vi.fn() } as never,
+      { isConfigured: () => false } as never,
+      { notify } as never,
+    );
+
+    // A session HRMS has not seen, already closed: a check-in and a check-out.
+    await withNotifier.ingest({ events: [sessionEvent()] });
+    expect(notify.mock.calls[0][0]).toEqual([
+      { userId: 'u-sales', kind: 'in', at: new Date('2026-12-22T04:25:00.000Z'), source: 'CRM app, site visit: Concorde Neo' },
+      { userId: 'u-sales', kind: 'out', at: new Date('2026-12-22T13:25:00.000Z'), source: 'CRM app, site visit: Concorde Neo' },
+    ]);
+
+    // The open session now gets its out time: only the check-out.
+    prisma.crmSession.findUnique.mockResolvedValue({
+      version: '2026-12-22T11:00:00.000Z',
+      userId: 'u-sales',
+      attendanceDate: new Date('2026-12-22T00:00:00Z'),
+      outAt: null,
+    });
+    await withNotifier.ingest({ events: [sessionEvent()] });
+    expect(notify.mock.calls[1][0].map((p: { kind: string }) => p.kind)).toEqual(['out']);
+
+    // Closed by the CRM itself at night: not a punch.
+    prisma.crmSession.findUnique.mockResolvedValue(null);
+    await withNotifier.ingest({ events: [sessionEvent({}, { inAt: '2026-12-22T04:25:00.000Z', autoClosed: true })] });
+    expect(notify.mock.calls[2][0].map((p: { kind: string }) => p.kind)).toEqual(['in']);
+  });
+
   it('holds events whose code matches nobody, and still applies the good ones', async () => {
     const res = await service.ingest({
       events: [sessionEvent({ code: 'MNA9999' }, { id: 'visit-2' }), { type: 'nope' }, sessionEvent()],

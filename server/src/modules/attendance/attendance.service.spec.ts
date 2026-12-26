@@ -218,6 +218,36 @@ describe('AttendanceService', () => {
     });
   });
 
+  describe('getDailySummary', () => {
+    const hrAdmin: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
+
+    it('counts each day once: in (with late and hours), absent, and on leave', async () => {
+      prisma.attendanceMaster.findMany.mockResolvedValue([
+        { attendanceDate: new Date('2026-12-24T00:00:00Z'), status: 'PRESENT', isLate: false, totalWorkHours: 9 },
+        { attendanceDate: new Date('2026-12-24T00:00:00Z'), status: 'HALF_DAY', isLate: true, totalWorkHours: 4.25 },
+        { attendanceDate: new Date('2026-12-24T00:00:00Z'), status: 'ABSENT', isLate: false, totalWorkHours: 0 },
+        { attendanceDate: new Date('2026-12-23T00:00:00Z'), status: 'ON_LEAVE', isLate: false, totalWorkHours: 0 },
+        { attendanceDate: new Date('2026-12-23T00:00:00Z'), status: 'LOP', isLate: false, totalWorkHours: 0 },
+      ]);
+      const out = await service.getDailySummary(hrAdmin, { startDate: '2026-12-01', endDate: '2026-12-31' });
+      expect(out).toEqual([
+        { date: '2026-12-23', present: 0, late: 0, absent: 1, onLeave: 1, hours: 0 },
+        { date: '2026-12-24', present: 2, late: 1, absent: 1, onLeave: 0, hours: 13.3 },
+      ]);
+    });
+
+    it('keeps the role scope and only narrows (mine, employee ID prefix)', async () => {
+      prisma.attendanceMaster.findMany.mockResolvedValue([]);
+      await service.getDailySummary(salesRep, { startDate: '2026-12-01', endDate: '2026-12-31', employeeIdPrefix: 'MNA' });
+      const where = prisma.attendanceMaster.findMany.mock.calls[0][0].where;
+      expect(where.userId).toBe(salesRep.id);
+      expect(where.AND).toEqual([{ user: { employeeId: { startsWith: 'MNA' } } }]);
+      prisma.attendanceMaster.findMany.mockClear();
+      await service.getDailySummary(hrAdmin, { mine: true });
+      expect(prisma.attendanceMaster.findMany.mock.calls[0][0].where.userId).toBe('hr-1');
+    });
+  });
+
   describe('getMasterRecords', () => {
     const hrAdmin: AuthenticatedUser = { ...salesRep, id: 'hr-1', role: AppRole.HR_ADMIN };
 

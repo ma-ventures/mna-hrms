@@ -4,6 +4,7 @@ import { BiometricPhotosService } from '../../shared/storage/biometric-photos.se
 import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { AttendanceController } from './attendance.controller.js';
 import { AttendanceService } from './attendance.service.js';
+import { PunchNotifierService } from './punch-notifier.service.js';
 import { AttendanceAgentController } from './agent/attendance-agent.controller.js';
 import { AttendanceAgentGateway } from './agent/attendance-agent.gateway.js';
 import { AttendanceAgentService } from './agent/attendance-agent.service.js';
@@ -17,6 +18,7 @@ import { CrmWebhookGuard } from './crm/crm-webhook.guard.js';
   controllers: [AttendanceController, AttendanceAgentController, CrmAttendanceController],
   providers: [
     AttendanceService,
+    PunchNotifierService,
     AttendanceAgentService,
     AttendanceAgentGateway,
     CrmAttendanceService,
