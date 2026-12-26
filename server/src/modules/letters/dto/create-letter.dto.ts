@@ -2,6 +2,7 @@ import { IsString, IsNotEmpty, IsEmail, IsOptional, IsEnum, IsNumber, Min } from
 import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LetterType } from '@prisma/client';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class CreateLetterDto {
   @ApiPropertyOptional({ enum: LetterType, default: LetterType.OFFER_LETTER })
@@ -125,6 +126,7 @@ export class CreateLetterDto {
   @ApiPropertyOptional({ example: 'Special joining performance incentive applicable.' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Custom terms')
   customNotes?: string;
 
   @ApiPropertyOptional()

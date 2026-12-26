@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PunchDirection } from '@prisma/client';
 import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class SitePunchDto {
   @ApiProperty({ example: 'PROJ-SOBHA-01' })
@@ -41,5 +42,6 @@ export class SitePunchDto {
   @ApiPropertyOptional({ example: 'Client walkthrough completed' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Notes')
   notes?: string;
 }

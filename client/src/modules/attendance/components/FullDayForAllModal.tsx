@@ -4,6 +4,7 @@ import { notifySuccess } from '../../../services/toast';
 import { attendanceApi } from '../attendance.api';
 import { isListedStaff } from '../staffFilter';
 import type { ShortDayPerson } from '../types';
+import { LimitedTextarea } from '../../../components/ui/LimitedTextarea';
 
 function clock(iso?: string | null): string {
   if (!iso) return '—';
@@ -152,7 +153,7 @@ export function FullDayForAllModal({
             </div>
             <div className="shrink-0">
               <label htmlFor="full-day-reason" className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Reason</label>
-              <textarea
+              <LimitedTextarea
                 id="full-day-reason"
                 rows={2}
                 required

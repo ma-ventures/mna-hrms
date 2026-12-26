@@ -35,6 +35,7 @@ import { assetsApi } from './assets.api';
 import { buildAssetReportHtml, downloadAssetReportFile } from './downloadAssetReport';
 import { AssignedAssetsTable } from './AssignedAssetsTable';
 import type { AssetAssignment, AssetStatus, AssetType } from './types';
+import { LimitedTextarea } from '../../components/ui/LimitedTextarea';
 
 /**
  * The current time as `YYYY-MM-DDTHH:mm` in the browser's own time zone, the
@@ -1355,7 +1356,7 @@ export function AssetsManagement() {
                 <label className="block font-semibold text-slate-600 mb-1">
                   Return / Condition Notes
                 </label>
-                <textarea
+                <LimitedTextarea
                   rows={3}
                   value={returnNotes}
                   onChange={(e) => setReturnNotes(e.target.value)}

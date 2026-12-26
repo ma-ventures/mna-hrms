@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { TextTooLongFilter } from './core/filters/text-too-long.filter.js';
 import { JwtAuthGuard } from './core/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './core/guards/permissions.guard.js';
 import { RolesGuard } from './core/guards/roles.guard.js';
@@ -85,6 +86,10 @@ export const SCHEDULED_JOBS_ENABLED = process.env.ENABLE_SCHEDULED_JOBS === 'tru
   controllers: [AppController],
   providers: [
     AppService,
+    {
+      provide: APP_FILTER,
+      useClass: TextTooLongFilter,
+    },
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,

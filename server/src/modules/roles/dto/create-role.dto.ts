@@ -7,6 +7,7 @@ import {
   IsUUID,
   Matches,
 } from 'class-validator';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class CreateRoleDto {
   @ApiProperty({
@@ -28,6 +29,7 @@ export class CreateRoleDto {
   @ApiPropertyOptional({ example: 'Manages payroll, reimbursements, and finance NOC' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Description')
   description?: string;
 
   @ApiPropertyOptional({ type: [String], description: 'Initial permission UUIDs' })

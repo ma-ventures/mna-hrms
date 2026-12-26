@@ -17,6 +17,7 @@ import { employeesApi } from '../../employees/employees.api';
 import type { Candidate } from '../../recruitment/types';
 import type { EmployeeRecord } from '../../employees/types';
 import type { OfficialLetter, CreateLetterPayload } from '../types';
+import { LimitedTextarea } from '../../../components/ui/LimitedTextarea';
 
 interface PrefillExperiencePayload {
   fromOffboarding?: boolean;
@@ -1186,7 +1187,7 @@ export function CreateLetterModal({
                 <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                   Custom Terms / Remarks (Optional)
                 </label>
-                <textarea
+                <LimitedTextarea
                   rows={2}
                   value={customNotes}
                   onChange={(e) => setCustomNotes(e.target.value)}

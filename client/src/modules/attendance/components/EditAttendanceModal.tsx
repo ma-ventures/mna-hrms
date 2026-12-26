@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import { attendanceApi } from '../attendance.api';
 import type { AttendanceMasterRecord } from '../types';
+import { LimitedTextarea } from '../../../components/ui/LimitedTextarea';
 
 const TZ = 'Asia/Kolkata';
 
@@ -163,7 +164,7 @@ export function EditAttendanceModal({
           </label>
           <div>
             <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Reason</label>
-            <textarea
+            <LimitedTextarea
               rows={2}
               required
               minLength={3}

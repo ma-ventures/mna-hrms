@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsEnum, IsOptional, IsDateString, IsUUID } from 'class-validator';
 import { InterviewRoundType, InterviewStatus } from '@prisma/client';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 /** Reschedule an interview or change its status (arrived / no-show / done / cancelled). */
 export class UpdateInterviewDto {
@@ -37,5 +38,6 @@ export class UpdateInterviewDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
+  @FitsDbText('Notes')
   notes?: string;
 }

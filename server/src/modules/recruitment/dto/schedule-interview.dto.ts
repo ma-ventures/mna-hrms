@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { InterviewRoundType, RecruitmentDepartment } from '@prisma/client';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 /**
  * Schedule an interview. Either link an existing candidate by `candidateId`,
@@ -78,6 +79,7 @@ export class ScheduleInterviewDto {
   @ApiPropertyOptional({ example: 'Candidate called; coming tomorrow morning.' })
   @IsString()
   @IsOptional()
+  @FitsDbText('Notes')
   notes?: string;
 
   @ApiPropertyOptional({
