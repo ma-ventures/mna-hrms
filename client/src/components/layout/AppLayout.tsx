@@ -22,7 +22,6 @@ import {
   Settings,
   ScrollText,
   ChevronLeft,
-  Menu,
   X,
   Bell,
   Sun,
@@ -35,7 +34,6 @@ import {
   Radio,
 } from 'lucide-react';
 import { usePullToRefresh, type RefreshOutcome } from '../../hooks/usePullToRefresh';
-import { useSidebarSwipe } from '../../hooks/useSidebarSwipe';
 import { PullToRefreshIndicator } from './PullToRefreshIndicator';
 import { checkForAppUpdate } from '../pwa/appUpdate';
 import { RefreshGlow } from './RefreshGlow';
@@ -45,17 +43,15 @@ import { notificationsApi, type PortalNotification } from '../../services/notifi
 import { notifyInfo } from '../../services/toast';
 import { notificationLink, notificationView } from '../../services/notificationView';
 import { BrandLogo } from '../ui/BrandLogo';
+import { MobileNav } from './MobileNav';
 import { WelcomeTour } from './WelcomeTour';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
 import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
 
-/** Phones: how long a tapped sidebar item shows as selected before the drawer closes. */
-const SIDEBAR_SELECT_MS = 180;
-
 /** Length of the notification panel's close animation (.notif-panel-out in index.css). */
 const NOTIF_PANEL_CLOSE_MS = 160;
 
-interface NavItem {
+export interface NavItem {
   name: string;
   path: string;
   icon: typeof LayoutDashboard;
@@ -81,7 +77,7 @@ function currentMonthBadge(): string {
   return `${month} ${year}`;
 }
 
-interface NavSection {
+export interface NavSection {
   title: string;
   items: NavItem[];
 }
@@ -241,19 +237,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  // Phones/tablets: the tapped sidebar item lights up first, then the drawer
-  // slides shut and the page opens (instead of the page snapping in underneath).
-  const [pendingPath, setPendingPath] = useState<string | null>(null);
-  const navTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(navTimer.current), []);
-  useEffect(() => setPendingPath(null), [location.pathname]);
   // Sidebar highlight: the old item's highlight retracts (right to left), then the new one wipes in.
+  const isActivePath = (path: string) =>
+    location.pathname === path || location.pathname.startsWith(`${path}/`);
   const activeNavPath =
-    NAVIGATION_SECTIONS.flatMap((sec) => sec.items).find((item) => {
-      const here = pendingPath ?? location.pathname;
-      return here === item.path || here.startsWith(`${item.path}/`);
-    })?.path ?? null;
+    NAVIGATION_SECTIONS.flatMap((sec) => sec.items).find((item) => isActivePath(item.path))?.path ?? null;
   const lastActive = useRef(activeNavPath);
   const [leavingPath, setLeavingPath] = useState<string | null>(null);
   useEffect(() => {
@@ -299,20 +287,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
     );
   };
 
-  const openFromSidebar = (path: string) => {
-    window.clearTimeout(navTimer.current);
-    if (!mobileOpen || window.matchMedia('(min-width: 1024px)').matches) {
-      navigate(path);
-      setMobileOpen(false);
-      return;
-    }
-    setPendingPath(path);
-    navTimer.current = window.setTimeout(() => {
-      setMobileOpen(false);
-      navigate(path);
-    }, SIDEBAR_SELECT_MS);
-  };
-  useSidebarSwipe(mobileOpen, setMobileOpen);
   const [collapsed, setCollapsed] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   useInstallReminder(user?.id);
@@ -459,22 +433,29 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
   const myPhotos = useMyPhotos();
 
+  const visibleSections = NAVIGATION_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter(navItemVisible),
+  })).filter((section) => section.items.length > 0);
+  const profileSubtitle = jobTitle || (employeeMode ? 'Employee' : roleConfig.title);
+  const viewSwitchLabel = employeeMode
+    ? `Back to ${roleConfig.title}`
+    : `Employee View (${user.employeeId ?? 'Self'})`;
+  const switchView = () => {
+    toggleEmployeeMode();
+    // Pages like /official-letters look different (or don't exist) in
+    // each view, so always land on the matching dashboard.
+    navigate('/dashboard');
+  };
+
   return (
     <div className="h-dvh w-full overflow-hidden bg-[#f4f6fa] dark:bg-[#091020] text-slate-800 dark:text-slate-100 flex font-sans antialiased">
-      {/* Mobile Backdrop */}
-      {mobileOpen && (
-        <div
-          onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-950/50 backdrop-blur-[1px] lg:hidden"
-        />
-      )}
-
       {/* ====================================================
-          SIDEBAR - Fixed height, never scrolls (sizes fit the screen)
+          SIDEBAR - Desktop only (phones and tablets get MobileNav's bottom bar).
+          Fixed height, never scrolls (sizes fit the screen)
           ==================================================== */}
       <aside
-        className={`app-sidebar fixed inset-y-0 left-0 lg:static h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden shadow-lg lg:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-          } ${collapsed ? 'w-[68px]' : 'w-[280px] lg:w-[244px]'}`}
+        className={`app-sidebar hidden lg:flex h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden ${collapsed ? 'w-[68px]' : 'w-[244px]'}`}
       >
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
         <div
@@ -488,29 +469,17 @@ export function AppLayout({ children }: { children: ReactNode }) {
           {!collapsed && (
             <button
               onClick={() => setCollapsed(true)}
-              className="hidden lg:inline-flex shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              className="inline-flex shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               title="Collapse Sidebar"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
           )}
-          {/* Phones and tablets: the same collapse arrow as on computers; it slides the menu away. */}
-          <button
-            onClick={() => setMobileOpen(false)}
-            className="lg:hidden shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-90 transition cursor-pointer"
-            aria-label="Collapse menu"
-            title="Collapse menu"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
         </div>
 
         {/* Categorized Navigation: no scrolling, every item always visible */}
         <nav data-tour="menu" className={`sidebar-nav flex-1 overflow-x-hidden ${collapsed ? 'px-2.5' : 'px-3'}`}>
-          {NAVIGATION_SECTIONS.map((section) => {
-            const visibleItems = section.items.filter(navItemVisible);
-            if (visibleItems.length === 0) return null;
-
+          {visibleSections.map((section) => {
             return (
               <div key={section.title} className="sidebar-section">
                 <div className="sidebar-section-gap" aria-hidden="true" />
@@ -519,10 +488,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     {section.title}
                   </div>
                 )}
-                {visibleItems.map((item) => {
+                {section.items.map((item) => {
                   const Icon = item.icon;
-                  const here = pendingPath ?? location.pathname;
-                  const active = here === item.path || here.startsWith(`${item.path}/`);
+                  const active = isActivePath(item.path);
                   const badge =
                     item.badge === 'CURRENT_MONTH' ? currentMonthBadge() : item.badge;
 
@@ -530,7 +498,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <button
                       key={item.path}
                       data-tour={item.path}
-                      onClick={() => openFromSidebar(item.path)}
+                      onClick={() => navigate(item.path)}
                       title={collapsed ? item.name : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={`sidebar-item relative w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${active
@@ -573,18 +541,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
         {/* Sidebar Footer with User Profile & Logout (Pinned to Bottom) */}
         <div className="sidebar-footer shrink-0 flex flex-col border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0f172a]">
-          <InstallAppButton variant="sidebar" collapsed={collapsed} onOpen={() => setMobileOpen(false)} />
+          <InstallAppButton variant="sidebar" collapsed={collapsed} />
           {canSwitchToEmployeeMode && (
             <button
               type="button"
               data-tour="employee-mode"
-              onClick={() => {
-                toggleEmployeeMode();
-                // Pages like /official-letters look different (or don't exist) in
-                // each view, so always land on the matching dashboard.
-                navigate('/dashboard');
-                setMobileOpen(false);
-              }}
+              onClick={switchView}
               title={
                 employeeMode
                   ? `Switch back to ${roleConfig.title}`
@@ -601,11 +563,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
               <span className="inline-flex items-center gap-2 truncate">
                 <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
                 {!collapsed && (
-                  <span className="truncate">
-                    {employeeMode
-                      ? `Back to ${roleConfig.title}`
-                      : `Employee View (${user.employeeId ?? 'Self'})`}
-                  </span>
+                  <span className="truncate">{viewSwitchLabel}</span>
                 )}
               </span>
             </button>
@@ -631,7 +589,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     {user.name}
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
-                    {employeeMode ? jobTitle || 'Employee' : jobTitle || roleConfig.title}
+                    {profileSubtitle}
                   </div>
                 </div>
                 <button
@@ -680,25 +638,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
         )}
 
         {/* Top Navbar Header (Non-scrolling) */}
-        {/* Phones/tablets: a tap on the header's empty space or the page title opens the
-            sidebar too (its buttons keep their own actions). */}
         <header
-          onClick={(e) => {
-            if (window.matchMedia('(min-width: 1024px)').matches) return;
-            if ((e.target as HTMLElement).closest('button, a, input, [data-notif-root]')) return;
-            setMobileOpen(true);
-          }}
           className={`app-topbar-h app-topbar ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 ${notifMounted ? 'z-[36]' : 'z-10'} shadow-2xs transition-colors duration-200`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              data-tour="menu-button"
-              className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Open Navigation"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
             <span className="hidden sm:inline text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
               HRMS
             </span>
@@ -892,6 +834,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
             </div>
           </div>
         </main>
+
+        <MobileNav
+          sections={visibleSections}
+          isActive={isActivePath}
+          onOpen={navigate}
+          profile={{
+            name: user.name,
+            subtitle: profileSubtitle,
+            photos: [myPhotos.idPhotoUrl, myPhotos.biometricPhotoUrl],
+          }}
+          viewSwitch={
+            canSwitchToEmployeeMode ? { label: viewSwitchLabel, employeeMode, onSwitch: switchView } : null
+          }
+          onLogout={() => setLogoutModalOpen(true)}
+        />
       </div>
 
       {/* Notification Message Modal */}

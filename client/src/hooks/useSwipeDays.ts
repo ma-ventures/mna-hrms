@@ -4,8 +4,8 @@ import { useEffect, useRef, type RefObject } from 'react';
 const TOUCH_QUERY = '(max-width: 1023px)';
 /** How far (px) a finger must travel sideways before it counts as a swipe. */
 const SWIPE_DISTANCE = 70;
-/** Swipes that start this close to the left edge open the sidebar instead. */
-export const EDGE_ZONE = 28;
+/** Swipes that start this close to the left edge are left to the phone's own Back gesture. */
+const EDGE_ZONE = 28;
 
 /** True when the touch started on something that handles its own sideways drags. */
 function ownsSideways(target: EventTarget | null, root: HTMLElement): boolean {

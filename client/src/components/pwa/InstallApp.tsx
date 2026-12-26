@@ -131,16 +131,15 @@ function InstallSheet({ onClose }: { onClose: () => void }) {
  *
  * - `login`: a quiet pill under the sign-in form.
  * - `sidebar`: a row in the sidebar footer; also opens itself when a reminder
- *   notification links to `?install=app`.
+ *   notification links to `?install=app` (on phones too, where the sidebar itself is hidden).
+ * - `menu`: a full-width button in the phone menu sheet.
  */
 export function InstallAppButton({
   variant,
   collapsed = false,
-  onOpen,
 }: {
-  variant: 'login' | 'sidebar';
+  variant: 'login' | 'sidebar' | 'menu';
   collapsed?: boolean;
-  onOpen?: () => void;
 }) {
   const { canPrompt, show } = useInstallState();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -161,7 +160,6 @@ export function InstallAppButton({
   if (!show) return null;
 
   const open = async () => {
-    onOpen?.();
     // Where the browser offers it, go straight to its install dialog.
     if (canPrompt) {
       await promptInstall();
@@ -182,6 +180,22 @@ export function InstallAppButton({
         >
           <Smartphone className="w-3.5 h-3.5 text-[#072b53] dark:text-amber-400" />
           Install the HRMS app
+        </button>
+        {sheet}
+      </>
+    );
+  }
+
+  if (variant === 'menu') {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={open}
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#072b53]/30 dark:border-slate-600 py-3 text-sm font-bold text-[#072b53] dark:text-slate-200 transition-colors cursor-pointer"
+        >
+          <Smartphone className="w-[18px] h-[18px]" aria-hidden />
+          Install app
         </button>
         {sheet}
       </>
