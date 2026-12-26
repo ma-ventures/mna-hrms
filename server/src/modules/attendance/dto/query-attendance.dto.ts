@@ -51,6 +51,13 @@ export class QueryAttendanceDto {
   @IsOptional()
   team?: boolean;
 
+  @ApiPropertyOptional({
+    description: 'Daily summary only: count just staff whose employee ID starts with this prefix (e.g. MNA, real staff on the live site).',
+  })
+  @IsString()
+  @IsOptional()
+  employeeIdPrefix?: string;
+
   @ApiPropertyOptional({ description: "Only this person's records (within what the signed-in user may see)." })
   @IsString()
   @IsOptional()

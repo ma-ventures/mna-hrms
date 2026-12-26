@@ -23,6 +23,7 @@ import { AppRole, Roles } from '../../core/decorators/roles.decorator.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import { AttendanceService } from './attendance.service.js';
+import { PunchNotifierService } from './punch-notifier.service.js';
 import { HardwarePunchDto } from './dto/hardware-punch.dto.js';
 import { QueryAttendanceDto } from './dto/query-attendance.dto.js';
 import { RegularizationDecisionDto } from './dto/regularization-decision.dto.js';
@@ -34,7 +35,10 @@ import { SitePunchDto } from './dto/site-punch.dto.js';
 @ApiTags('Attendance & Site Visits')
 @Controller('attendance')
 export class AttendanceController {
-  constructor(private readonly attendanceService: AttendanceService) {}
+  constructor(
+    private readonly attendanceService: AttendanceService,
+    private readonly punchFeed: PunchNotifierService,
+  ) {}
 
   @Public()
   @UseGuards(DeviceKeyGuard)
@@ -102,6 +106,31 @@ export class AttendanceController {
     @Query() query: QueryAttendanceDto,
   ) {
     return this.attendanceService.getMasterRecords(user, query);
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Get('punch-feed')
+  @ApiOperation({
+    summary:
+      'Live punches for the "X punched in" pop-ups: those after `after` that the caller may see (HR and Super Admin all, a team lead their team, others their own). Without `after` it returns only the current position.',
+  })
+  @ApiQuery({ name: 'after', required: false, type: Number })
+  getPunchFeed(@CurrentUser() user: AuthenticatedUser, @Query('after') after?: string) {
+    const n = after === undefined || after === '' ? undefined : Number(after);
+    return this.punchFeed.feed({ id: user.id, role: user.role }, n);
+  }
+
+  @ApiBearerAuth('JWT-auth')
+  @Get('daily-summary')
+  @ApiOperation({
+    summary:
+      'One row per day in the range (startDate..endDate): how many people were in, late, absent or on leave, and hours logged. Same scope as master; for the dashboard year heatmap.',
+  })
+  getDailySummary(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: QueryAttendanceDto,
+  ) {
+    return this.attendanceService.getDailySummary(user, query);
   }
 
   @ApiBearerAuth('JWT-auth')

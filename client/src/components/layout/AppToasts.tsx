@@ -35,11 +35,12 @@ function useIsPhone() {
  */
 export function AppToasts() {
   const isPhone = useIsPhone();
-  // A soft "ting" whenever a pop-up appears.
+  // A soft "ting" whenever a pop-up appears, except the live punch pop-ups (PunchToasts):
+  // on a busy morning they come every few seconds.
   useEffect(() => {
     const stopUnlock = unlockNotifySound();
     const unsubscribe = toast.onChange((item) => {
-      if (item.status === 'added') playNotifySound();
+      if (item.status === 'added' && !String(item.id).startsWith('punch-')) playNotifySound();
     });
     return () => {
       stopUnlock();

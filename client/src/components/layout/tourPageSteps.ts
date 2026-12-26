@@ -117,6 +117,8 @@ const ATTENDANCE = page(
     part('Totals of the month', at('cal-totals'), 'Days present, late or half days, absent or LOP days, and total hours in this month.', 'calendar'),
     part('What the colours mean', at('cal-legend'), 'Green is present, blue is week off or holiday, orange is late or half day, red is absent or LOP. Grey means no data.', 'calendar'),
     part('Calendar', at('cal-grid'), 'Each box is one day, coloured by status. Click a day to see its punches and details.', 'calendar'),
+    { ...part('Photo', vis('button.photo-zoom'), 'Rest the mouse on the photo to enlarge it, or click it to see it full size.', 'calendar'), phoneText: 'Tap the photo to see it full size.' },
+    part('Last 4 months', at('year-heatmap'), 'One small square for each day of the last 4 months. The darker the green, the longer the day; red is absent or leave, an outline is the week off. Click a square to open that day in the calendar above.', 'calendar'),
     part('Records', list('Attendance records'), 'In and out times, hours, status and where the punches came from, for each day of the month.', 'calendar'),
 
     part('Corrections', at('att-corrections'), {

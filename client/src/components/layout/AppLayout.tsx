@@ -45,6 +45,7 @@ import { notificationLink, notificationView } from '../../services/notificationV
 import { BrandLogo } from '../ui/BrandLogo';
 import { MobileNav } from './MobileNav';
 import { WelcomeTour } from './WelcomeTour';
+import { PunchToasts } from './PunchToasts';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
 import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
 
@@ -913,6 +914,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
+
+      {/* Live "X punched in" pop-ups, one at a time; not kept in the bell. */}
+      {user && <PunchToasts userId={user.id} />}
 
       {/* Logout Confirmation Modal */}
       {user && (
