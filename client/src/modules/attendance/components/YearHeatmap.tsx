@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { attendanceApi, type DailySummary } from '../attendance.api';
 import type { AttendanceMasterRecord } from '../types';
 import { istToday } from './DailyPresenceBoard';
+import { useInView } from '../../../components/ui/useInView';
 
 /**
  * A year at a glance, like a GitHub contribution graph: one square per day, a column per
@@ -73,8 +74,11 @@ function YearGrid({
   selectedDate,
   onSelectDate,
   className,
+  revealDelayMs,
 }: {
   title: ReactNode;
+  /** Fade the card up in turn with the cards around it (the dashboard); its squares pop after it. */
+  revealDelayMs?: number;
   /** One plain line on how to read the squares, for people new to this kind of chart. */
   hint?: { mouse: string; touch: string };
   /** Short facts: "36% average in", shown inline on narrow cards and stacked beside the grid on wide ones. */
@@ -88,6 +92,8 @@ function YearGrid({
   className: string;
 }) {
   const titleId = useId();
+  const reveal = revealDelayMs !== undefined;
+  const { ref: revealRef, inView } = useInView<HTMLElement>(0.15);
   const { start, today } = useYearRange();
 
   // Columns of 7 days, Sunday first; days after today are left out of the last column.
@@ -167,9 +173,11 @@ function YearGrid({
 
   return (
     <section
+      ref={revealRef}
       aria-labelledby={titleId}
       data-tour="year-heatmap"
-      className={`${className} group/heat flex flex-col lg:flex-row lg:items-stretch lg:gap-5`}
+      style={reveal ? ({ '--reveal-delay': `${revealDelayMs}ms` } as CSSProperties) : undefined}
+      className={`${className} ${reveal ? `kpi-reveal ${inView ? 'kpi-reveal--in' : ''}` : ''} group/heat flex flex-col lg:flex-row lg:items-stretch lg:gap-5`}
     >
       {/* Wide screens: the words (title, hint, figures, key) in a column on the left and the
           squares on the right, as tall as that column, so the grid gets the whole card height. */}
@@ -266,7 +274,7 @@ function YearGrid({
                           }}
                           onBlur={() => setHover(null)}
                           // Pop-in order: week by week, top to bottom (about 6 ms apart).
-                          style={{ width: CELL_W, height: CELL, '--pop-delay': `${(wi * 7 + di) * 6}ms` } as CSSProperties}
+                          style={{ width: CELL_W, height: CELL, '--pop-delay': `${(revealDelayMs ?? 0) + 150 + (wi * 7 + di) * 5}ms` } as CSSProperties}
                           className={`${CELL > 15 ? 'rounded' : CELL >= 9 ? 'rounded-[3px]' : 'rounded-[2px]'} transition-transform hover:scale-125 focus-visible:outline-2 focus-visible:outline-[#072b53] dark:focus-visible:outline-amber-400 ${
                             onSelectDate ? 'cursor-pointer' : 'cursor-default'
                           } ${cell ? `heat-pop ${LEVEL_CLASS[cell.level]}` : 'skeleton-shimmer'} ${
@@ -347,7 +355,9 @@ export function PersonYearHeatmap({
   onSelectDate,
   title = 'Last 4 months',
   className = 'mx-3 sm:mx-4 mb-3 sm:mb-4 rounded-lg border border-slate-200/80 dark:border-slate-800 p-3',
+  revealDelayMs,
 }: {
+  revealDelayMs?: number;
   userId: string;
   /** Same visibility flags as the rest of the page (mine / team). */
   scope: { mine?: boolean; team?: boolean };
@@ -416,6 +426,7 @@ export function PersonYearHeatmap({
     <YearGrid
       title={title}
       className={className}
+      revealDelayMs={revealDelayMs}
       loading={!records && !failed}
       failed={failed}
       cellFor={cellFor}
@@ -461,7 +472,9 @@ export function TeamYearHeatmap({
   title = 'Attendance, last 4 months',
   onSelectDate,
   className,
+  revealDelayMs,
 }: {
+  revealDelayMs?: number;
   scope: { team?: boolean };
   /** Only count staff with this ID prefix (MNA on the live site). */
   employeeIdPrefix?: string;
@@ -535,6 +548,7 @@ export function TeamYearHeatmap({
     <YearGrid
       title={title}
       className={className}
+      revealDelayMs={revealDelayMs}
       loading={!days && !failed}
       failed={failed}
       cellFor={cellFor}

@@ -160,14 +160,16 @@ function AutoScrollList({ children, count }: { children: ReactNode; count: numbe
     };
   }, [moving, count]);
 
-  const copyClass = 'divide-y divide-slate-100 dark:divide-slate-800 border-b border-slate-100 dark:border-slate-800';
+  // One column on a narrow card, two or three when the card is wide (container query),
+  // so a wide card shows more people at once.
+  const copyClass = 'grid grid-cols-1 @[26rem]:grid-cols-2 @[42rem]:grid-cols-3 gap-x-5';
   return (
     <div
       ref={boxRef}
-      className={`dash-scroll-list flex-1 min-h-0 overflow-y-auto -mx-2 px-2 ${moving ? 'punch-ticker' : ''}`}
+      className={`dash-scroll-list @container flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-x-none -mx-2 px-2 ${moving ? 'punch-ticker' : ''}`}
     >
       <div ref={trackRef} className={moving ? 'will-change-transform' : undefined}>
-        <div ref={listRef} className={moving ? copyClass : 'divide-y divide-slate-100 dark:divide-slate-800'}>
+        <div ref={listRef} className={copyClass}>
           {children}
         </div>
         {moving && (
@@ -235,8 +237,6 @@ export function TodayPunchesCard({
 
   const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => latestPunch(b) - latestPunch(a)), [rows]);
 
-  // Keep a Late column only when someone on the list is late, so names get the room otherwise.
-  const anyLate = sorted.some((r) => r.isLate);
   // The person who punched in most recently gets a highlight and a "Latest" tag.
   const latestInId = useMemo(() => {
     let best: AttendanceMasterRecord | null = null;
@@ -245,6 +245,16 @@ export function TodayPunchesCard({
     }
     return best?.id ?? null;
   }, [sorted]);
+  // And the person who punched out most recently.
+  const latestOutId = useMemo(() => {
+    let best: AttendanceMasterRecord | null = null;
+    for (const r of sorted) {
+      if (r.lastPunchOut && (!best || new Date(r.lastPunchOut) > new Date(best.lastPunchOut!))) best = r;
+    }
+    return best?.id ?? null;
+  }, [sorted]);
+  const latestIn = sorted.find((r) => r.id === latestInId);
+  const latestOut = sorted.find((r) => r.id === latestOutId);
   // The API scopes by the real role (an HR user in Employee View gets
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
@@ -252,18 +262,22 @@ export function TodayPunchesCard({
   const myPhotos = useMyPhotos();
 
   return (
-    <div className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-col gap-2 min-h-0">
+    <div className="@container flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs flex flex-col gap-2 min-h-0">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+        <h2
+          title="App punches arrive within a minute, machine ones every 15 minutes."
+          className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5"
+        >
           <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
-          {personal ? 'My Punches Today' : `Today's Punches${rows ? ` (${rows.length})` : ''}`}
+          {personal ? 'My Punches Today' : `Live punches${rows ? ` (${rows.length})` : ''}`}
         </h2>
         <button
           type="button"
-          onClick={() => navigate('/attendance')}
+          // Everyone's punches open the Live attendance page; your own, your attendance.
+          onClick={() => navigate(personal ? '/attendance' : '/live-attendance')}
           className="text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline"
         >
-          Attendance <ArrowRight className="w-3.5 h-3.5" />
+          {personal ? 'Attendance' : 'Live attendance'} <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
@@ -328,80 +342,129 @@ export function TodayPunchesCard({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : (
-        // Glides down on its own when the list is longer than the card, so everyone who punched comes past.
-        <AutoScrollList count={sorted.length}>
-          {sorted.map((r, i) => (
-            <div
-              key={r.id}
-              className={`punch-row-enter py-1.5 flex items-center justify-between gap-3 text-xs ${
-                r.id === latestInId
-                  ? '-mx-2 px-2 rounded-md bg-emerald-50 ring-1 ring-inset ring-emerald-200/80 dark:bg-emerald-950/40 dark:ring-emerald-800/60'
-                  : ''
-              }`}
-              style={{ animationDelay: `${Math.min(i, 15) * 35}ms` }}
-            >
-              <BiometricAvatar
-                name={r.user?.name}
-                idPhotoUrl={idPhotos.get(r.userId)}
-                photoUrl={bioPhotos.get(r.userId) ?? biometricPhotoFor(r.user)}
-                tone={punchTone(r)}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  {(r.user?.employee?.department?.name ?? r.user?.team?.name) && (
-                    <span className="shrink-0 px-1.5 py-px rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                      {r.user?.employee?.department?.name ?? r.user?.team?.name}
-                    </span>
-                  )}
-                  <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</span>
-                  {r.id === latestInId && (
-                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white dark:bg-emerald-500">
-                      <span className="latest-dot size-1.5 rounded-full bg-white" />
-                      Latest
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-500">
-                  <span className="truncate">{r.user?.employeeId}</span>
-                  {r.afterExit && (r.firstPunchIn || r.lastPunchOut) && <ExitAlert exit={r.afterExit} compact />}
-                </div>
-              </div>
-              {/* Fixed slots (icon, In/Out, time, Late) so icons and times line up from row to row. */}
-              <div className={`shrink-0 text-[11px] tabular-nums grid ${anyLate ? 'grid-cols-[0.875rem_auto_4.25rem_2.1rem]' : 'grid-cols-[0.875rem_auto_4.25rem]'} items-center gap-x-1.5 gap-y-1`}>
-                <span className="text-emerald-600 dark:text-emerald-400 grid place-items-center">
-                  <PunchMethodBadge method={r.punchInMethod} source={r.source} />
+        <>
+          {/* The newest punch-in and punch-out at a glance: one slim line, so the list keeps the room. */}
+          <div className="grid grid-cols-1 @[22rem]:grid-cols-2 gap-1.5 shrink-0 text-[11px] leading-5">
+            {([
+              ['in', latestIn, latestIn?.firstPunchIn],
+              ['out', latestOut, latestOut?.lastPunchOut],
+            ] as const).map(([kind, r, at]) => (
+              <div
+                key={kind}
+                title={r ? `Latest punch ${kind}: ${r.user?.name ?? 'Employee'} at ${timeLabel(at)}` : undefined}
+                className={`min-w-0 flex items-center gap-1.5 rounded-full px-2 ring-1 ring-inset ${
+                  kind === 'in'
+                    ? 'bg-emerald-50 ring-emerald-200/80 dark:bg-emerald-950/40 dark:ring-emerald-800/60'
+                    : 'bg-sky-50 ring-sky-200/80 dark:bg-sky-950/40 dark:ring-sky-800/60'
+                }`}
+              >
+                <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wide ${kind === 'in' ? 'text-emerald-700 dark:text-emerald-300' : 'text-sky-700 dark:text-sky-300'}`}>
+                  Last {kind}
                 </span>
-                <span className="text-[10px] font-medium text-slate-400">In</span>
-                <span className="font-semibold text-slate-800 dark:text-slate-100 text-right">{timeLabel(r.firstPunchIn)}</span>
-                {anyLate && (
-                  <span className="justify-self-end">
-                    {r.isLate && (
-                      <span className="block rounded bg-rose-50 px-1 py-px text-[9px] font-bold uppercase leading-[14px] tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
-                        Late
-                      </span>
-                    )}
-                  </span>
+                {r ? (
+                  <>
+                    <span className="truncate font-semibold text-slate-900 dark:text-white">{r.user?.name ?? 'Employee'}</span>
+                    <span className="shrink-0 ml-auto tabular-nums text-slate-600 dark:text-slate-300">{timeLabel(at)}</span>
+                  </>
+                ) : (
+                  <span className="truncate text-slate-400">None yet</span>
                 )}
-                <span className="text-sky-600 dark:text-sky-400 grid place-items-center">
-                  {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} source={r.source} />}
-                </span>
-                <span className="text-[10px] font-medium text-slate-400">Out</span>
-                <span className={`text-right ${r.lastPunchOut ? 'font-semibold text-slate-800 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}`}>
-                  {timeLabel(r.lastPunchOut)}
-                </span>
-                {anyLate && <span />}
               </div>
-            </div>
-          ))}
-        </AutoScrollList>
+            ))}
+          </div>
+
+          {/* Glides down on its own when the list is longer than the card, so everyone who punched comes past. */}
+          <AutoScrollList count={sorted.length}>
+            {sorted.map((r, i) => {
+              const isLatestIn = r.id === latestInId;
+              const isLatestOut = r.id === latestOutId;
+              const dept = r.user?.employee?.department?.name ?? r.user?.team?.name;
+              return (
+                <div
+                  key={r.id}
+                  className={`punch-row-enter flex items-center gap-2.5 py-1 text-xs border-b border-slate-100 dark:border-slate-800 ${
+                    isLatestIn
+                      ? '-mx-1.5 px-1.5 rounded-md border-transparent bg-emerald-50 dark:bg-emerald-950/40'
+                      : isLatestOut
+                        ? '-mx-1.5 px-1.5 rounded-md border-transparent bg-sky-50 dark:bg-sky-950/40'
+                        : ''
+                  }`}
+                  // Rows slide in after their card has appeared (--reveal-delay comes from the Reveal wrapper).
+                  style={{ animationDelay: `calc(var(--reveal-delay, 0ms) + ${Math.min(i, 15) * 35}ms)` }}
+                >
+                  <BiometricAvatar
+                    size="sm"
+                    name={r.user?.name}
+                    idPhotoUrl={idPhotos.get(r.userId)}
+                    photoUrl={bioPhotos.get(r.userId) ?? biometricPhotoFor(r.user)}
+                    tone={punchTone(r)}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-slate-900 dark:text-white truncate" title={dept ?? undefined}>
+                        {r.user?.name ?? 'Employee'}
+                      </span>
+                      {r.afterExit && (r.firstPunchIn || r.lastPunchOut) && <ExitAlert exit={r.afterExit} compact />}
+                    </div>
+                    {/* Second line: the Latest tag (if any), then the ID and team. */}
+                    <div className="flex items-center gap-1.5 min-w-0 text-[10px] text-slate-500">
+                      {isLatestIn && (
+                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-1.5 text-[9px] leading-[14px] font-bold uppercase tracking-wide text-white dark:bg-emerald-500">
+                          <span className="latest-dot size-1.5 rounded-full bg-white" />
+                          Latest in
+                        </span>
+                      )}
+                      {isLatestOut && (
+                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-sky-600 px-1.5 text-[9px] leading-[14px] font-bold uppercase tracking-wide text-white dark:bg-sky-500">
+                          <span className="latest-dot size-1.5 rounded-full bg-white" />
+                          Latest out
+                        </span>
+                      )}
+                      {r.isLate && (
+                        <span className="shrink-0 rounded bg-rose-50 px-1 text-[9px] font-bold uppercase leading-[14px] tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                          Late
+                        </span>
+                      )}
+                      <span className="truncate">
+                        {r.user?.employeeId}
+                        {dept ? ` · ${dept}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  {/* In over Out, beside the name's two lines (no extra height); fixed width so
+                      times line up from row to row. */}
+                  <div className="shrink-0 flex items-center gap-1.5 text-[11px] leading-4 tabular-nums">
+                    <div className="flex flex-col">
+                    <span className="inline-flex w-[5.25rem] items-center gap-1 whitespace-nowrap" title="Punch in">
+                      <span className="text-emerald-600 dark:text-emerald-400 grid place-items-center w-3.5">
+                        <PunchMethodBadge method={r.punchInMethod} source={r.source} />
+                      </span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">{timeLabel(r.firstPunchIn)}</span>
+                    </span>
+                    <span className="inline-flex w-[5.25rem] items-center gap-1 whitespace-nowrap" title="Punch out">
+                      <span className="text-sky-600 dark:text-sky-400 grid place-items-center w-3.5">
+                        {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} source={r.source} />}
+                      </span>
+                      <span className={r.lastPunchOut ? 'font-semibold text-slate-800 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}>
+                        {timeLabel(r.lastPunchOut)}
+                      </span>
+                    </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </AutoScrollList>
+        </>
       )}
 
-      <p className="text-[10px] text-slate-400 shrink-0 mt-auto">
-        {showSyncStatus && sync?.lastSync?.finishedAt
-          ? `Biometric last synced ${timeLabel(sync.lastSync.finishedAt)}${sync.online ? '' : ' · node offline'}. `
-          : ''}
-        App punches arrive within a minute, biometric ones every 15 min.
-      </p>
+      {/* Machine sync status for HR; the general "how fresh" note is the title's tooltip. */}
+      {showSyncStatus && sync?.lastSync?.finishedAt && (
+        <p className="text-[10px] text-slate-400 shrink-0 mt-auto">
+          Biometric last synced {timeLabel(sync.lastSync.finishedAt)}
+          {sync.online ? '' : ' · node offline'}.
+        </p>
+      )}
     </div>
   );
 }

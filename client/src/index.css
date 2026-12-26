@@ -349,13 +349,38 @@ main div:has(.page-fill) {
      comfortable height so the charts are never squeezed; the second row (Today's
      Punches, the approval queue) gets all the rest of the screen. */
   .dashboard-fit-row > section:has(> .dashboard-fit-grid):nth-child(1) {
-    flex: 0 0 clamp(220px, 25vh, 280px);
+    flex: 0 0 clamp(200px, 22vh, 260px);
   }
   .dashboard-fit-grid {
     flex: 1 1 0;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
+  /* Super Admin and HR: Attendance trend and the approval queue share the left column.
+     The queue takes only the height its items need and the trend grows into the rest,
+     but never shrinks below --trend-min, where its lines would flatten out. The cards on
+     the right keep the usual two rows. */
+  .dashboard-fit-row--share {
+    --trend-min: clamp(250px, 30vh, 320px);
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: clamp(200px, 22vh, 260px) minmax(0, 1fr) auto;
+    container-type: size;
+  }
+  .dashboard-fit-row.dashboard-fit-row--share > section:has(> .dashboard-fit-grid),
+  .dashboard-fit-row--share .dashboard-fit-grid {
+    display: contents;
+  }
+  .dashboard-fit-row--share > section:nth-child(1) .swipe-slide:nth-child(1) > * { grid-column: 1 / 7; grid-row: 1 / 3; }
+  .dashboard-fit-row--share > section:nth-child(1) .swipe-slide:nth-child(2) > * { grid-column: 7 / 10; grid-row: 1; }
+  .dashboard-fit-row--share > section:nth-child(1) .swipe-slide:nth-child(3) > * { grid-column: 10 / 13; grid-row: 1; }
+  .dashboard-fit-row--share > section:nth-child(2) .swipe-slide:nth-child(1) > * {
+    grid-column: 1 / 7;
+    grid-row: 3;
+    max-height: calc(100cqh - var(--trend-min) - 1rem);
+  }
+  .dashboard-fit-row--share > section:nth-child(2) .swipe-slide:nth-child(2) > * { grid-column: 7 / 10; grid-row: 2 / 4; }
+  .dashboard-fit-row--share > section:nth-child(2) .swipe-slide:nth-child(3) > * { grid-column: 10 / 13; grid-row: 2 / 4; }
   .dash-card {
     min-height: 0;
   }
@@ -1562,7 +1587,7 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 /* Charts inside a scroll-reveal section (bars growing, lines drawing, the donut sweeping,
    punch rows sliding in) wait at their first frame until the section scrolls into view,
    then play, so the person sees them animate instead of finding them already done. */
-.kpi-reveal:not(.kpi-reveal--in) :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x, .punch-row-enter, .animate-fade-in) {
+.kpi-reveal:not(.kpi-reveal--in) :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x, .punch-row-enter, .animate-fade-in, .heat-pop) {
   animation-play-state: paused;
 }
 .kpi-reveal--in :is(.viz-grow-y, .viz-grow-x, .viz-sweep, .viz-reveal-x) {
@@ -2122,8 +2147,13 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   .swipe-row .dash-scroll-list,
   .swipe-row .dash-fit-unclamp { max-height: none; }
   /* The card peeking in at the edge is visible straight away; its chart still waits
-     to animate until it is swiped into view. */
-  .swipe-row .kpi-reveal { opacity: 1; transform: none; }
+     to animate until it is swiped into view. The cards beside it fade in together with
+     the strip's first card (just after it), which fades in at its turn in the page's
+     load flow, so nothing shows before the cards above have finished. */
+  .swipe-row:has(> .swipe-slide:first-child > .kpi-reveal--in) > .swipe-slide:not(:first-child) > .kpi-reveal {
+    opacity: 1;
+    transform: none;
+  }
   /* Swiping: the card coming in grows and brightens as it slides to its place and the one
      leaving shrinks and dims, tied to the finger, so cards glide in instead of snapping.
      A strip also fades up as it scrolls into view. Scroll-driven, so it needs no script;
