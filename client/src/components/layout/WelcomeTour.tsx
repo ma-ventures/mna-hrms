@@ -7,7 +7,7 @@ import { wantsHomeTour } from '../../modules/onboarding/firstLogin';
 const CARD_WIDTH = 340;
 const CARD_HEIGHT = 220;
 const GAP = 14;
-const DESKTOP_WIDTH = 1024; // the side menu is hidden below this width
+const DESKTOP_WIDTH = 1024; // below this width a bottom bar replaces the side menu
 const PHONE_CARD_SPACE = 270; // height kept free for the card at the bottom (or top) of a small screen
 const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
 const TAB_WAIT_MS = 1500; // how long an optional part may take to show after its tab is opened
@@ -30,12 +30,12 @@ interface Box {
   height: number;
 }
 
-/** Phones and tablets: the side menu is a drawer that is out of view. */
+/** Phones and tablets: there is no side menu, only the bottom bar. */
 const isSmall = () => window.innerWidth < DESKTOP_WIDTH;
 /** The card then sits across the bottom or top of the screen. A phone on its side is too low for that. */
 const isDocked = () => isSmall() && window.innerHeight >= 520;
 
-/** The element a step points at. For an item in the closed drawer: the page's name, or the button that opens the menu. */
+/** The element a step points at. For an item in the hidden side menu: the page's name, or the bottom bar's Menu button. */
 function targetOf(step: TourStep): Element | null {
   const el = step.find?.() ?? null;
   if (!el || !isSmall() || !el.closest('aside') || el.closest('main')) return el;
@@ -410,7 +410,6 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       role="dialog"
       aria-modal="true"
       aria-label="Portal tour"
-      data-no-sidebar-swipe
     >
       {/* Everything except the highlighted item: darkened, greyed out and softly blurred. */}
       <div className={`tour-dim absolute inset-0 ${moving ? 'tour-dim-moving' : ''}`} style={{ clipPath: holePath(spot) }} />

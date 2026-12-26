@@ -3,6 +3,7 @@ import type {
   AttendanceMasterRecord,
   AttendanceRawLog,
   AttendanceRegularization,
+  ShortDayPerson,
   AttendanceStatus,
   BiometricAgentStatus,
   BiometricSyncSummary,
@@ -112,14 +113,24 @@ export const attendanceApi = {
       remarks,
     }),
 
-  /** HR corrects one person's in/out time for a day (saved as an approved regularization). */
+  /** HR corrects one person's in/out time for a day, or counts it as a full day (saved as an approved regularization). */
   hrEditAttendance: (payload: {
     userId: string;
     attendanceDate: string;
     inTime?: string;
     outTime?: string;
+    /** Full day whatever the hours; sent without times. */
+    fullDay?: boolean;
     reason: string;
   }) => httpClient.post<AttendanceRegularization>('/attendance/hr-edit', payload),
+
+  /** People who came in on a day but are short of a full day. */
+  getShortDays: (date: string) =>
+    httpClient.get<ShortDayPerson[]>('/attendance/hr-full-day', { params: { date }, noCache: true }),
+
+  /** HR counts a day as a full day for several people (e.g. the office closed early). */
+  markFullDay: (payload: { attendanceDate: string; userIds: string[]; reason: string }) =>
+    httpClient.post<{ marked: number }>('/attendance/hr-full-day', payload),
 
   reconcile: (date?: string) =>
     httpClient.post<{ date: string; reconciledCount: number; finalizedCount: number; absentCount?: number }>('/attendance/reconcile', undefined, {

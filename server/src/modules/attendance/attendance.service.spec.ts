@@ -616,6 +616,84 @@ describe('AttendanceService', () => {
       expect(auditService.log.mock.calls[0][0].actionType).toBe('ATTENDANCE_EDITED_BY_HR');
     });
 
+    it('HR can count a short day as a full day, keeping the punches', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u-1', name: 'Asha', isArchived: false });
+      prisma.attendanceRegularization.create.mockResolvedValue({ id: 'reg-10' });
+      const firstPunchIn = ist('2026-12-01', '09:11');
+      const lastPunchOut = ist('2026-12-01', '16:24');
+      prisma.attendanceMaster.findUnique.mockResolvedValue({
+        firstPunchIn, lastPunchOut, totalWorkHours: 7.22, status: AttendanceStatus.HALF_DAY, isLate: false, remarks: null, punchInMethod: 'FACE', punchOutMethod: 'FACE',
+      });
+      const edit = (over: Record<string, unknown>) =>
+        service.hrEditAttendance(hrAdmin, { userId: 'u-1', attendanceDate: '2026-12-01', fullDay: true, reason: 'Office closed early', ...over } as never, {} as never);
+      await expect(edit({ outTime: lastPunchOut.toISOString() })).rejects.toThrow('not both');
+      await edit({});
+      expect(prisma.attendanceRegularization.create.mock.calls[0][0].data).toMatchObject({ requestedIn: null, requestedOut: null, reason: 'Office closed early', status: 'APPROVED' });
+      expect(prisma.attendanceMaster.upsert.mock.calls[0][0].update).toMatchObject({
+        status: AttendanceStatus.PRESENT, totalWorkHours: 8.5, firstPunchIn, lastPunchOut, punchInMethod: 'FACE', punchOutMethod: 'FACE', remarks: 'Regularized: Office closed early',
+      });
+      expect(notifications.notifyUser.mock.calls.at(-1)?.[1].message).toContain('marked as a full day. Reason: Office closed early');
+    });
+
+    describe('full day for everyone', () => {
+      const row = (userId: string, over = {}) => ({
+        userId, firstPunchIn: ist('2026-12-01', '09:11'), lastPunchOut: ist('2026-12-01', '16:24'), totalWorkHours: 7.22,
+        status: 'HALF_DAY', isLate: false, remarks: null, user: { id: userId, employeeId: userId, name: userId }, ...over,
+      });
+      const createMany = vi.fn();
+      const updateMany = vi.fn();
+      const logMany = vi.fn();
+      const notifyUsers = vi.fn();
+      const payrollRun = { findUnique: vi.fn() };
+      const mark = (userIds: string[], over = {}, who = hrAdmin) =>
+        service.hrMarkFullDay(who, { attendanceDate: '2026-12-01', userIds, reason: ' Office closed early ', ...over }, {} as never);
+
+      beforeEach(() => {
+        for (const f of [createMany, updateMany, logMany, notifyUsers]) f.mockReset();
+        payrollRun.findUnique.mockReset().mockResolvedValue(null);
+        Object.assign(prisma, { payrollRun });
+        Object.assign(prisma.attendanceRegularization, { createMany });
+        Object.assign(prisma.attendanceMaster, { updateMany });
+        Object.assign(auditService, { logMany });
+        Object.assign(notifications, { notifyUsers });
+        prisma.$transaction.mockImplementation(async (ops) => ops);
+        prisma.attendanceMaster.findMany.mockResolvedValue([row('a'), row('b'), row('halfleave')]);
+        prisma.leaveRequest.findMany.mockResolvedValue([{ userId: 'halfleave' }]);
+      });
+
+      it('lists people who came in short of a full day, without the caller or anyone on leave', async () => {
+        const list = await service.getShortDays(hrAdmin, '2026-12-01');
+        expect(list.map((r) => r.userId)).toEqual(['a', 'b']);
+        expect(prisma.attendanceMaster.findMany.mock.calls[0][0].where).toMatchObject({
+          userId: { not: 'hr-1' }, firstPunchIn: { not: null }, status: { in: ['HALF_DAY', 'ABSENT'] },
+        });
+      });
+
+      it('marks only the picked people who are still short, and tells them', async () => {
+        await expect(mark(['b', 'halfleave', 'someone-else'])).resolves.toEqual({ marked: 1 });
+        expect(createMany.mock.calls[0]![0].data).toEqual([
+          expect.objectContaining({ userId: 'b', reason: 'Office closed early', status: 'APPROVED', reviewedById: 'hr-1' }),
+        ]);
+        expect(createMany.mock.calls[0]![0].data[0]).not.toHaveProperty('requestedOut');
+        const update = updateMany.mock.calls[0]![0];
+        expect(update.where).toEqual({ attendanceDate: new Date('2026-12-01T00:00:00Z'), userId: { in: ['b'] } });
+        expect(update.data).toMatchObject({ status: 'PRESENT', totalWorkHours: 8.5, remarks: 'Regularized: Office closed early' });
+        expect(update.data).not.toHaveProperty('lastPunchOut');
+        expect(logMany.mock.calls[0]![0]).toHaveLength(1);
+        expect(notifyUsers.mock.calls[0]![0]).toEqual(['b']);
+      });
+
+      it('refuses other roles, future dates, a locked payroll month and an empty result', async () => {
+        await expect(mark(['a'], {}, { ...hrAdmin, role: AppRole.HR_COORDINATOR })).rejects.toThrow('Only HR Admin');
+        await expect(mark(['a'], { attendanceDate: '2099-01-01' })).rejects.toThrow('future');
+        await expect(mark(['a'], { reason: '   ' })).rejects.toThrow('reason');
+        await expect(mark(['halfleave'])).rejects.toThrow('Nobody to mark');
+        payrollRun.findUnique.mockResolvedValue({ status: 'LOCKED' });
+        await expect(mark(['a'])).rejects.toThrow('already locked');
+        expect(updateMany).not.toHaveBeenCalled();
+      });
+    });
+
     it('HR edit refuses own attendance, future dates, times on another day, and out before in', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u-1', name: 'Asha', isArchived: false });
       const edit = (over: Record<string, unknown>, who = hrAdmin) =>

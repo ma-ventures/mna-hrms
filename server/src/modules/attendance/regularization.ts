@@ -17,6 +17,8 @@ export interface ApprovedTimes {
   requestedIn: Date | null;
   requestedOut: Date | null;
   reason: string;
+  /** The latest approval was for the whole day; any times are from earlier ones. */
+  fullDay?: boolean;
 }
 
 export interface RecordedTimes {
@@ -31,13 +33,14 @@ export interface MergedTimes {
   /** Hours between in and out, 0 if either is missing, FULL_DAY_CREDIT_HOURS for a full-day credit. */
   totalWorkHours: number;
   isLate: boolean;
-  /** Approved with no times at all, so the day counts as a full day whatever was punched. */
+  /** Approved for the whole day (no times), so it counts as a full day whatever was punched. */
   fullDayCredit: boolean;
 }
 
 /**
  * Several approved corrections for the same day are applied oldest first:
- * each one overrides only the times it sets. The latest reason is kept.
+ * each one overrides only the times it sets. The latest reason is kept, and if the
+ * latest is for the whole day, the day stays a full day whatever the earlier times say.
  */
 export function combineApproved(regs: ApprovedTimes[]): ApprovedTimes | null {
   if (!regs.length) return null;
@@ -45,15 +48,16 @@ export function combineApproved(regs: ApprovedTimes[]): ApprovedTimes | null {
     requestedIn: r.requestedIn ?? acc.requestedIn,
     requestedOut: r.requestedOut ?? acc.requestedOut,
     reason: r.reason,
+    fullDay: !r.requestedIn && !r.requestedOut,
   }));
 }
 
 export function mergeTimes(approved: ApprovedTimes, recorded: RecordedTimes): MergedTimes {
-  // Approved with no times at all = "present all day": credit a full day, keep whatever punches exist for display.
-  if (!approved.requestedIn && !approved.requestedOut) {
+  // Approved with no times at all = "present all day": credit a full day, keep whatever times exist for display.
+  if (approved.fullDay || (!approved.requestedIn && !approved.requestedOut)) {
     return {
-      firstPunchIn: recorded.firstPunchIn,
-      lastPunchOut: recorded.lastPunchOut,
+      firstPunchIn: approved.requestedIn ?? recorded.firstPunchIn,
+      lastPunchOut: approved.requestedOut ?? recorded.lastPunchOut,
       totalWorkHours: FULL_DAY_CREDIT_HOURS,
       isLate: false,
       fullDayCredit: true,

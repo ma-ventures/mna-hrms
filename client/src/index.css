@@ -171,6 +171,19 @@ html, body {
   }
   .app-topbar button svg { width: 20px; height: 20px; }
 }
+/* Phones and tablets: height of the bottom bar (MobileNav), so messages pinned to the
+   bottom of the screen sit above it. Zero on pages without the bar, such as sign-in. */
+@media (max-width: 1023px) {
+  :root:has(.mobile-nav) { --mobile-nav-h: 4.5rem; }
+}
+/* The bar's Menu sheet slides up from the bottom. */
+@keyframes menuSheetUp { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes menuSheetFade { from { opacity: 0; } to { opacity: 1; } }
+.menu-sheet { animation: menuSheetUp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.menu-sheet-backdrop { animation: menuSheetFade 0.2s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-sheet, .menu-sheet-backdrop { animation: none; }
+}
 /* Section wrappers are flattened so titles and items share one column:
    items then grow to fill the free height (whatever the role's item count)
    and shrink on short screens, so the menu always fits. */
@@ -209,19 +222,6 @@ html, body {
 .sidebar-profile {
   padding: clamp(5px, 1vh, 10px);
 }
-/* Phones: a wider menu with taller rows, bigger text and icons, easy to hit with a thumb. */
-@media (max-width: 767px) {
-  .app-sidebar:not(.w-\[68px\]) { width: min(320px, 86vw); }
-  .sidebar-nav { gap: 4px; }
-  .sidebar-item { flex: 0 0 50px; min-height: 50px; font-size: 16px; border-radius: 0.8rem; }
-  .sidebar-item svg { width: 22px; height: 22px; }
-  .sidebar-item > div { gap: 0.85rem; }
-  .sidebar-item > span:last-child { font-size: 12.5px; }
-  .sidebar-section-title { font-size: 13px; margin-bottom: 6px; }
-  .sidebar-section-gap { flex-basis: 18px; }
-  .sidebar-profile { padding: 10px; }
-}
-
 /* Only on very short windows (e.g. a phone held sideways) can the menu move,
    still with no scrollbar drawn, so the last items are never cut off. */
 @media (max-height: 580px) {
@@ -284,6 +284,24 @@ main div:has(.page-fill) {
 .page-fill {
   height: 100%;
   min-height: 32rem;
+}
+
+/* Phones: a page's main card runs edge to edge, from the top bar (when nothing sits above
+   it) to the bottom bar. The margins cancel <main>'s p-3. */
+@media (max-width: 639px) {
+  .edge-card {
+    margin-inline: -0.75rem;
+    margin-bottom: -0.75rem;
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .edge-card:first-child,
+  .sr-only:first-child + .edge-card {
+    margin-top: -0.75rem;
+    border-top: 0;
+  }
 }
 
 /* One screen tall, nothing scrolls: only where there is room for it (a large
@@ -1197,7 +1215,7 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   .Toastify__toast-container--top-center.phone-toasts::before { transition: none; }
 }
 .Toastify__toast-container--bottom-center.phone-toasts {
-  bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  bottom: calc(env(safe-area-inset-bottom) + var(--mobile-nav-h, 0px) + 1rem);
   top: auto;
   display: flex;
   flex-direction: column;

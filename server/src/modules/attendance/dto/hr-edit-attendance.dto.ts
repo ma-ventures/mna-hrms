@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
-/** HR corrects one employee's in and/or out time for a day. */
+/** HR corrects one employee's in and/or out time for a day, or counts the day as a full day. */
 export class HrEditAttendanceDto {
   @ApiProperty({ description: 'The employee whose day is corrected' })
   @IsString()
@@ -21,6 +21,11 @@ export class HrEditAttendanceDto {
   @IsDateString()
   @IsOptional()
   outTime?: string;
+
+  @ApiPropertyOptional({ description: 'Count the day as a full day whatever the hours (e.g. the office closed early). Send no times with it.' })
+  @IsBoolean()
+  @IsOptional()
+  fullDay?: boolean;
 
   @ApiProperty({ example: 'Forgot to punch in; confirmed by team lead' })
   @IsString()

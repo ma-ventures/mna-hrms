@@ -16,6 +16,7 @@ import {
   LeaveStatus,
   LeaveType,
   OffboardingStatus,
+  PayrollRunStatus,
   Prisma,
   PunchDirection,
   PunchSource,
@@ -48,11 +49,13 @@ import {
 import { isSalesStaff, latePolicies, latePolicyFor } from './late-policy.js';
 import { effectiveSource } from './crm/crm-day.js';
 import type { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
+import type { HrFullDayDto } from './dto/hr-full-day.dto.js';
 import {
   type ApprovedTimes,
   type MergedTimes,
   REGULARIZED_REMARK_PREFIX,
   combineApproved,
+  FULL_DAY_CREDIT_HOURS,
   mergeTimes,
   regularizedRemark,
 } from './regularization.js';
@@ -1128,7 +1131,7 @@ export class AttendanceService {
   }
 
   /**
-   * HR corrects one person's day directly. Recorded as a regularization that is already
+   * HR corrects one person's day directly: new times, or a full day whatever the hours. Recorded as a regularization that is already
    * approved by the HR user, so it shows in the Regularizations tab and audit log, and the
    * biometric sync keeps HR's times.
    */
@@ -1151,7 +1154,9 @@ export class AttendanceService {
 
     const inTime = dto.inTime ? new Date(dto.inTime) : null;
     const outTime = dto.outTime ? new Date(dto.outTime) : null;
-    if (!inTime && !outTime) throw new BadRequestException('Give an in time, an out time, or both');
+    // A full day is saved as an approved correction with no times (see regularization.ts).
+    if (dto.fullDay && (inTime || outTime)) throw new BadRequestException('Mark a full day or change the times, not both');
+    if (!dto.fullDay && !inTime && !outTime) throw new BadRequestException('Give an in time, an out time, or both');
     const dayKey = day.toISOString().slice(0, 10);
     for (const t of [inTime, outTime]) {
       if (t && officeDateKey(t) !== dayKey) {
@@ -1191,12 +1196,14 @@ export class AttendanceService {
       userAgent: meta.userAgent,
       // JSON round-trip turns Dates into ISO strings for the JSON columns.
       oldValuePayload: change.before ? JSON.parse(JSON.stringify(change.before)) : undefined,
-      newValuePayload: JSON.parse(JSON.stringify({ regularizationId: reg.id, attendanceDate: dayKey, ...change.after })),
+      newValuePayload: JSON.parse(JSON.stringify({ regularizationId: reg.id, attendanceDate: dayKey, fullDay: !!dto.fullDay, ...change.after })),
     });
 
     const fmt = (d: Date) =>
       new Intl.DateTimeFormat('en-GB', { timeZone: APP_TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
-    const parts = [inTime ? `in ${fmt(inTime)}` : '', outTime ? `out ${fmt(outTime)}` : ''].filter(Boolean).join(', ');
+    const parts = dto.fullDay
+      ? 'marked as a full day'
+      : [inTime ? `in ${fmt(inTime)}` : '', outTime ? `out ${fmt(outTime)}` : ''].filter(Boolean).join(', ');
     await this.notificationsService.notifyUser(dto.userId, {
       title: 'Attendance updated by HR',
       message: `${currentUser.name} updated your attendance for ${dayKey}: ${parts}. Reason: ${reason}`,
@@ -1205,6 +1212,137 @@ export class AttendanceService {
     });
 
     return reg;
+  }
+
+  /** The date of a full-day-for-everyone action: a real day, not in the future. */
+  private hrFullDayDate(currentUser: AuthenticatedUser, date: string | undefined): Date {
+    if (currentUser.role !== AppRole.SUPER_ADMIN && currentUser.role !== AppRole.HR_ADMIN) {
+      throw new ForbiddenException('Only HR Admin or Super Admin can edit attendance');
+    }
+    const day = this.toUtcDay(new Date(date ?? ''));
+    if (Number.isNaN(day.getTime())) throw new BadRequestException('Invalid date');
+    if (day > todayInAppTimezone()) throw new BadRequestException('Attendance for a future date cannot be edited');
+    return day;
+  }
+
+  /**
+   * People who came in on a day but are short of a full day: who HR can mark as a full day
+   * together. Not the caller, and nobody on approved leave (incl. half-day leave) or WFH.
+   */
+  async getShortDays(currentUser: AuthenticatedUser, date: string | undefined) {
+    const day = this.hrFullDayDate(currentUser, date);
+    const [rows, leaves] = await Promise.all([
+      this.prisma.attendanceMaster.findMany({
+        where: {
+          attendanceDate: day,
+          userId: { not: currentUser.id },
+          user: attendanceStaffWhere(day),
+          firstPunchIn: { not: null },
+          // Today is still in progress, so everyone is PRESENT until tonight: go by the hours.
+          ...(day.getTime() === todayInAppTimezone().getTime()
+            ? {
+                status: { in: [AttendanceStatus.PRESENT, AttendanceStatus.HALF_DAY, AttendanceStatus.ABSENT] },
+                totalWorkHours: { lt: FULL_DAY_HOURS },
+              }
+            : { status: { in: [AttendanceStatus.HALF_DAY, AttendanceStatus.ABSENT] } }),
+        },
+        select: {
+          userId: true,
+          firstPunchIn: true,
+          lastPunchOut: true,
+          totalWorkHours: true,
+          status: true,
+          isLate: true,
+          remarks: true,
+          user: { select: { id: true, employeeId: true, name: true } },
+        },
+        orderBy: { user: { name: 'asc' } },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: { status: LeaveStatus.APPROVED, startDate: { lte: day }, endDate: { gte: day } },
+        select: { userId: true },
+      }),
+    ]);
+    const onLeave = new Set(leaves.map((l) => l.userId));
+    return rows.filter((r) => !onLeave.has(r.userId));
+  }
+
+  /**
+   * HR counts a day as a full day for several people at once (e.g. the office closed early).
+   * Each gets the same record as a single full-day edit: an approved correction with no times.
+   */
+  async hrMarkFullDay(currentUser: AuthenticatedUser, dto: HrFullDayDto, meta: RequestMeta) {
+    const day = this.hrFullDayDate(currentUser, dto.attendanceDate);
+    const reason = dto.reason.trim();
+    if (reason.length < 3) throw new BadRequestException('Write a reason');
+
+    const run = await this.prisma.payrollRun.findUnique({
+      where: { month_year: { month: day.getUTCMonth() + 1, year: day.getUTCFullYear() } },
+      select: { status: true },
+    });
+    if (run?.status === PayrollRunStatus.LOCKED || run?.status === PayrollRunStatus.PAID) {
+      throw new BadRequestException('Payroll for this month is already locked, so this day cannot be changed for everyone');
+    }
+
+    // Checked again here: the list may have changed since HR opened it.
+    const wanted = new Set(dto.userIds);
+    const rows = (await this.getShortDays(currentUser, dto.attendanceDate)).filter((r) => wanted.has(r.userId));
+    if (!rows.length) throw new BadRequestException('Nobody to mark: these people already have a full day or are on leave');
+    const userIds = rows.map((r) => r.userId);
+
+    await this.prisma.$transaction([
+      this.prisma.attendanceRegularization.createMany({
+        data: userIds.map((userId) => ({
+          userId,
+          attendanceDate: day,
+          reason,
+          status: ApprovalDecision.APPROVED,
+          reviewedById: currentUser.id,
+          reviewedAt: new Date(),
+          remarks: 'Edited directly by HR',
+        })),
+      }),
+      // The punches (and how they were verified) stay as they are.
+      this.prisma.attendanceMaster.updateMany({
+        where: { attendanceDate: day, userId: { in: userIds } },
+        data: {
+          status: AttendanceStatus.PRESENT,
+          totalWorkHours: FULL_DAY_CREDIT_HOURS,
+          officeHours: FULL_DAY_CREDIT_HOURS,
+          isLate: false,
+          remarks: regularizedRemark(reason),
+          source: AttendanceRecordSource.HR,
+        },
+      }),
+    ]);
+
+    const dayKey = day.toISOString().slice(0, 10);
+    await this.auditService.logMany(
+      rows.map((r) => ({
+        actorUserId: currentUser.id,
+        targetUserId: r.userId,
+        actionType: 'ATTENDANCE_EDITED_BY_HR',
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+        oldValuePayload: { status: r.status, totalWorkHours: r.totalWorkHours, isLate: r.isLate, remarks: r.remarks },
+        newValuePayload: {
+          attendanceDate: dayKey,
+          fullDay: true,
+          forEveryone: true,
+          status: AttendanceStatus.PRESENT,
+          totalWorkHours: FULL_DAY_CREDIT_HOURS,
+          isLate: false,
+          reason,
+        },
+      })),
+    );
+    await this.notificationsService.notifyUsers(userIds, {
+      title: 'Attendance updated by HR',
+      message: `${currentUser.name} updated your attendance for ${dayKey}: marked as a full day. Reason: ${reason}`,
+      type: 'ATTENDANCE_EDITED',
+      link: '/attendance?tab=regularizations',
+    });
+    return { marked: rows.length };
   }
 
   async reconcileUserDay(userId: string, day: Date) {

@@ -4,6 +4,7 @@ import { BiometricSyncPanel } from './components/BiometricSyncPanel';
 import { UnmappedBiometricPanel } from './components/UnmappedBiometricPanel';
 import { DailyPresenceBoard, istToday } from './components/DailyPresenceBoard';
 import { EditAttendanceModal } from './components/EditAttendanceModal';
+import { FullDayForAllModal } from './components/FullDayForAllModal';
 import { TabStrip, type StripTab } from './components/attendanceUi';
 import { DataTable, FROM_MEDIUM, FROM_WIDE, type DataColumn } from '../../components/ui/DataTable';
 import { CardId, ListCard } from '../../components/ui/ListCard';
@@ -220,6 +221,7 @@ export function AttendanceManagement() {
 
   // HR edits a day directly (HR Admin / Super Admin, never their own row; the API enforces the same).
   const [editing, setEditing] = useState<AttendanceMasterRecord | null>(null);
+  const [fullDayFor, setFullDayFor] = useState<string | null>(null);
   const canHrEdit = user?.role === 'SUPER_ADMIN' || user?.role === 'HR_ADMIN';
   const canEditRow = (r: AttendanceMasterRecord) => canHrEdit && r.userId !== user?.id;
 
@@ -698,7 +700,7 @@ export function AttendanceManagement() {
         className={`tab-host ${
           listTab
             ? FILL_CARD
-            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+            : 'edge-card bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
         } ${dayTab ? 'md:flex-1 md:!shrink md:min-h-[28rem] md:flex md:flex-col' : ''} ${
           calendarTab ? 'xl:flex-1 xl:!shrink xl:min-h-[28rem] xl:flex xl:flex-col' : ''
         }`}
@@ -776,6 +778,7 @@ export function AttendanceManagement() {
             loading={dayLoading}
             canEdit={canEditRow}
             onEdit={canHrEdit ? setEditing : undefined}
+            onMarkFullDay={canHrEdit && !employeeMode ? () => setFullDayFor(dayDate) : undefined}
             onOpenPerson={canReviewReg && !employeeMode ? openPersonCalendar : undefined}
             policyLine={policyLine}
           />
@@ -1066,6 +1069,16 @@ export function AttendanceManagement() {
           </div>
         )}
       </section>
+
+      {fullDayFor && (
+        <FullDayForAllModal
+          date={fullDayFor}
+          onClose={() => setFullDayFor(null)}
+          onSaved={async () => {
+            await Promise.all([loadData(), loadDay()]);
+          }}
+        />
+      )}
 
       {editing && (
         <EditAttendanceModal
