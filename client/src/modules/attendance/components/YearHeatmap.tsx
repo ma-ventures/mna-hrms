@@ -15,7 +15,9 @@ import { istToday } from './DailyPresenceBoard';
 type Level = 'off' | 'none' | 'absent' | 1 | 2 | 3 | 4;
 
 const MIN_CELL = 5; // px: smallest square; the grid always fits its card, it never scrolls
-const MAX_CELL = 15; // px: biggest square; on a wide card the grid sits centred instead of growing
+const MAX_CELL = 24; // px: tallest cell; past this the grid sits centred instead of growing
+const MAX_CELL_W = 34; // px: widest cell, when a wide card lets the days stretch into short bars
+const MAX_ASPECT = 1.8; // a cell is at most this much wider than tall
 
 const LABEL_W = 28; // px: the Mon / Wed / Fri column
 
@@ -67,11 +69,14 @@ function YearGrid({
   failed,
   cellFor,
   legend,
+  hint,
   selectedDate,
   onSelectDate,
   className,
 }: {
   title: ReactNode;
+  /** One plain line on how to read the squares, for people new to this kind of chart. */
+  hint?: { mouse: string; touch: string };
   /** Short facts: "36% average in", shown inline on narrow cards and stacked beside the grid on wide ones. */
   stats?: Array<{ value: ReactNode; label: string }> | null;
   loading: boolean;
@@ -113,17 +118,32 @@ function YearGrid({
 
   // Squares are sized so all the weeks fit the card's width (no sideways scrolling):
   // up to MAX_CELL on a wide card, smaller with tighter gaps on a phone.
+  // On wide screens the grid is laid over its area (absolute), so the area takes the card's
+  // height (the KPI cards beside it set that) and the squares grow to fill it, by width and height.
   const scroller = useRef<HTMLDivElement>(null);
-  const [CELL, setCell] = useState(10);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // Square on phones; on wide screens a cell may be wider than tall (up to MAX_ASPECT),
+  // so a short, wide card is filled instead of leaving the grid small in the middle.
+  const [{ w: CELL_W, h: CELL }, setCell] = useState({ w: 10, h: 10 });
   const GAP = CELL >= 12 ? 3 : 2;
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const fit = () => {
       const room = el.clientWidth - LABEL_W;
-      let size = Math.floor((room - weeks.length * 3) / weeks.length);
-      if (size < 12) size = Math.floor((room - weeks.length * 2) / weeks.length);
-      setCell(Math.max(MIN_CELL, Math.min(MAX_CELL, size)));
+      const byHeight = gridRef.current && getComputedStyle(gridRef.current).position === 'absolute';
+      // 15px month names on top, 4px bottom padding, 6 gaps between the 7 days.
+      const sizeFor = (gap: number) => {
+        const w = Math.floor((room - weeks.length * gap) / weeks.length);
+        if (!byHeight) return { w, h: w };
+        const h = Math.min(w, Math.floor((el.clientHeight - 19 - 6 * gap) / 7));
+        return { w: Math.min(w, Math.round(h * MAX_ASPECT)), h };
+      };
+      let size = sizeFor(3);
+      if (size.h < 12) size = sizeFor(2);
+      const h = Math.max(MIN_CELL, Math.min(MAX_CELL, size.h));
+      const w = Math.max(h, Math.min(MAX_CELL_W, size.w));
+      setCell({ w, h });
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -146,35 +166,56 @@ function YearGrid({
   }, [hover]);
 
   return (
-    <section aria-labelledby={titleId} className={className}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-2">
-        <h3 id={titleId} className="text-sm font-bold text-slate-900 dark:text-white">
-          {title}
-        </h3>
+    <section
+      aria-labelledby={titleId}
+      data-tour="year-heatmap"
+      className={`${className} group/heat flex flex-col lg:flex-row lg:items-stretch lg:gap-5`}
+    >
+      {/* Wide screens: the words (title, hint, figures, key) in a column on the left and the
+          squares on the right, as tall as that column, so the grid gets the whole card height. */}
+      <div className="lg:w-60 lg:shrink-0 lg:flex lg:flex-col lg:justify-center lg:gap-2.5 lg:border-r lg:border-slate-200/80 lg:dark:border-slate-800 lg:pr-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-2 lg:mb-0">
+          <h3 id={titleId} className="text-sm font-bold text-slate-900 dark:text-white">
+            {title}
+          </h3>
+          {!loading && stats && (
+            <p className="lg:hidden text-[11px] text-slate-500 dark:text-slate-400">
+              {stats.map((f, i) => (
+                <span key={f.label}>
+                  {i > 0 && ' · '}
+                  <strong className="text-slate-800 dark:text-slate-100">{f.value}</strong> {f.label}
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
         {!loading && stats && (
-          <p className="lg:hidden text-[11px] text-slate-500 dark:text-slate-400">
-            {stats.map((f, i) => (
-              <span key={f.label}>
-                {i > 0 && ' · '}
-                <strong className="text-slate-800 dark:text-slate-100">{f.value}</strong> {f.label}
-              </span>
+          <dl className="max-lg:hidden flex flex-col gap-1">
+            {stats.map((f) => (
+              <div key={f.label} className="flex flex-row-reverse justify-end items-baseline gap-1.5">
+                <dt className="text-[11px] text-slate-500 dark:text-slate-400">{f.label}</dt>
+                <dd className="text-base font-bold leading-tight text-slate-900 dark:text-white tabular-nums">{f.value}</dd>
+              </div>
             ))}
-          </p>
+          </dl>
         )}
+        <div className="max-lg:hidden flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
+          {legend}
+        </div>
       </div>
 
-      {/* Wide screens: the squares on the left, the summary and the key in a column beside them. */}
-      <div className="lg:flex lg:items-stretch lg:gap-6">
+      {/* The squares, with the how-to-read line under them. */}
+      <div className="flex flex-col lg:flex-1 lg:min-w-0">
       {failed ? (
-        <p className="py-4 text-center text-xs text-slate-500">Could not load the year. Try refreshing.</p>
+        <p className="py-4 text-center text-xs text-slate-500 lg:flex-1 lg:self-center">Could not load the year. Try refreshing.</p>
       ) : (
         <div
           ref={scroller}
           role="group"
           aria-label="Last 4 months, one square per day"
-          className="relative flex justify-center items-center lg:flex-1 lg:min-w-0 pb-1 outline-none focus-visible:ring-2 focus-visible:ring-[#072b53] rounded"
+          className="relative flex justify-center items-center lg:flex-1 lg:min-w-0 lg:min-h-[110px] pb-1 outline-none focus-visible:ring-2 focus-visible:ring-[#072b53] rounded"
         >
-          <div className="inline-flex gap-1.5">
+          <div ref={gridRef} className="inline-flex gap-1.5 lg:absolute lg:inset-0 lg:m-auto lg:h-fit lg:w-fit">
             {/* Weekday names on the left (every other one, like GitHub); they stay put while the weeks scroll. */}
             <div
               className="flex flex-col pt-[15px] pr-1.5 -mr-1.5 w-[28px] text-[9px] leading-none text-slate-400 shrink-0"
@@ -189,7 +230,7 @@ function YearGrid({
             <div>
               <div className="flex text-[9px] leading-none text-slate-400 h-[15px]" style={{ gap: GAP }}>
                 {monthLabels.map((m, i) => (
-                  <span key={i} style={{ width: CELL }} className="whitespace-nowrap overflow-visible">
+                  <span key={i} style={{ width: CELL_W }} className="whitespace-nowrap overflow-visible">
                     {m}
                   </span>
                 ))}
@@ -206,20 +247,26 @@ function YearGrid({
                           type="button"
                           aria-label={cell?.label ?? longDate(iso)}
                           aria-pressed={onSelectDate ? picked : undefined}
-                          onClick={onSelectDate ? () => onSelectDate(iso) : undefined}
+                          onClick={(e) => {
+                            // A tap shows the numbers too (Safari does not focus a tapped button).
+                            const box = e.currentTarget.getBoundingClientRect();
+                            const host = scroller.current!.getBoundingClientRect();
+                            setHover({ iso, x: box.left - host.left + CELL_W / 2, y: box.top - host.top });
+                            onSelectDate?.(iso);
+                          }}
                           onMouseEnter={(e) => {
                             const box = e.currentTarget.getBoundingClientRect();
                             const host = scroller.current!.getBoundingClientRect();
-                            setHover({ iso, x: box.left - host.left + CELL / 2, y: box.top - host.top });
+                            setHover({ iso, x: box.left - host.left + CELL_W / 2, y: box.top - host.top });
                           }}
                           onFocus={(e) => {
                             const box = e.currentTarget.getBoundingClientRect();
                             const host = scroller.current!.getBoundingClientRect();
-                            setHover({ iso, x: box.left - host.left + CELL / 2, y: box.top - host.top });
+                            setHover({ iso, x: box.left - host.left + CELL_W / 2, y: box.top - host.top });
                           }}
                           onBlur={() => setHover(null)}
                           // Pop-in order: week by week, top to bottom (about 6 ms apart).
-                          style={{ width: CELL, height: CELL, '--pop-delay': `${(wi * 7 + di) * 6}ms` } as CSSProperties}
+                          style={{ width: CELL_W, height: CELL, '--pop-delay': `${(wi * 7 + di) * 6}ms` } as CSSProperties}
                           className={`${CELL > 15 ? 'rounded' : CELL >= 9 ? 'rounded-[3px]' : 'rounded-[2px]'} transition-transform hover:scale-125 focus-visible:outline-2 focus-visible:outline-[#072b53] dark:focus-visible:outline-amber-400 ${
                             onSelectDate ? 'cursor-pointer' : 'cursor-default'
                           } ${cell ? `heat-pop ${LEVEL_CLASS[cell.level]}` : 'skeleton-shimmer'} ${
@@ -246,27 +293,27 @@ function YearGrid({
         </div>
       )}
 
-      <div className="mt-2 lg:mt-0 lg:w-56 lg:shrink-0 lg:border-l lg:border-slate-200/80 lg:dark:border-slate-800 lg:pl-5 lg:flex lg:flex-col lg:justify-center lg:gap-3">
-        {!loading && stats && (
-          <dl className="max-lg:hidden flex flex-col gap-2.5">
-            {stats.map((f) => (
-              <div key={f.label} className="flex flex-col-reverse">
-                <dt className="text-[11px] text-slate-500 dark:text-slate-400">{f.label}</dt>
-                <dd className="text-lg font-bold leading-tight text-slate-900 dark:text-white tabular-nums">{f.value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <div className="flex flex-wrap items-center justify-end lg:justify-start gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
-          {legend}
-        </div>
+      {hint && !failed && (
+        // Phones: always shown. Wide screens with a mouse: its own slim line under the
+        // squares (never over them), faded in while the pointer is on the card.
+        <p className="mt-1 text-center text-[11px] leading-snug text-slate-500 dark:text-slate-400 lg:truncate lg:opacity-0 lg:transition-opacity lg:duration-200 lg:group-hover/heat:opacity-100 lg:group-focus-within/heat:opacity-100 pointer-coarse:opacity-100">
+          <span className="pointer-coarse:hidden">{hint.mouse}</span>
+          <span className="hidden pointer-coarse:inline">{hint.touch}</span>
+        </p>
+      )}
       </div>
+      <div className="lg:hidden mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
+        {legend}
       </div>
     </section>
   );
 }
 
-const Swatch = ({ level }: { level: Level }) => <span className={`inline-block w-2.5 h-2.5 rounded-[3px] ${LEVEL_CLASS[level]}`} />;
+const Swatch = ({ level, title }: { level: Level; title?: string }) => (
+  <span title={title} className={`inline-block w-2.5 h-2.5 rounded-[3px] ${LEVEL_CLASS[level]}`} />
+);
+const PERSON_STEPS = ['Under 4h', '4 to 7h', '7 to 9h', '9h or more'];
+const TEAM_STEPS = ['Under 25% in', '25 to 50% in', '50 to 75% in', '75% or more in'];
 
 /* ------------------------------------------------------------------ */
 /* One person: hours worked                                            */
@@ -374,6 +421,10 @@ export function PersonYearHeatmap({
       cellFor={cellFor}
       selectedDate={selectedDate}
       onSelectDate={onSelectDate}
+      hint={{
+        mouse: `Each square is a day; darker green means a longer day. Hover a square for details${onSelectDate ? ', click to open it' : ''}.`,
+        touch: `Each square is a day; darker green means a longer day. Tap a square for details${onSelectDate ? ' and to open it' : ''}.`,
+      }}
       stats={[
         { value: totals.present, label: 'days in' },
         { value: totals.absent, label: 'absent or on leave' },
@@ -382,13 +433,16 @@ export function PersonYearHeatmap({
       legend={
         <>
           <span className="inline-flex items-center gap-1">
-            Fewer hours {[1, 2, 3, 4].map((l) => <Swatch key={l} level={l as Level} />)} More
+            Under 4h {[1, 2, 3, 4].map((l) => <Swatch key={l} level={l as Level} title={PERSON_STEPS[l - 1]} />)} 9h+
           </span>
           <span className="inline-flex items-center gap-1">
             <Swatch level="absent" /> Absent / leave
           </span>
           <span className="inline-flex items-center gap-1">
             <Swatch level="off" /> Week off
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Swatch level="none" /> No record
           </span>
         </>
       }
@@ -485,6 +539,10 @@ export function TeamYearHeatmap({
       failed={failed}
       cellFor={cellFor}
       onSelectDate={onSelectDate}
+      hint={{
+        mouse: 'Each square is a day; darker green means more people came in. Hover a square for the numbers.',
+        touch: 'Each square is a day; darker green means more people came in. Tap a square for the numbers.',
+      }}
       stats={
         stats && [
           { value: `${stats.avg}%`, label: 'in on an average day' },
@@ -496,9 +554,14 @@ export function TeamYearHeatmap({
         ]
       }
       legend={
-        <span className="inline-flex items-center gap-1">
-          Fewer in {[1, 2, 3, 4].map((l) => <Swatch key={l} level={l as Level} />)} More in
-        </span>
+        <>
+          <span className="inline-flex items-center gap-1">
+            Under 25% {[1, 2, 3, 4].map((l) => <Swatch key={l} level={l as Level} title={TEAM_STEPS[l - 1]} />)} 75%+ in
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Swatch level="none" /> Nobody in (Sun, holiday)
+          </span>
+        </>
       }
     />
   );

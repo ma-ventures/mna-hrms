@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import {
   AttendanceRecordSource,
   AttendanceSourceSetting,
@@ -15,6 +15,7 @@ import { AuditService } from '../../audit/audit.service.js';
 import type { RequestMeta } from '../../auth/auth.service.js';
 import type { AuthenticatedUser } from '../../auth/types/jwt-payload.type.js';
 import { AttendanceService } from '../attendance.service.js';
+import { PunchNotifierService, type PunchEvent } from '../punch-notifier.service.js';
 import { latePolicyFor } from '../late-policy.js';
 import { exitsFor, punchedAfterExit } from '../exit-flags.js';
 import { REGULARIZED_REMARK_PREFIX } from '../regularization.js';
@@ -104,6 +105,7 @@ export class CrmAttendanceService {
     private readonly attendance: AttendanceService,
     private readonly audit: AuditService,
     private readonly crm: CrmClientService,
+    @Optional() private readonly punchNotifier?: PunchNotifierService,
   ) {}
 
   /* --------------------------------- webhook --------------------------------- */
@@ -128,10 +130,11 @@ export class CrmAttendanceService {
 
     const userOf = await this.usersForCodes(valid.map((v) => v.event.code));
     const touched = new Set<string>();
+    const punches: PunchEvent[] = [];
     for (const { index, event, raw } of valid) {
       try {
         const userId = userOf.get(codeKey(event.code));
-        const status = userId ? await this.apply(event, userId, touched) : await this.hold(event, raw);
+        const status = userId ? await this.apply(event, userId, touched, punches) : await this.hold(event, raw);
         results.push({ index, status });
       } catch (err) {
         this.logger.warn(`CRM event ${index} failed: ${err instanceof Error ? err.message : err}`);
@@ -139,6 +142,7 @@ export class CrmAttendanceService {
       }
     }
     await this.recomputeTouched(touched);
+    await this.punchNotifier?.notify(punches);
     // Codes HR added since the last call pick up their held events.
     await this.applyHeld().catch((err) =>
       this.logger.warn(`Could not apply held CRM events: ${err instanceof Error ? err.message : err}`),
@@ -167,8 +171,18 @@ export class CrmAttendanceService {
     return new Map(users.map((u) => [codeKey(u.employeeId), u.id]));
   }
 
-  /** Saves one event unless HRMS already holds the same or a newer version of it. */
-  private async apply(event: CrmEvent, userId: string, touched: Set<string>): Promise<'applied' | 'stale'> {
+  /**
+   * Saves one event unless HRMS already holds the same or a newer version of it.
+   * `punches` collects the check-ins and check-outs it brings, for the punch notifications:
+   * a session HRMS has not seen is a check-in; a saved open session that now has an
+   * out time is a check-out (unless the CRM closed it by itself at night).
+   */
+  private async apply(
+    event: CrmEvent,
+    userId: string,
+    touched: Set<string>,
+    punches?: PunchEvent[],
+  ): Promise<'applied' | 'stale'> {
     const day = eventDay(event);
     const dayKey = (d: Date) => `${userId}|${d.toISOString().slice(0, 10)}`;
 
@@ -176,9 +190,14 @@ export class CrmAttendanceService {
       const s = event.session;
       const existing = await this.prisma.crmSession.findUnique({
         where: { crmId: s.id },
-        select: { version: true, userId: true, attendanceDate: true },
+        select: { version: true, userId: true, attendanceDate: true, outAt: true },
       });
       if (existing && existing.version >= event.version) return 'stale';
+      if (punches) {
+        const source = s.kind === 'site' ? `CRM app, site visit${s.siteName ? `: ${s.siteName}` : ''}` : 'CRM app';
+        if (!existing) punches.push({ userId, kind: 'in', at: s.inAt, source });
+        if (s.outAt && !s.autoClosed && !existing?.outAt) punches.push({ userId, kind: 'out', at: s.outAt, source });
+      }
       const data = {
         userId,
         employeeCode: event.code,
@@ -254,15 +273,17 @@ export class CrmAttendanceService {
       take: HELD_BATCH,
     });
     const touched = new Set<string>();
+    const punches: PunchEvent[] = [];
     const done: string[] = [];
     for (const h of held) {
       const parsed = parseCrmEvent(h.payload);
       const userId = userOf.get(codeKey(h.employeeCode));
-      if (parsed.ok && userId) await this.apply(parsed.event, userId, touched);
+      if (parsed.ok && userId) await this.apply(parsed.event, userId, touched, punches);
       done.push(h.id);
     }
     if (done.length) await this.prisma.crmUnmappedEvent.deleteMany({ where: { id: { in: done } } });
     await this.recomputeTouched(touched);
+    await this.punchNotifier?.notify(punches);
     if (done.length) this.logger.log(`Applied ${done.length} held CRM event(s).`);
     return done.length;
   }

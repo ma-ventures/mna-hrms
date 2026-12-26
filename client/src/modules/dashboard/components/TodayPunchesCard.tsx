@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
 import { attendanceApi } from '../../attendance/attendance.api';
@@ -51,6 +51,133 @@ function useTotalToday(rec: AttendanceMasterRecord | undefined) {
   }
   const since = (now - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
   return { label: hoursLabel(since) || '0h 00m', running: true };
+}
+
+const ROW_SECONDS = 2.5; // how long each row takes to glide past
+const RESUME_MS = 3000; // after a hand scroll or a tap, wait this long before gliding again
+
+/**
+ * A normal scrollable list that also glides down on its own when the rows don't
+ * fit. It moves the real scroll position, so the wheel, trackpad and touch all
+ * still work. The rows are drawn twice and the position wraps by one copy's
+ * height, so it loops without a jump. It holds still while the pointer is over
+ * it, while something in it has focus, and for a few seconds after the user
+ * scrolls or touches it. With reduced motion it never moves by itself.
+ */
+function AutoScrollList({ children, count }: { children: ReactNode; count: number }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [moving, setMoving] = useState(false);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const list = listRef.current;
+    if (!box || !list) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const check = () => setMoving(!reduce.matches && list.offsetHeight > box.clientHeight + 4);
+    const ro = new ResizeObserver(check);
+    ro.observe(box);
+    ro.observe(list);
+    reduce.addEventListener('change', check);
+    return () => {
+      ro.disconnect();
+      reduce.removeEventListener('change', check);
+    };
+  }, []);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const list = listRef.current;
+    const track = trackRef.current;
+    if (!moving || !box || !list || !track) return;
+    let pos = box.scrollTop;
+    let last = performance.now();
+    let hovering = false;
+    let heldUntil = 0;
+    let frame = 0;
+
+    const copyHeight = () => list.offsetHeight;
+    // scrollTop only moves in whole pixels, which stutters at this slow speed;
+    // the leftover fraction goes on a transform so the rows move every frame.
+    const setFraction = (px: number) => {
+      track.style.transform = px ? `translate3d(0, ${-px}px, 0)` : '';
+    };
+    const settle = () => {
+      setFraction(0);
+      pos = box.scrollTop;
+    };
+    const hold = () => {
+      heldUntil = performance.now() + RESUME_MS;
+      settle();
+    };
+    const tick = (now: number) => {
+      const dt = Math.min(now - last, 100);
+      last = now;
+      const paused = hovering || box.contains(document.activeElement) || now < heldUntil || document.hidden;
+      const h = copyHeight();
+      if (!paused && h > 0) {
+        pos += (h / Math.max(count, 1) / ROW_SECONDS) * (dt / 1000);
+        if (pos >= h) pos -= h;
+        box.scrollTop = Math.floor(pos);
+        setFraction(Math.max(0, Math.min(1, pos - box.scrollTop)));
+      } else if (track.style.transform) {
+        settle();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    const onScroll = () => {
+      // Our own glide leaves scrollTop within a pixel of pos; anything further is a hand scroll.
+      if (Math.abs(box.scrollTop - pos) < 2) return;
+      setFraction(0);
+      // A hand scroll: carry on from where the user left it, wrapping past the first copy.
+      const h = copyHeight();
+      if (h > 0 && box.scrollTop >= h) box.scrollTop -= h;
+      pos = box.scrollTop;
+    };
+    const enter = () => (hovering = true);
+    const leave = () => {
+      hovering = false;
+      settle();
+    };
+
+    box.addEventListener('scroll', onScroll, { passive: true });
+    box.addEventListener('wheel', hold, { passive: true });
+    box.addEventListener('touchstart', hold, { passive: true });
+    box.addEventListener('touchmove', hold, { passive: true });
+    box.addEventListener('pointerenter', enter);
+    box.addEventListener('pointerleave', leave);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      setFraction(0);
+      box.removeEventListener('scroll', onScroll);
+      box.removeEventListener('wheel', hold);
+      box.removeEventListener('touchstart', hold);
+      box.removeEventListener('touchmove', hold);
+      box.removeEventListener('pointerenter', enter);
+      box.removeEventListener('pointerleave', leave);
+    };
+  }, [moving, count]);
+
+  const copyClass = 'divide-y divide-slate-100 dark:divide-slate-800 border-b border-slate-100 dark:border-slate-800';
+  return (
+    <div
+      ref={boxRef}
+      className={`dash-scroll-list flex-1 min-h-0 overflow-y-auto -mx-2 px-2 ${moving ? 'punch-ticker' : ''}`}
+    >
+      <div ref={trackRef} className={moving ? 'will-change-transform' : undefined}>
+        <div ref={listRef} className={moving ? copyClass : 'divide-y divide-slate-100 dark:divide-slate-800'}>
+          {children}
+        </div>
+        {moving && (
+          <div aria-hidden inert className={copyClass}>
+            {children}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** Latest punch of a record, for "most recent first" ordering. */
@@ -110,6 +237,14 @@ export function TodayPunchesCard({
 
   // Keep a Late column only when someone on the list is late, so names get the room otherwise.
   const anyLate = sorted.some((r) => r.isLate);
+  // The person who punched in most recently gets a highlight and a "Latest" tag.
+  const latestInId = useMemo(() => {
+    let best: AttendanceMasterRecord | null = null;
+    for (const r of sorted) {
+      if (r.firstPunchIn && (!best || new Date(r.firstPunchIn) > new Date(best.firstPunchIn!))) best = r;
+    }
+    return best?.id ?? null;
+  }, [sorted]);
   // The API scopes by the real role (an HR user in Employee View gets
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
@@ -117,7 +252,7 @@ export function TodayPunchesCard({
   const myPhotos = useMyPhotos();
 
   return (
-    <div className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col gap-3 min-h-0">
+    <div className="flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-col gap-2 min-h-0">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
           <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
@@ -193,12 +328,16 @@ export function TodayPunchesCard({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : (
-        // Its own scroll, so everyone who punched is reachable while the dashboard stays one screen tall.
-        <div className="dash-scroll-list flex-1 min-h-0 overflow-y-auto -mr-2 pr-2 divide-y divide-slate-100 dark:divide-slate-800">
+        // Glides down on its own when the list is longer than the card, so everyone who punched comes past.
+        <AutoScrollList count={sorted.length}>
           {sorted.map((r, i) => (
             <div
               key={r.id}
-              className="punch-row-enter py-2 flex items-center justify-between gap-3 text-xs"
+              className={`punch-row-enter py-1.5 flex items-center justify-between gap-3 text-xs ${
+                r.id === latestInId
+                  ? '-mx-2 px-2 rounded-md bg-emerald-50 ring-1 ring-inset ring-emerald-200/80 dark:bg-emerald-950/40 dark:ring-emerald-800/60'
+                  : ''
+              }`}
               style={{ animationDelay: `${Math.min(i, 15) * 35}ms` }}
             >
               <BiometricAvatar
@@ -215,6 +354,12 @@ export function TodayPunchesCard({
                     </span>
                   )}
                   <span className="font-semibold text-slate-900 dark:text-white truncate">{r.user?.name ?? 'Employee'}</span>
+                  {r.id === latestInId && (
+                    <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-white dark:bg-emerald-500">
+                      <span className="latest-dot size-1.5 rounded-full bg-white" />
+                      Latest
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-500">
                   <span className="truncate">{r.user?.employeeId}</span>
@@ -222,38 +367,40 @@ export function TodayPunchesCard({
                 </div>
               </div>
               {/* Fixed slots (icon, In/Out, time, Late) so icons and times line up from row to row. */}
-              <div className={`shrink-0 font-mono text-[11px] grid ${anyLate ? 'grid-cols-[0.875rem_3ch_8ch_2.1rem]' : 'grid-cols-[0.875rem_3ch_8ch]'} items-center gap-x-1 gap-y-0.5 justify-items-start`}>
-                <span className="text-emerald-700 dark:text-emerald-400 grid place-items-center">
+              <div className={`shrink-0 text-[11px] tabular-nums grid ${anyLate ? 'grid-cols-[0.875rem_auto_4.25rem_2.1rem]' : 'grid-cols-[0.875rem_auto_4.25rem]'} items-center gap-x-1.5 gap-y-1`}>
+                <span className="text-emerald-600 dark:text-emerald-400 grid place-items-center">
                   <PunchMethodBadge method={r.punchInMethod} source={r.source} />
                 </span>
-                <span className="text-emerald-700 dark:text-emerald-400">In</span>
-                <span className="text-emerald-700 dark:text-emerald-400 tabular-nums">{timeLabel(r.firstPunchIn)}</span>
+                <span className="text-[10px] font-medium text-slate-400">In</span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100 text-right">{timeLabel(r.firstPunchIn)}</span>
                 {anyLate && (
                   <span className="justify-self-end">
                     {r.isLate && (
-                      <span className="block rounded bg-rose-50 px-1 py-px font-sans text-[9px] font-bold uppercase leading-[14px] tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+                      <span className="block rounded bg-rose-50 px-1 py-px text-[9px] font-bold uppercase leading-[14px] tracking-wide text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
                         Late
                       </span>
                     )}
                   </span>
                 )}
-                <span className="text-sky-700 dark:text-sky-400 grid place-items-center">
+                <span className="text-sky-600 dark:text-sky-400 grid place-items-center">
                   {r.lastPunchOut && <PunchMethodBadge method={r.punchOutMethod} source={r.source} />}
                 </span>
-                <span className="text-sky-700 dark:text-sky-400">Out</span>
-                <span className="text-sky-700 dark:text-sky-400 tabular-nums">{timeLabel(r.lastPunchOut)}</span>
+                <span className="text-[10px] font-medium text-slate-400">Out</span>
+                <span className={`text-right ${r.lastPunchOut ? 'font-semibold text-slate-800 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}`}>
+                  {timeLabel(r.lastPunchOut)}
+                </span>
                 {anyLate && <span />}
               </div>
             </div>
           ))}
-        </div>
+        </AutoScrollList>
       )}
 
       <p className="text-[10px] text-slate-400 shrink-0 mt-auto">
         {showSyncStatus && sync?.lastSync?.finishedAt
           ? `Biometric last synced ${timeLabel(sync.lastSync.finishedAt)}${sync.online ? '' : ' · node offline'}. `
           : ''}
-        Updated from the biometric device every 15 min.
+        App punches arrive within a minute, biometric ones every 15 min.
       </p>
     </div>
   );

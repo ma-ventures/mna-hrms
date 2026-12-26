@@ -91,7 +91,7 @@ function KpiCard({
       type="button"
       onClick={onOpen}
       style={{ '--reveal-delay': `${(index % 4) * 60}ms` } as CSSProperties}
-      className={`kpi-reveal ${inView ? 'kpi-reveal--in' : ''} group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 shadow-xs flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-4 min-w-0 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer`}
+      className={`kpi-reveal ${inView ? 'kpi-reveal--in' : ''} group text-left rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3 sm:p-4 xl:py-3 shadow-xs flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-4 xl:gap-3 min-w-0 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer`}
     >
       <div className={`w-8 h-8 sm:w-11 sm:h-11 rounded-lg flex items-center justify-center shrink-0 ${card.accent}`}>
         <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -102,7 +102,7 @@ function KpiCard({
           <CountUp value={card.value} active={inView} />
         </div>
         <div
-          className="text-[11px] text-slate-500 line-clamp-1 sm:line-clamp-2 leading-snug"
+          className="text-[11px] text-slate-500 line-clamp-1 sm:line-clamp-2 xl:line-clamp-1 leading-snug"
           onMouseMove={onSubHover}
           onMouseLeave={onSubLeave}
         >
@@ -762,7 +762,9 @@ export function Dashboard() {
     // HR roles and Super Admin: approval queue with tabs.
     const tabs = queueTabs;
     return (
-      <div className={`${cardCls} flex-1`}>
+      // Sized to its rows (not stretched to the row height), so one waiting item
+      // doesn't leave a tall empty card; a long queue still stops at the row height.
+      <div className={`${cardCls} min-h-0`}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className={cardTitleCls}>Approval Queue</h2>
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -794,7 +796,7 @@ export function Dashboard() {
 
         {/* Mounted even when another tab is open, so the tab label keeps its count. */}
         {hasTodoTab && (
-          <div className={queueTab === 'TODO' ? 'min-h-0 overflow-hidden' : 'hidden'}>
+          <div className={queueTab === 'TODO' ? 'min-h-0 overflow-y-auto' : 'hidden'}>
             <TodoCard
               embedded
               scope="HR"
@@ -814,7 +816,7 @@ export function Dashboard() {
           (pendingLeaves.length === 0 ? (
             <p className={emptyCls}>No pending leave requests.</p>
           ) : (
-            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {pendingLeaves.slice(0, 20).map((lv) => (
                 <div key={lv.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
@@ -841,7 +843,7 @@ export function Dashboard() {
           (internsList.length === 0 ? (
             <p className={emptyCls}>No active interns.</p>
           ) : (
-            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {internsList.slice(0, 20).map((intern) => (
                 <div key={intern.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
@@ -866,7 +868,7 @@ export function Dashboard() {
           (pendingLetters.length === 0 ? (
             <p className={emptyCls}>All issued letters have been dispatched.</p>
           ) : (
-            <div className="fit-list divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
               {pendingLetters.slice(0, 20).map((l) => (
                 <div key={l.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
@@ -1145,7 +1147,7 @@ export function Dashboard() {
 }
 
 const YEAR_CARD =
-  'min-w-0 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs';
+  'min-w-0 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 xl:py-3 shadow-xs';
 
 /** Placeholders shaped like the KPI cards and the two rows of widgets, while the data loads. */
 function DashboardSkeleton() {

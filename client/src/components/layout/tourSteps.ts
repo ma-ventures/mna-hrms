@@ -58,6 +58,18 @@ export const TOUR_STEPS: TourStep[] = [
     },
   },
 
+  {
+    path: '/dashboard',
+    optional: true,
+    find: sel('[data-tour="year-heatmap"]'),
+    title: 'Attendance, last 4 months',
+    text: {
+      EMPLOYEE: 'One small square for each day of the last 4 months, a column per week. The darker the green, the longer you worked that day; red is absent or leave. Rest the mouse on a square to see the day.',
+      TEAM_LEADER: 'One small square for each day of the last 4 months, a column per week. The darker the green, the more of your team came in that day. Rest the mouse on a square to see how many were in, late, absent or on leave.',
+      HR: 'One small square for each day of the last 4 months, a column per week. The darker the green, the more people came in that day, so pale columns show weak days. Rest the mouse on a square to see how many were in, late, absent or on leave.',
+    },
+  },
+
   // Dashboard widgets, in the order they appear for each role (left to right, top row first).
   {
     path: '/dashboard',
@@ -96,9 +108,9 @@ export const TOUR_STEPS: TourStep[] = [
     find: panel('My team today', "Today's attendance"),
     title: 'Attendance today',
     text: {
-      TEAM_LEADER: 'Your team today: on time, work from home, late, on leave, and not in yet.',
-      HR: 'Everyone today: on time, work from home, late, on leave, and not in yet.',
-      SUPER_ADMIN: 'Everyone today: on time, work from home, late, on leave, and not in yet.',
+      TEAM_LEADER: 'Your team today: on time, work from home, late, on site (out on a visit, from the CRM app), on leave, and not in yet.',
+      HR: 'Everyone today: on time, work from home, late, on site (out on a visit, from the CRM app), on leave, and not in yet.',
+      SUPER_ADMIN: 'Everyone today: on time, work from home, late, on site (out on a visit, from the CRM app), on leave, and not in yet.',
     },
   },
   {
@@ -163,8 +175,8 @@ export const TOUR_STEPS: TourStep[] = [
     find: panel('Approval Queue'),
     title: 'Approval queue',
     text: {
-      HR: 'Your work queue in tabs: your to-do list, pending leave, interns waiting for a PPO decision, and letters not yet emailed. Each row has a button to act on it.',
-      SUPER_ADMIN: 'Open work in tabs: pending leave, interns waiting for a PPO decision, and letters not yet emailed. Each row has a button to act on it.',
+      HR: 'Your work queue in tabs: your to-do list, pending leave, interns waiting for a PPO decision, and letters not yet emailed. It opens on the first tab that has something waiting. Each row has a button to act on it.',
+      SUPER_ADMIN: 'Open work in tabs: pending leave, interns waiting for a PPO decision, and letters not yet emailed. It opens on the first tab that has something waiting. Each row has a button to act on it.',
     },
   },
   {
@@ -174,9 +186,9 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Punches today',
     text: {
       EMPLOYEE: 'Your punch-in and punch-out for today, taken from the biometric device every 15 minutes.',
-      TEAM_LEADER: 'Punch-in times of your team members today, from the biometric device.',
-      HR: 'Everyone who has punched in today, with late marks, and when the biometric device last synced.',
-      SUPER_ADMIN: 'Everyone who has punched in today, with late marks, and when the biometric device last synced.',
+      TEAM_LEADER: 'Punch-in times of your team members today, from the biometric device and the CRM app. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',
+      HR: 'Everyone who has punched in today, with late marks, and when the biometric device last synced. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',
+      SUPER_ADMIN: 'Everyone who has punched in today, with late marks, and when the biometric device last synced. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',
     },
   },
   {

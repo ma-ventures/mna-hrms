@@ -264,6 +264,26 @@ html, body {
 .dash-scroll-list {
   max-height: 280px;
 }
+/* Today's Punches glides down on its own when it is longer than the card
+   (AutoScrollList moves the scroll position, so it still scrolls by hand).
+   The edges fade so rows slide in and out instead of being cut in half. */
+/* The "Latest" tag on the newest punch-in: a soft pulse on its dot. */
+.latest-dot {
+  animation: latestPulse 1.6s ease-in-out infinite;
+}
+@keyframes latestPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .latest-dot {
+    animation: none;
+  }
+}
+.punch-ticker {
+  mask-image: linear-gradient(to bottom, transparent, #000 1rem, #000 calc(100% - 1.5rem), transparent);
+}
 
 /* Desktop pages that fit the screen and scroll inside (the Interview Tracker):
    screen minus the top bar and the page padding (lg:p-8 = 2rem x 2). The page
@@ -306,8 +326,9 @@ main div:has(.page-fill) {
 
 /* One screen tall, nothing scrolls: only where there is room for it (a large
    monitor, or a 1080p screen at 100%). On smaller screens (1080p at 125% or 150%)
-   the cards keep their natural size and the page scrolls instead of being cut. */
-@media (min-width: 1536px) and (min-height: 800px) {
+   the cards keep their natural size and the page scrolls instead of being cut.
+   900px tall: below that, the heatmap row plus two widget rows would squeeze the charts. */
+@media (min-width: 1536px) and (min-height: 900px) {
   /* Main area height: screen minus the top bar and the page padding (2rem x 2). */
   .dashboard-fit {
     height: max(660px, calc(100dvh - clamp(52px, 8vh, 64px) - 4rem));
@@ -324,6 +345,12 @@ main div:has(.page-fill) {
     display: flex;
     flex-direction: column;
   }
+  /* The first row (Attendance trend and the charts beside it) keeps a fixed,
+     comfortable height so the charts are never squeezed; the second row (Today's
+     Punches, the approval queue) gets all the rest of the screen. */
+  .dashboard-fit-row > section:has(> .dashboard-fit-grid):nth-child(1) {
+    flex: 0 0 clamp(220px, 25vh, 280px);
+  }
   .dashboard-fit-grid {
     flex: 1 1 0;
     min-height: 0;
@@ -338,7 +365,7 @@ main div:has(.page-fill) {
   }
 }
 /* Everywhere else the page stacks and scrolls normally; lists are not clipped. */
-@media not all and (min-width: 1536px) and (min-height: 800px) {
+@media not all and (min-width: 1536px) and (min-height: 900px) {
   .fit-list {
     flex: 0 0 auto;
     flex-wrap: nowrap;
@@ -2097,6 +2124,24 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   /* The card peeking in at the edge is visible straight away; its chart still waits
      to animate until it is swiped into view. */
   .swipe-row .kpi-reveal { opacity: 1; transform: none; }
+  /* Swiping: the card coming in grows and brightens as it slides to its place and the one
+     leaving shrinks and dims, tied to the finger, so cards glide in instead of snapping.
+     A strip also fades up as it scrolls into view. Scroll-driven, so it needs no script;
+     browsers without it (and reduced motion) keep the plain cards. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .swipe-slide {
+        animation: swipeSlide linear both;
+        animation-timeline: view(inline);
+        animation-range: cover;
+      }
+      section:has(> .swipe-row) {
+        animation: swipeStripIn linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 70%;
+      }
+    }
+  }
   .swipe-dots {
     display: flex;
     justify-content: center;
@@ -2129,6 +2174,16 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 }
 @media (max-width: 639.98px) and (prefers-reduced-motion: no-preference) {
   .swipe-row { scroll-behavior: smooth; }
+}
+
+@keyframes swipeSlide {
+  0% { opacity: 0.55; transform: scale(0.93); }
+  38%, 62% { opacity: 1; transform: none; }
+  100% { opacity: 0.55; transform: scale(0.93); }
+}
+@keyframes swipeStripIn {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: none; }
 }
 
 /* ==========================================================
