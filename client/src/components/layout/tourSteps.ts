@@ -16,7 +16,7 @@ export const TOUR_STEPS: TourStep[] = [
     find: sel('[data-tour="menu"]'),
     title: 'Your menu',
     text: { all: 'Every page opens from this menu on the left. You see only the pages your role is allowed to use.' },
-    phoneText: 'Tap here to open the menu. Every page opens from it, and you see only the pages your role is allowed to use.',
+    phoneText: 'The pages you use most are in this bar. Tap Menu for all of them. You see only the pages your role is allowed to use.',
   },
 
   // ---- Dashboard ----
@@ -219,7 +219,7 @@ export const TOUR_STEPS: TourStep[] = [
     find: sel('[data-tour="employee-mode"]'),
     title: 'Your own employee view',
     text: { all: 'Switch here to see your personal attendance, leave and letters as an employee. Switch back the same way.' },
-    phoneText: 'Open the menu and tap Employee View at the bottom to see your personal attendance, leave and letters. Switch back the same way.',
+    phoneText: 'Tap Menu, then Employee View near the bottom, to see your personal attendance, leave and letters. Switch back the same way.',
   },
   {
     find: sel('[data-tour="bell"]'),
@@ -236,7 +236,7 @@ export const TOUR_STEPS: TourStep[] = [
     find: sel('[data-tour="logout"]'),
     title: 'Sign out',
     text: { all: 'Click here when you finish. Always sign out on a shared computer.' },
-    phoneText: 'To sign out, open the menu and tap the red button next to your name. Always sign out on a shared phone.',
+    phoneText: 'To sign out, tap Menu, then Log out at the bottom. Always sign out on a shared phone.',
   },
 ];
 

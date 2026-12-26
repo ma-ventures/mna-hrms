@@ -788,7 +788,7 @@ export function LeaveManagement() {
         className={
           activeTab === 'requests'
             ? FILL_CARD
-            : 'bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
+            : 'edge-card bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
         }
       >
         <div className="shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 lg:gap-3">

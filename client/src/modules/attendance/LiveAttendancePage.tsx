@@ -70,7 +70,7 @@ export function LiveAttendancePage() {
         className={
           view === 'people'
             ? FILL_CARD
-            : 'rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden'
+            : 'edge-card rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden'
         }
       >
         {view === 'map' ? (
