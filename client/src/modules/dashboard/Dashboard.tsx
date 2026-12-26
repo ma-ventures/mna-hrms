@@ -198,6 +198,8 @@ export function Dashboard() {
   // Same dark hover tooltip as the charts, for the number cards' subtitles.
   const subTip = useHoverTip();
   const [ready, setReady] = useState(false);
+  // When the data arrived and the cards started animating in (performance.now() time).
+  const [readyAt, setReadyAt] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -210,7 +212,11 @@ export function Dashboard() {
       core.push(p);
       return p;
     };
-    const settle = () => void Promise.allSettled(core).then(() => alive && setReady(true));
+    const settle = () => void Promise.allSettled(core).then(() => {
+      if (!alive) return;
+      setReadyAt(performance.now());
+      setReady(true);
+    });
     const isPersonal = user.role === 'EMPLOYEE' || employeeMode;
     // A Team Lead's dashboard is about their team only; their own records live
     // in Employee View. The API includes the lead in their team, so drop them.
@@ -1033,7 +1039,11 @@ export function Dashboard() {
     return rows;
   })();
 
-  const rowDelay = (i: number) => (isPhone ? (i === 0 ? 950 : 120) : 340 + i * 140);
+  const rowDelay = (i: number) => (isPhone ? 0 : 340 + i * 140);
+  // Phones: the first strip sits right under the heatmap, so on load it waits for the squares
+  // to finish popping in (about 0.95 s after the data arrives). Scrolled to later, it shows
+  // straight away.
+  const rowNotBefore = (i: number) => (isPhone && i === 0 && readyAt ? readyAt + 950 : undefined);
 
   return (
     // On a large screen the dashboard is exactly one screen tall: nothing scrolls,
@@ -1171,12 +1181,10 @@ export function Dashboard() {
         {widgetRowsShown.map((row, i) => (
           // Phones: the three cards of a row sit side by side in a swipe strip.
           <SwipeRow key={i} label={i === 0 ? 'Overview' : 'Lists'} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
-            {/* One flow on load: summary cards, the heatmap (240 ms), then this row, then the next.
-                Phones: the first strip sits right under the heatmap, so it waits for the squares to
-                finish popping in (about 0.9 s); later strips reveal as they are scrolled to. */}
-            <Reveal delayMs={rowDelay(i)} className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
-            <Reveal delayMs={rowDelay(i) + 80} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
-            <Reveal delayMs={rowDelay(i) + 160} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</Reveal>
+            {/* One flow on load: summary cards, the heatmap (240 ms), then this row, then the next. */}
+            <Reveal delayMs={rowDelay(i)} notBefore={rowNotBefore(i)} className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
+            <Reveal delayMs={rowDelay(i) + 80} notBefore={rowNotBefore(i)} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
+            <Reveal delayMs={rowDelay(i) + 160} notBefore={rowNotBefore(i)} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</Reveal>
           </SwipeRow>
         ))}
       </div>
