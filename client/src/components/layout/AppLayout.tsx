@@ -1,7 +1,7 @@
 import { toast } from 'react-toastify';
 import { NotifySoundToggle } from './NotifySoundToggle';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import {
   httpClient,
   getFailedRequestCount,
@@ -28,6 +28,7 @@ import {
   Moon,
   LogOut,
   UserX,
+  ArrowLeft,
   ArrowLeftRight,
   CreditCard,
   Compass,
@@ -238,11 +239,38 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   // Sidebar highlight: the old item's highlight retracts (right to left), then the new one wipes in.
   const isActivePath = (path: string) =>
     location.pathname === path || location.pathname.startsWith(`${path}/`);
   const activeNavPath =
     NAVIGATION_SECTIONS.flatMap((sec) => sec.items).find((item) => isActivePath(item.path))?.path ?? null;
+  // The menu pages the person came through, each with its address (tab, filters), for the
+  // header's back arrow. Going back takes pages off the list, so the arrow retraces the
+  // whole way instead of switching between the last two pages.
+  const currentUrl = `${location.pathname}${location.search}`;
+  const [trail, setTrail] = useState<{
+    page: string | null;
+    url: string;
+    visited: { page: string; url: string }[];
+  }>({ page: activeNavPath, url: currentUrl, visited: [] });
+  if (trail.page !== activeNavPath) {
+    const { visited } = trail;
+    // Set by the back arrow: how many pages stay on the list.
+    const keep = (location.state as { backKeep?: number } | null)?.backKeep;
+    let next: typeof visited;
+    if (navigationType === 'PUSH' && keep !== undefined) {
+      next = visited.slice(0, keep);
+    } else if (navigationType === 'POP' && visited.at(-1)?.page === activeNavPath) {
+      // The browser's own back button.
+      next = visited.slice(0, -1);
+    } else {
+      next = trail.page ? [...visited, { page: trail.page, url: trail.url }] : visited;
+    }
+    setTrail({ page: activeNavPath, url: currentUrl, visited: next });
+  } else if (trail.url !== currentUrl) {
+    setTrail({ ...trail, url: currentUrl });
+  }
   const lastActive = useRef(activeNavPath);
   const [leavingPath, setLeavingPath] = useState<string | null>(null);
   useEffect(() => {
@@ -438,6 +466,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
     ...section,
     items: section.items.filter(navItemVisible),
   })).filter((section) => section.items.length > 0);
+  // Header back arrow: the last page they came through that this view has, or Dashboard
+  // when there is none (page opened directly or reloaded).
+  const visibleItems = visibleSections.flatMap((section) => section.items);
+  let backLink: { name: string; url: string; keep: number } | null = null;
+  for (let i = trail.visited.length - 1; i >= 0 && !backLink; i -= 1) {
+    const { page, url } = trail.visited[i];
+    const item = page === activeNavPath ? undefined : visibleItems.find((v) => v.path === page);
+    if (item) backLink = { name: item.name, url, keep: i };
+  }
+  if (!backLink && activeNavPath !== '/dashboard') {
+    const dashboard = visibleItems.find((v) => v.path === '/dashboard');
+    if (dashboard) backLink = { name: dashboard.name, url: dashboard.path, keep: 0 };
+  }
   const profileSubtitle = jobTitle || (employeeMode ? 'Employee' : roleConfig.title);
   const viewSwitchLabel = employeeMode
     ? `Back to ${roleConfig.title}`
@@ -642,10 +683,24 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <header
           className={`app-topbar-h app-topbar ${notifOpen ? 'topbar--notif-open' : ''} bg-white/95 dark:bg-[#0f172a]/95 backdrop-blur-xs border-b border-slate-200/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 flex items-center justify-between shrink-0 ${notifMounted ? 'z-[36]' : 'z-10'} shadow-2xs transition-colors duration-200`}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="hidden sm:inline text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
-              HRMS
-            </span>
-            <span className="hidden sm:inline text-slate-300 dark:text-slate-600">/</span>
+            {backLink ? (
+              <button
+                type="button"
+                onClick={() => navigate(backLink.url, { state: { backKeep: backLink.keep } })}
+                title={`Back to ${backLink.name}`}
+                aria-label={`Back to ${backLink.name}`}
+                className="group hidden sm:inline-flex items-center justify-center shrink-0 -ml-2 p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#072b53] dark:hover:text-blue-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <ArrowLeft aria-hidden className="w-4 h-4 shrink-0 transition-transform group-hover:-translate-x-0.5" />
+              </button>
+            ) : (
+              <>
+                <span className="hidden sm:inline text-[11px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                  HRMS
+                </span>
+                <span className="hidden sm:inline text-slate-300 dark:text-slate-600">/</span>
+              </>
+            )}
             <span data-tour="page-title" className="app-topbar-title text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
               <span key={currentPageTitle} className="title-swap max-w-full truncate align-bottom">{currentPageTitle}</span>
             </span>
