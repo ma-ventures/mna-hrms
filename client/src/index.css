@@ -286,11 +286,11 @@ html, body {
 }
 
 /* Desktop pages that fit the screen and scroll inside (the Interview Tracker):
-   screen minus the top bar and the page padding (lg:p-8 = 2rem x 2). The page
+   screen minus the top bar and the page padding (lg:p-4 = 1rem x 2). The page
    wrappers grow with the content, so a fixed-height page sizes itself here. */
 @media (min-width: 1024px) {
   .page-fit-lg {
-    height: calc(100dvh - clamp(52px, 8vh, 64px) - 4rem);
+    height: calc(100dvh - clamp(52px, 8vh, 64px) - 2rem);
   }
 }
 
