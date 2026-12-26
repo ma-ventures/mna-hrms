@@ -6,6 +6,7 @@ import { SwipeRow } from '../../components/ui/SwipeRow';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { CelebrationGreeting } from './components/CelebrationGreeting';
+import { AnimatedGreeting } from './components/AnimatedGreeting';
 import {
   Users,
   Clock,
@@ -1059,13 +1060,13 @@ export function Dashboard() {
               {employeeMode ? 'Employee View' : roleConfig.title}
             </span>
           </div>
+          {/* The greeting letters rise in each time the dashboard opens: the greeting first,
+              then the name once it lands. */}
           <h1 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-            {isBirthday ? 'Happy birthday' : anniversaryYears ? 'Happy work anniversary' : greeting}
-            {firstName && (
-              <>
-                , <span className="text-[#072b53] dark:text-amber-300">{firstName}</span>
-              </>
-            )}
+            <AnimatedGreeting
+              lead={isBirthday ? 'Happy birthday' : anniversaryYears ? 'Happy work anniversary' : greeting}
+              firstName={firstName}
+            />
           </h1>
           <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xl">
             {activeScope === 'SUPER_ADMIN'
