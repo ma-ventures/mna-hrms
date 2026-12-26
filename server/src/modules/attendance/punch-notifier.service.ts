@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { EmploymentStatus, Role } from '@prisma/client';
+import { Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { NotificationsService } from '../notifications/notifications.service.js';
 import { istToday } from './agent/biometric-ingest.js';
 
 /** One new punch, from the biometric machine or the CRM app. */
@@ -13,12 +12,34 @@ export interface PunchEvent {
   source: string;
 }
 
+/** A punch as the live feed hands it out. */
+export interface FeedPunch {
+  /** Increases by one per punch announced; the client asks for punches after the last one it saw. */
+  seq: number;
+  userId: string;
+  name: string;
+  employeeId: string;
+  kind: 'in' | 'out';
+  at: string;
+  source: string;
+}
+
+interface Stored extends FeedPunch {
+  teamId: string | null;
+  addedAt: number;
+}
+
 /**
  * Punches older than this are not announced: when the machine or the CRM comes back
  * after being offline it sends hours of punches at once, and a pile of "punched in at
- * 9:05" notices in the afternoon helps nobody.
+ * 9:05" pop-ups in the afternoon helps nobody.
  */
 export const PUNCH_NOTIFY_WINDOW_MS = 3 * 60 * 60_000;
+/** How long the feed keeps a punch, and the most it keeps. */
+const KEEP_MS = 3 * 60 * 60_000;
+const KEEP_MAX = 3000;
+/** The most punches one poll returns (the newest ones). */
+const PAGE_MAX = 200;
 
 const TIME = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true });
 
@@ -43,76 +64,90 @@ export function freshPunches(events: PunchEvent[], now = new Date()): PunchEvent
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
-const ACTIVE = [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE];
-
-/** HR roles told about every punch (until the old CPTAMS attendance software is retired). */
-export const PUNCH_HR_ROLES = [Role.HR_ADMIN, Role.HR_COORDINATOR];
+/** Roles that see every punch in the live feed. */
+export const PUNCH_FEED_ALL_ROLES: string[] = [Role.SUPER_ADMIN, Role.HR_ADMIN, Role.HR_COORDINATOR];
 
 /**
- * Tells people about punches as they arrive: the person gets "You punched in at
- * 9:05 am"; the team leads of their team and HR (Admin and Coordinator) get "Ravi K
- * punched in at 9:05 am". Super Admin is not told per punch. Never throws: a failed
- * notice must not fail the sync.
+ * Live "X punched in / out" pop-ups. Punches are kept in memory for a few hours, not
+ * saved as notifications, so they never fill the bell. The client polls `feed()` and
+ * shows them one at a time, so a machine batch of 30 punches plays out instead of
+ * arriving as one burst.
+ *
+ * Who sees what: Super Admin, HR Admin and HR Coordinator every punch; a team lead
+ * their own and their team's; everyone else their own.
+ *
+ * Kept in this process only: after a restart the feed starts empty, which is fine for
+ * pop-ups (attendance itself is saved as before).
  */
 @Injectable()
 export class PunchNotifierService {
   private readonly logger = new Logger(PunchNotifierService.name);
+  private items: Stored[] = [];
+  private seq = 0;
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly notifications: NotificationsService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
+  /** Adds new punches to the live feed. Never throws: a failed pop-up must not fail the sync. */
   async notify(events: PunchEvent[]): Promise<void> {
     try {
       const fresh = freshPunches(events);
       if (!fresh.length) return;
-
       const users = await this.prisma.user.findMany({
-        where: { id: { in: [...new Set(fresh.map((e) => e.userId))] }, isArchived: false, employmentStatus: { in: ACTIVE } },
+        where: { id: { in: [...new Set(fresh.map((e) => e.userId))] }, isArchived: false },
         select: { id: true, name: true, employeeId: true, teamId: true },
       });
       const byId = new Map(users.map((u) => [u.id, u]));
-      const teamIds = [...new Set(users.map((u) => u.teamId).filter((t): t is string => Boolean(t)))];
-      // People with no team have no lead to tell (never fall back to every team lead).
-      const leads = teamIds.length
-        ? await this.prisma.user.findMany({
-            where: { role: Role.TEAM_LEADER, teamId: { in: teamIds }, isArchived: false, employmentStatus: { in: ACTIVE } },
-            select: { id: true, teamId: true },
-          })
-        : [];
-
-      const hr = await this.prisma.user.findMany({
-        where: { role: { in: PUNCH_HR_ROLES }, isArchived: false, employmentStatus: { in: ACTIVE } },
-        select: { id: true },
-      });
-
+      const now = Date.now();
       for (const e of fresh) {
         const u = byId.get(e.userId);
         if (!u) continue;
-        const verb = e.kind === 'in' ? 'punched in' : 'punched out';
-        const time = punchTime(e.at);
-        await this.notifications.notifyUser(u.id, {
-          title: `You ${verb}`,
-          message: `You ${verb} at ${time} (${e.source}).`,
-          type: e.kind === 'in' ? 'MY_PUNCH_IN' : 'MY_PUNCH_OUT',
-          link: '/attendance?tab=calendar',
+        this.items.push({
+          seq: ++this.seq,
+          userId: u.id,
+          name: u.name,
+          employeeId: u.employeeId,
+          teamId: u.teamId,
+          kind: e.kind,
+          at: e.at.toISOString(),
+          source: e.source,
+          addedAt: now,
         });
-        // Team leads and HR, once each, never the person themself (they got their own notice).
-        const watchers = [
-          ...new Set([...leads.filter((l) => l.teamId === u.teamId).map((l) => l.id), ...hr.map((h) => h.id)]),
-        ].filter((id) => id !== u.id);
-        if (watchers.length) {
-          await this.notifications.notifyUsers(watchers, {
-            title: `${u.name} ${verb}`,
-            message: `${u.name} (${u.employeeId}) ${verb} at ${time} (${e.source}).`,
-            type: e.kind === 'in' ? 'PUNCH_IN' : 'PUNCH_OUT',
-            link: '/live-attendance',
-          });
-        }
       }
+      this.prune(now);
     } catch (err) {
-      this.logger.warn(`Could not send punch notifications: ${err instanceof Error ? err.message : err}`);
+      this.logger.warn(`Could not add punches to the live feed: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
+  /**
+   * Punches after `after` that this person may see. Without `after` (a page just opened)
+   * it returns only the current position, so old punches don't pop up on every load.
+   */
+  async feed(viewer: { id: string; role: string }, after?: number): Promise<{ seq: number; punches: FeedPunch[] }> {
+    this.prune(Date.now());
+    if (after === undefined || !Number.isFinite(after) || after > this.seq) return { seq: this.seq, punches: [] };
+    const newer = this.items.filter((p) => p.seq > after);
+    if (!newer.length) return { seq: this.seq, punches: [] };
+
+    let visible: Stored[];
+    if (PUNCH_FEED_ALL_ROLES.includes(viewer.role)) {
+      visible = newer;
+    } else if (viewer.role === Role.TEAM_LEADER) {
+      const me = await this.prisma.user.findUnique({ where: { id: viewer.id }, select: { teamId: true } });
+      visible = newer.filter((p) => p.userId === viewer.id || (me?.teamId != null && p.teamId === me.teamId));
+    } else {
+      visible = newer.filter((p) => p.userId === viewer.id);
+    }
+    return {
+      seq: this.seq,
+      punches: visible.slice(-PAGE_MAX).map(({ teamId: _t, addedAt: _a, ...p }) => p),
+    };
+  }
+
+  private prune(now: number) {
+    const cutoff = now - KEEP_MS;
+    if (this.items.length && (this.items[0].addedAt < cutoff || this.items.length > KEEP_MAX)) {
+      this.items = this.items.filter((p) => p.addedAt >= cutoff).slice(-KEEP_MAX);
     }
   }
 }

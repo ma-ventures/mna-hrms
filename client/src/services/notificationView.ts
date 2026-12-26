@@ -33,8 +33,6 @@ const PERSONAL_TYPES = new Set([
   'OFFBOARDING_NOC',
   'OFFBOARDING_COMPLETED',
   'OFFBOARDING_WITHDRAWN',
-  'MY_PUNCH_IN',
-  'MY_PUNCH_OUT',
 ]);
 
 const WORK_TYPES = new Set([
@@ -44,8 +42,6 @@ const WORK_TYPES = new Set([
   'BIOMETRIC_UNMAPPED',
   'INTERNSHIP_COMPLETED',
   'OFFBOARDING_RESIGNATION',
-  'PUNCH_IN',
-  'PUNCH_OUT',
 ]);
 
 export function notificationView(type: string | undefined | null): NotificationView {

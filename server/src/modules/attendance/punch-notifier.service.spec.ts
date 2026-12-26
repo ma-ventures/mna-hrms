@@ -27,9 +27,8 @@ describe('freshPunches', () => {
   });
 });
 
-describe('PunchNotifierService', () => {
-  let prisma: { user: { findMany: ReturnType<typeof vi.fn> } };
-  let notifications: { notifyUser: ReturnType<typeof vi.fn>; notifyUsers: ReturnType<typeof vi.fn> };
+describe('PunchNotifierService (live punch feed)', () => {
+  let prisma: { user: { findMany: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> } };
   let service: PunchNotifierService;
 
   beforeEach(() => {
@@ -37,54 +36,59 @@ describe('PunchNotifierService', () => {
     vi.setSystemTime(NOW);
     prisma = {
       user: {
-        findMany: vi.fn(async ({ where }: { where: { id?: unknown; role?: unknown } }) => {
-          if (where.id) {
-            return [
-              { id: 'ravi', name: 'Ravi K', employeeId: 'MNA0106', teamId: 'sales' },
-              { id: 'solo', name: 'Asha P', employeeId: 'MNA0109', teamId: null },
-            ];
-          }
-          if (where.role === Role.TEAM_LEADER) return [{ id: 'lead', teamId: 'sales' }, { id: 'ravi-lead-self', teamId: 'sales' }];
-          return [{ id: 'hr1' }, { id: 'lead' }]; // HR (a lead who is also HR is told once)
-        }),
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'ravi', name: 'Ravi K', employeeId: 'MNA0106', teamId: 'sales' },
+          { id: 'asha', name: 'Asha P', employeeId: 'MNA0109', teamId: 'digital' },
+        ]),
+        findUnique: vi.fn().mockResolvedValue({ teamId: 'sales' }),
       },
     };
-    notifications = { notifyUser: vi.fn().mockResolvedValue(null), notifyUsers: vi.fn().mockResolvedValue([]) };
-    service = new PunchNotifierService(prisma as never, notifications as never);
+    service = new PunchNotifierService(prisma as never);
   });
 
   afterEach(() => vi.useRealTimers());
 
-  it('tells the person, their team leads and HR, once each', async () => {
-    await service.notify([{ userId: 'ravi', kind: 'in', at: ist('09:05'), source: 'biometric device' }]);
-
-    expect(notifications.notifyUser).toHaveBeenCalledWith('ravi', {
-      title: 'You punched in',
-      message: 'You punched in at 9:05 am (biometric device).',
-      type: 'MY_PUNCH_IN',
-      link: '/attendance?tab=calendar',
-    });
-    const [ids, payload] = notifications.notifyUsers.mock.calls[0];
-    expect([...ids].sort()).toEqual(['hr1', 'lead', 'ravi-lead-self']);
-    expect(payload).toMatchObject({
-      title: 'Ravi K punched in',
-      message: 'Ravi K (MNA0106) punched in at 9:05 am (biometric device).',
-      type: 'PUNCH_IN',
-    });
+  const punch = (userId: string, hhmm: string, kind: 'in' | 'out' = 'in'): PunchEvent => ({
+    userId,
+    kind,
+    at: ist(hhmm),
+    source: 'biometric device',
   });
 
-  it('someone with no team: only HR is told, never every team lead', async () => {
-    await service.notify([{ userId: 'solo', kind: 'out', at: ist('10:50'), source: 'CRM app' }]);
-    const [ids, payload] = notifications.notifyUsers.mock.calls[0];
-    expect([...ids].sort()).toEqual(['hr1', 'lead']);
-    expect(payload).toMatchObject({ title: 'Asha P punched out', type: 'PUNCH_OUT' });
+  it('a page that just opened gets only the position, not old punches', async () => {
+    await service.notify([punch('ravi', '09:05')]);
+    expect(await service.feed({ id: 'hr', role: Role.HR_ADMIN })).toEqual({ seq: 1, punches: [] });
   });
 
-  it('sends nothing for stale punches and never throws', async () => {
-    await service.notify([{ userId: 'ravi', kind: 'in', at: ist('06:00'), source: 'biometric device' }]);
-    expect(notifications.notifyUser).not.toHaveBeenCalled();
+  it('HR and Super Admin see every new punch, in order, after the one they last saw', async () => {
+    const start = (await service.feed({ id: 'sa', role: Role.SUPER_ADMIN })).seq;
+    await service.notify([punch('asha', '10:20', 'out'), punch('ravi', '09:05')]);
+    const { seq, punches } = await service.feed({ id: 'sa', role: Role.SUPER_ADMIN }, start);
+    expect(seq).toBe(2);
+    expect(punches.map((p) => `${p.name} ${p.kind} ${punchTime(new Date(p.at))}`)).toEqual([
+      'Ravi K in 9:05 am',
+      'Asha P out 10:20 am',
+    ]);
+    expect((await service.feed({ id: 'hr', role: Role.HR_COORDINATOR }, seq)).punches).toEqual([]);
+  });
+
+  it('a team lead sees their team; an employee only themself', async () => {
+    await service.notify([punch('ravi', '09:05'), punch('asha', '09:10')]);
+    const lead = await service.feed({ id: 'lead', role: Role.TEAM_LEADER }, 0);
+    expect(lead.punches.map((p) => p.userId)).toEqual(['ravi']);
+    const asha = await service.feed({ id: 'asha', role: Role.EMPLOYEE }, 0);
+    expect(asha.punches.map((p) => p.userId)).toEqual(['asha']);
+  });
+
+  it('skips stale punches, drops punches after 3 hours, and never throws', async () => {
+    await service.notify([punch('ravi', '06:00')]);
+    expect((await service.feed({ id: 'sa', role: Role.SUPER_ADMIN }, 0)).punches).toEqual([]);
+
+    await service.notify([punch('ravi', '10:55')]);
+    vi.setSystemTime(new Date(NOW.getTime() + 3 * 60 * 60_000 + 1));
+    expect((await service.feed({ id: 'sa', role: Role.SUPER_ADMIN }, 0)).punches).toEqual([]);
 
     prisma.user.findMany.mockRejectedValueOnce(new Error('db down'));
-    await expect(service.notify([{ userId: 'ravi', kind: 'in', at: ist('10:00'), source: 'x' }])).resolves.toBeUndefined();
+    await expect(service.notify([punch('ravi', '13:59')])).resolves.toBeUndefined();
   });
 });
