@@ -152,9 +152,23 @@ function BirthdayConfetti({ gold = false }: { gold?: boolean }) {
   );
 }
 
+/** True on a phone-width screen (the swipe-strip layout, under Tailwind's sm). */
+function useIsPhone() {
+  const query = '(max-width: 639.98px)';
+  const [isPhone, setIsPhone] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = () => setIsPhone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isPhone;
+}
+
 export function Dashboard() {
   const { user, employeeMode, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const isPhone = useIsPhone();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [holidays, setHolidays] = useState<Array<{ id: string; date: string; title: string }>>([]);
@@ -1001,6 +1015,26 @@ export function Dashboard() {
     }
   })();
 
+  // Phones: Live punches takes Attendance trend's place (first card under the heatmap) and the
+  // trend moves to where Live punches was. Larger screens keep their layout.
+  const widgetRowsShown = (() => {
+    if (!isPhone) return widgetRows;
+    const rows = widgetRows.map((r) => [...r]);
+    const find = (el: ReactNode) => {
+      for (let r = 0; r < rows.length; r++) {
+        const c = rows[r].indexOf(el);
+        if (c !== -1) return [r, c] as const;
+      }
+      return null;
+    };
+    const a = find(trend);
+    const b = find(punchesCard);
+    if (a && b) [rows[a[0]][a[1]], rows[b[0]][b[1]]] = [rows[b[0]][b[1]], rows[a[0]][a[1]]];
+    return rows;
+  })();
+
+  const rowDelay = (i: number) => (isPhone ? (i === 0 ? 950 : 120) : 340 + i * 140);
+
   return (
     // On a large screen the dashboard is exactly one screen tall: nothing scrolls,
     // lists show as many whole rows as fit and "View all" opens the rest.
@@ -1116,6 +1150,7 @@ export function Dashboard() {
               weekOffDay={String(user.department ?? '').toLowerCase().includes('sales') ? 1 : 0}
               title="Your attendance, last 4 months"
               className={YEAR_CARD}
+              revealDelayMs={240}
             />
           ) : (
             <TeamYearHeatmap
@@ -1124,6 +1159,7 @@ export function Dashboard() {
               headcount={staffIds.length}
               title={activeScope === 'TEAM_LEADER' ? 'Team attendance, last 4 months' : 'Attendance, last 4 months'}
               className={YEAR_CARD}
+              revealDelayMs={240}
             />
           )}
       </div>
@@ -1131,13 +1167,16 @@ export function Dashboard() {
 
       {/* Widgets: two rows of charts and lists that fill the rest of the screen */}
       {ready && (
-      <div className="animate-view-in dashboard-fit-row flex flex-col gap-4">
-        {widgetRows.map((row, i) => (
+      <div className={`animate-view-in dashboard-fit-row flex flex-col gap-4 ${activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' ? 'dashboard-fit-row--share' : ''}`}>
+        {widgetRowsShown.map((row, i) => (
           // Phones: the three cards of a row sit side by side in a swipe strip.
           <SwipeRow key={i} label={i === 0 ? 'Overview' : 'Lists'} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
-            <Reveal className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
-            <Reveal delayMs={80} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
-            <Reveal delayMs={160} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</Reveal>
+            {/* One flow on load: summary cards, the heatmap (240 ms), then this row, then the next.
+                Phones: the first strip sits right under the heatmap, so it waits for the squares to
+                finish popping in (about 0.9 s); later strips reveal as they are scrolled to. */}
+            <Reveal delayMs={rowDelay(i)} className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
+            <Reveal delayMs={rowDelay(i) + 80} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
+            <Reveal delayMs={rowDelay(i) + 160} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[2]}</Reveal>
           </SwipeRow>
         ))}
       </div>

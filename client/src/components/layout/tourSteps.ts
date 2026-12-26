@@ -182,8 +182,8 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/dashboard',
     optional: true,
-    find: panel('My Punches Today', "Today's Punches"),
-    title: 'Punches today',
+    find: panel('My Punches Today', 'Live punches'),
+    title: 'Live punches',
     text: {
       EMPLOYEE: 'Your punch-in and punch-out for today, taken from the biometric device every 15 minutes.',
       TEAM_LEADER: 'Punch-in times of your team members today, from the biometric device and the CRM app. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',

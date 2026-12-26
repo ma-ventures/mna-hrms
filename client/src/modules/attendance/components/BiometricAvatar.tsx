@@ -114,6 +114,7 @@ export function BiometricAvatar({
   idPhotoUrl,
   photoUrl,
   tone = 'neutral',
+  size = 'md',
 }: {
   name?: string | null;
   /** Photo set by the employee or HR (ID card). Preferred. */
@@ -122,6 +123,8 @@ export function BiometricAvatar({
   photoUrl?: string | null;
   /** Ring colour: in = punched in only, out = has punched out, neutral = no punch. */
   tone?: 'in' | 'out' | 'neutral';
+  /** sm: a compact list (Today's Punches). */
+  size?: 'sm' | 'md';
 }) {
   const ring = tone === 'in' ? 'ring-emerald-500/60' : tone === 'out' ? 'ring-sky-500/60' : 'ring-slate-300 dark:ring-slate-600';
   return (
@@ -129,7 +132,7 @@ export function BiometricAvatar({
       <PersonPhoto
         name={name}
         sources={[idPhotoUrl, photoUrl]}
-        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full ring-2 ${ring} text-[11px]`}
+        className={`${size === 'sm' ? 'w-7 h-7 text-[10px]' : 'w-8 h-8 sm:w-9 sm:h-9 text-[11px]'} rounded-full ring-2 ${ring}`}
         missingNote="Image not updated"
       />
     </div>

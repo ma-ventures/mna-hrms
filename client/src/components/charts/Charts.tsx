@@ -204,13 +204,14 @@ export function DonutChart({
           </text>
         </svg>
       )}
-      <ul className="flex-1 min-w-0 space-y-1 text-xs">
+      {/* Six or more rows (Today's attendance) sit tighter so they fit a short card. */}
+      <ul className={`flex-1 min-w-0 text-xs ${segments.length > 5 ? 'space-y-0' : 'space-y-1'}`}>
         {segments.map((s) => (
           <li
             key={s.key}
             onMouseMove={(e) => showTip(e, s)}
             onMouseLeave={clear}
-            className={`flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors ${hover === s.key ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
+            className={`flex items-center gap-2 rounded-md px-1.5 ${segments.length > 5 ? 'py-0.5' : 'py-1'} transition-colors ${hover === s.key ? 'bg-slate-100 dark:bg-slate-800' : ''}`}
           >
             <Swatch color={s.color} />
             <span className="flex-1 truncate text-slate-600 dark:text-slate-300">{s.label}</span>
