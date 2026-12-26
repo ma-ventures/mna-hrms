@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class UpdatePayslipDto {
   @ApiPropertyOptional({ example: 2500, description: 'Additional bonus / incentive in INR' })
@@ -27,6 +28,6 @@ export class UpdatePayslipDto {
   @ApiPropertyOptional({ example: 'Performance incentive added' })
   @IsOptional()
   @IsString()
-  @MaxLength(300)
+  @FitsDbText('Remarks')
   remarks?: string;
 }

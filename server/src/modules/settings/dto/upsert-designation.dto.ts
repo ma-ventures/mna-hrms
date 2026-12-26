@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class UpsertDesignationDto {
   @ApiProperty({ example: 'Senior Property Advisor' })
@@ -15,6 +16,7 @@ export class UpsertDesignationDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
+  @FitsDbText('Description')
   description?: string;
 
   @ApiPropertyOptional({ default: true })

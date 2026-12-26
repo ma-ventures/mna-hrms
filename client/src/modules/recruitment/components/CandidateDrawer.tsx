@@ -24,6 +24,7 @@ import DesignationSelect from '../../../components/ui/DesignationSelect';
 import { notifyError, notifySuccess } from '../../../services/toast';
 import type { Candidate, RecruitmentDepartment, TeamLeaderSummary } from '../types';
 import { STATUS_CONFIG } from '../types';
+import { LimitedTextarea } from '../../../components/ui/LimitedTextarea';
 
 interface CandidateDrawerProps {
   candidate: Candidate | null;
@@ -324,7 +325,7 @@ export function CandidateDrawer({
                   Company Confidential Notes (HR &amp; MR Only){' '}
                   <span className="normal-case font-medium text-slate-400">(optional)</span>
                 </label>
-                <textarea
+                <LimitedTextarea
                   rows={2}
                   value={confidentialNotes}
                   onChange={(e) => setConfidentialNotes(e.target.value)}

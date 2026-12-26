@@ -10,6 +10,7 @@ import type {
   EvaluateRoundPayload,
   HrCoordinatorSummary,
 } from '../types';
+import { LimitedTextarea } from '../../../components/ui/LimitedTextarea';
 
 interface EvaluateRoundModalProps {
   candidate: Candidate;
@@ -238,7 +239,7 @@ export function EvaluateRoundModal({
               <label className="block text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300">
                 Reason for Rejection *
               </label>
-              <textarea
+              <LimitedTextarea
                 rows={2}
                 required
                 value={rejectionReason}
@@ -320,7 +321,7 @@ export function EvaluateRoundModal({
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
               Round Observations & Feedback *
             </label>
-            <textarea
+            <LimitedTextarea
               rows={3}
               required
               value={feedback}

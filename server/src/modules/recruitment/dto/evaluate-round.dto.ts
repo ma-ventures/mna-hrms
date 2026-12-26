@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Min, Max } from 'class-validator';
 import { InterviewRoundType, RoundEvaluationResult } from '@prisma/client';
+import { FitsDbText } from '../../../shared/validators/db-text.validator.js';
 
 export class EvaluateRoundDto {
   @ApiProperty({
@@ -40,6 +41,7 @@ export class EvaluateRoundDto {
   @ApiProperty({ example: 'Strong communication skills and deep campaign metrics knowledge.' })
   @IsString()
   @IsNotEmpty()
+  @FitsDbText('Feedback')
   feedback: string;
 
   @ApiPropertyOptional({
@@ -48,5 +50,6 @@ export class EvaluateRoundDto {
   })
   @IsString()
   @IsOptional()
+  @FitsDbText('Rejection reason')
   rejectionReason?: string;
 }

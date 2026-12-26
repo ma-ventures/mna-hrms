@@ -29,6 +29,7 @@ import { CandidateFilterDto } from './dto/candidate-filter.dto.js';
 import { VerifyCandidateDto } from './dto/verify-candidate.dto.js';
 import { ScheduleInterviewDto } from './dto/schedule-interview.dto.js';
 import { UpdateInterviewDto } from './dto/update-interview.dto.js';
+import { DB_TEXT_MAX } from '../../shared/validators/db-text.validator.js';
 
 export interface RequestMeta {
   ipAddress?: string;
@@ -1397,7 +1398,9 @@ Mark Anthony Ventures`;
       select: { id: true, notes: true, scheduledAt: true },
     });
     for (const i of ahead) {
-      const note = (why: string) => (i.notes ? `${i.notes}\n${why}` : why);
+      // Older notes give way, so the added line always fits the column.
+      const note = (why: string) =>
+        i.notes ? `${i.notes.slice(0, Math.max(0, DB_TEXT_MAX - why.length - 1))}\n${why}` : why;
       if (interviewed) {
         const booked = i.scheduledAt.toLocaleTimeString('en-IN', {
           timeZone: 'Asia/Kolkata',
