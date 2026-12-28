@@ -60,6 +60,9 @@ export class EmployeesController {
         employmentType?: string;
         salary?: number;
         hireDate?: string;
+        bankName?: string;
+        bankAccountNumber?: string;
+        bankIfsc?: string;
       }>;
     },
     @CurrentUser() user: AuthenticatedUser,

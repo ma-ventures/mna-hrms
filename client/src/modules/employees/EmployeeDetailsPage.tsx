@@ -330,7 +330,7 @@ export function EmployeeDetailsPage() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto py-16 text-center text-xs text-slate-500">
+      <div className="py-16 text-center text-xs text-slate-500">
         Loading employee dossier...
       </div>
     );
@@ -338,7 +338,7 @@ export function EmployeeDetailsPage() {
 
   if (!employee) {
     return (
-      <div className="max-w-3xl mx-auto space-y-4">
+      <div className="space-y-4">
         <button
           type="button"
           onClick={() => navigate('/employees')}
@@ -357,7 +357,7 @@ export function EmployeeDetailsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6">
       {/* Top Breadcrumb & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <button

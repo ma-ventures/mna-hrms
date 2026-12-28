@@ -1297,6 +1297,9 @@ Mark Anthony Ventures`;
       employmentType?: string;
       salary?: number;
       hireDate?: string;
+      bankName?: string;
+      bankAccountNumber?: string;
+      bankIfsc?: string;
     }>,
     actorUserId: string,
     actorRole: AppRole,
@@ -1383,6 +1386,9 @@ Mark Anthony Ventures`;
               employmentType: (row.employmentType || 'FULL_TIME').toUpperCase() === 'INTERN' ? 'INTERN' : 'FULL_TIME',
               salary: row.salary ? Number(row.salary) : null,
               hireDate,
+              bankName: row.bankName?.trim() || null,
+              bankAccountNumber: row.bankAccountNumber?.trim() || null,
+              bankIfsc: row.bankIfsc?.trim() || null,
             },
           });
           await tx.leaveBalance.createMany({
