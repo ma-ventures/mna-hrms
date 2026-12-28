@@ -196,6 +196,28 @@ html, body {
 @media (max-width: 1023px) {
   :root:has(.mobile-nav) { --mobile-nav-h: 4.5rem; }
 }
+/* The active-tab pill: one indicator behind the icons that slides to the selected tab, so
+   switching tabs glides instead of blinking on and off. `left` is set inline from the active
+   slot; it's centred on that slot with translateX(-50%). */
+.mobile-nav-pill {
+  position: absolute;
+  top: 0.5rem;
+  z-index: 0;
+  width: 3rem;
+  height: 2rem;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #072b53;
+  box-shadow: 0 4px 6px -1px rgb(7 43 83 / 0.25);
+  pointer-events: none;
+}
+.dark .mobile-nav-pill {
+  background: #1e3a8a;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-nav-pill { transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
 /* The bar's Menu sheet slides up from the bottom. */
 @keyframes menuSheetUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes menuSheetFade { from { opacity: 0; } to { opacity: 1; } }

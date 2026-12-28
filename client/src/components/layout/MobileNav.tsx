@@ -23,9 +23,10 @@ const TAB_LABEL: Record<string, string> = {
   '/official-letters': 'Letters',
 };
 
-const TAB = 'flex w-full flex-col items-center gap-1 py-2 transition cursor-pointer';
+const TAB = 'flex w-full flex-col items-center gap-1 py-2 transition-colors cursor-pointer';
 const TAB_IDLE = 'text-slate-500 dark:text-slate-400';
-const TAB_ICON = 'grid h-8 w-12 place-items-center rounded-full transition';
+// The icon sits above the sliding pill; the pill (not a per-button background) shows the active tab.
+const TAB_ICON = 'relative z-10 grid h-8 w-12 place-items-center rounded-full transition-colors';
 
 interface MobileNavProps {
   /** Only the sections and pages this person can open. */
@@ -49,6 +50,10 @@ export function MobileNav({ sections, isActive, onOpen, profile, viewSwitch, onL
   const tabs = TAB_PRIORITY.map((path) => items.find((i) => i.path === path))
     .filter((i): i is NavItem => !!i)
     .slice(0, TAB_COUNT);
+  // The sliding active pill: one indicator that moves to the selected tab, instead of the
+  // highlight blinking on/off per button. Menu is the last slot and is never "active".
+  const slotCount = tabs.length + 1;
+  const activeIndex = tabs.findIndex((i) => isActive(i.path));
 
   return (
     <>
@@ -56,7 +61,14 @@ export function MobileNav({ sections, isActive, onOpen, profile, viewSwitch, onL
         aria-label="Main pages"
         className="mobile-nav lg:hidden relative z-30 shrink-0 border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_-8px_rgba(2,12,27,0.12)]"
       >
-        <ul className="mx-auto flex max-w-lg">
+        <ul className="relative mx-auto flex max-w-lg">
+          {activeIndex >= 0 && (
+            <span
+              aria-hidden
+              className="mobile-nav-pill"
+              style={{ left: `calc(${activeIndex + 0.5} * 100% / ${slotCount})` }}
+            />
+          )}
           {tabs.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.path);
@@ -68,9 +80,7 @@ export function MobileNav({ sections, isActive, onOpen, profile, viewSwitch, onL
                   aria-current={active ? 'page' : undefined}
                   className={`${TAB} ${active ? 'text-[#072b53] dark:text-amber-300' : TAB_IDLE}`}
                 >
-                  <span
-                    className={`${TAB_ICON} ${active ? 'bg-[#072b53] dark:bg-[#1e3a8a] text-amber-400 shadow-md shadow-[#072b53]/25' : ''}`}
-                  >
+                  <span className={`${TAB_ICON} ${active ? 'text-amber-400' : ''}`}>
                     <Icon className="w-[22px] h-[22px]" aria-hidden />
                   </span>
                   <span className="max-w-full truncate text-[0.7rem] font-bold">
