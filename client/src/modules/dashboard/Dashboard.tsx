@@ -1185,7 +1185,7 @@ export function Dashboard() {
 
       {/* Widgets: two rows of charts and lists that fill the rest of the screen */}
       {ready && (
-      <div className={`animate-view-in dashboard-fit-row flex flex-col gap-4 ${activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' ? 'dashboard-fit-row--share' : ''}`}>
+      <div className="animate-view-in dashboard-fit-row dashboard-fit-row--share flex flex-col gap-4">
         {widgetRowsShown.map((row, i) => (
           // Phones: the three cards of a row sit side by side in a swipe strip.
           <SwipeRow key={i} loop label={i === 0 ? 'Overview' : 'Lists'} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">

@@ -282,7 +282,7 @@ export function BarList({ rows, track = false, empty }: { rows: BarRow[]; track?
                   {r.valueLabel ?? fmtInt(r.value)}
                 </span>
               </div>
-              <div className={`h-2.5 w-full ${track ? 'bg-[var(--viz-track)] rounded-r' : ''}`}>
+              <div className={`bar-list-bar h-2.5 w-full ${track ? 'bg-[var(--viz-track)] rounded-r' : ''}`}>
                 <div
                   className="viz-grow-x h-full rounded-r-[4px] transition-[width] duration-500"
                   style={{

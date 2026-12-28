@@ -346,7 +346,7 @@ html, body {
 .dash-card {
   min-height: 260px;
 }
-/* Today's Punches: about five rows, the rest scrolls inside the card. Taller, it
+/* Today's Punches and Leave this month: about five rows, the rest scrolls inside the card. Taller, it
    sets the row's height and stretches the cards beside it with empty space. */
 .dash-scroll-list {
   max-height: 280px;
@@ -403,6 +403,17 @@ main div:has(.page-fill) {
   height: 100%;
   min-height: 32rem;
 }
+/* Tablets and up: a slim, even gap on every side of the card, so the table gets the room.
+   The white fade under the top bar would then cover the card's top edge, and only the rows
+   scroll here, so it is not needed. */
+@media (min-width: 640px) {
+  main:has(.page-fill) {
+    padding: 0.625rem;
+  }
+  .scroll-fade-top:has(+ main .page-fill) {
+    display: none;
+  }
+}
 
 /* Phones: a page's main card runs edge to edge, from the top bar (when nothing sits above
    it) to the bottom bar. The margins cancel <main>'s p-3. */
@@ -454,15 +465,33 @@ main div:has(.page-fill) {
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
-  /* Super Admin and HR: Attendance trend and the approval queue share the left column.
-     The queue takes only the height its items need and the trend grows into the rest,
-     but never shrinks below --trend-min, where its lines would flatten out. The cards on
-     the right keep the usual two rows. */
+  .dash-card {
+    min-height: 0;
+  }
+  .dash-scroll-list,
+  .dash-fit-unclamp {
+    max-height: none;
+  }
+}
+/* Everywhere else the page stacks and scrolls normally; lists are not clipped. */
+@media not all and (min-width: 1536px) and (min-height: 900px) {
+  .fit-list {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+}
+/* Wide screens of any height. */
+@media (min-width: 1536px) {
+  /* Every dashboard: the two cards on the left share one column. The lower one (approval
+     queue, to-do or letters) takes only the height its items need and the upper one (trend,
+     bars, team or month) grows into the rest, but never shrinks below --trend-min, where a
+     chart would flatten out. The cards on the right keep the usual two rows. */
   .dashboard-fit-row--share {
+    --share-top: clamp(200px, 26vh, 272px);
     --trend-min: clamp(250px, 30vh, 320px);
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-template-rows: clamp(200px, 22vh, 260px) minmax(0, 1fr) auto;
+    grid-template-rows: var(--share-top) minmax(0, 1fr) auto;
     container-type: size;
   }
   .dashboard-fit-row.dashboard-fit-row--share > section:has(> .dashboard-fit-grid),
@@ -479,19 +508,44 @@ main div:has(.page-fill) {
   }
   .dashboard-fit-row--share > section:nth-child(2) .swipe-slide:nth-child(2) > * { grid-column: 7 / 10; grid-row: 2 / 4; }
   .dashboard-fit-row--share > section:nth-child(2) .swipe-slide:nth-child(3) > * { grid-column: 10 / 13; grid-row: 2 / 4; }
-  .dash-card {
-    min-height: 0;
+  /* Bars that don't fit scroll instead of being left out. */
+  .dashboard-fit-row--share .fit-list {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    overflow-y: auto;
   }
-  .dash-scroll-list,
-  .dash-fit-unclamp {
+  /* The lower left card is sized by its list, so the list keeps its own height. */
+  .dashboard-fit-row--share > section:nth-child(2) .swipe-slide:nth-child(1) .fit-list {
+    flex: 0 1 auto;
+  }
+  /* The upper left card, when it holds bars or the team grid: they use the extra height. */
+  .dashboard-fit-row--share > section:nth-child(1) .swipe-slide:nth-child(1) .fit-list {
+    container-type: size;
+    justify-content: safe space-evenly;
+  }
+  .dashboard-fit-row--share > section:nth-child(1) .swipe-slide:nth-child(1) .bar-list-bar {
+    height: clamp(0.625rem, 8cqh, 2rem);
+  }
+  .dashboard-fit-row--share .team-week {
+    container-type: size;
     max-height: none;
   }
+  .dashboard-fit-row--share .team-week-cell {
+    height: clamp(1.25rem, calc((100cqh - 2.5rem) / var(--team-size) - 3px), 2.75rem);
+  }
 }
-/* Everywhere else the page stacks and scrolls normally; lists are not clipped. */
-@media not all and (min-width: 1536px) and (min-height: 900px) {
-  .fit-list {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
+/* Wide but short (1080p at 125% or 150%): the page scrolls, so these two rows get a set
+   height instead of the rest of the screen, and longer lists scroll inside their cards. */
+@media (min-width: 1536px) and (max-height: 899.98px) {
+  .dashboard-fit-row--share {
+    --share-top: 18rem;
+    height: 42rem;
+  }
+  .dashboard-fit-row--share .dash-card {
+    min-height: 0;
+  }
+  .dashboard-fit-row--share .dash-scroll-list {
+    max-height: none;
   }
 }
 
