@@ -579,7 +579,7 @@ export function OffboardingManagement() {
         role="region"
         aria-label="Offboarding records"
         tabIndex={0}
-        className={`${FILL_SCROLL} p-2 sm:p-3 bg-slate-200/55 dark:bg-slate-950/70`}
+        className={`${FILL_SCROLL} p-2 sm:p-3`}
       >
       {loading ? (
         <div className="space-y-3">
@@ -621,7 +621,7 @@ export function OffboardingManagement() {
             return (
               <div data-tour="off-record"
                 key={rec.id}
-                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 min-w-0"
+                className="bg-white dark:bg-[#0f172a] rounded-xl border border-slate-200 dark:border-slate-700 p-3.5 sm:p-4 shadow-xs flex flex-col gap-3 min-w-0"
               >
                 {/* Header: chips, name, one meta line, then the dates inline */}
                 <div className="min-w-0 space-y-1">

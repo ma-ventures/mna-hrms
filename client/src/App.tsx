@@ -3,6 +3,7 @@ import { AppToasts } from './components/layout/AppToasts';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth, Login, type UserRole } from './modules/auth';
 import { AppLayout } from './components/layout/AppLayout';
+import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { PageLoading } from './components/ui/PageLoading';
 
 /**
@@ -126,10 +127,13 @@ function ProtectedRoute({
     }
   }
 
-  // Inside the layout, so only the content area waits while a page's code loads.
+  // Inside the layout, so only the content area waits while a page's code loads, and the menu
+  // stays usable if a page fails (the layout rebuilds this part when another page opens).
   return withLayout ? (
     <AppLayout>
-      <Suspense fallback={<PageLoading />}>{children}</Suspense>
+      <ErrorBoundary>
+        <Suspense fallback={<PageLoading />}>{children}</Suspense>
+      </ErrorBoundary>
     </AppLayout>
   ) : (
     children

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRefresh } from '../../../components/ui/useRefresh';
 import { createPortal } from 'react-dom';
 import {
@@ -15,6 +16,8 @@ import {
   RefreshCw,
   Search,
   X,
+  Ban,
+  Check,
   CheckCircle2,
   UserX,
   Users,
@@ -702,13 +705,14 @@ type Ev = Interview & { start: Date };
 // Stage tag: one short word for where the candidate stands
 // ---------------------------------------------------------------------------
 type StageTagKey = 'AT_HR' | 'AT_MR' | 'SELECTED' | 'OUT_HR' | 'OUT_MR' | 'CANCELLED';
-const STAGE_TAG: Record<StageTagKey, { label: string; cls: string }> = {
-  AT_HR: { label: 'At HR', cls: 'bg-white/90 border-slate-300 text-slate-600 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-300' },
-  AT_MR: { label: 'At MR', cls: 'bg-white/90 border-slate-300 text-slate-600 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-300' },
-  SELECTED: { label: 'Selected', cls: 'bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-400/20 dark:border-amber-500 dark:text-amber-200' },
-  OUT_HR: { label: 'Out at HR', cls: 'bg-white/90 border-rose-300 text-rose-600 dark:bg-slate-900 dark:border-rose-500 dark:text-rose-300' },
-  OUT_MR: { label: 'Out at MR', cls: 'bg-white/90 border-rose-300 text-rose-600 dark:bg-slate-900 dark:border-rose-500 dark:text-rose-300' },
-  CANCELLED: { label: 'Cancelled', cls: 'bg-white/90 border-slate-200 text-slate-400 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-500' },
+/** `icon` / `short`: the small month-view tag (✓, ✕ HR, MR…), which leaves room for the name. */
+const STAGE_TAG: Record<StageTagKey, { label: string; cls: string; icon?: typeof Check; short?: string }> = {
+  AT_HR: { label: 'At HR', short: 'HR', cls: 'bg-white/90 border-slate-300 text-slate-600 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-300' },
+  AT_MR: { label: 'At MR', short: 'MR', cls: 'bg-white/90 border-slate-300 text-slate-600 dark:bg-slate-900 dark:border-slate-600 dark:text-slate-300' },
+  SELECTED: { label: 'Selected', icon: Check, cls: 'bg-amber-100 border-amber-300 text-amber-800 dark:bg-amber-400/20 dark:border-amber-500 dark:text-amber-200' },
+  OUT_HR: { label: 'Out at HR', icon: X, short: 'HR', cls: 'bg-white/90 border-rose-300 text-rose-600 dark:bg-slate-900 dark:border-rose-500 dark:text-rose-300' },
+  OUT_MR: { label: 'Out at MR', icon: X, short: 'MR', cls: 'bg-white/90 border-rose-300 text-rose-600 dark:bg-slate-900 dark:border-rose-500 dark:text-rose-300' },
+  CANCELLED: { label: 'Cancelled', icon: Ban, cls: 'bg-white/90 border-slate-200 text-slate-400 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-500' },
 };
 
 function stageTagKey(status?: CandidateStatus): StageTagKey | null {
@@ -746,15 +750,31 @@ function roundSummary(status?: CandidateStatus): string {
 }
 
 /**
+ * Month view: the stage as a small symbol, so the candidate's name gets the width.
+ * Very narrow day boxes leave it out; the line's colour still shows the outcome.
+ */
+function BriefStageTag({ stage }: { stage: StageTagKey }) {
+  const { label, icon: Icon, short, cls } = STAGE_TAG[stage];
+  return (
+    <span className={`inline-flex @max-[6.5rem]:hidden h-4 min-w-4 shrink-0 items-center justify-center gap-px rounded border px-0.5 text-[9px] font-bold leading-none ${cls}`}>
+      {Icon && <Icon className="w-2.5 h-2.5" strokeWidth={3} aria-hidden />}
+      {short && <span aria-hidden>{short}</span>}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/**
  * A cancelled interview says "Cancelled", unless the candidate was already
  * selected or rejected (that decision is the reason, so it's shown instead).
  */
-function StageTag({ status, cancelled, size = 'sm' }: { status?: CandidateStatus; cancelled?: boolean; size?: 'sm' | 'md' }) {
+function StageTag({ status, cancelled, size = 'sm', brief }: { status?: CandidateStatus; cancelled?: boolean; size?: 'sm' | 'md'; brief?: boolean }) {
   const stage = stageTagKey(status);
   const decided = stage === 'SELECTED' || stage === 'OUT_HR' || stage === 'OUT_MR';
   const key: StageTagKey | null = cancelled && !decided ? 'CANCELLED' : stage;
   if (!key) return null;
   const t = STAGE_TAG[key];
+  if (brief) return <BriefStageTag stage={key} />;
   const text = size === 'sm' ? 'text-[10px] px-1 leading-[14px]' : 'text-[11px] px-1.5 leading-4';
   return (
     <span title={key === 'CANCELLED' ? `Interview cancelled · ${roundSummary(status)}` : roundSummary(status)} className={`${text} shrink-0 whitespace-nowrap rounded border font-bold ${t.cls}`}>
@@ -829,7 +849,8 @@ function CalendarGuide() {
         </div>
         <div className="space-y-1.5">
           <p className={heading}>Stage tag</p>
-          <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1">
+          <p>The month shows the short sign, the other views the full tag.</p>
+          <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2 gap-y-1">
             {([
               ['AT_HR', 'In the HR round'],
               ['AT_MR', 'Cleared HR, in the MR round'],
@@ -839,6 +860,7 @@ function CalendarGuide() {
               ['CANCELLED', 'Interview cancelled'],
             ] as Array<[StageTagKey, string]>).map(([k, text]) => (
               <span key={k} className="contents">
+                <BriefStageTag stage={k} />
                 <span className={`justify-self-start text-[10px] px-1 leading-[14px] rounded border font-bold whitespace-nowrap ${STAGE_TAG[k].cls}`}>{STAGE_TAG[k].label}</span>
                 <span>{text}</span>
               </span>
@@ -915,7 +937,7 @@ function EventChip({
   onClick: (i: Interview) => void;
   onDragStart: (i: Interview) => void;
   onDragEnd: () => void;
-  /** Month view on desktop: shorter line so 3 interviews + "+N more" fit a day. */
+  /** Month view: a shorter line with a small stage sign, so the name gets the room. */
   tight?: boolean;
 
   compact?: boolean;
@@ -951,9 +973,9 @@ function EventChip({
         {!compact && <span className="opacity-90">{timeLabel(ev.start)} · </span>}
         <span className={nameClass(ev)}>{ev.candidate?.fullName ?? 'Candidate'}</span>
       </span>
-      <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} />
+      <StageTag status={ev.candidate?.status} cancelled={ev.status === 'CANCELLED'} brief={tight} />
       {/* Hints that the name opens the interview's details. */}
-      <ChevronRight className="w-4 h-4 shrink-0 -mr-1 opacity-50 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />
+      {!tight && <ChevronRight className="w-4 h-4 shrink-0 -mr-1 opacity-50 group-hover/chip:opacity-100 group-hover/chip:translate-x-0.5 transition" aria-hidden />}
     </div>
     </>
   );
@@ -1017,13 +1039,13 @@ function CalendarSkeleton({ view, currentDate }: { view: CalView; currentDate: D
     const daysInMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
     const weeks = Math.ceil((first.getDay() + daysInMonth) / 7);
     return (
-      <div className="cal-frame rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col" aria-label="Loading interviews">
-        <div className="lg:shrink-0 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
+      <div className="cal-frame rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:overflow-y-auto lg:flex lg:flex-col" aria-label="Loading interviews">
+        <div className="lg:shrink-0 lg:sticky lg:-top-2 lg:z-20 bg-white dark:bg-slate-900 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
           {WEEKDAYS.map((d) => (
             <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-300 dark:text-slate-600">{d}</div>
           ))}
         </div>
-        <div className={`grid grid-cols-7 gap-1 sm:gap-1.5 lg:flex-1 lg:min-h-0 ${weeks === 4 ? 'lg:grid-rows-4' : weeks === 5 ? 'lg:grid-rows-5' : 'lg:grid-rows-6'}`}>
+        <div style={monthRows(weeks)} className="grid grid-cols-7 gap-1 sm:gap-1.5 lg:flex-1 lg:min-h-(--month-min) lg:grid-rows-(--month-rows)">
           {Array.from({ length: weeks * 7 }, (_, i) => (
             <div key={i} className="min-h-[56px] sm:min-h-[104px] lg:min-h-0 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 space-y-1.5">
               <div className={`h-5 w-5 rounded-full ${bar}`} />
@@ -1111,6 +1133,46 @@ function ClosedLabel() {
   );
 }
 
+/** Desktop month view: a week is at least this tall (date + two lines); shorter screens scroll. */
+const MIN_WEEK_PX = 88;
+const monthRows = (weeks: number) =>
+  ({
+    '--month-rows': `repeat(${weeks}, minmax(0, 1fr))`,
+    // The gaps between weeks are gap-1.5 (0.375rem).
+    '--month-min': `calc(${weeks * MIN_WEEK_PX}px + ${(weeks - 1) * 0.375}rem)`,
+  }) as CSSProperties;
+/** Day box: borders, padding and the date line; then each line, and the gap between lines. */
+const DAY_TOP_PX = 42;
+const DAY_LINE_PX = 20;
+const DAY_GAP_PX = 4;
+
+/**
+ * How many whole lines a day box has room for. On desktop the weeks share the screen's
+ * height, so it's worked out from the box; below that, boxes grow with their content.
+ */
+function useLinesPerDay() {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState(4);
+  useLayoutEffect(() => {
+    const cell = gridRef.current?.firstElementChild;
+    if (!cell) return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const measure = () => {
+      const room = (cell as HTMLElement).offsetHeight - DAY_TOP_PX + DAY_GAP_PX;
+      setLines(desktop.matches ? Math.max(2, Math.floor(room / (DAY_LINE_PX + DAY_GAP_PX))) : 4);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(cell);
+    desktop.addEventListener('change', measure);
+    return () => {
+      observer.disconnect();
+      desktop.removeEventListener('change', measure);
+    };
+  }, []);
+  return { gridRef, lines };
+}
+
 function MonthView({
   currentDate,
   events,
@@ -1142,8 +1204,8 @@ function MonthView({
   const today = new Date();
   // Day whose box is opened to show every interview (so the 4th, 5th… can be dragged).
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
-  // Each day shows 3 interviews; more than that adds a "+N more" line.
-  const MAX = 3;
+  // Only whole lines show: a day with more interviews than fit ends in a "+N more" line.
+  const { gridRef, lines } = useLinesPerDay();
   // An opened day closes on Escape or a click anywhere outside its card.
   useEffect(() => {
     if (!expandedDay) return;
@@ -1160,14 +1222,14 @@ function MonthView({
   }, [expandedDay]);
 
   return (
-    <div className="cal-frame rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:flex lg:flex-col">
-      <div className="lg:shrink-0 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
+    <div className="cal-frame rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm p-2 lg:h-full lg:overflow-y-auto lg:flex lg:flex-col">
+      <div className="lg:shrink-0 lg:sticky lg:-top-2 lg:z-20 bg-white dark:bg-slate-900 grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5">
         {WEEKDAYS.map((d) => (
           <div key={d} className="py-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400">{d}</div>
         ))}
       </div>
       {/* rounded day tiles separated by a small gap */}
-      <div className={`grid grid-cols-7 gap-1 sm:gap-1.5 lg:flex-1 lg:min-h-0 ${weeks === 4 ? 'lg:grid-rows-4' : weeks === 5 ? 'lg:grid-rows-5' : 'lg:grid-rows-6'}`}>
+      <div ref={gridRef} style={monthRows(weeks)} className="grid grid-cols-7 gap-1 sm:gap-1.5 lg:flex-1 lg:min-h-(--month-min) lg:grid-rows-(--month-rows)">
         {days.map((day, i) => {
           const dayEvents = events.filter((e) => sameDay(e.start, day));
           const inMonth = day.getMonth() === currentDate.getMonth();
@@ -1175,8 +1237,9 @@ function MonthView({
           const isPast = !isToday && day < startOfDay(today);
           const dayKey = day.toDateString();
           const isExpanded = expandedDay === dayKey;
-          const extra = dayEvents.length - MAX;
-          const visible = isExpanded ? dayEvents : dayEvents.slice(0, MAX);
+          const shown = dayEvents.length > lines ? lines - 1 : dayEvents.length;
+          const extra = dayEvents.length - shown;
+          const visible = isExpanded ? dayEvents : dayEvents.slice(0, shown);
           // Bottom two weeks open their expanded list upwards so it stays on screen.
           const opensUp = i >= days.length - 14;
           const closed = dragging && isSunday(day);
@@ -1187,7 +1250,7 @@ function MonthView({
               onDragOver={(e) => !closed && e.preventDefault()}
               onDrop={() => onDrop(day)}
               onClick={() => onDayClick(day)}
-              className={`group relative min-h-[56px] sm:min-h-[104px] lg:min-h-0 lg:flex lg:flex-col ${isExpanded ? 'z-30 lg:overflow-visible' : `lg:overflow-hidden ${extra > 0 ? 'lg:pb-7' : ''} hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03]`} p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color,opacity] duration-200 ease-out ${isSunday(day) && !closed && inMonth && !isToday ? SUNDAY_HATCH : ''} ${
+              className={`group relative min-h-[56px] sm:min-h-[104px] lg:min-h-0 lg:flex lg:flex-col ${isExpanded ? 'z-30 lg:overflow-visible' : `lg:overflow-hidden hover:z-10 hover:shadow-lg motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-[1.03]`} p-0.5 sm:p-1.5 rounded-lg sm:rounded-xl border cursor-pointer transition-[transform,box-shadow,background-color,border-color,opacity] duration-200 ease-out ${isSunday(day) && !closed && inMonth && !isToday ? SUNDAY_HATCH : ''} ${
                 closed
                   ? `${CLOSED_CELL}`
                   : isToday
@@ -1263,7 +1326,7 @@ function MonthView({
               )}
               {/* Full text chips on sm+ screens */}
               <div
-                className={`hidden sm:block space-y-1.5 lg:space-y-1 ${
+                className={`@container hidden sm:block space-y-1.5 lg:space-y-1 ${
                   // Expanded on desktop: the day card below shows everything instead.
                   isExpanded ? 'lg:hidden' : 'lg:min-h-0 lg:overflow-hidden'
                 } ${inMonth ? '' : 'opacity-50 group-hover:opacity-100 transition-opacity'}`}
@@ -1280,9 +1343,6 @@ function MonthView({
                     }}
                     title={isExpanded ? 'Collapse this day' : `Click to expand and see all ${dayEvents.length} interviews`}
                     className={`${isExpanded ? '' : 'more-hint relative'} w-full inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-0.5 lg:py-0 lg:leading-[18px] text-[10px] font-bold shadow-sm transition-colors ${
-                      // Collapsed on desktop: pinned to the bottom of the day box so it is never cut off.
-                      isExpanded ? '' : 'lg:absolute lg:bottom-1.5 lg:left-1.5 lg:right-1.5 lg:w-auto'
-                    } ${
                       isExpanded
                         ? 'bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-200 dark:hover:bg-slate-600'
                         : 'bg-[#072b53] dark:bg-amber-400 text-white dark:text-slate-900 hover:bg-[#0a3869] dark:hover:bg-amber-300'

@@ -56,7 +56,7 @@ const EMPLOYEES = page('/employees', 'Employees', 'The list of all employees and
   part('Role', column('Employees', 'Role'), 'The role decides which pages this person can open in the portal.'),
   part('Assets', column('Employees', 'Assets'), 'Assets Assigned shows the company items this person has. Assign Assets means they have none yet: click it to give them one.'),
   part('KYC', column('Employees', 'KYC'), 'Shows whether identity documents are checked. After you check them, click Verify KYC to mark them verified.'),
-  part('Row actions', column('Employees', 'Actions'), 'The eye opens the profile. The bin archives the employee, so use it only for people who have left.'),
+  part('Row actions', column('Employees', 'Actions'), 'The eye opens the profile. The box archives the employee, so use it only for people who have left.'),
   pages('employees'),
 ]);
 

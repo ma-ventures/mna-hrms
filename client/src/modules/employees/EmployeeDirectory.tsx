@@ -21,7 +21,7 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Trash2,
+  Archive,
   X,
 } from 'lucide-react';
 import { notifyError, notifySuccess } from '../../services/toast';
@@ -508,7 +508,7 @@ export function EmployeeDirectory() {
           aria-label="Archive employee"
           className="p-1.5 rounded-lg border border-rose-200/80 text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors"
         >
-          <Trash2 className="w-4 h-4" />
+          <Archive className="w-4 h-4" />
         </button>
       )}
     </div>

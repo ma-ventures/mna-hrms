@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { ErrorBoundary } from './components/layout/ErrorBoundary'
 import { PwaUpdatePrompt } from './components/pwa/PwaUpdatePrompt'
 // Catches the browser's install offer before React mounts; marks app vs browser.
 import './components/pwa/pwaInstall'
@@ -16,7 +17,9 @@ syncStatusBar()
 createRoot(document.getElementById('root')!).render(  
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ErrorBoundary fullScreen>
+        <App />
+      </ErrorBoundary>
       <PwaUpdatePrompt />
     </BrowserRouter>
   </StrictMode>,
