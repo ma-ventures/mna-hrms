@@ -163,6 +163,17 @@ function AutoScrollList({ children, count }: { children: ReactNode; count: numbe
   // One column on a narrow card, two or three when the card is wide (container query),
   // so a wide card shows more people at once.
   const copyClass = 'grid grid-cols-1 @[26rem]:grid-cols-2 @[42rem]:grid-cols-3 gap-x-5';
+  // Only shown while it loops: a slim rule where the list ends and starts over, so the
+  // endless glide doesn't read as an endless stream of people.
+  const loopMark = (
+    <div className="col-span-full flex items-center gap-2 py-1.5 max-sm:py-1 select-none" aria-hidden>
+      <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+      <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500 max-sm:px-1.5 max-sm:py-px max-sm:text-[8px] max-sm:tracking-[0.05em]">
+        End · back to start
+      </span>
+      <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+    </div>
+  );
   return (
     <div
       ref={boxRef}
@@ -171,10 +182,12 @@ function AutoScrollList({ children, count }: { children: ReactNode; count: numbe
       <div ref={trackRef} className={moving ? 'will-change-transform' : undefined}>
         <div ref={listRef} className={copyClass}>
           {children}
+          {moving && loopMark}
         </div>
         {moving && (
           <div aria-hidden inert className={copyClass}>
             {children}
+            {loopMark}
           </div>
         )}
       </div>

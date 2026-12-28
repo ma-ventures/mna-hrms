@@ -159,6 +159,26 @@ html, body {
 .app-topbar-h {
   height: clamp(52px, 8vh, 64px);
 }
+
+/* The cloudy band under the header: a soft white veil that is densest right under the header
+   and fades to nothing lower down, so content scrolling up melts into white toward the header
+   instead of cutting off sharply. In dark mode it fades into the page's dark background. */
+.scroll-fade-top {
+  background: linear-gradient(
+    to bottom,
+    #fff 0,
+    #fff 3.75rem,
+    rgba(255, 255, 255, 0) 6rem
+  );
+}
+.dark .scroll-fade-top {
+  background: linear-gradient(
+    to bottom,
+    #091020 0,
+    #091020 3.75rem,
+    rgba(9, 16, 32, 0) 6rem
+  );
+}
 /* Phones: a taller top bar with a bigger page title and roomier buttons. */
 @media (max-width: 767px) {
   .app-topbar-h { height: 60px; }
@@ -263,6 +283,17 @@ html, body {
    sets the row's height and stretches the cards beside it with empty space. */
 .dash-scroll-list {
   max-height: 280px;
+  /* It still scrolls (by hand and on its own); just hide the scrollbar on the right. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  /* When this list reaches its top or bottom, don't hand the scroll off to the page
+     behind it — the gesture stays inside the card. */
+  overscroll-behavior-y: contain;
+}
+.dash-scroll-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 /* Today's Punches glides down on its own when it is longer than the card
    (AutoScrollList moves the scroll position, so it still scrolls by hand).
@@ -2117,6 +2148,7 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 @media (min-width: 640px) {
   .swipe-slide { display: contents; }
   .swipe-dots { display: none; }
+  .swipe-nav { display: none; }
 }
 @media (max-width: 639.98px) {
   .swipe-row {
@@ -2127,25 +2159,34 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     touch-action: pan-x pan-y;
-    /* Bleed to the screen edge so the next card visibly peeks in. */
+    /* Bleed to the screen edge, then pad both sides so the current card sits centred with the
+       cards on either side peeking in — swipe left or right from any card. */
     margin-inline: -0.75rem;
-    padding-inline: 0.75rem;
-    scroll-padding-inline: 0.75rem;
+    padding-inline: 7.5%;
+    scroll-padding-inline: 7.5%;
   }
   .swipe-row::-webkit-scrollbar { display: none; }
   .swipe-slide {
-    flex: 0 0 88%;
+    flex: 0 0 85%;
     min-width: 0;
-    scroll-snap-align: start;
+    scroll-snap-align: center;
+    /* One swipe moves exactly one card: the scroll must stop at the next card even on a fast
+       flick, instead of coasting past several before it snaps. */
+    scroll-snap-stop: always;
     display: flex;
     flex-direction: column;
   }
   .swipe-slide > * { flex: 1 1 auto; min-height: 0; }
+  /* The card itself fills the slide, so a content-light card doesn't leave an empty gap
+     below it inside the slide box. */
+  .swipe-slide > * > * { flex: 1 1 auto; min-height: 0; }
   /* Every card in a strip is the same height, so short ones don't stretch into empty
      boxes and tall ones don't make the page long. Lists show the rows that fit (the
      rest wrap into a hidden column, like the one-screen desktop layout); "View all"
-     opens the rest. */
-  .swipe-slide { height: 21rem; }
+     opens the rest. The card fills most of the screen so one strip reads as a full view
+     and the next sits below it — dvh so the mobile address bar doesn't throw off the fit.
+     Capped so content-light cards don't trail off into empty space. */
+  .swipe-slide { height: clamp(21rem, calc(100dvh - 15rem), 25rem); }
   .swipe-row .dash-card { min-height: 0; }
   .swipe-row { gap: 0.875rem; }
   .swipe-row .fit-list { flex: 1 1 0; flex-wrap: wrap; }
@@ -2156,6 +2197,13 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
      the strip's first card (just after it), which fades in at its turn in the page's
      load flow, so nothing shows before the cards above have finished. */
   .swipe-row:has(> .swipe-slide:first-child > .kpi-reveal--in) > .swipe-slide:not(:first-child) > .kpi-reveal {
+    opacity: 1;
+    transform: none;
+  }
+  /* With loop on, the first DOM slide is a clone that's scrolled off-screen, so it never fires
+     its reveal and the rule above can't trigger. Gate on the real first card (the 2nd slide)
+     instead, and reveal every slide — so the peeking neighbours show on load too. */
+  .swipe-row:has(> .swipe-slide:nth-child(2) > .kpi-reveal--in) > .swipe-slide > .kpi-reveal {
     opacity: 1;
     transform: none;
   }
@@ -2177,11 +2225,54 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
       }
     }
   }
+  /* Arrows flanking the dots: tap to move one card either way (swipe still works). Each arrow
+     also names the card it brings in, so the hint sits on the control instead of floating on
+     the card. The label truncates so a long title can't crowd out the dots. */
+  .swipe-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+  .swipe-arrow {
+    flex: 0 1 auto;
+    min-width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 5px;
+    border-radius: 999px;
+    border: 1px solid rgb(226 232 240);
+    background: #fff;
+    color: #334155;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+  }
+  .swipe-arrow svg { width: 13px; height: 13px; }
+  .swipe-arrow-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 5rem;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+  .swipe-arrow:active { background: rgb(241 245 249); }
+  .swipe-arrow:disabled { opacity: 0.35; cursor: default; }
+  .swipe-arrow:focus-visible { outline: 2px solid #072b53; outline-offset: 2px; }
+  .dark .swipe-arrow { background: #0f172a; border-color: rgb(30 41 59); color: rgb(203 213 225); }
+  .dark .swipe-arrow:active { background: rgb(30 41 59); }
   .swipe-dots {
     display: flex;
     justify-content: center;
     gap: 0.25rem;
-    margin-top: 0.5rem;
+    margin-top: 0;
   }
   /* 24px tap target around a small visible dot; the current one is wider, not just darker. */
   .swipe-dots button {

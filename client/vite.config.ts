@@ -56,7 +56,9 @@ export default defineConfig({
         description: 'Attendance, leave, payroll and HR for Mark Anthony Ventures.',
         start_url: '/',
         scope: '/',
-        display: 'standalone',
+        display: 'fullscreen',
+        // Browsers that don't honour fullscreen fall back to the first supported mode here.
+        display_override: ['fullscreen', 'standalone', 'minimal-ui'],
         orientation: 'any',
         theme_color: '#072b53',
         // Android builds the launch screen from this and the icon: the same navy as the

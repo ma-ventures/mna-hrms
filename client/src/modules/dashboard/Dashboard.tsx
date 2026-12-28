@@ -786,9 +786,9 @@ export function Dashboard() {
       // Sized to its rows (not stretched to the row height), so one waiting item
       // doesn't leave a tall empty card; a long queue still stops at the row height.
       <div className={`${cardCls} min-h-0`}>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex flex-col items-stretch gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:flex-wrap">
           <h2 className={cardTitleCls}>Approval Queue</h2>
-          <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-nowrap max-sm:w-full sm:flex-wrap">
             {tabs.map((tab) => (
               <button
                 key={tab}
@@ -797,7 +797,7 @@ export function Dashboard() {
                   setApprovalTab(tab);
                   setApprovalTabPicked(true);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap max-sm:flex-1 max-sm:min-w-0 max-sm:px-1.5 max-sm:text-center max-sm:truncate ${
                   queueTab === tab
                     ? 'bg-[#072b53] text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -1181,7 +1181,7 @@ export function Dashboard() {
       <div className={`animate-view-in dashboard-fit-row flex flex-col gap-4 ${activeScope === 'SUPER_ADMIN' || activeScope === 'HR_ADMIN' ? 'dashboard-fit-row--share' : ''}`}>
         {widgetRowsShown.map((row, i) => (
           // Phones: the three cards of a row sit side by side in a swipe strip.
-          <SwipeRow key={i} label={i === 0 ? 'Overview' : 'Lists'} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
+          <SwipeRow key={i} loop label={i === 0 ? 'Overview' : 'Lists'} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4">
             {/* One flow on load: summary cards, the heatmap (240 ms), then this row, then the next. */}
             <Reveal delayMs={rowDelay(i)} notBefore={rowNotBefore(i)} className="lg:col-span-2 2xl:col-span-6 flex flex-col gap-4 min-h-0">{row[0]}</Reveal>
             <Reveal delayMs={rowDelay(i) + 80} notBefore={rowNotBefore(i)} className="2xl:col-span-3 flex flex-col gap-4 min-h-0">{row[1]}</Reveal>
@@ -1225,9 +1225,9 @@ function DashboardSkeleton() {
         {[0, 1].map((row) => (
           // Phones: one card with the next peeking in, like the swipe strip it turns into.
           <div key={row} className="dashboard-fit-grid grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-12 gap-4 max-sm:flex max-sm:gap-3 max-sm:overflow-hidden max-sm:-mx-3 max-sm:px-3">
-            {widget('a', 'lg:col-span-2 2xl:col-span-6 max-sm:shrink-0 max-sm:basis-[88%]')}
-            {widget('b', '2xl:col-span-3 max-sm:shrink-0 max-sm:basis-[88%]')}
-            {widget('c', '2xl:col-span-3 max-sm:shrink-0 max-sm:basis-[88%]')}
+            {widget('a', 'lg:col-span-2 2xl:col-span-6 max-sm:shrink-0 max-sm:basis-[82%]')}
+            {widget('b', '2xl:col-span-3 max-sm:shrink-0 max-sm:basis-[82%]')}
+            {widget('c', '2xl:col-span-3 max-sm:shrink-0 max-sm:basis-[82%]')}
           </div>
         ))}
       </div>
