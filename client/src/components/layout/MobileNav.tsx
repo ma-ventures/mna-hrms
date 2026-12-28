@@ -174,19 +174,21 @@ function MenuSheet({
   };
 
   const dragging = dragRef.current.active;
+  // Closing is driven by the menuSheetDown keyframe (starts from where a drag left it); a live
+  // drag uses the inline transform; otherwise no inline transform so the open animation plays.
   const sheetStyle: CSSProperties = closing
-    ? { transform: 'translateY(100%)', transition: 'transform 0.28s cubic-bezier(0.4, 0, 1, 1)' }
+    ? ({ ['--sheet-from' as string]: `${dragY}px` } as CSSProperties)
     : dragY > 0
       ? { transform: `translateY(${dragY}px)`, transition: dragging ? 'none' : 'transform 0.25s ease-out' }
       : {};
+  const sheetStateClass = closing ? 'menu-sheet--closing' : dragY > 0 ? 'menu-sheet--interacting' : '';
 
   return (
     <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
       <div
         aria-hidden
         onClick={requestClose}
-        style={closing ? { opacity: 0, transition: 'opacity 0.25s ease-out' } : undefined}
-        className="menu-sheet-backdrop absolute inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+        className={`menu-sheet-backdrop absolute inset-0 bg-slate-950/50 backdrop-blur-[1px] ${closing ? 'menu-sheet-backdrop--closing' : ''}`}
       />
       <div
         ref={sheetRef}
@@ -194,7 +196,7 @@ function MenuSheet({
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        className={`menu-sheet absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white dark:bg-[#0f172a] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl ${closing || dragY > 0 ? 'menu-sheet--interacting' : ''}`}
+        className={`menu-sheet absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white dark:bg-[#0f172a] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl ${sheetStateClass}`}
       >
         <div aria-hidden className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700" />
 

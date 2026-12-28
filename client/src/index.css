@@ -221,13 +221,20 @@ html, body {
 /* The bar's Menu sheet slides up from the bottom. */
 @keyframes menuSheetUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes menuSheetFade { from { opacity: 0; } to { opacity: 1; } }
+/* Sliding closed: a real keyframe animation (not an inline transition) so it always plays,
+   even coming straight out of the open animation. --sheet-from is the spot a finger left it at
+   (0 for a tap), so a dragged sheet keeps going down from where it is. */
+@keyframes menuSheetDown { from { transform: translateY(var(--sheet-from, 0px)); } to { transform: translateY(110%); } }
+@keyframes menuSheetFadeOut { to { opacity: 0; } }
 .menu-sheet { animation: menuSheetUp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-/* While a finger is dragging the sheet or it's sliding closed, the inline transform drives it;
-   cancel the open animation so the two don't fight. */
+/* While a finger is dragging the sheet, the inline transform drives it; cancel the open
+   animation so the two don't fight. */
 .menu-sheet--interacting { animation: none; }
+.menu-sheet--closing { animation: menuSheetDown 0.26s cubic-bezier(0.4, 0, 1, 1) forwards; }
 .menu-sheet-backdrop { animation: menuSheetFade 0.2s ease-out both; }
+.menu-sheet-backdrop--closing { animation: menuSheetFadeOut 0.24s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) {
-  .menu-sheet, .menu-sheet-backdrop { animation: none; }
+  .menu-sheet, .menu-sheet-backdrop, .menu-sheet--closing, .menu-sheet-backdrop--closing { animation: none; }
 }
 /* Section wrappers are flattened so titles and items share one column:
    items then grow to fill the free height (whatever the role's item count)
