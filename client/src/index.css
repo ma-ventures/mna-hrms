@@ -222,6 +222,9 @@ html, body {
 @keyframes menuSheetUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes menuSheetFade { from { opacity: 0; } to { opacity: 1; } }
 .menu-sheet { animation: menuSheetUp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* While a finger is dragging the sheet or it's sliding closed, the inline transform drives it;
+   cancel the open animation so the two don't fight. */
+.menu-sheet--interacting { animation: none; }
 .menu-sheet-backdrop { animation: menuSheetFade 0.2s ease-out both; }
 @media (prefers-reduced-motion: reduce) {
   .menu-sheet, .menu-sheet-backdrop { animation: none; }

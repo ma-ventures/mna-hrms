@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeftRight, LogOut, Menu, X } from 'lucide-react';
 import { PersonPhoto } from '../ui/PersonPhoto';
 import { InstallAppButton } from '../pwa/InstallApp';
@@ -133,20 +133,69 @@ function MenuSheet({
   onLogout,
   onClose,
 }: MobileNavProps & { onClose: () => void }) {
+  // Close with a slide-down: keep the sheet mounted through the exit animation, then unmount.
+  const [closing, setClosing] = useState(false);
+  // How far the sheet is dragged down by a finger (px), and whether a drag is in progress.
+  const [dragY, setDragY] = useState(0);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startY: number; active: boolean }>({ startY: 0, active: false });
+
+  const requestClose = useCallback(() => setClosing(true), []);
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && requestClose();
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [requestClose]);
+
+  // Once the slide-down finishes, actually unmount. A timeout backs up transitionend.
+  useEffect(() => {
+    if (!closing) return;
+    const t = window.setTimeout(onClose, 300);
+    return () => window.clearTimeout(t);
+  }, [closing, onClose]);
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    // Only start a dismiss drag from the top of the sheet, so scrolling the list still works.
+    if ((sheetRef.current?.scrollTop ?? 0) > 0) return;
+    dragRef.current = { startY: e.touches[0].clientY, active: true };
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (!dragRef.current.active) return;
+    const dy = e.touches[0].clientY - dragRef.current.startY;
+    // Downward only; a little resistance so it doesn't feel loose.
+    setDragY(dy > 0 ? dy : 0);
+  };
+  const onTouchEnd = () => {
+    if (!dragRef.current.active) return;
+    dragRef.current.active = false;
+    if (dragY > 90) requestClose();
+    else setDragY(0); // snap back up
+  };
+
+  const dragging = dragRef.current.active;
+  const sheetStyle: CSSProperties = closing
+    ? { transform: 'translateY(100%)', transition: 'transform 0.28s cubic-bezier(0.4, 0, 1, 1)' }
+    : dragY > 0
+      ? { transform: `translateY(${dragY}px)`, transition: dragging ? 'none' : 'transform 0.25s ease-out' }
+      : {};
 
   return (
     <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
       <div
         aria-hidden
-        onClick={onClose}
+        onClick={requestClose}
+        style={closing ? { opacity: 0, transition: 'opacity 0.25s ease-out' } : undefined}
         className="menu-sheet-backdrop absolute inset-0 bg-slate-950/50 backdrop-blur-[1px]"
       />
-      <div className="menu-sheet absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white dark:bg-[#0f172a] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl">
+      <div
+        ref={sheetRef}
+        style={sheetStyle}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        className={`menu-sheet absolute inset-x-0 bottom-0 mx-auto max-h-[85dvh] max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white dark:bg-[#0f172a] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl ${closing || dragY > 0 ? 'menu-sheet--interacting' : ''}`}
+      >
         <div aria-hidden className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200 dark:bg-slate-700" />
 
         <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-[#0d4a8a] via-[#072b53] to-[#041c38] p-4 text-white">
@@ -163,7 +212,7 @@ function MenuSheet({
           <button
             type="button"
             autoFocus
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close menu"
             className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
           >
