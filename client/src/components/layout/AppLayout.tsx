@@ -359,6 +359,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const seenNotifIdsRef = useRef<Set<string> | null>(null);
   // Pull-to-refresh: bumping the key remounts the page, so it loads its data again.
   const mainRef = useRef<HTMLElement>(null);
+  // On a page change, start the new page at the top. Without this, switching while scrolled down
+  // (e.g. tapping the bottom nav) leaves the scroll where it was and the new page appears to snap
+  // into place; resetting first lets the page-enter fade read as a clean, subtle switch. Only on
+  // a fresh navigation (PUSH/REPLACE), so Back keeps the browser's own scroll behaviour.
+  useEffect(() => {
+    if (navigationType !== 'POP') mainRef.current?.scrollTo({ top: 0, left: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageKeyOf(location.pathname)]);
   const [refreshKey, setRefreshKey] = useState(0);
   const refreshCurrentPage = () => {
     invalidateHttpCache();

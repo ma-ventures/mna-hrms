@@ -310,7 +310,7 @@ function YearGrid({
         </p>
       )}
       </div>
-      <div className="lg:hidden mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
+      <div className="lg:hidden mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
         {legend}
       </div>
     </section>
@@ -443,7 +443,8 @@ export function PersonYearHeatmap({
       ]}
       legend={
         <>
-          <span className="inline-flex items-center gap-1">
+          {/* Phones: the scale takes its own row, so the three statuses sit together under it. */}
+          <span className="inline-flex items-center gap-1 max-sm:basis-full max-sm:justify-center">
             Under 4h {[1, 2, 3, 4].map((l) => <Swatch key={l} level={l as Level} title={PERSON_STEPS[l - 1]} />)} 9h+
           </span>
           <span className="inline-flex items-center gap-1">

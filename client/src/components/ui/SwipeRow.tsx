@@ -74,6 +74,8 @@ export function SwipeRow({
     return best;
   };
 
+  // On settle: if we landed on a clone, snap to its real twin; either way the dot is already
+  // tracking the nearest card from the live scroll handler below.
   const sync = useCallback(() => {
     const track = trackRef.current;
     if (!track) return;
@@ -92,19 +94,37 @@ export function SwipeRow({
   useEffect(() => {
     const track = trackRef.current;
     if (!track) return;
-    // scrollend where supported; otherwise a short pause after the last scroll event.
-    if ('onscrollend' in window) {
-      track.addEventListener('scrollend', sync);
-      return () => track.removeEventListener('scrollend', sync);
-    }
-    let t = 0;
+    // Track the nearest card live as the finger moves, so the dots always point at the card
+    // under the view — not at whichever way the swipe went. rAF-throttled so it stays cheap.
+    let raf = 0;
     const onScroll = () => {
-      window.clearTimeout(t);
-      t = window.setTimeout(sync, 120);
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setCurrent(realOf(nearestDom()));
+      });
     };
     track.addEventListener('scroll', onScroll, { passive: true });
-    return () => track.removeEventListener('scroll', onScroll);
-  }, [sync]);
+
+    // On settle: do the clone-wrap jump. scrollend where supported, else a short pause.
+    let t = 0;
+    const onSettle = () => sync();
+    const supportsScrollEnd = 'onscrollend' in window;
+    const onScrollForSettle = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(onSettle, 120);
+    };
+    if (supportsScrollEnd) track.addEventListener('scrollend', onSettle);
+    else track.addEventListener('scroll', onScrollForSettle, { passive: true });
+
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      window.clearTimeout(t);
+      track.removeEventListener('scroll', onScroll);
+      if (supportsScrollEnd) track.removeEventListener('scrollend', onSettle);
+      else track.removeEventListener('scroll', onScrollForSettle);
+    };
+  }, [sync, realOf]);
 
   // Start (and re-start when the layout or count changes) on the first real card, no animation.
   useLayoutEffect(() => {

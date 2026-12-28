@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react';
 import { AppToasts } from './components/layout/AppToasts';
+import { ViewSwitchPill } from './components/layout/ViewSwitchPill';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth, Login, type UserRole } from './modules/auth';
 import { AppLayout } from './components/layout/AppLayout';
@@ -338,6 +339,7 @@ export default function App() {
       </Suspense>
       <SessionEndedScreen />
       <AppToasts />
+      <ViewSwitchPill />
     </AuthProvider>
   );
 }

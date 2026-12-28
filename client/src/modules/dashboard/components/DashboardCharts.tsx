@@ -17,6 +17,7 @@ import {
   type CalendarDay,
   type LinePoint,
 } from '../../../components/charts/Charts';
+import { ListEnd } from '../../../components/ui/ListEnd';
 import type { AttendanceMasterRecord } from '../../attendance/types';
 import {
   DAY_KIND,
@@ -699,6 +700,7 @@ export function LeaveThisMonthCard({
               </div>
             </li>
           ))}
+          <ListEnd as="li" />
         </ul>
       )}
     </ChartCard>
@@ -1003,6 +1005,7 @@ export function TeamLeaveAheadCard({ leaves, today, action }: { leaves: LeaveReq
               </div>
             );
           })}
+          <ListEnd />
         </div>
       )}
     </ChartCard>

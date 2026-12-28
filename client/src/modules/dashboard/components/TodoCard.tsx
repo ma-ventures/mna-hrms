@@ -1,3 +1,4 @@
+import { ListEnd } from '../../../components/ui/ListEnd';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Briefcase, CalendarDays, CheckCircle2, ClipboardList, Clock, ShieldCheck, UserCheck, UserX } from 'lucide-react';
@@ -267,6 +268,7 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
               </div>
             );
           })}
+          <ListEnd />
         </div>
       )}
     </div>
