@@ -625,7 +625,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {/* ====================================================
           MAIN WORKSPACE (Fixed height with Independent Scroll)
           ==================================================== */}
-      <div className="flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
+      <div className="relative flex-1 h-dvh flex flex-col min-w-0 overflow-hidden">
 
         {/* While the notification panel is open: dim and slightly blur the page
             behind it. Both sit above anything a page layers itself (table headings, calendar
@@ -800,10 +800,17 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
 
+        {/* Soft white veil anchored to the very top, running up behind the opaque header: content
+            scrolling up melts into white toward the header with no bare sliver between them. The
+            part behind the header is hidden by it (so stretching it up there costs nothing);
+            below the header it fades to transparent. Sits above the scrolling content but below
+            the header, and never blocks taps. */}
+        <div aria-hidden className="scroll-fade-top pointer-events-none absolute inset-x-0 top-0 z-[5] h-24" />
+
         {/* Page Content View (Independent Scroll & Zero Horizontal Scroll) */}
         <main
           ref={mainRef}
-          className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 lg:p-4 min-w-0 max-w-full"
+          className="relative flex-1 overflow-y-auto overflow-x-hidden p-3 lg:p-4 pt-6 lg:pt-7 min-w-0 max-w-full"
         >
           <PullToRefreshIndicator phase={pullPhase} armed={pullArmed} />
           <RefreshGlow active={pullPhase === 'refreshing'} />
