@@ -10,6 +10,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { ListEnd } from '../ui/ListEnd';
 
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
@@ -295,6 +296,7 @@ export function BarList({ rows, track = false, empty }: { rows: BarRow[]; track?
             </div>
           );
         })}
+        <ListEnd />
       </div>
       <Tooltip tip={tip} box={boxRef.current} />
     </div>

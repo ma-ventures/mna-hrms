@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent as Re
 import { CountUp } from '../../components/ui/CountUp';
 import { useInView } from '../../components/ui/useInView';
 import { Reveal } from '../../components/ui/Reveal';
+import { ListEnd } from '../../components/ui/ListEnd';
 import { SwipeRow } from '../../components/ui/SwipeRow';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
@@ -742,6 +743,8 @@ export function Dashboard() {
               </span>
             </div>
           ))}
+          {/* The list stops at 10, so a full one may have more after it. */}
+          {upcomingHolidays.length < 10 && <ListEnd />}
         </div>
       )}
     </div>
@@ -774,6 +777,7 @@ export function Dashboard() {
                   </span>
                 </div>
               ))}
+              {myLetters.length <= 15 && <ListEnd />}
             </div>
           )}
         </div>
@@ -857,6 +861,7 @@ export function Dashboard() {
                   </button>
                 </div>
               ))}
+              {pendingLeaves.length <= 20 && <ListEnd />}
             </div>
           ))}
 
@@ -882,6 +887,7 @@ export function Dashboard() {
                   </button>
                 </div>
               ))}
+              {internsList.length <= 20 && <ListEnd />}
             </div>
           ))}
 
@@ -907,6 +913,7 @@ export function Dashboard() {
                   </button>
                 </div>
               ))}
+              {pendingLetters.length <= 20 && <ListEnd />}
             </div>
           ))}
       </div>

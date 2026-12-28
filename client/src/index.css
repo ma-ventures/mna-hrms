@@ -218,6 +218,41 @@ html, body {
   .mobile-nav-pill { transition: left 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
 }
 
+/* "Switched to Employee View": rises in above the bottom bar, stays a moment and fades out.
+   One animation does all of it; its end removes the pill (ViewSwitchPill.tsx). */
+.view-switch-pill-slot {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: calc(env(safe-area-inset-bottom) + var(--mobile-nav-h, 0px) + 1rem);
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.view-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: #072b53;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px -8px rgb(2 12 27 / 0.5);
+  animation: viewSwitchPill 2.6s ease-out both;
+}
+.dark .view-switch-pill { background: #1e3a8a; }
+@keyframes viewSwitchPill {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  9%, 88% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(6px); }
+}
+@keyframes viewSwitchPillFade { 0%, 100% { opacity: 0; } 9%, 88% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .view-switch-pill { animation-name: viewSwitchPillFade; } }
+
 /* The bar's Menu sheet slides up from the bottom. */
 @keyframes menuSheetUp { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes menuSheetFade { from { opacity: 0; } to { opacity: 1; } }
