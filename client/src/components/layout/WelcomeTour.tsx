@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../../modules/auth';
 import { onStepPage, TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
+import { FROM_MENU } from './pageTrail';
 import { wantsHomeTour } from '../../modules/onboarding/firstLogin';
 
 const CARD_WIDTH = 340;
@@ -344,7 +345,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       setShown(null);
       setBox(null);
       setClosing(false);
-      if (pathRef.current !== startPath.current) navigate(startPath.current);
+      if (pathRef.current !== startPath.current) navigate(startPath.current, { state: FROM_MENU });
     }, CLOSE_MS);
   }, [userId, navigate, restoreTabs]);
 
@@ -376,7 +377,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     let timer = 0;
     // A step on a page with a variable part (/employees/:id) is only shown while that page is open.
     const changesPage = !!step.path && !step.path.includes(':') && !onStepPage(step.path, pathRef.current);
-    if (changesPage) navigate(step.path!);
+    if (changesPage) navigate(step.path!, { state: FROM_MENU });
 
     const began = Date.now();
     let switchedTab = false;
