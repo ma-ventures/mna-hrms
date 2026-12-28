@@ -45,6 +45,7 @@ import { notifyInfo } from '../../services/toast';
 import { notificationLink, notificationView } from '../../services/notificationView';
 import { BrandLogo } from '../ui/BrandLogo';
 import { MobileNav } from './MobileNav';
+import { FROM_MENU, nextTrail, type PageTrail } from './pageTrail';
 import { WelcomeTour } from './WelcomeTour';
 import { PunchToasts } from './PunchToasts';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
@@ -245,31 +246,20 @@ export function AppLayout({ children }: { children: ReactNode }) {
     location.pathname === path || location.pathname.startsWith(`${path}/`);
   const activeNavPath =
     NAVIGATION_SECTIONS.flatMap((sec) => sec.items).find((item) => isActivePath(item.path))?.path ?? null;
-  // The menu pages the person came through, each with its address (tab, filters), for the
-  // header's back arrow. Going back takes pages off the list, so the arrow retraces the
-  // whole way instead of switching between the last two pages.
+  // The pages the person came through by links inside pages, for the header's back arrow.
+  const page = pageKeyOf(location.pathname);
   const currentUrl = `${location.pathname}${location.search}`;
-  const [trail, setTrail] = useState<{
-    page: string | null;
-    url: string;
-    visited: { page: string; url: string }[];
-  }>({ page: activeNavPath, url: currentUrl, visited: [] });
-  if (trail.page !== activeNavPath) {
-    const { visited } = trail;
-    // Set by the back arrow: how many pages stay on the list.
-    const keep = (location.state as { backKeep?: number } | null)?.backKeep;
-    let next: typeof visited;
-    if (navigationType === 'PUSH' && keep !== undefined) {
-      next = visited.slice(0, keep);
-    } else if (navigationType === 'POP' && visited.at(-1)?.page === activeNavPath) {
-      // The browser's own back button.
-      next = visited.slice(0, -1);
-    } else {
-      next = trail.page ? [...visited, { page: trail.page, url: trail.url }] : visited;
-    }
-    setTrail({ page: activeNavPath, url: currentUrl, visited: next });
-  } else if (trail.url !== currentUrl) {
-    setTrail({ ...trail, url: currentUrl });
+  const [trail, setTrail] = useState<PageTrail>({
+    key: location.key,
+    page,
+    url: currentUrl,
+    visited: [],
+    saved: {},
+  });
+  if (trail.key !== location.key) {
+    setTrail(
+      nextTrail(trail, { key: location.key, page, url: currentUrl, type: navigationType, state: location.state }),
+    );
   }
   const lastActive = useRef(activeNavPath);
   const [leavingPath, setLeavingPath] = useState<string | null>(null);
@@ -474,18 +464,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
     ...section,
     items: section.items.filter(navItemVisible),
   })).filter((section) => section.items.length > 0);
-  // Header back arrow: the last page they came through that this view has, or Dashboard
-  // when there is none (page opened directly or reloaded).
+  // Header back arrow, only on a page opened from inside another one: the last page they came
+  // through that this view has. A page inside a menu page (an employee's profile) opened
+  // directly or reloaded goes back to that menu page.
   const visibleItems = visibleSections.flatMap((section) => section.items);
-  let backLink: { name: string; url: string; keep: number } | null = null;
+  let backLink: { label: string; url: string } | null = null;
   for (let i = trail.visited.length - 1; i >= 0 && !backLink; i -= 1) {
-    const { page, url } = trail.visited[i];
-    const item = page === activeNavPath ? undefined : visibleItems.find((v) => v.path === page);
-    if (item) backLink = { name: item.name, url, keep: i };
+    const { page: from, url } = trail.visited[i];
+    const item = visibleItems.find((v) => from === v.path || from.startsWith(`${v.path}/`));
+    if (item) backLink = { label: from === item.path ? `Back to ${item.name}` : 'Back', url };
   }
-  if (!backLink && activeNavPath !== '/dashboard') {
-    const dashboard = visibleItems.find((v) => v.path === '/dashboard');
-    if (dashboard) backLink = { name: dashboard.name, url: dashboard.path, keep: 0 };
+  if (!backLink && page !== activeNavPath) {
+    const parent = visibleItems.find((v) => v.path === activeNavPath);
+    if (parent) backLink = { label: `Back to ${parent.name}`, url: parent.path };
   }
   const profileSubtitle = jobTitle || (employeeMode ? 'Employee' : roleConfig.title);
   const viewSwitchLabel = employeeMode
@@ -495,7 +486,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     toggleEmployeeMode();
     // Pages like /official-letters look different (or don't exist) in
     // each view, so always land on the matching dashboard.
-    navigate('/dashboard');
+    navigate('/dashboard', { state: FROM_MENU });
   };
 
   return (
@@ -548,7 +539,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     <button
                       key={item.path}
                       data-tour={item.path}
-                      onClick={() => navigate(item.path)}
+                      onClick={() => navigate(item.path, { state: FROM_MENU })}
                       title={collapsed ? item.name : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={`sidebar-item relative w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${active
@@ -694,9 +685,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
             {backLink && (
               <button
                 type="button"
-                onClick={() => navigate(backLink.url, { state: { backKeep: backLink.keep } })}
-                title={`Back to ${backLink.name}`}
-                aria-label={`Back to ${backLink.name}`}
+                onClick={() => navigate(backLink.url)}
+                title={backLink.label}
+                aria-label={backLink.label}
                 className="group hidden sm:inline-flex items-center justify-center shrink-0 -ml-2 p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#072b53] dark:hover:text-blue-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <ArrowLeft aria-hidden className="w-4 h-4 shrink-0 transition-transform group-hover:-translate-x-0.5" />
@@ -902,7 +893,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <MobileNav
           sections={visibleSections}
           isActive={isActivePath}
-          onOpen={navigate}
+          onOpen={(path) => navigate(path, { state: FROM_MENU })}
           profile={{
             name: user.name,
             subtitle: profileSubtitle,
