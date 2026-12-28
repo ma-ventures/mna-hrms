@@ -4,7 +4,8 @@ import { isPhone10, toPhone10 } from '../../utils/phone';
 export interface ImportRow {
   employeeId?: string;
   fullName: string;
-  email: string;
+  /** Without one, the server gives the account a stand-in address until HR adds the real one. */
+  email?: string;
   phone?: string;
   role?: string;
   department?: string;
@@ -97,7 +98,7 @@ function isoDate(cell: unknown): string {
 
 /**
  * Reads an Excel or CSV file of employees. Empty or unreadable details are left out, to be
- * filled in on the profile later, and listed in the notes; only a missing name or email stops a row.
+ * filled in on the profile later, and listed in the notes. A row needs a name, and an employee ID or email.
  */
 export async function readEmployeeSheet(
   file: File,
@@ -114,11 +115,11 @@ export async function readEmployeeSheet(
     cells = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: true });
     header = cells.slice(0, HEADER_SEARCH_ROWS).findIndex((r) => {
       const found = r.map(headingOf);
-      return found.includes('fullName') && found.includes('email');
+      return found.includes('fullName') && (found.includes('employeeId') || found.includes('email'));
     });
     if (header >= 0) break;
   }
-  if (header < 0) throw new Error('No "Full Name" and "Email" headings were found in this file.');
+  if (header < 0) throw new Error('No "Full Name" and "Employee ID" headings were found in this file.');
   const columns = cells[header].map(headingOf);
 
   const notes = new Map<string, ImportNote>();
@@ -144,17 +145,23 @@ export async function readEmployeeSheet(
     });
 
     const fullName = textOf(raw.fullName);
-    const email = textOf(raw.email).toLowerCase();
-    if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      note(line, 'Not imported: name or email is missing or not valid', true);
+    const typedEmail = textOf(raw.email).toLowerCase();
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typedEmail) ? typedEmail : '';
+    const employeeId = textOf(raw.employeeId).replace(/\s/g, '');
+    if (!fullName) {
+      note(line, 'Not imported: name is missing', true);
       return;
     }
-    const employeeId = textOf(raw.employeeId).replace(/\s/g, '');
-    if (usedEmails.has(email) || (employeeId && usedIds.has(employeeId.toLowerCase()))) {
+    if (!employeeId && !email) {
+      note(line, 'Not imported: needs an employee ID or an email', true);
+      return;
+    }
+    if ((email && usedEmails.has(email)) || (employeeId && usedIds.has(employeeId.toLowerCase()))) {
       note(line, 'Not imported: same email or employee ID as a row above', true);
       return;
     }
-    usedEmails.add(email);
+    if (email) usedEmails.add(email);
+    else note(line, `${typedEmail ? 'Email is not valid' : 'No email'}: they can't sign in until it is added on their profile`);
     if (employeeId) usedIds.add(employeeId.toLowerCase());
     else note(line, "No employee ID: a new one is made, which won't match the CRM or biometric machine", true);
     if (employeeId && !/^MNA/i.test(employeeId)) {
@@ -197,7 +204,7 @@ export async function readEmployeeSheet(
     rows.push({
       employeeId: employeeId || undefined,
       fullName,
-      email,
+      email: email || undefined,
       phone: phoneOk ? phone : undefined,
       role: roleOk ? role : undefined,
       department: textOf(raw.department) || undefined,

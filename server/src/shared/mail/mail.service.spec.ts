@@ -89,6 +89,20 @@ describe('MailService', () => {
     );
   });
 
+  it('never sends to the stand-in address of someone without an email', async () => {
+    const { MailService } = await import('./mail.service.js');
+    const service = new MailService();
+    mockSendMail.mockResolvedValue({ messageId: 'm1', accepted: [], rejected: [] });
+
+    await expect(
+      service.sendMail({ to: 'Asha <mna0464@no-email.invalid>', subject: 'Hi', text: 'Test' }),
+    ).rejects.toThrow('no email address yet');
+    expect(mockSendMail).not.toHaveBeenCalled();
+
+    await service.sendMail({ to: ['mna0464@no-email.invalid', 'hr@example.com'], subject: 'Hi', text: 'Test' });
+    expect(mockSendMail.mock.calls[0][0].to).toEqual(['hr@example.com']);
+  });
+
   describe('ZeptoMail API', () => {
     const fetchMock = vi.fn();
 

@@ -1,3 +1,4 @@
+import { emailLabel } from '../../utils/email';
 import { Pagination } from '../../components/ui/Pagination';
 import { RefreshButton } from '../../components/ui/RefreshButton';
 import { DataTable, FROM_MEDIUM } from '../../components/ui/DataTable';
@@ -572,7 +573,7 @@ export function SettingsManagement() {
                   tags={
                     <>
                       <CardId>{u.employeeId}</CardId>
-                      <span className="min-w-0 truncate">{u.email}</span>
+                      <span className="min-w-0 truncate">{emailLabel(u.email)}</span>
                     </>
                   }
                 >
@@ -607,7 +608,7 @@ export function SettingsManagement() {
                         <EmployeeIdChip id={u.employeeId} className="inline-block @min-[44rem]:hidden" />
                         <span className="max-w-full truncate" title={u.name}>{u.name}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate" title={u.email}>{u.email}</div>
+                      <div className="text-[11px] text-slate-500 truncate" title={emailLabel(u.email)}>{emailLabel(u.email)}</div>
                       </div>
                       {/* Narrow table: the three pickers go under the name */}
                       <div className="@min-[44rem]:hidden mt-2 grid grid-cols-2 gap-1.5">

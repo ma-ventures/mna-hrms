@@ -93,6 +93,31 @@ describe('EmployeesService', () => {
     expect(saved[1]).toMatchObject({ departmentId: null, salary: null, bankName: null, bankAccountNumber: null, bankIfsc: null });
   });
 
+  it('bulk import accepts people without an email, but not without both email and employee ID', async () => {
+    const db = prisma as unknown as Record<string, unknown>;
+    db.department = { findMany: vi.fn().mockResolvedValue([]) };
+    db.team = { findMany: vi.fn().mockResolvedValue([]) };
+    (prisma.roleDefinition as Record<string, unknown>).findMany = vi.fn().mockResolvedValue([]);
+    vi.spyOn(service, 'getNextEmployeeId').mockResolvedValue({ employeeId: 'MNA0001' });
+    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.user.create.mockResolvedValue({ id: 'u1' });
+
+    const result = await service.bulkImport(
+      [{ employeeId: 'MNA0464', fullName: 'No Email' }, { fullName: 'Neither' }],
+      hrUser.id,
+      AppRole.HR_ADMIN,
+    );
+
+    expect(result).toEqual({ created: 1, skipped: 1, errors: [] });
+    expect(prisma.user.create.mock.calls[0][0].data.email).toBe('mna0464@no-email.invalid');
+
+    // The stand-in address is not shown to anyone.
+    prisma.employee.findFirst.mockResolvedValue({
+      id: 'e1', userId: 'u1', user: { id: 'u1', employeeId: 'MNA0464', email: 'mna0464@no-email.invalid' },
+    });
+    expect((await service.findOne('e1', hrUser)).user.email).toBe('');
+  });
+
   it('should scope directory listing to self and forbid viewing another employee dossier for EMPLOYEE', async () => {
     prisma.employee.findMany.mockResolvedValue([]);
 
