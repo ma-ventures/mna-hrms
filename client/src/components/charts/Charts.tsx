@@ -546,10 +546,15 @@ export function ColumnChart({
 }) {
   const [boxRef, box] = useSize<HTMLDivElement>();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const pad = { l: 30, r: reference ? 56 : 8, t: 16, b: 22 };
-  const w = Math.max(0, box.width - pad.l - pad.r);
-  const h = Math.max(0, box.height - pad.t - pad.b);
+  const padLR = { l: 30, r: reference ? 56 : 8 };
+  const w = Math.max(0, box.width - padLR.l - padLR.r);
   const band = columns.length ? w / columns.length : 0;
+  // When the columns get tight (narrow cards), the value labels above the bars collide, so
+  // slant them diagonally instead of laying them flat. Extra top padding gives the tilted
+  // text room so it isn't clipped at the top.
+  const slant = band > 0 && band < 48;
+  const pad = { ...padLR, t: slant ? 30 : 16, b: 22 };
+  const h = Math.max(0, box.height - pad.t - pad.b);
   const barW = Math.min(24, band * 0.6);
   const y = (v: number) => pad.t + h - (Math.min(v, yMax) / yMax) * h;
   const GAP = 2;
@@ -601,7 +606,13 @@ export function ColumnChart({
                 })}
                 </g>
                 {col.capLabel && (
-                  <text x={cx} y={y(acc) - 4} textAnchor="middle" className="viz-cap-label">
+                  <text
+                    x={cx}
+                    y={y(acc) - (slant ? 6 : 4)}
+                    textAnchor={slant ? 'start' : 'middle'}
+                    transform={slant ? `rotate(-40 ${cx} ${y(acc) - 6})` : undefined}
+                    className="viz-cap-label"
+                  >
                     {col.capLabel}
                   </text>
                 )}
