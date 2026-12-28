@@ -3,7 +3,7 @@
  * (attendance, leave, employees, assets, candidates, leave balances) and
  * draws it with the small chart kit in components/charts.
  */
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   BarList,
   ColumnChart,
@@ -443,7 +443,10 @@ export function TeamWeekCard({
         <p className="text-xs text-slate-500 py-6 text-center">No team members to show.</p>
       ) : (
         <div className="flex-1 min-h-0 flex flex-col">
-          <div className="flex-1 min-h-0 max-h-80 dash-fit-unclamp overflow-y-auto -mx-1 px-1">
+          <div
+            className="team-week flex-1 min-h-0 max-h-80 dash-fit-unclamp overflow-y-auto -mx-1 px-1"
+            style={{ '--team-size': people.length } as CSSProperties}
+          >
             <table className="w-full border-separate border-spacing-0 text-[11px] table-fixed">
               <thead>
                 <tr>
@@ -494,7 +497,7 @@ export function TeamWeekCard({
                               )
                             }
                             onMouseLeave={hover.hide}
-                            className={`${cellH} rounded flex items-center justify-center text-[10px] font-bold cursor-default ${
+                            className={`team-week-cell ${cellH} rounded flex items-center justify-center text-[10px] font-bold cursor-default ${
                               meta ? '' : 'border border-dashed border-slate-300 dark:border-slate-700 text-slate-400'
                             }`}
                             style={meta ? { background: meta.color, color: meta.darkText ? '#1e293b' : '#fff' } : undefined}
@@ -660,7 +663,7 @@ export function LeaveThisMonthCard({
       {rows.length === 0 ? (
         <p className="text-xs text-slate-500 py-6 text-center w-full">No approved leave this month.</p>
       ) : (
-        <ul className="flex-1 min-h-0 overflow-y-auto -mx-1 px-1 divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="dash-scroll-list flex-1 min-h-0 overflow-y-auto -mx-1 px-1 divide-y divide-slate-100 dark:divide-slate-800">
           {rows.map(([key, p], i) => (
             <li key={key} className="punch-row-enter py-2" style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}>
               <div className="flex items-center gap-3">
