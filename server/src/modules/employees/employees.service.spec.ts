@@ -63,6 +63,36 @@ describe('EmployeesService', () => {
     );
   });
 
+  it('bulk import puts every column in its own field and leaves empty details blank', async () => {
+    const db = prisma as unknown as Record<string, unknown>;
+    db.department = { findMany: vi.fn().mockResolvedValue([{ id: 'd1', name: 'Sales' }]) };
+    db.team = { findMany: vi.fn().mockResolvedValue([{ id: 't1', name: 'Bangalore East Sales' }]) };
+    db.designation = { findFirst: vi.fn().mockResolvedValue({ title: 'Sales Executive', isActive: true }) };
+    (prisma.roleDefinition as Record<string, unknown>).findMany = vi.fn().mockResolvedValue([{ id: 'r-tl', name: 'TEAM_LEADER' }]);
+    vi.spyOn(service, 'getNextEmployeeId').mockResolvedValue({ employeeId: 'MNA0001' });
+    prisma.user.findFirst.mockResolvedValue(null);
+    prisma.user.create.mockResolvedValue({ id: 'u1' });
+
+    const result = await service.bulkImport(
+      [
+        { employeeId: 'MNA9001', fullName: 'Test One', email: 'one@test.invalid', phone: '9876543210', role: 'TEAM_LEADER', department: 'sales', team: 'Bangalore East Sales', jobTitle: 'Sales Executive', salary: 25000, hireDate: '2024-01-15', bankName: 'Bank', bankAccountNumber: '0012345', bankIfsc: 'HDFC0001234' },
+        { employeeId: 'MNA9002', fullName: 'Test Two', email: 'two@test.invalid' },
+      ],
+      hrUser.id,
+      AppRole.HR_ADMIN,
+    );
+
+    expect(result).toEqual({ created: 2, skipped: 0, errors: [] });
+    expect(prisma.user.create.mock.calls[0][0].data).toMatchObject({
+      employeeId: 'MNA9001', name: 'Test One', email: 'one@test.invalid', phone: '9876543210',
+      role: 'TEAM_LEADER', roleId: 'r-tl', teamId: 't1', dateOfJoining: new Date('2024-01-15'),
+    });
+    expect(prisma.user.create.mock.calls[1][0].data).toMatchObject({ role: 'EMPLOYEE', phone: null, teamId: null });
+    const saved = prisma.employee.create.mock.calls.map((c) => c[0].data);
+    expect(saved[0]).toMatchObject({ departmentId: 'd1', jobTitle: 'Sales Executive', salary: 25000, hireDate: new Date('2024-01-15'), bankName: 'Bank', bankAccountNumber: '0012345', bankIfsc: 'HDFC0001234' });
+    expect(saved[1]).toMatchObject({ departmentId: null, salary: null, bankName: null, bankAccountNumber: null, bankIfsc: null });
+  });
+
   it('should scope directory listing to self and forbid viewing another employee dossier for EMPLOYEE', async () => {
     prisma.employee.findMany.mockResolvedValue([]);
 

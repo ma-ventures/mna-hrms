@@ -28,6 +28,7 @@ import { notifyError, notifySuccess } from '../../services/toast';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useAuth, type UserRole } from '../auth';
 import { employeesApi } from './employees.api';
+import { readEmployeeSheet, type ImportNote, type ImportRow } from './employeeImport';
 import type {
   DepartmentOption,
   EmployeeRecord,
@@ -39,27 +40,6 @@ import { EmployeeIdChip } from '../../components/ui/EmployeeIdChip';
 import { anniversarySoon, birthdaySoon } from '../../utils/birthday';
 import { joiningDayOf } from '../attendance/dayKind';
 import { istToday } from '../attendance/components/DailyPresenceBoard';
-
-/**
- * Turns a hire date from an import sheet into YYYY-MM-DD.
- * Excel stores real dates as a day count since 1900; text dates are read as
- * year-month-day or, the Indian way, day/month/year. Anything else is passed
- * through so the server can report it against the row.
- */
-function toIsoDate(value: unknown): string | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86_400_000);
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-  }
-  const text = String(value).trim();
-  const ymd = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
-  if (ymd) return `${ymd[1]}-${pad(Number(ymd[2]))}-${pad(Number(ymd[3]))}`;
-  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
-  if (dmy) return `${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`;
-  return text || undefined;
-}
 
 const FILTER_LABEL =
   'sr-only md:not-sr-only md:block xl:sr-only md:mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
@@ -130,21 +110,9 @@ export function EmployeeDirectory() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [photoZoom]);
   const [importOpen, setImportOpen] = useState(false);
-  const [importRows, setImportRows] = useState<
-    Array<{
-      employeeId?: string;
-      fullName: string;
-      email: string;
-      phone?: string;
-      role?: string;
-      department?: string;
-      team?: string;
-      jobTitle?: string;
-      employmentType?: string;
-      salary?: number;
-      hireDate?: string;
-    }>
-  >([]);
+  const [importRows, setImportRows] = useState<ImportRow[]>([]);
+  const [importNotes, setImportNotes] = useState<ImportNote[]>([]);
+  const [unknownHeadings, setUnknownHeadings] = useState<string[]>([]);
   const [importBusy, setImportBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [loadingPassword, setLoadingPassword] = useState(false);
@@ -620,6 +588,8 @@ export function EmployeeDirectory() {
                       icon: FileUp,
                       onSelect: () => {
                         setImportRows([]);
+                        setImportNotes([]);
+                        setUnknownHeadings([]);
                         setImportOpen(true);
                       },
                     },
@@ -837,8 +807,8 @@ export function EmployeeDirectory() {
                 type="button"
                 onClick={() => {
                   const csv =
-                    'employeeId,fullName,email,phone,role,department,team,jobTitle,employmentType,salary,hireDate\n' +
-                    'MNA0426,Rahul Verma,rahul@markanthony.in,9876543210,EMPLOYEE,Sales,Sales,Sales Executive,FULL_TIME,35000,2025-06-01\n';
+                    'employeeId,fullName,email,phone,role,department,team,jobTitle,employmentType,salary,hireDate,bankName,bankAccountNumber,bankIfsc\n' +
+                    'MNA0426,Rahul Verma,rahul@markanthony.in,9876543210,EMPLOYEE,Sales,Sales,Sales Executive,FULL_TIME,35000,2025-06-01,,,\n';
                   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a');
@@ -853,43 +823,73 @@ export function EmployeeDirectory() {
               </button>
             </div>
             <p className="text-xs text-slate-500">
-              Upload your `.xlsx`, `.xls`, or `.csv` file with existing employees. Duplicate emails or employee IDs are skipped automatically.
+              Upload your Excel or CSV file as it is. Only the name and email are required; other empty details can be filled in on the profile later. Emails or employee IDs already in HRMS are skipped.
             </p>
             <input
               type="file"
               accept=".xlsx,.xls,.csv"
+              onClick={(e) => {
+                e.currentTarget.value = ''; // so the same file can be chosen again after a correction
+              }}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                const buf = await file.arrayBuffer();
-                // The Excel library is large (~420 KB), so it's downloaded only when importing.
-                const XLSX = await import('xlsx');
-                const wb = XLSX.read(buf, { type: 'array', raw: true });
-                const sheet = wb.Sheets[wb.SheetNames[0]];
-                const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
-                const mapped = raw
-                  .map((r) => ({
-                    employeeId: r.employeeId ? String(r.employeeId).trim() : undefined,
-                    fullName: String(r.fullName || r.name || '').trim(),
-                    email: String(r.email || '').trim(),
-                    phone: r.phone ? String(r.phone).trim() : undefined,
-                    role: r.role ? String(r.role).trim() : undefined,
-                    department: r.department ? String(r.department).trim() : undefined,
-                    team: r.team ? String(r.team).trim() : undefined,
-                    jobTitle: r.jobTitle ? String(r.jobTitle).trim() : undefined,
-                    employmentType: r.employmentType ? String(r.employmentType).trim() : undefined,
-                    salary: r.salary ? Number(r.salary) : undefined,
-                    hireDate: toIsoDate(r.hireDate),
-                  }))
-                  .filter((r) => r.fullName && r.email);
-                setImportRows(mapped);
+                setImportRows([]);
+                setImportNotes([]);
+                setUnknownHeadings([]);
+                try {
+                  const preview = await readEmployeeSheet(file, {
+                    departments: departments.map((d) => d.name),
+                    teams: teams.map((t) => t.name),
+                  });
+                  setImportRows(preview.rows);
+                  setImportNotes(preview.notes);
+                  setUnknownHeadings(preview.unknownHeadings);
+                } catch (err) {
+                  notifyError(err, 'This file could not be read.');
+                }
               }}
               className="w-full text-xs file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700 file:font-semibold"
             />
             {importRows.length > 0 && (
               <div className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
                 Ready to import {importRows.length} employee(s).
+                <span className="block font-normal">
+                  {(
+                    [
+                      ['EMPLOYEE', 'Employee'],
+                      ['TEAM_LEADER', 'Team Lead'],
+                      ['HR_COORDINATOR', 'HR Coordinator'],
+                      ['HR_ADMIN', 'HR Admin'],
+                      ['SUPER_ADMIN', 'Super Admin'],
+                    ] as const
+                  )
+                    .map(([role, name]) => [name, importRows.filter((r) => (r.role ?? 'EMPLOYEE') === role).length] as const)
+                    .filter(([, count]) => count > 0)
+                    .map(([name, count]) => `${name}: ${count}`)
+                    .join(' · ')}
+                </span>
               </div>
+            )}
+            {unknownHeadings.length > 0 && (
+              <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">
+                These columns are not in HRMS and won&apos;t be imported: {unknownHeadings.join(', ')}
+              </p>
+            )}
+            {importNotes.length > 0 && (
+              <ul className="max-h-52 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700 text-xs">
+                {importNotes.map((n) => (
+                  <li key={n.text} className="px-3 py-2">
+                    <span className={n.serious ? 'font-semibold text-rose-700 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300'}>
+                      {n.text} ({n.lines.length})
+                    </span>
+                    <span className="block text-slate-500 dark:text-slate-400">
+                      {n.lines.length === 1 ? 'Row' : 'Rows'} {n.lines.slice(0, 12).join(', ')}
+                      {n.lines.length > 12 ? ` and ${n.lines.length - 12} more` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
             <div className="flex justify-end gap-2 pt-2 [&>button]:flex-1 sm:[&>button]:flex-none">
               <button
@@ -908,6 +908,7 @@ export function EmployeeDirectory() {
                     const res = await employeesApi.bulkImport(importRows);
                     setImportOpen(false);
                     setImportRows([]);
+                    setImportNotes([]);
                     await loadDirectory();
                     notifySuccess(`Imported: ${res.created}, Skipped: ${res.skipped}`);
                     if (res.errors.length > 0) {

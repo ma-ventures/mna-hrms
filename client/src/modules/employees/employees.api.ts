@@ -1,4 +1,5 @@
 import { httpClient } from '../../services/httpClient';
+import type { ImportRow } from './employeeImport';
 import type {
   CreateEmployeePayload,
   DepartmentOption,
@@ -95,19 +96,7 @@ export const employeesApi = {
     httpClient.get<{ employeeId: string }>('/employees/next-id'),
 
   bulkImport: (
-    rows: Array<{
-      employeeId?: string;
-      fullName: string;
-      email: string;
-      phone?: string;
-      role?: string;
-      department?: string;
-      team?: string;
-      jobTitle?: string;
-      employmentType?: string;
-      salary?: number;
-      hireDate?: string;
-    }>,
+    rows: ImportRow[],
   ) =>
     httpClient.post<{ created: number; skipped: number; errors: string[] }>(
       '/employees/bulk-import',
