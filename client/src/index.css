@@ -403,6 +403,17 @@ main div:has(.page-fill) {
   height: 100%;
   min-height: 32rem;
 }
+/* Tablets and up: a slim, even gap on every side of the card, so the table gets the room.
+   The white fade under the top bar would then cover the card's top edge, and only the rows
+   scroll here, so it is not needed. */
+@media (min-width: 640px) {
+  main:has(.page-fill) {
+    padding: 0.625rem;
+  }
+  .scroll-fade-top:has(+ main .page-fill) {
+    display: none;
+  }
+}
 
 /* Phones: a page's main card runs edge to edge, from the top bar (when nothing sits above
    it) to the bottom bar. The margins cancel <main>'s p-3. */
