@@ -8,7 +8,7 @@
  * separation in both modes. Text never wears a series color: identity comes
  * from the swatch beside it.
  */
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 /* ------------------------------------------------------------------ */
@@ -121,8 +121,19 @@ export function DonutChart({
   const [tip, setTip] = useState<Tip | null>(null);
   const maskId = `donut-sweep-${useId().replace(/:/g, '')}`;
   const total = segments.reduce((s, x) => s + x.value, 0);
-  // Leave the legend at least ~150px so labels like "Not in yet" fit.
-  const size = Math.max(0, Math.min(box.height, box.width - 150, 180));
+  // Phones: the card is narrow, so the ring would be squeezed beside the legend. Stack instead —
+  // ring centred on top, legend below. Wider screens keep them side by side.
+  const [stacked, setStacked] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639.98px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639.98px)');
+    const onChange = () => setStacked(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const size = stacked
+    ? Math.max(0, Math.min(box.width, 150))
+    : // Leave the legend at least ~150px so labels like "Not in yet" fit.
+      Math.max(0, Math.min(box.height, box.width - 150, 180));
   const r1 = size / 2 - 2;
   const r0 = r1 * 0.66;
   const c = size / 2;
@@ -156,7 +167,7 @@ export function DonutChart({
   };
 
   return (
-    <div ref={boxRef} className="relative flex-1 min-h-0 flex items-center gap-3">
+    <div ref={boxRef} className={`relative flex-1 min-h-0 flex gap-3 ${stacked ? 'flex-col items-center justify-center' : 'items-center'}`}>
       {size > 40 && (
         <svg width={size} height={size} className="shrink-0" role="img" aria-label={`${centerLabel}: ${centerValue}`}>
           {total > 0 && (
@@ -205,7 +216,7 @@ export function DonutChart({
         </svg>
       )}
       {/* Six or more rows (Today's attendance) sit tighter so they fit a short card. */}
-      <ul className={`flex-1 min-w-0 text-xs ${segments.length > 5 ? 'space-y-0' : 'space-y-1'}`}>
+      <ul className={`flex-1 min-w-0 text-xs ${stacked ? 'w-full pb-1.5' : ''} ${segments.length > 5 ? 'space-y-0' : 'space-y-1'}`}>
         {segments.map((s) => (
           <li
             key={s.key}
@@ -331,7 +342,11 @@ export function LineChart({
 }) {
   const [boxRef, box] = useSize<HTMLDivElement>();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const pad = { l: 34, r: 40, t: 10, b: 22 };
+  // On a narrow card (phone) the fixed side padding eats a big share of the width and squeezes
+  // the line; trim it there so the data gets more room, keeping just enough for the axis and
+  // the end-value labels.
+  const narrow = box.width > 0 && box.width < 380;
+  const pad = { l: narrow ? 26 : 34, r: narrow ? 32 : 40, t: 10, b: 22 };
   const w = Math.max(0, box.width - pad.l - pad.r);
   const h = Math.max(0, box.height - pad.t - pad.b);
   const n = points.length;

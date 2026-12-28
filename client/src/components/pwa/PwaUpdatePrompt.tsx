@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { Loader2, RefreshCw, X } from 'lucide-react';
 import { LoadingScreen } from '../ui/LoadingScreen';
 import { checkForAppUpdate, checkForAppUpdateSoon, setAppRegistration } from './appUpdate';
+import { notifySuccess } from '../../services/toast';
 
 /** Re-check for a new version every 10 minutes while the app stays open (and on coming back to it). */
 const UPDATE_CHECK_MS = 10 * 60 * 1000;
+/** Set just before the update reload, read once on the next load to confirm it worked. */
+const UPDATED_FLAG = 'pwa-update-done';
 
 /**
  * Registers the service worker and, when a new version has been deployed,
@@ -33,11 +36,20 @@ export function PwaUpdatePrompt() {
 
   const [reloading, setReloading] = useState(false);
 
+  // After the update reload, confirm it with a small success pill (set just before reloading).
+  useEffect(() => {
+    if (sessionStorage.getItem(UPDATED_FLAG)) {
+      sessionStorage.removeItem(UPDATED_FLAG);
+      notifySuccess('Update completed successfully');
+    }
+  }, []);
+
   // "Reload now": the button shows it is working, the page fades to the loading screen, then
   // the new version takes over (the app opens on that same loading screen, so no hard flash).
   const reloadNow = () => {
     if (reloading) return;
     setReloading(true);
+    sessionStorage.setItem(UPDATED_FLAG, '1');
     const fade = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450;
     window.setTimeout(() => {
       void updateServiceWorker(true);
