@@ -25,6 +25,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { BiometricPhotosService } from '../../shared/storage/biometric-photos.service.js';
 import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
+import { isPlaceholderEmail, placeholderEmail } from '../../shared/utils/placeholder-email.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
 import type { CreateEmployeeDto } from './dto/create-employee.dto.js';
@@ -1018,7 +1019,11 @@ Mark Anthony Ventures`;
       currentUser.role === AppRole.HR_ADMIN ||
       emp.userId === currentUser.id;
     // Signed S3 link to the biometric device photo (null when there is none).
-    const user = { ...emp.user, biometricPhotoUrl: this.biometricPhotos.urlFor(emp.user.employeeId) };
+    const user = {
+      ...emp.user,
+      email: isPlaceholderEmail(emp.user.email) ? '' : emp.user.email,
+      biometricPhotoUrl: this.biometricPhotos.urlFor(emp.user.employeeId),
+    };
 
     if (canViewSensitive) {
       return {
@@ -1288,7 +1293,7 @@ Mark Anthony Ventures`;
     rows: Array<{
       employeeId?: string;
       fullName: string;
-      email: string;
+      email?: string;
       phone?: string;
       role?: string;
       department?: string;
@@ -1318,14 +1323,17 @@ Mark Anthony Ventures`;
     const errors: string[] = [];
 
     for (const row of rows) {
-      const email = (row.email || '').trim().toLowerCase();
+      const givenEmail = (row.email || '').trim().toLowerCase();
+      const givenId = (row.employeeId || '').trim();
       const fullName = (row.fullName || '').trim();
-      if (!email || !fullName) {
+      // With neither an ID nor an email, importing the sheet again would add the person twice.
+      if (!fullName || (!givenEmail && !givenId)) {
         skipped++;
         continue;
       }
 
-      const empId = (row.employeeId || '').trim() || `MNA${String(nextSeq++).padStart(4, '0')}`;
+      const empId = givenId || `MNA${String(nextSeq++).padStart(4, '0')}`;
+      const email = givenEmail || placeholderEmail(empId);
       const existing = await this.prisma.user.findFirst({
         where: { OR: [{ email }, { employeeId: empId }] },
         select: { id: true },

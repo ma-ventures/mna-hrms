@@ -1,3 +1,4 @@
+import { emailLabel } from '../../utils/email';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ActionsMenu } from '../../components/ui/ActionsMenu';
 import { RefreshButton } from '../../components/ui/RefreshButton';
@@ -653,7 +654,7 @@ export function OffboardingManagement() {
                   </h2>
                   <p className="text-[11px] text-slate-500 truncate">
                     {rec.employee.jobTitle || 'Staff'} &bull; {rec.employee.department?.name || 'General'} &bull;{' '}
-                    {rec.user.email}
+                    {emailLabel(rec.user.email)}
                   </p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-slate-500">
                     <span className="inline-flex items-center gap-1">
@@ -997,7 +998,7 @@ export function OffboardingManagement() {
                               {emp.user.employeeId} &bull; {emp.user.name}
                             </div>
                             <div className="text-[10px] text-slate-500">
-                              {emp.jobTitle || 'Staff'} &bull; {emp.user.email}
+                              {emp.jobTitle || 'Staff'} &bull; {emailLabel(emp.user.email)}
                             </div>
                           </button>
                         ))

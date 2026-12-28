@@ -29,6 +29,7 @@ import { AssignedAssetsTable } from '../assets/AssignedAssetsTable';
 import { useAuth, type UserRole } from '../auth';
 import { assetsApi } from '../assets/assets.api';
 import type { AssetAssignment } from '../assets/types';
+import { emailLabel } from '../../utils/email';
 import { employeesApi } from './employees.api';
 import { inductionLearningApi, type InductionStatus } from '../onboarding/inductionLearning.api';
 import { EmployeeIdCardStudio } from './EmployeeIdCardStudio';
@@ -506,7 +507,7 @@ export function EmployeeDetailsPage() {
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-4 mt-2 text-xs text-slate-600 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1.5 min-w-0">
                   <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="break-all">{employee.user.email}</span>
+                  <span className="break-all">{emailLabel(employee.user.email)}</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-slate-400" />
@@ -786,7 +787,8 @@ export function EmployeeDetailsPage() {
                 <label className="block font-semibold text-slate-600 mb-1">Work Email</label>
                 <input
                   type="email"
-                  required
+                  // Someone imported without an email can still have other details saved.
+                  required={Boolean(employee?.user.email)}
                   value={editForm.email}
                   onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"

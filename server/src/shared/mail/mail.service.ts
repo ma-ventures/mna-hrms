@@ -1,3 +1,4 @@
+import { isPlaceholderEmail } from '../utils/placeholder-email.js';
 import { readFile } from 'node:fs/promises';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
@@ -114,6 +115,13 @@ function toAddressList(value?: string | string[]): MailAddress[] {
   return parts.map((p) => p.trim()).filter(Boolean).map(parseMailAddress);
 }
 
+/** The recipients, minus people HR has no real email address for yet. */
+function withoutPlaceholders(value: string | string[] | undefined): string | string[] | undefined {
+  if (!value) return value;
+  const list = Array.isArray(value) ? value : value.split(',');
+  return list.some(isPlaceholderEmail) ? list.filter((a) => !isPlaceholderEmail(a)) : value;
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -199,7 +207,16 @@ export class MailService {
   }
 
   /** Sends an email via the configured SMTP transporter. */
-  async sendMail(options: SendMailOptions): Promise<SendMailResult> {
+  async sendMail(message: SendMailOptions): Promise<SendMailResult> {
+    const options = {
+      ...message,
+      to: withoutPlaceholders(message.to) ?? [],
+      cc: withoutPlaceholders(message.cc),
+      bcc: withoutPlaceholders(message.bcc),
+    };
+    if (options.to.length === 0) {
+      throw new ServiceUnavailableException('This person has no email address yet. Add it on their profile first.');
+    }
     if (this.useZeptoMail) {
       return this.sendViaZeptoMail(options);
     }

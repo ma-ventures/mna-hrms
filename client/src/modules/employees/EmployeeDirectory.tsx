@@ -6,6 +6,7 @@ import { FILL_CARD, PAGE_FILL } from '../../components/ui/tableLayout';
 import { Pagination } from '../../components/ui/Pagination';
 import { SelectDropdown } from '../../components/ui/SelectDropdown';
 import DesignationSelect from '../../components/ui/DesignationSelect';
+import { emailLabel } from '../../utils/email';
 import { isPhone10, phoneInputProps, toPhone10 } from '../../utils/phone';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRefresh } from '../../components/ui/useRefresh';
@@ -711,8 +712,8 @@ export function EmployeeDirectory() {
                       </button>
                       {renderStatusTags(emp)}
                     </div>
-                    <div className="truncate text-[11px] text-slate-500" title={emp.user.email}>
-                      {emp.user.email}
+                    <div className="truncate text-[11px] text-slate-500" title={emailLabel(emp.user.email)}>
+                      {emailLabel(emp.user.email)}
                     </div>
                   </div>
                 </div>
@@ -823,7 +824,7 @@ export function EmployeeDirectory() {
               </button>
             </div>
             <p className="text-xs text-slate-500">
-              Upload your Excel or CSV file as it is. Only the name and email are required; other empty details can be filled in on the profile later. Emails or employee IDs already in HRMS are skipped.
+              Upload your Excel or CSV file as it is. Each person needs a name and an employee ID; other empty details, email included, can be filled in on the profile later. Emails or employee IDs already in HRMS are skipped.
             </p>
             <input
               type="file"

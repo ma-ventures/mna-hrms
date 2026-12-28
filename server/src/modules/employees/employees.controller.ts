@@ -51,7 +51,7 @@ export class EmployeesController {
       rows: Array<{
         employeeId?: string;
         fullName: string;
-        email: string;
+        email?: string;
         phone?: string;
         role?: string;
         department?: string;
