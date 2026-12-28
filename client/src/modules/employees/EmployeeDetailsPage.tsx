@@ -16,7 +16,7 @@ import {
   RefreshCw,
   Save,
   Shield,
-  Trash2,
+  Archive,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -444,7 +444,7 @@ export function EmployeeDetailsPage() {
               onClick={() => void handleArchive()}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Archive className="w-3.5 h-3.5" />
               Archive
             </button>
           )}
