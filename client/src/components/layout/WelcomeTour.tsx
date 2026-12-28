@@ -10,8 +10,8 @@ const GAP = 14;
 const DESKTOP_WIDTH = 1024; // below this width a bottom bar replaces the side menu
 const PHONE_CARD_SPACE = 270; // height kept free for the card at the bottom (or top) of a small screen
 const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
-const TAB_WAIT_MS = 1500; // how long an optional part may take to show after its tab is opened
-const OPTIONAL_WAIT_MS = 600; // the page is already open: a missing part is skipped quickly
+const PAGE_LOAD_MS = 2500; // a page open for less than this may still be adding its parts
+const TAB_LOAD_MS = 400; // the same for a tab, on top of any loading it shows
 const SETTLE_MS = 350; // after opening a page: lets its enter animation finish before measuring
 const SAME_PAGE_SETTLE_MS = 40; // same page: only wait for the scroll to apply
 const CLOSE_MS = 180; // matches .tour-closing in index.css
@@ -93,8 +93,8 @@ const isOpen = (tab: Element) => tab.hasAttribute('data-tour-on');
 /** False when the page shows no tabs of this group to this user (e.g. Recruitment for a Team Leader):
  *  its only section is then already on screen. */
 const hasTabGroup = (name: string) => !!document.querySelector(`main [${TAB_ATTR}^="${name.split(':')[0]}:"]`);
-/** The page's tables are still loading. */
-const pageBusy = () => !!document.querySelector('main [aria-busy="true"]');
+/** The page is still loading: a table says so, or a refresh icon is spinning. */
+const pageBusy = () => !!document.querySelector('main [aria-busy="true"], main .animate-spin');
 
 /**
  * Full-screen shape with a rounded hole over the highlighted element (even-odd fill),
@@ -177,15 +177,104 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   const startPath = useRef('/dashboard');
   /** Tabs that were open before the tour switched them, to put back at the end. */
   const tabsBefore = useRef<string[]>([]);
-  /** Page and tab where an optional part was just waited for in vain: the next ones there need no wait. */
-  const waitedAt = useRef('');
+  /** Looking through the page and its tabs, before the first step shows. */
+  const [preparing, setPreparing] = useState(false);
+  const isPreparing = useRef(false);
   const nextButton = useRef<HTMLButtonElement>(null);
   const pathRef = useRef(location.pathname);
   pathRef.current = location.pathname;
+  const pageOpenedAt = useRef(0);
+  useEffect(() => {
+    pageOpenedAt.current = Date.now();
+  }, [location.pathname]);
+  const startTimer = useRef(0);
+  useEffect(
+    () => () => {
+      window.clearTimeout(startTimer.current);
+      isPreparing.current = false;
+    },
+    [],
+  );
 
   const allowed = TOUR_ROLES.includes(role); // automatic tour after the induction only
 
+  /** Opens a tab of the page, remembering the one that was open in the same group. */
+  const openTab = useCallback((tab: HTMLElement) => {
+    const group = [...(tab.parentElement?.querySelectorAll(`[${TAB_ATTR}]`) ?? [])];
+    const names = group.map((t) => t.getAttribute(TAB_ATTR) ?? '');
+    const before = group.findIndex(isOpen);
+    if (before >= 0 && !names.some((n) => tabsBefore.current.includes(n))) tabsBefore.current.push(names[before]);
+    tab.click();
+  }, []);
+
+  const restoreTabs = useCallback(() => {
+    for (const name of tabsBefore.current) {
+      const tab = findTab(name);
+      if (tab && !isOpen(tab)) tab.click();
+    }
+    tabsBefore.current = [];
+  }, []);
+
+  /**
+   * Walks through the steps before the tour opens, tabs included, and passes on only those whose
+   * part is on the page for this user. The step count is then right from the first step to the last.
+   */
+  const prepare = useCallback((list: TourStep[], done: (found: TourStep[]) => void) => {
+    const found: TourStep[] = [];
+    let i = 0;
+    let openedTab = '';
+    let currentTab = document.querySelector(`main [${TAB_ATTR}][data-tour-on]`)?.getAttribute(TAB_ATTR) ?? undefined;
+    let settledAt = pageOpenedAt.current + PAGE_LOAD_MS;
+    let giveUpAt = Date.now() + FIND_TIMEOUT_MS;
+    isPreparing.current = true;
+
+    const look = () => {
+      if (pathRef.current !== startPath.current) {
+        // The user went to another page meanwhile.
+        isPreparing.current = false;
+        tabsBefore.current = [];
+        setPreparing(false);
+        return;
+      }
+      const wait = () => {
+        setPreparing(true);
+        startTimer.current = window.setTimeout(look, 60);
+      };
+      for (; i < list.length; i++) {
+        const step = list[i];
+        if (!step.optional) {
+          found.push(step);
+          continue;
+        }
+        const tab = step.tab ? findTab(step.tab) : null;
+        if (step.tab && tab && !isOpen(tab)) {
+          if (openedTab !== step.tab) {
+            openedTab = step.tab;
+            settledAt = Date.now() + TAB_LOAD_MS;
+            giveUpAt = Date.now() + FIND_TIMEOUT_MS;
+            openTab(tab);
+          }
+          if (Date.now() < giveUpAt) return wait();
+          continue;
+        }
+        if (step.tab && tab) currentTab = step.tab;
+        const reachable = !step.tab || !!tab || !hasTabGroup(step.tab);
+        if (reachable && targetOf(step)) {
+          // Remember the tab it was seen in, so that Back from another tab finds it again.
+          found.push(step.path && !step.tab && currentTab ? { ...step, tab: currentTab } : step);
+        } else if (Date.now() < settledAt || (pageBusy() && Date.now() < giveUpAt)) {
+          return wait();
+        }
+      }
+      isPreparing.current = false;
+      restoreTabs();
+      done(found);
+    };
+    look();
+  }, [openTab, restoreTabs]);
+
   const start = useCallback((mode: TourMode) => {
+    if (isPreparing.current) return;
     const forRole = TOUR_STEPS.filter((s) => tourText(s, role) !== '');
     const pageOnly = mode === 'page';
     // Tour button: the steps of the page that is open.
@@ -204,15 +293,16 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     startPath.current = pathRef.current;
     direction.current = 1;
     tabsBefore.current = [];
-    waitedAt.current = '';
     setIndex(0);
     setReady(false);
     setShown(null);
     setBox(null);
     setClosing(false);
     setMoving(false);
-    setSteps(list);
-  }, [role]);
+    setSteps(null);
+    window.clearTimeout(startTimer.current);
+    prepare(list, setSteps);
+  }, [role, prepare]);
 
   // Opens by itself once, when a new joiner reaches the dashboard after passing
   // the induction's Grand Final Quiz (the result page sends HOME_TOUR_STATE).
@@ -245,11 +335,8 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   const finish = useCallback(() => {
     localStorage.setItem(storageKey(userId), '1');
-    for (const name of tabsBefore.current) {
-      const tab = findTab(name);
-      if (tab && !isOpen(tab)) tab.click();
-    }
-    tabsBefore.current = [];
+    restoreTabs();
+    setPreparing(false);
     setClosing(true); // fade out first, then unmount
     window.setTimeout(() => {
       setSteps(null);
@@ -259,7 +346,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       setClosing(false);
       if (pathRef.current !== startPath.current) navigate(startPath.current);
     }, CLOSE_MS);
-  }, [userId, navigate]);
+  }, [userId, navigate, restoreTabs]);
 
   const go = useCallback(
     (delta: number) => {
@@ -270,15 +357,6 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     },
     [ready],
   );
-
-  /** Opens a tab of the page, remembering the one that was open in the same group. */
-  const openTab = useCallback((tab: HTMLElement) => {
-    const group = [...(tab.parentElement?.querySelectorAll(`[${TAB_ATTR}]`) ?? [])];
-    const names = group.map((t) => t.getAttribute(TAB_ATTR) ?? '');
-    const before = group.findIndex(isOpen);
-    if (before >= 0 && !names.some((n) => tabsBefore.current.includes(n))) tabsBefore.current.push(names[before]);
-    tab.click();
-  }, []);
 
   // A tab may put the cursor in its own search box: keep Enter on the tour's button.
   useEffect(() => {
@@ -302,12 +380,8 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
     const began = Date.now();
     let switchedTab = false;
-    const place = `${step.path ?? ''} ${step.tab ?? ''}`;
     const show = (el: Element | null) => {
-      waitedAt.current = '';
-      if (el) {
-        scrollWithin(el);
-      }
+      if (el) scrollWithin(el);
       timer = window.setTimeout(() => {
         if (cancelled) return;
         setBox(el ? boxOf(el) : null);
@@ -315,6 +389,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
         window.setTimeout(() => !cancelled && setMoving(false), MOVE_MS);
         setShown({ step, index });
         setReady(true);
+        setPreparing(false);
       }, el ? (changesPage || switchedTab ? SETTLE_MS : SAME_PAGE_SETTLE_MS) : 0);
     };
     const look = () => {
@@ -329,28 +404,10 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       const inPlace = onPage && (!step.tab || (tab ? isOpen(tab) : !hasTabGroup(step.tab)));
       const el = inPlace ? targetOf(step) : null;
       if (el) return show(el);
-      const patience =
-        !step.optional || (inPlace && pageBusy())
-          ? FIND_TIMEOUT_MS
-          : changesPage || !isPageTour
-            ? 2500
-            : switchedTab
-              ? TAB_WAIT_MS
-              : waitedAt.current === place
-                ? 0
-                : OPTIONAL_WAIT_MS;
-      if (Date.now() - began < patience) {
-        timer = window.setTimeout(look, 150);
-      } else if (step.optional) {
-        // Not on this page for this user: drop the step so the count stays right.
-        waitedAt.current = place;
-        const back = direction.current < 0;
-        setReady(false);
-        setSteps((list) => (list ? list.filter((s) => s !== step) : list));
-        if (back) setIndex((i) => i - 1);
-      } else {
-        show(null);
-      }
+      // The part was there when the tour started. If it has gone since, the step still shows, in the
+      // centre: dropping it would change the step count.
+      if (Date.now() - began < FIND_TIMEOUT_MS) timer = window.setTimeout(look, 150);
+      else show(null);
     };
     look();
     return () => {
@@ -378,6 +435,39 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       window.removeEventListener('resize', onResize);
     };
   }, [steps, step, finish, go, index]);
+
+  // Escape also stops the tour while it is still being prepared.
+  useEffect(() => {
+    if (!preparing || steps) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      window.clearTimeout(startTimer.current);
+      isPreparing.current = false;
+      restoreTabs();
+      setPreparing(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [preparing, steps, restoreTabs]);
+
+  // Covers the page while its tabs are opened one after another. Same outer element as the
+  // tour below, so the tour takes over without fading in again.
+  if (preparing && !shown) {
+    return (
+      <div className="tour-overlay fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label="Portal tour">
+        <div className="absolute inset-0 bg-slate-900/70 backdrop-blur-md" />
+        <div
+          role="status"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-60 bg-white dark:bg-[#0f172a] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
+        >
+          <div className="h-1 bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
+            <div className="tour-loading-bar absolute inset-y-0 w-2/5 bg-amber-400/80 rounded-full" />
+          </div>
+          <p className="p-4 text-center text-sm font-bold text-slate-900 dark:text-white">Preparing the tour…</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!steps || !step) return null;
   // Nothing on screen until the first item is found: the layer then fades in with its
