@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ClipboardCheck, FileText } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { useChapterLearning } from '../hooks/useInductionLearning';
 import { AssessmentRunner } from '../components/assessment/AssessmentRunner';
 import { AccessDenied, EmptyState } from '../components/common/States';
@@ -82,20 +82,6 @@ export function ChapterAssessmentPage() {
 
   return (
     <div>
-      <div className="mx-auto mb-4 flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link
-          to={isFinal ? '/induction/final-assessment' : `/induction/chapters/${chapterNumber}`}
-          className={buttonStyles('secondary', 'sm', 'w-fit')}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {isFinal ? 'Back to final assessment' : 'Back to chapter'}
-        </Link>
-        <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
-          <ClipboardCheck className="h-3 w-3 text-amber-500" />
-          {isFinal ? 'Grand Final Quiz' : `Chapter ${chapter.chapterNumber} assessment`}
-        </span>
-      </div>
-
       <AssessmentRunner
         chapterNumber={chapterNumber}
         chapterTitle={chapter.title}
@@ -106,11 +92,6 @@ export function ChapterAssessmentPage() {
           await submitAssessment(chapterNumber, answers);
           navigate(`/induction/chapters/${chapterNumber}/result`, { replace: true });
         }}
-        onReviewChapter={() =>
-          navigate(
-            isFinal ? '/induction/final-assessment' : `/induction/chapters/${chapterNumber}`,
-          )
-        }
       />
     </div>
   );

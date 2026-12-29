@@ -179,7 +179,7 @@ export function ChapterVideo(props: ChapterVideoProps) {
   return (
     <section
       aria-label={label}
-      className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0f172a]"
+      className="shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0f172a]"
     >
       <div className="relative aspect-video w-full bg-slate-950">
         <div

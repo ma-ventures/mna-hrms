@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '../../../auth';
+import { ROLES, useAuth } from '../../../auth';
 import { httpClient } from '../../../../services/httpClient';
 import {
   useInductionLearning,
   useInductionLearningSync,
 } from '../../hooks/useInductionLearning';
+import { LogoutConfirmDialog } from '../../../../components/ui/LogoutConfirmDialog';
+import { InductionMobileNav } from './InductionMobileNav';
 import { InductionSidebar } from './InductionSidebar';
 import { InductionTopbar } from './InductionTopbar';
 import '../../induction.css';
@@ -38,7 +40,7 @@ function fetchMeProfileOnce() {
 /**
  * Minimal, reading-first shell for the induction experience.
  *
- * The sidebar is the single navigation surface: it lists the welcome session
+ * The sidebar (a bottom bar and menu on phones and tablets) lists the welcome session
  * and every learning chapter in order, with locked chapters disabled until
  * the previous assessment has been passed. The welcome session is a hard gate
  * for the whole induction. Everything else lives in the reading area.
@@ -52,8 +54,9 @@ export function InductionLayout() {
     summary,
     welcomeVideo,
   } = useInductionLearning();
-  const { loading, error, retrySync, syncStatus } = useInductionLearningSync();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { loading, error, retrySync } = useInductionLearningSync();
+  // Same "Confirm Logout" step as the HRMS.
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const location = useLocation();
   const { user } = useAuth();
   const [meProfile, setMeProfile] = useState<{
@@ -119,7 +122,7 @@ export function InductionLayout() {
           meProfile?.employee?.jobTitle ||
           meProfile?.designation ||
           user.designation ||
-          user.role ||
+          ROLES[user.role]?.title ||
           employee.designation,
         department: meProfile?.department || user.department || employee.department,
         email: meProfile?.email || user.email || employee.email,
@@ -134,8 +137,7 @@ export function InductionLayout() {
         learningChapters={learningChapters}
         finalAssessment={finalAssessment}
         welcomeVideo={welcomeVideo}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
+        onLogout={() => setLogoutOpen(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -143,14 +145,13 @@ export function InductionLayout() {
           chapters={chapters}
           summary={summary}
           welcomeComplete={welcomeVideo.completed}
-          onOpenMobileSidebar={() => setMobileOpen(true)}
         />
 
         <main
           id="induction-scroll"
           className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth"
         >
-          <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto w-full max-w-[1920px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
             {error && (
               <div
                 role="alert"
@@ -166,20 +167,20 @@ export function InductionLayout() {
                 </button>
               </div>
             )}
-            {syncStatus === 'saving' && (
-              <p role="status" className="mb-3 text-[11px] font-medium text-slate-500">
-                Saving your induction progress…
-              </p>
-            )}
-            {syncStatus === 'synced' && (
-              <p className="mb-3 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                Your induction progress is saved to your account.
-              </p>
-            )}
             <Outlet />
           </div>
         </main>
+
+        <InductionMobileNav
+          employee={activeEmployee}
+          summary={summary}
+          learningChapters={learningChapters}
+          finalAssessment={finalAssessment}
+          welcomeVideo={welcomeVideo}
+          onLogout={() => setLogoutOpen(true)}
+        />
       </div>
+      <LogoutConfirmDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   );
 }
