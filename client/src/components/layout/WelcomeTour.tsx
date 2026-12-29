@@ -18,6 +18,9 @@ const SETTLE_MS = 350; // after opening a page: lets its enter animation finish 
 const SAME_PAGE_SETTLE_MS = 40; // same page: only wait for the scroll to apply
 const CLOSE_MS = 180; // matches .tour-closing in index.css
 const MOVE_MS = 340; // matches the spotlight glide in index.css
+const PAGE_GLIDE_MS = 420; // the page scrolling to the item
+const SWIPE_GLIDE_MS = 520; // then the swipe strip moving to its card, plus a little for each card it passes
+const SWIPE_EXTRA_MS = 180;
 
 const storageKey = (userId: string) => `mna_tour_done:${userId}`;
 /** Separate from storageKey: using the Tour button during induction must not use up this tour. */
@@ -44,9 +47,32 @@ function targetOf(step: TourStep): Element | null {
   return document.querySelector(`[data-tour="${step.path ? 'page-title' : 'menu-button'}"]`);
 }
 
+/**
+ * The element's rectangle. A card in a phone's swipe strip is shrunk and shifted by its slide-in
+ * effect until it is in place, so for those it is the rectangle they have at rest.
+ */
+function rectOf(el: Element): { top: number; bottom: number; left: number; right: number; width: number; height: number } {
+  const r = el.getBoundingClientRect();
+  const strip = el.closest('.swipe-row');
+  const page = el.closest('main');
+  if (!strip || !page || !(el instanceof HTMLElement) || !scrolls(getComputedStyle(strip).overflowX)) return r;
+  let y = 0;
+  let node: HTMLElement | null = el;
+  while (node && node !== page) {
+    y += node.offsetTop; // layout position: transforms are not in it
+    node = node.offsetParent as HTMLElement | null;
+  }
+  if (!node) return r;
+  const top = page.getBoundingClientRect().top + y - page.scrollTop;
+  const width = el.offsetWidth;
+  const height = el.offsetHeight;
+  const left = (r.left + r.right - width) / 2; // it shrinks around its middle
+  return { top, bottom: top + height, left, right: left + width, width, height };
+}
+
 /** Position of the element, cut to the part that is on screen. */
 function boxOf(el: Element): Box | null {
-  const r = el.getBoundingClientRect();
+  const r = rectOf(el);
   if (r.width === 0 || r.height === 0) return null;
   const top = Math.max(r.top, 8);
   const left = Math.max(r.left, 8);
@@ -93,7 +119,7 @@ const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scrol
 
 /** Only when part of the element is cut off at the side. */
 function scrollSideways(area: Element, el: Element) {
-  const er = el.getBoundingClientRect();
+  const er = rectOf(el);
   const ar = area.getBoundingClientRect();
   if (er.left >= ar.left && er.right <= ar.right) return;
   const by = er.width < ar.width ? er.left - ar.left - (ar.width - er.width) / 2 : er.left - ar.left - 8;
@@ -102,13 +128,76 @@ function scrollSideways(area: Element, el: Element) {
 }
 
 function scrollArea(area: Element, el: Element) {
-  const er = el.getBoundingClientRect();
+  const er = rectOf(el);
   const ar = area.getBoundingClientRect();
   const offset = er.top - ar.top + area.scrollTop;
   // A phone has the card across the bottom, so the element goes to the top.
   const tall = isDocked() || er.height > area.clientHeight * 0.7;
   const top = tall ? offset - 12 : offset - (area.clientHeight - er.height) / 2;
   area.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
+}
+
+/** Scrolls one area at an even pace the eye can follow. Returns a function that ends it early. */
+function glideArea(area: HTMLElement, to: { left: number; top: number }, ms: number, done: () => void): () => void {
+  const from = { left: area.scrollLeft, top: area.scrollTop };
+  // Snapping would pull every frame back to the nearest card.
+  const snap = area.style.scrollSnapType;
+  area.style.scrollSnapType = 'none';
+  const began = performance.now();
+  let frame = 0;
+  const tick = () => {
+    const t = Math.min(1, (performance.now() - began) / ms);
+    const eased = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2; // slow start, slow stop
+    area.scrollTo({
+      left: from.left + (to.left - from.left) * eased,
+      top: from.top + (to.top - from.top) * eased,
+      behavior: 'instant',
+    });
+    if (t < 1) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    area.style.scrollSnapType = snap;
+    done();
+  };
+  frame = requestAnimationFrame(tick);
+  return () => {
+    cancelAnimationFrame(frame);
+    area.style.scrollSnapType = snap;
+  };
+}
+
+/**
+ * Glides the element into view in moves the user can follow: first the page scrolls to the right
+ * place, then the swipe strip slides past its other cards to this one. That shows where the card
+ * sits. Returns the box it will end up in, so that the spotlight can already wait there, and calls
+ * `done` once everything has stopped. `stop` ends it early.
+ */
+function glideTo(el: Element, done: () => void): { box: Box | null; stop: () => void } {
+  const areas: HTMLElement[] = [];
+  for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) areas.push(a);
+  const positions = () => areas.map((a) => ({ left: a.scrollLeft, top: a.scrollTop }));
+  const from = positions();
+  // Go there, measure, and come back: all before the browser paints, so nothing is seen.
+  scrollWithin(el);
+  const box = boxOf(el);
+  const to = positions();
+  const moves = areas
+    .map((area, i) => ({ area, from: from[i], to: to[i] }))
+    .filter((m) => Math.abs(m.from.left - m.to.left) > 1 || Math.abs(m.from.top - m.to.top) > 1)
+    .reverse(); // the page first, what is inside it after
+  let end = () => {};
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) moves.length = 0;
+  for (const m of moves) m.area.scrollTo({ ...m.from, behavior: 'instant' });
+  const next = () => {
+    const m = moves.shift();
+    if (!m) return done();
+    const cards = Math.abs(m.to.left - m.from.left) / Math.max(1, m.area.clientWidth);
+    const ms = cards > 0.05 ? SWIPE_GLIDE_MS + SWIPE_EXTRA_MS * Math.max(0, Math.round(cards) - 1) : PAGE_GLIDE_MS;
+    end = glideArea(m.area, m.to, ms, next);
+  };
+  next();
+  return { box, stop: () => end() };
 }
 
 const TAB_ATTR = 'data-tour-tab';
@@ -432,20 +521,32 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
     const began = Date.now();
     let switchedTab = false;
+    let stopGlide = () => {};
     const show = (el: Element | null) => {
-      if (el) scrollWithin(el);
       timer = window.setTimeout(() => {
         if (cancelled) return;
-        // Cards on a phone slide and grow into place as they scroll in: line up again now they have.
-        if (el) scrollWithin(el);
-        setBox(el ? boxOf(el) : null);
+        const began = performance.now();
+        const settle = () => {
+          // Not before the spotlight itself has arrived.
+          timer = window.setTimeout(() => {
+            if (cancelled) return;
+            setMoving(false);
+            const now = el ? targetOf(step) : null;
+            if (!now) return;
+            // Something may have loaded meanwhile and moved it: line up exactly.
+            scrollWithin(now);
+            setBox(boxOf(now));
+          }, Math.max(0, MOVE_MS - (performance.now() - began)));
+        };
         setMoving(true);
-        window.setTimeout(() => {
-          if (cancelled) return;
-          setMoving(false);
-          const now = el ? targetOf(step) : null;
-          if (now) setBox(boxOf(now));
-        }, MOVE_MS);
+        if (el) {
+          const glide = glideTo(el, settle);
+          stopGlide = glide.stop;
+          setBox(glide.box);
+        } else {
+          setBox(null);
+          settle();
+        }
         setShown({ step, index });
         setReady(true);
         setPreparing(false);
@@ -471,6 +572,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
     look();
     return () => {
       cancelled = true;
+      stopGlide();
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
