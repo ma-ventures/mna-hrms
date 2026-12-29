@@ -40,7 +40,7 @@ import {
   istToday,
   punchAuditKey,
 } from './agent/biometric-ingest.js';
-import { isSalesStaff, latePolicies, latePolicyFor } from './late-policy.js';
+import { isSalesStaff, latePolicies, latePolicyFor, weekOffDayFor } from './late-policy.js';
 import { effectiveSource } from './crm/crm-day.js';
 import type { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
 import type { HrFullDayDto } from './dto/hr-full-day.dto.js';
@@ -1648,6 +1648,7 @@ export class AttendanceService {
     for (const u of users) {
       cutoffByUser.set(u.id, latePolicyFor(u.employee?.department?.name, u.team?.name).cutoffMinutes);
     }
+    let weekOffIgnored = 0;
 
     // Days HR corrected: their approved times win over the device's (see regularization.ts).
     const dayDates = [...new Set(days.map((d) => d.date))].map((d) => new Date(`${d}T00:00:00Z`));
@@ -1676,6 +1677,16 @@ export class AttendanceService {
         unmatched.add(day.enroll);
         unmatchedDays.push(day);
         continue;
+      }
+      // A punch on the weekly off (Monday for Sales, Sunday for everyone else) is not
+      // attendance: no row, no punch alert. If they did work, HR's correction makes it count.
+      if (!regsByDay.has(`${userId}|${day.date}`)) {
+        const u = userById.get(userId);
+        const weekOffDay = weekOffDayFor(u?.employee?.department?.name, u?.team?.name);
+        if (new Date(`${day.date}T00:00:00Z`).getUTCDay() === weekOffDay) {
+          weekOffIgnored++;
+          continue;
+        }
       }
       matchedDays.push({ userId, day });
       if (crmDayKeys.has(`${userId}|${day.date}`)) continue;
@@ -1737,6 +1748,7 @@ export class AttendanceService {
         }),
       );
     }
+    if (weekOffIgnored) this.logger.log(`Ignored ${weekOffIgnored} biometric day(s) on a weekly off.`);
     // All-or-nothing, so the node never records a half-written batch as done.
     if (writes.length) {
       await this.prisma.$transaction(writes, { timeout: biometricBatchTimeoutMs(writes.length), maxWait: 10_000 });

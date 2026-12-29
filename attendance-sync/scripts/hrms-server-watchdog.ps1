@@ -13,7 +13,10 @@
 # 2026-12-23: a healthy start takes 3.5-8 min on this PC after a reboot, so a flat 180 s limit
 # killed good starts in a loop. Now: stop a server only if it is frozen (past $FrozenAfterSeconds
 # with under $FrozenCpuSeconds of CPU) or still has no port after $StartupGraceSeconds.
-param([int]$StartupGraceSeconds = 900, [int]$FrozenAfterSeconds = 300, [double]$FrozenCpuSeconds = 2, [int]$Port = 3000)
+# 2026-12-29: after a reboot the disk was so busy (queue 17) that a loading server had used only
+# 1.3 s of CPU in 10 min and was stopped as frozen. Low CPU now counts as frozen only when the
+# disk is not busy; with a busy disk the server gets the full $StartupGraceSeconds (15 min).
+param([int]$StartupGraceSeconds = 900, [int]$FrozenAfterSeconds = 300, [double]$FrozenCpuSeconds = 2, [int]$Port = 3000, [double]$BusyDiskQueue = 2)
 
 $root = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $root 'logs'
@@ -32,6 +35,14 @@ function Test-Port([int]$p) {
   try { $t = $c.ConnectAsync('127.0.0.1', $p); return ($t.Wait(3000) -and $c.Connected) } catch { return $false } finally { $c.Close() }
 }
 
+# Average disk queue over ~10 s; -1 if Windows can't report it (then treated as not busy).
+function Get-DiskQueue {
+  try {
+    $s = Get-Counter '\PhysicalDisk(_Total)\Avg. Disk Queue Length' -SampleInterval 2 -MaxSamples 5 -ErrorAction Stop
+    return [double]($s.CounterSamples | Measure-Object CookedValue -Average).Average
+  } catch { return [double]-1 }
+}
+
 if (Test-Path (Join-Path $root '.hrms-watchdog-off')) { exit 0 }
 if ((Get-Item $wlog -ErrorAction SilentlyContinue).Length -gt 1MB) { Move-Item $wlog "$wlog.1" -Force }
 
@@ -43,7 +54,16 @@ foreach ($s in $servers) {
   $age = ((Get-Date) - $s.CreationDate).TotalSeconds
   $cpu = [double](Get-Process -Id $s.ProcessId -ErrorAction SilentlyContinue).CPU
   $frozen = ($age -ge $FrozenAfterSeconds) -and ($cpu -lt $FrozenCpuSeconds)
-  if (-not $frozen -and $age -lt $StartupGraceSeconds) { continue }
+  if ($age -lt $StartupGraceSeconds) {
+    if (-not $frozen) { continue }
+    $queue = Get-DiskQueue
+    if ($queue -ge $BusyDiskQueue) {
+      Write-Log ("Server pid {0} is still loading after {1:N0} s (cpu {2:N1} s); the disk is busy (queue {3:N1}), so giving it up to {4:N0} s." -f $s.ProcessId, $age, $cpu, $queue, $StartupGraceSeconds)
+      continue
+    }
+    # It may have finished loading while the disk was being measured.
+    if (Test-Port $Port) { exit 0 }
+  }
   Write-Log ("Server pid {0} has run {1:N0} s (cpu {2:N1} s) but port {3} is closed. Stopping it so run-hrms-server.bat starts a fresh one." -f $s.ProcessId, $age, $cpu, $Port)
   Stop-Process -Id $s.ProcessId -Force -ErrorAction SilentlyContinue
 }
