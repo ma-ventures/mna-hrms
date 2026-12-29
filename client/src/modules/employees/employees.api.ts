@@ -14,6 +14,13 @@ export const employeesApi = {
   getMeta: () =>
     httpClient.get<{ departments: DepartmentOption[]; teams: TeamOption[] }>('/employees/meta'),
 
+  /** Is this employee ID already used? Archived employees count too. */
+  checkId: (employeeId: string) =>
+    httpClient.get<{ exists: boolean; archived: boolean; name?: string; message: string | null }>(
+      '/employees/check-id',
+      { params: { employeeId }, noCache: true },
+    ),
+
   generatePassword: () =>
     httpClient.get<{ password: string }>('/employees/generate-password', { noCache: true }),
 

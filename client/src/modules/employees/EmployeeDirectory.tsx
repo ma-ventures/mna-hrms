@@ -207,6 +207,37 @@ export function EmployeeDirectory() {
     }
   }, [createOpen, form.password, fillUniquePassword]);
 
+  // Warn while HR types if the ID is already used, by an archived employee too.
+  const typedEmployeeId = form.employeeId.trim();
+  const debouncedEmployeeId = useDebouncedValue(typedEmployeeId, 400);
+  const [takenId, setTakenId] = useState<{ id: string; short: string; message: string } | null>(null);
+  useEffect(() => {
+    if (!createOpen || !debouncedEmployeeId) return;
+    let stale = false;
+    employeesApi
+      .checkId(debouncedEmployeeId)
+      .then((res) => {
+        if (stale) return;
+        setTakenId(
+          res.exists
+            ? {
+                id: debouncedEmployeeId,
+                short: `${res.archived ? 'Already in archive' : 'Already exists'}${res.name ? `: ${res.name}` : ''}`,
+                message: res.message || 'This employee ID already exists.',
+              }
+            : null,
+        );
+      })
+      // The server checks again on submit, so a failed lookup does not block the form.
+      .catch(() => {
+        if (!stale) setTakenId(null);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [createOpen, debouncedEmployeeId]);
+  const employeeIdError = takenId && takenId.id === typedEmployeeId ? takenId : null;
+
   // Opened from Attendance for an unknown biometric number: the new employee's ID
   // must be the device's (e.g. MNA0475) so their held punches attach to them. The
   // name saved on the device (when the node could read it) fills the name; HR checks it.
@@ -1025,15 +1056,28 @@ export function EmployeeDirectory() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Employee ID *
-                  </label>
+                  {/* The warning shares the label's line, so the form does not move when it appears. */}
+                  <div className="flex items-baseline justify-between gap-2 mb-1">
+                    <label className="shrink-0 text-xs font-semibold text-slate-700">Employee ID *</label>
+                    {employeeIdError && (
+                      <span
+                        id="employee-id-error"
+                        role="alert"
+                        title={employeeIdError.message}
+                        className="min-w-0 truncate text-xs text-rose-600"
+                      >
+                        {employeeIdError.short}
+                      </span>
+                    )}
+                  </div>
                   <input
                     required
                     placeholder="EMP-011"
                     value={form.employeeId}
                     onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    aria-invalid={Boolean(employeeIdError)}
+                    aria-describedby={employeeIdError ? 'employee-id-error' : undefined}
+                    className={`w-full rounded-lg border px-3 py-2 text-xs ${employeeIdError ? 'border-rose-500' : 'border-slate-300'}`}
                   />
                 </div>
                 <div>
@@ -1217,7 +1261,7 @@ export function EmployeeDirectory() {
                 </button>
                 <button
                   type="submit"
-                  disabled={creating || loadingPassword}
+                  disabled={creating || loadingPassword || Boolean(employeeIdError)}
                   className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
                 >
                   {creating ? 'Provisioning...' : 'Create Employee'}

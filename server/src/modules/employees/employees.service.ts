@@ -269,6 +269,38 @@ export class EmployeesService {
     return { password: String(randomInt(100000, 1000000)) };
   }
 
+  /** Who already holds this employee ID, archived people included. MySQL already ignores letter case here. */
+  async checkEmployeeId(employeeId?: string) {
+    const id = (employeeId ?? '').trim();
+    if (!id) return { exists: false, archived: false, message: null };
+    const holder = await this.prisma.user.findFirst({
+      where: { employeeId: id },
+      select: { employeeId: true, name: true, isArchived: true, employmentStatus: true },
+    });
+    if (!holder) return { exists: false, archived: false, message: null };
+    return {
+      exists: true,
+      archived: this.isArchivedUser(holder),
+      name: holder.name,
+      message: this.employeeIdTakenMessage(holder),
+    };
+  }
+
+  private isArchivedUser(user: { isArchived: boolean; employmentStatus: EmploymentStatus }) {
+    return user.isArchived || user.employmentStatus === EmploymentStatus.ARCHIVED;
+  }
+
+  private employeeIdTakenMessage(user: {
+    employeeId: string;
+    name: string;
+    isArchived: boolean;
+    employmentStatus: EmploymentStatus;
+  }) {
+    return this.isArchivedUser(user)
+      ? `Employee ID ${user.employeeId} already exists in the archive (${user.name}). Please use a different ID.`
+      : `Employee ID ${user.employeeId} already exists (${user.name}). Please use a different ID.`;
+  }
+
   async createEmployee(
     dto: CreateEmployeeDto,
     actorUserId: string,
@@ -278,6 +310,7 @@ export class EmployeesService {
     assertCanAssignRole(actorRole, dto.role ?? AppRole.EMPLOYEE);
 
     const normalizedEmail = dto.email.trim().toLowerCase();
+    const employeeId = dto.employeeId.trim();
     const trimmedPhone = dto.phone?.trim();
     const phoneDigits = trimmedPhone ? trimmedPhone.replace(/\D/g, '') : '';
     const last10Digits = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : phoneDigits;
@@ -286,17 +319,28 @@ export class EmployeesService {
       where: {
         OR: [
           { email: normalizedEmail },
-          { employeeId: dto.employeeId },
+          { employeeId },
           ...(trimmedPhone ? [{ phone: trimmedPhone }] : []),
           ...(last10Digits.length === 10 ? [{ phone: { endsWith: last10Digits } }] : []),
         ],
       },
-      select: { id: true, email: true, employeeId: true, phone: true },
+      select: {
+        id: true,
+        email: true,
+        employeeId: true,
+        phone: true,
+        name: true,
+        isArchived: true,
+        employmentStatus: true,
+      },
     });
 
     if (existing) {
-      if (existing.email.toLowerCase() === normalizedEmail || existing.employeeId === dto.employeeId) {
-        throw new ConflictException('Employee with this email or employee ID already exists');
+      if (existing.employeeId.toLowerCase() === employeeId.toLowerCase()) {
+        throw new ConflictException(this.employeeIdTakenMessage(existing));
+      }
+      if (existing.email.toLowerCase() === normalizedEmail) {
+        throw new ConflictException('Employee with this email already exists');
       }
       throw new ConflictException('Employee with this mobile number already exists');
     }
@@ -317,7 +361,7 @@ export class EmployeesService {
     const created = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
-          employeeId: dto.employeeId,
+          employeeId,
           email: normalizedEmail,
           name: dto.name,
           phone: dto.phone,

@@ -209,6 +209,26 @@ describe('EmployeesService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('should find an employee ID held by an archived employee, whatever its letter case', async () => {
+    const holder = { id: 'u9', employeeId: 'MNA0215', email: 'old@test.invalid', phone: null, name: 'Old Person', isArchived: true, employmentStatus: 'ARCHIVED' };
+    prisma.user.findFirst.mockResolvedValue(holder);
+
+    const check = await service.checkEmployeeId(' mna0215 ');
+    expect(check).toMatchObject({ exists: true, archived: true });
+    expect(check.message).toContain('already exists in the archive');
+    expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ employeeId: 'mna0215' });
+
+    await expect(
+      service.createEmployee({ employeeId: 'mna0215', name: 'New', email: 'new@test.invalid' }, hrUser.id, {}, AppRole.HR_ADMIN),
+    ).rejects.toThrow('already exists in the archive');
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('should report a free employee ID as available', async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+    expect(await service.checkEmployeeId('MNA9999')).toMatchObject({ exists: false, message: null });
+  });
+
   it('should forbid a regular employee from updating salary or role', async () => {
     prisma.employee.findFirst.mockResolvedValue({
       id: 'e-5',

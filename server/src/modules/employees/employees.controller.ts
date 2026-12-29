@@ -42,6 +42,14 @@ export class EmployeesController {
     return this.employeesService.getNextEmployeeId();
   }
 
+  @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
+  @RequirePermissions('employees:manage_all')
+  @Get('check-id')
+  @ApiOperation({ summary: 'Check whether an employee ID is already used, archived employees included' })
+  checkEmployeeId(@Query('employeeId') employeeId?: string) {
+    return this.employeesService.checkEmployeeId(employeeId);
+  }
+
   @Post('bulk-import')
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN)
   @ApiOperation({ summary: 'Bulk import employees from parsed Excel/CSV rows' })
