@@ -74,7 +74,7 @@ export function AssessmentResultPage() {
   const nextEntry = isFinal ? null : getNextLearningChapter(chapterNumber);
   const nextChapter = nextEntry
     ? learningChapters.find((item) => item.chapterNumber === nextEntry.chapterNumber) ?? null
-    : !isFinal && chapterNumber === 18
+    : !isFinal
       ? finalAssessment
       : null;
 

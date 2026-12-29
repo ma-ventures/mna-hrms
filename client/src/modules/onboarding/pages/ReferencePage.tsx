@@ -8,7 +8,8 @@ import { EmptyState } from '../components/common/States';
 import { buttonStyles } from '../components/ui/Button';
 
 export function ReferencePage() {
-  const { document, chapter } = useChapterLearning(20);
+  const { parts, chapter } = useChapterLearning(20);
+  const document = parts[0]?.document;
   const endRef = useRef<HTMLDivElement>(null);
 
   if (!document || !chapter) {
@@ -53,7 +54,7 @@ export function ReferencePage() {
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-[#0f172a]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-            This is a reference resource. It does not count toward your 18 learning chapters or
+            This is a reference resource. It does not count toward your learning chapters or
             affect your induction completion.
           </p>
         </div>

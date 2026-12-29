@@ -1,11 +1,13 @@
 import { ASSESSMENT_ANSWER_KEY } from '../data/assessmentKey';
-import { getLearnerAssessment } from '../data/assessmentBank';
+import { getAssessmentForTopics } from '../data/chapterContent';
 import { getPassingMark, INDUCTION_CONFIG } from '../config/induction.config';
 
 export interface GradeAssessmentRequest {
   employeeId: string;
   chapterId: string;
   chapterNumber: number;
+  /** The topics the quiz asked about. */
+  topics: number[];
   answers: Record<string, string>;
 }
 
@@ -36,10 +38,13 @@ export async function gradeAssessment(
   // Simulate a short network round-trip so the UI can show a submitting state.
   await new Promise((resolve) => window.setTimeout(resolve, 450));
 
-  const assessment = getLearnerAssessment(request.chapterNumber);
-  const answerKey = ASSESSMENT_ANSWER_KEY[request.chapterNumber];
+  const assessment = getAssessmentForTopics(request.chapterNumber, request.topics);
+  const answerKey: Record<string, string> = Object.assign(
+    {},
+    ...request.topics.map((topic) => ASSESSMENT_ANSWER_KEY[topic]),
+  );
 
-  if (!assessment || !answerKey) {
+  if (!assessment || assessment.questions.some((question) => !answerKey[question.id])) {
     throw new Error('This assessment has not been configured yet.');
   }
 

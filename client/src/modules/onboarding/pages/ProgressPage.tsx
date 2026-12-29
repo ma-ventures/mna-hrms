@@ -139,7 +139,7 @@ export function ProgressPage() {
                 ? `Completed with a best score of ${finalAssessment.bestScore ?? 0}%.`
                 : finalAssessment.isUnlocked
                   ? `Unlocked and ready. Twenty questions, ${INDUCTION_CONFIG.passingPercentage}% to pass.`
-                  : 'Complete all 18 learning chapters to unlock the final assessment.'}
+                  : 'Complete all learning chapters to unlock the final assessment.'}
             </p>
             <Link
               to={

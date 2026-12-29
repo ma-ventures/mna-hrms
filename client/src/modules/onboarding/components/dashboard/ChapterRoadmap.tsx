@@ -55,7 +55,7 @@ export function ChapterRoadmap({
         />
       </div>
       <p className="mt-1.5 text-[9.5px] font-semibold text-[#A09182]">
-        {summary.overallPercentage}% of the 18 learning chapters completed
+        {summary.overallPercentage}% of the learning chapters completed
       </p>
 
       <div className="relative mt-6">

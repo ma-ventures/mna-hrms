@@ -43,7 +43,7 @@ const FAQS = [
   {
     question: 'Why can I not see chapters 19 and 22?',
     answer:
-      "Those chapters are trainer resources. The employee induction journey contains the 18 learning chapters, a reference library and the Grand Final Quiz. Trainer materials and answer keys are never shown to employees.",
+      "Those chapters are trainer resources. The employee induction journey contains the learning chapters, a reference library and the Grand Final Quiz. Trainer materials and answer keys are never shown to employees.",
   },
 ];
 

@@ -44,6 +44,8 @@ export interface ChapterCatalogEntry {
   kind: ChapterKind;
   moduleLabel: string;
   moduleNumber: number;
+  /** The original handbook topics in this chapter; progress is saved per topic. */
+  topics: number[];
 }
 
 export interface AssessmentAttempt {
@@ -75,6 +77,7 @@ export interface ChapterProgressRecord {
 
 export interface PersistedInductionState {
   version: number;
+  /** Keyed by original topic number (1-18, 20, 21), not by the chapter number on screen. */
   chapters: Record<number, ChapterProgressRecord>;
   attempts: AssessmentAttempt[];
   notificationsRead: string[];
@@ -103,6 +106,8 @@ export interface ChapterView extends ChapterCatalogEntry {
   latestAttempt: AssessmentAttempt | null;
   assessmentAvailable: boolean;
   isUnlocked: boolean;
+  /** Topics not passed yet: what the chapter quiz asks about. All of them on a retake. */
+  quizTopics: number[];
 }
 
 export interface InductionSummary {

@@ -22,7 +22,7 @@ export function getChapterStatusMeta(chapter: ChapterView): ChapterStatusMeta {
       tone: 'locked',
       label: 'Locked',
       helper: isFinal
-        ? 'Complete all 18 learning chapters to unlock the final assessment.'
+        ? 'Complete all learning chapters to unlock the final assessment.'
         : 'Complete the previous chapter to unlock this chapter.',
     };
   }
@@ -108,6 +108,7 @@ export function getAssessmentLabel(chapter: ChapterView): string {
       ? `Passed · ${chapter.latestAttempt.score}%`
       : `Not passed · ${chapter.latestAttempt.score}%`;
   }
+  if (chapter.completed) return 'Passed';
   return chapter.readingStatus === 'read' ? 'Ready to start' : 'Awaiting reading';
 }
 

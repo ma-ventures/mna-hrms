@@ -1,12 +1,14 @@
 import type { ChapterCatalogEntry } from '../types/learning.types';
 
 /**
- * Employee-facing chapter catalogue.
- * Chapters 19 (Trainer's Session Checklist) and 22 (Trainer's Answer Key) are
- * intentionally absent. Chapter 20 is a reference resource and Chapter 21 is
- * the final assessment, so neither is counted as an ordinary learning chapter.
+ * The handbook's original topics. Employees see them as the parts of the seven
+ * chapters below, but content, questions, videos and saved progress all stay
+ * under these numbers, so nobody loses what they have already passed.
+ *
+ * 19 (Trainer's Session Checklist) and 22 (Trainer's Answer Key) are
+ * intentionally absent. 20 is a reference resource and 21 is the final assessment.
  */
-export const CHAPTER_CATALOG: ChapterCatalogEntry[] = [
+const TOPICS: Array<Omit<ChapterCatalogEntry, 'topics'>> = [
   {
     chapterNumber: 1,
     id: 'chap-1',
@@ -228,6 +230,115 @@ export const CHAPTER_CATALOG: ChapterCatalogEntry[] = [
     moduleLabel: 'Final Assessment',
   },
 ];
+
+const TOPIC_BY_NUMBER = new Map(TOPICS.map((topic) => [topic.chapterNumber, topic]));
+
+export function getTopicTitle(topicNumber: number): string {
+  return TOPIC_BY_NUMBER.get(topicNumber)?.title ?? `Part ${topicNumber}`;
+}
+
+/** The chapters employees see, in order. To regroup them, move topic numbers between the lists. */
+const CHAPTERS: Array<{
+  title: string;
+  description: string;
+  topics: number[];
+  moduleNumber: number;
+  moduleLabel: string;
+}> = [
+  {
+    title: 'Welcome and Purpose',
+    description:
+      'Meet MA Ventures, see why your role matters, and learn what this induction will help you achieve.',
+    topics: [1, 2],
+    moduleNumber: 1,
+    moduleLabel: 'Getting to Know Us',
+  },
+  {
+    title: 'Real Estate Basics',
+    description:
+      'How the real estate industry works, the types of property and transactions, and the terms you will use every day.',
+    topics: [3, 4, 5],
+    moduleNumber: 2,
+    moduleLabel: 'Real Estate and Brokerage',
+  },
+  {
+    title: 'Pricing and Documents',
+    description:
+      'How the full price of a property is built up, and the documents and approvals behind every transaction.',
+    topics: [6, 7],
+    moduleNumber: 2,
+    moduleLabel: 'Real Estate and Brokerage',
+  },
+  {
+    title: 'Brokerage and Customer Journey',
+    description:
+      'What a brokerage does, how a customer moves from first enquiry to handover, and how the company earns revenue.',
+    topics: [8, 9, 10],
+    moduleNumber: 2,
+    moduleLabel: 'Real Estate and Brokerage',
+  },
+  {
+    title: 'Customer Service and Ethics',
+    description:
+      'How we speak to customers, handle complaints, and act with honesty and integrity.',
+    topics: [11, 12],
+    moduleNumber: 3,
+    moduleLabel: 'Working at MA Ventures',
+  },
+  {
+    title: 'HR Rules, Data Security and Commitment',
+    description:
+      'Your responsibilities at work, how to protect customer information, and the commitment every employee makes.',
+    topics: [13, 14, 18],
+    moduleNumber: 3,
+    moduleLabel: 'Working at MA Ventures',
+  },
+  {
+    title: 'Teamwork and Practice',
+    description:
+      'How the departments work together, followed by practical activities that use what you have learned.',
+    topics: [15, 16],
+    moduleNumber: 3,
+    moduleLabel: 'Working at MA Ventures',
+  },
+];
+
+/**
+ * Topics no longer taught: 17 was a second general quiz just before the final one.
+ * The server still expects all 18 topics for a complete induction, so these are
+ * marked done together with the last chapter or the final quiz.
+ */
+export const RETIRED_TOPICS = [17];
+
+export const CHAPTER_CATALOG: ChapterCatalogEntry[] = [
+  ...CHAPTERS.map((chapter, index) => ({
+    ...chapter,
+    chapterNumber: index + 1,
+    // Not 'chap-N': attempts saved under those IDs belong to the original topics.
+    id: `module-${index + 1}`,
+    kind: 'learning' as const,
+    estimatedMinutes: chapter.topics.reduce(
+      (total, topic) => total + (TOPIC_BY_NUMBER.get(topic)?.estimatedMinutes ?? 0),
+      0,
+    ),
+  })),
+  ...TOPICS.filter((topic) => topic.kind !== 'learning').map((topic) => ({
+    ...topic,
+    topics: [topic.chapterNumber],
+  })),
+];
+
+/** Every number progress is saved under. */
+export const PROGRESS_KEYS = TOPICS.map((topic) => topic.chapterNumber);
+
+/** The chapter that now contains an original topic. */
+export function getChapterOfTopic(topicNumber: number): ChapterCatalogEntry | null {
+  return (
+    CHAPTER_CATALOG.find(
+      (chapter) => chapter.kind === 'learning' && chapter.topics.includes(topicNumber),
+    ) ?? null
+  );
+}
 
 export const LEARNING_CHAPTERS = CHAPTER_CATALOG.filter(
   (chapter) => chapter.kind === 'learning',

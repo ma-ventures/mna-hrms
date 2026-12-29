@@ -1,6 +1,8 @@
 import {
-  getChapterEntry,
+  CHAPTER_CATALOG,
   LEARNING_CHAPTERS,
+  PROGRESS_KEYS,
+  RETIRED_TOPICS,
   FINAL_ASSESSMENT_CHAPTER,
   REFERENCE_CHAPTER,
 } from '../data/chapterCatalog';
@@ -39,9 +41,7 @@ function emptyRecord(): ChapterProgressRecord {
 
 function createInitialState(): PersistedInductionState {
   const chapters: Record<number, ChapterProgressRecord> = {};
-  for (const chapter of [ ...LEARNING_CHAPTERS, REFERENCE_CHAPTER, FINAL_ASSESSMENT_CHAPTER ]) {
-    chapters[chapter.chapterNumber] = emptyRecord();
-  }
+  for (const key of PROGRESS_KEYS) chapters[key] = emptyRecord();
   return {
     version: INDUCTION_CONFIG.storeVersion,
     chapters,
@@ -59,8 +59,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function sanitizeAttempt(value: unknown): AssessmentAttempt | null {
   if (!isRecord(value)) return null;
   const chapterNumber = Number(value.chapterNumber);
-  const chapter = getChapterEntry(chapterNumber);
-  if (!chapter) return null;
+  if (!Number.isInteger(chapterNumber)) return null;
   if (
     typeof value.id !== 'string' ||
     typeof value.employeeId !== 'string' ||
@@ -76,7 +75,7 @@ function sanitizeAttempt(value: unknown): AssessmentAttempt | null {
   return {
     id: value.id,
     employeeId: value.employeeId,
-    chapterId: typeof value.chapterId === 'string' ? value.chapterId : chapter.id,
+    chapterId: typeof value.chapterId === 'string' ? value.chapterId : `chap-${chapterNumber}`,
     chapterNumber,
     attemptNumber: value.attemptNumber,
     answers: isRecord(value.answers)
@@ -197,15 +196,60 @@ function persist(state: PersistedInductionState, employeeId: string) {
   }
 }
 
-function attemptsForChapter(state: PersistedInductionState, chapterNumber: number) {
-  return state.attempts.filter((attempt) => attempt.chapterNumber === chapterNumber);
+/** Topic progress combined into the progress of the chapter that contains them. */
+function recordForChapter(
+  state: PersistedInductionState,
+  chapter: ChapterCatalogEntry,
+): ChapterProgressRecord {
+  const records = chapter.topics.map((topic) => state.chapters[topic] ?? emptyRecord());
+  const pending = records.filter((record) => !record.completed);
+  const completed = pending.length === 0;
+  const open = completed ? records : pending;
+  const latest = (values: Array<string | undefined>) =>
+    values.filter((value): value is string => Boolean(value)).sort().at(-1);
+  // The server fills a missing score with 0, which is not a score anyone earned.
+  const average = (values: Array<number | undefined>) => {
+    const scores = values.filter((value): value is number => Boolean(value));
+    return scores.length > 0
+      ? Math.round(scores.reduce((total, score) => total + score, 0) / scores.length)
+      : undefined;
+  };
+
+  return {
+    readingStatus: open.every((record) => record.readingStatus === 'read')
+      ? 'read'
+      : open.some((record) => record.readingStatus !== 'not_started')
+        ? 'reading'
+        : 'not_started',
+    readingCompletedAt: latest(records.map((record) => record.readingCompletedAt)),
+    completed,
+    completedAt: completed ? latest(records.map((record) => record.completedAt)) : undefined,
+    lastAccessedAt: latest(records.map((record) => record.lastAccessedAt)),
+    lastScore: average(records.map((record) => record.lastScore)),
+    bestScore: average(records.map((record) => record.bestScore)),
+  };
 }
 
-function latestAttemptForChapter(
+/** The topics still to pass, or all of them once the chapter is complete (a retake). */
+function quizTopicsOf(state: PersistedInductionState, chapter: ChapterCatalogEntry): number[] {
+  const pending = chapter.topics.filter((topic) => !state.chapters[topic]?.completed);
+  return pending.length > 0 ? pending : chapter.topics;
+}
+
+/** The same change applied to several topics. */
+function updateTopics(
   state: PersistedInductionState,
-  chapterNumber: number,
-): AssessmentAttempt | null {
-  return attemptsForChapter(state, chapterNumber)[0] ?? null;
+  topics: number[],
+  change: (record: ChapterProgressRecord) => ChapterProgressRecord,
+): PersistedInductionState['chapters'] {
+  const chapters = { ...state.chapters };
+  for (const topic of topics) chapters[topic] = change(chapters[topic] ?? emptyRecord());
+  return chapters;
+}
+
+/** Matched by ID: attempts from before the chapters were grouped use the same numbers. */
+function attemptsForChapter(state: PersistedInductionState, chapter: ChapterCatalogEntry) {
+  return state.attempts.filter((attempt) => attempt.chapterId === chapter.id);
 }
 
 function isChapterUnlocked(
@@ -213,25 +257,22 @@ function isChapterUnlocked(
   chapter: ChapterCatalogEntry,
 ): boolean {
   if (chapter.kind === 'reference') return true;
-  if (state.chapters[chapter.chapterNumber]?.completed) return true;
+  const isComplete = (entry: ChapterCatalogEntry) => recordForChapter(state, entry).completed;
+  if (isComplete(chapter)) return true;
 
   if (chapter.kind === 'final_assessment') {
-    return LEARNING_CHAPTERS.every(
-      (learningChapter) => state.chapters[learningChapter.chapterNumber]?.completed,
-    );
+    return LEARNING_CHAPTERS.every(isComplete);
   }
 
   const index = LEARNING_CHAPTERS.findIndex(
     (learningChapter) => learningChapter.chapterNumber === chapter.chapterNumber,
   );
   if (index <= 0) return true;
-  return LEARNING_CHAPTERS.slice(0, index).every(
-    (previous) => state.chapters[previous.chapterNumber]?.completed,
-  );
+  return LEARNING_CHAPTERS.slice(0, index).every(isComplete);
 }
 
 function deriveStatus(
-  state: PersistedInductionState,
+  latestAttempt: AssessmentAttempt | null,
   chapter: ChapterCatalogEntry,
   unlocked: boolean,
   record: ChapterProgressRecord,
@@ -239,8 +280,6 @@ function deriveStatus(
   if (chapter.kind === 'reference') return 'available';
   if (!unlocked) return 'locked';
   if (record.completed) return 'completed';
-
-  const latestAttempt = latestAttemptForChapter(state, chapter.chapterNumber);
 
   if (chapter.kind === 'final_assessment') {
     if (latestAttempt && !latestAttempt.passed) return 'assessment_failed';
@@ -259,11 +298,11 @@ function buildChapterView(
   state: PersistedInductionState,
   chapter: ChapterCatalogEntry,
 ): ChapterView {
-  const record = state.chapters[chapter.chapterNumber] ?? emptyRecord();
+  const record = recordForChapter(state, chapter);
   const unlocked = isChapterUnlocked(state, chapter);
-  const attempts = attemptsForChapter(state, chapter.chapterNumber);
+  const attempts = attemptsForChapter(state, chapter);
   const latestAttempt = attempts[0] ?? null;
-  const status = deriveStatus(state, chapter, unlocked, record);
+  const status = deriveStatus(latestAttempt, chapter, unlocked, record);
 
   return {
     ...chapter,
@@ -279,6 +318,7 @@ function buildChapterView(
     latestAttempt,
     assessmentAvailable: chapter.kind === 'learning' || chapter.kind === 'final_assessment',
     isUnlocked: unlocked,
+    quizTopics: quizTopicsOf(state, chapter),
   };
 }
 
@@ -294,7 +334,7 @@ function buildNotifications(
       id: 'notif-welcome',
       title: 'Your induction is ready',
       message:
-        'Start with Chapter 1: Welcome to MA Ventures. Take your time — your progress is saved automatically.',
+        `Start with Chapter 1: ${LEARNING_CHAPTERS[0].title}. Take your time — your progress is saved automatically.`,
       tone: 'info',
       actionLabel: 'Start Chapter 1',
       actionPath: '/induction/chapters/1',
@@ -334,7 +374,7 @@ function buildNotifications(
       id: 'notif-final-ready',
       title: 'The Grand Final Quiz is unlocked',
       message:
-        'You have completed all 18 learning chapters. The final assessment is ready when you are.',
+        `You have completed all ${summary.totalLearningChapters} learning chapters. The final assessment is ready when you are.`,
       tone: 'success',
       actionLabel: 'Open final assessment',
       actionPath: '/induction/final-assessment',
@@ -342,8 +382,10 @@ function buildNotifications(
     });
   }
 
-  if (state.attempts[0]) {
-    const attempt = state.attempts[0];
+  const attempt = state.attempts.find((item) =>
+    CHAPTER_CATALOG.some((chapter) => chapter.id === item.chapterId),
+  );
+  if (attempt) {
     const id = `notif-attempt-${attempt.id}`;
     notifications.push({
       id,
@@ -506,10 +548,10 @@ class InductionLearningStore {
     ) ?? null;
 
   getAttempts = (chapterNumber: number): AssessmentAttempt[] =>
-    attemptsForChapter(this.state, chapterNumber);
+    this.getChapter(chapterNumber)?.attempts ?? [];
 
   getLatestAttempt = (chapterNumber: number): AssessmentAttempt | null =>
-    latestAttemptForChapter(this.state, chapterNumber);
+    this.getChapter(chapterNumber)?.latestAttempt ?? null;
 
   startReading = (chapterNumber: number): void => {
     const chapter = this.requireChapter(chapterNumber);
@@ -526,22 +568,14 @@ class InductionLearningStore {
       return;
     }
 
-    const current = this.state.chapters[chapterNumber] ?? emptyRecord();
-    if (current.readingStatus === 'reading') {
-      this.touchChapter(chapterNumber);
-      return;
-    }
-
+    const now = new Date().toISOString();
     this.commit({
       ...this.state,
-      chapters: {
-        ...this.state.chapters,
-        [chapterNumber]: {
-          ...current,
-          readingStatus: 'reading',
-          lastAccessedAt: new Date().toISOString(),
-        },
-      },
+      chapters: updateTopics(this.state, chapter.quizTopics, (record) => ({
+        ...record,
+        readingStatus: record.readingStatus === 'read' ? 'read' : 'reading',
+        lastAccessedAt: now,
+      })),
     });
   };
 
@@ -556,19 +590,15 @@ class InductionLearningStore {
       throw new Error('This resource does not have a reading step.');
     }
 
-    const current = this.state.chapters[chapterNumber] ?? emptyRecord();
     const now = new Date().toISOString();
     this.commit({
       ...this.state,
-      chapters: {
-        ...this.state.chapters,
-        [chapterNumber]: {
-          ...current,
-          readingStatus: 'read',
-          readingCompletedAt: current.readingCompletedAt ?? now,
-          lastAccessedAt: now,
-        },
-      },
+      chapters: updateTopics(this.state, chapter.quizTopics, (record) => ({
+        ...record,
+        readingStatus: 'read',
+        readingCompletedAt: record.readingCompletedAt ?? now,
+        lastAccessedAt: now,
+      })),
     });
   };
 
@@ -589,14 +619,16 @@ class InductionLearningStore {
       throw new Error('Read the chapter before starting its assessment.');
     }
 
+    const topics = chapter.quizTopics;
     const result = await gradeAssessment({
       employeeId: getEmployeeId(),
       chapterId: chapter.id,
       chapterNumber,
+      topics,
       answers,
     });
 
-    const previousAttempts = attemptsForChapter(this.state, chapterNumber);
+    const previousAttempts = attemptsForChapter(this.state, chapter);
     const attempt: AssessmentAttempt = {
       id: `attempt-${chapterNumber}-${Date.now()}-${previousAttempts.length + 1}`,
       employeeId: getEmployeeId(),
@@ -614,30 +646,28 @@ class InductionLearningStore {
       attemptedAt: new Date().toISOString(),
     };
 
-    const current = this.state.chapters[chapterNumber] ?? emptyRecord();
-    const nextRecord: ChapterProgressRecord = {
-      ...current,
-      readingStatus:
-        chapter.kind === 'final_assessment' ? 'read' : current.readingStatus,
+    // A failed attempt never completes the chapter or unlocks the next one.
+    let chapters = updateTopics(this.state, topics, (record) => ({
+      ...record,
+      readingStatus: chapter.kind === 'final_assessment' ? 'read' : record.readingStatus,
       lastAccessedAt: attempt.attemptedAt,
       lastScore: attempt.score,
-      bestScore: Math.max(current.bestScore ?? 0, attempt.score),
-    };
+      bestScore: Math.max(record.bestScore ?? 0, attempt.score),
+      ...(attempt.passed ? { completed: true, completedAt: attempt.attemptedAt } : {}),
+    }));
 
-    if (attempt.passed) {
-      nextRecord.completed = true;
-      nextRecord.completedAt = attempt.attemptedAt;
-    } else if (!current.completed) {
-      // A failed attempt never completes the chapter or unlocks the next one.
-      nextRecord.completed = false;
+    const isLast = LEARNING_CHAPTERS.at(-1)?.id === chapter.id;
+    if (attempt.passed && (isLast || chapter.kind === 'final_assessment')) {
+      chapters = updateTopics({ ...this.state, chapters }, RETIRED_TOPICS, (record) =>
+        record.completed
+          ? record
+          : { ...record, readingStatus: 'read', completed: true, completedAt: attempt.attemptedAt },
+      );
     }
 
     this.commit({
       ...this.state,
-      chapters: {
-        ...this.state.chapters,
-        [chapterNumber]: nextRecord,
-      },
+      chapters,
       attempts: [attempt, ...this.state.attempts],
     });
 
@@ -710,16 +740,14 @@ class InductionLearningStore {
   }
 
   private touchChapter(chapterNumber: number): void {
-    const current = this.state.chapters[chapterNumber] ?? emptyRecord();
+    const now = new Date().toISOString();
     this.commit({
       ...this.state,
-      chapters: {
-        ...this.state.chapters,
-        [chapterNumber]: {
-          ...current,
-          lastAccessedAt: new Date().toISOString(),
-        },
-      },
+      chapters: updateTopics(
+        this.state,
+        this.requireChapter(chapterNumber).topics,
+        (record) => ({ ...record, lastAccessedAt: now }),
+      ),
     });
   }
 

@@ -129,7 +129,7 @@ export const HANDBOOK_CONTENT: Record<number, LearnerHandbookDocument> = {
             "type": "callout",
             "tone": "example",
             "label": "Real-life example",
-            "text": "You do not need any earlier knowledge of real estate to understand this handbook. A new telecaller, an accountant and a manager all start from the same page, because the explanations begin with the basics and build up gradually. Every chapter ends with a short quiz so you can check your understanding before moving ahead. The Grand Final Quiz in Chapter 21 tests the whole session, and the answers for all quizzes are in Chapter 22."
+            "text": "You do not need any earlier knowledge of real estate to understand this handbook. A new telecaller, an accountant and a manager all start from the same page, because the explanations begin with the basics and build up gradually. Every chapter ends with a short quiz so you can check your understanding before moving ahead. The Grand Final Quiz at the end tests the whole session."
           }
         ]
       },
