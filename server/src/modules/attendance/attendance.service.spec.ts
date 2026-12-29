@@ -546,10 +546,8 @@ describe('AttendanceService', () => {
           return `${k.userId} ${k.attendanceDate.toISOString().slice(0, 10)}`;
         });
       };
-      afterEach(() => vi.unstubAllEnvs());
 
       it('ignores Monday for Sales and Sunday for everyone else', async () => {
-        vi.stubEnv('ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES', '');
         expect(await upload()).toEqual(['u-sales 2026-12-27', 'u-digital 2026-12-28']);
       });
 
@@ -558,11 +556,6 @@ describe('AttendanceService', () => {
           { userId: 'u-sales', attendanceDate: new Date('2026-12-28T00:00:00Z'), requestedIn: ist('2026-12-28', '10:00'), requestedOut: null, reason: 'Worked on week off' },
         ]);
         expect(await upload()).toEqual(['u-sales 2026-12-27', 'u-sales 2026-12-28', 'u-digital 2026-12-28']);
-      });
-
-      it('counts every day when the rule is switched off', async () => {
-        vi.stubEnv('ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES', 'false');
-        expect(await upload()).toHaveLength(4);
       });
     });
 

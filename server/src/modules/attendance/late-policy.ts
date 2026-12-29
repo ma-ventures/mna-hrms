@@ -96,14 +96,6 @@ export function weekOffDayFor(
   return isSalesStaff(departmentName, teamName, env) ? 1 : 0;
 }
 
-/**
- * Whether biometric punches on a person's weekly off are ignored (the default).
- * ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES=false counts them again.
- */
-export function ignoresWeekOffPunches(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES ?? '').trim().toLowerCase() !== 'false';
-}
-
 export function latePolicyFor(
   departmentName: string | null | undefined,
   teamName: string | null | undefined,

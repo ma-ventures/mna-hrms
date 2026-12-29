@@ -40,7 +40,7 @@ import {
   istToday,
   punchAuditKey,
 } from './agent/biometric-ingest.js';
-import { ignoresWeekOffPunches, isSalesStaff, latePolicies, latePolicyFor, weekOffDayFor } from './late-policy.js';
+import { isSalesStaff, latePolicies, latePolicyFor, weekOffDayFor } from './late-policy.js';
 import { effectiveSource } from './crm/crm-day.js';
 import type { HrEditAttendanceDto } from './dto/hr-edit-attendance.dto.js';
 import type { HrFullDayDto } from './dto/hr-full-day.dto.js';
@@ -1648,7 +1648,6 @@ export class AttendanceService {
     for (const u of users) {
       cutoffByUser.set(u.id, latePolicyFor(u.employee?.department?.name, u.team?.name).cutoffMinutes);
     }
-    const ignoreWeekOff = ignoresWeekOffPunches();
     let weekOffIgnored = 0;
 
     // Days HR corrected: their approved times win over the device's (see regularization.ts).
@@ -1681,7 +1680,7 @@ export class AttendanceService {
       }
       // A punch on the weekly off (Monday for Sales, Sunday for everyone else) is not
       // attendance: no row, no punch alert. If they did work, HR's correction makes it count.
-      if (ignoreWeekOff && !regsByDay.has(`${userId}|${day.date}`)) {
+      if (!regsByDay.has(`${userId}|${day.date}`)) {
         const u = userById.get(userId);
         const weekOffDay = weekOffDayFor(u?.employee?.department?.name, u?.team?.name);
         if (new Date(`${day.date}T00:00:00Z`).getUTCDay() === weekOffDay) {
