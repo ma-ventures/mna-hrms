@@ -141,20 +141,33 @@ function renderBlock(block: HandbookBlock, index: number) {
 }
 
 interface ChapterContentProps {
+  /** Keeps section anchors unique: the topic number. */
   chapterNumber: number;
+  /** Shown above the text when a chapter has several parts. */
+  part?: { label: string; title: string };
   sections: HandbookSection[];
   takeaways: string[];
-  endRef: RefObject<HTMLDivElement | null>;
+  /** Set on the last part only: reaching it means the chapter was read. */
+  endRef?: RefObject<HTMLDivElement | null>;
 }
 
 export function ChapterContent({
   chapterNumber,
+  part,
   sections,
   takeaways,
   endRef,
 }: ChapterContentProps) {
   return (
     <article className="wrap-anywhere rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-8 xl:p-6 2xl:p-8">
+      {part && (
+        <header className="mb-6 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <p className="text-[11px] font-bold text-[#1e3a8a] dark:text-blue-400">{part.label}</p>
+          <h2 className="mt-1 text-base font-bold leading-snug text-slate-900 dark:text-white">
+            {part.title}
+          </h2>
+        </header>
+      )}
       <div className="space-y-9">
         {sections.map((section, sectionIndex) => (
           <section
@@ -194,7 +207,7 @@ export function ChapterContent({
           </div>
         )}
 
-        <div ref={endRef} className="h-2" aria-hidden="true" />
+        {endRef && <div ref={endRef} className="h-2" aria-hidden="true" />}
       </div>
     </article>
   );

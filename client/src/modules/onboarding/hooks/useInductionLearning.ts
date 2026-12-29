@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '../../auth';
 import { getEmployeeProfile } from '../config/induction.config';
-import { getHandbookContent } from '../data/handbookContent';
-import { getLearnerAssessment } from '../data/assessmentBank';
+import { getAssessmentForTopics, getChapterParts } from '../data/chapterContent';
 import { inductionLearningApi } from '../inductionLearning.api';
 import { inductionLearningStore } from '../store/inductionLearningStore';
 
@@ -161,10 +160,17 @@ export function useChapterLearning(chapterNumber: number) {
   const chapter =
     induction.chapters.find((item) => item.chapterNumber === chapterNumber) ?? null;
 
+  // Someone who passed some parts before the chapters were grouped is only asked about the rest.
+  const quizTopics = chapter?.quizTopics.join(',') ?? '';
+  const assessment = useMemo(
+    () => (quizTopics ? getAssessmentForTopics(chapterNumber, quizTopics.split(',').map(Number)) : null),
+    [chapterNumber, quizTopics],
+  );
+
   return {
     ...induction,
     chapter,
-    document: getHandbookContent(chapterNumber),
-    assessment: getLearnerAssessment(chapterNumber),
+    parts: getChapterParts(chapterNumber),
+    assessment,
   };
 }

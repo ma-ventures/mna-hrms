@@ -5,7 +5,9 @@
 export const WELCOME_VIDEO_LINK: string = 'https://www.youtube.com/watch?v=C4MFW9AwS_g&list=PLSM54Mta-4Hs&index=18';
 
 /**
- * YouTube video for each learning chapter. Paste the link between the quotes.
+ * YouTube video for each original handbook topic. Paste the link between the quotes.
+ * The numbers are the 18 topics, not the 7 chapters: a chapter shows the videos of all
+ * its topics (see CHAPTERS in chapterCatalog.ts).
  *
  * - Any normal YouTube link works (youtu.be/..., watch?v=..., shorts/..., live/...).
  * - Leave it empty ('') and the chapter simply has no video.
@@ -78,9 +80,9 @@ function videoIdOf(name: string, link = ''): string | null {
   return id;
 }
 
-/** The chapter's video ID, or null when it has no (valid) link. */
-export function getChapterVideoId(chapterNumber: number): string | null {
-  return videoIdOf(`Chapter ${chapterNumber}`, CHAPTER_VIDEO_LINKS[chapterNumber]);
+/** The topic's video ID, or null when it has no (valid) link. */
+export function getTopicVideoId(topicNumber: number): string | null {
+  return videoIdOf(`Topic ${topicNumber}`, CHAPTER_VIDEO_LINKS[topicNumber]);
 }
 
 /** The welcome video's ID, or null when it has no (valid) link. */

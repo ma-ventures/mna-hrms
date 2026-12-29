@@ -4,6 +4,7 @@ import type { HandbookSection } from '../../types/training.types';
 interface ChapterSectionListProps {
   chapterNumber: number;
   sections: HandbookSection[];
+  title?: string;
 }
 
 /** Height of one titled row, and of the card around the rows (heading, padding, border). */
@@ -15,7 +16,11 @@ const CARD_HEIGHT = 56;
  * It never scrolls: it uses one column of titles, then two, then numbers only,
  * whichever fits the height its parent leaves for it.
  */
-export function ChapterSectionList({ chapterNumber, sections }: ChapterSectionListProps) {
+export function ChapterSectionList({
+  chapterNumber,
+  sections,
+  title = 'In this chapter',
+}: ChapterSectionListProps) {
   const spaceRef = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState<1 | 2 | 'numbers'>(1);
   const count = sections.length;
@@ -38,11 +43,11 @@ export function ChapterSectionList({ chapterNumber, sections }: ChapterSectionLi
   return (
     <div ref={spaceRef} className="hidden min-h-0 flex-1 xl:block">
       <nav
-        aria-label="In this chapter"
+        aria-label={title}
         className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-[#0f172a]"
       >
         <p className="mb-2 text-[11px] font-bold leading-4 text-slate-400 dark:text-slate-500">
-          In this chapter
+          {title}
         </p>
         <ol
           className={

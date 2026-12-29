@@ -7,9 +7,7 @@ import type { EmployeeProfile } from '../types/learning.types';
  */
 export const INDUCTION_CONFIG = {
   /** Default pass mark for every chapter assessment. */
-  passingPercentage: 80,
-  /** The handbook has 18 employee learning chapters (1–18). */
-  learningChapterCount: 18,
+  passingPercentage: 70,
   /** Chapter 21 is the final assessment; 20 is a reference resource. */
   finalAssessmentChapter: 21,
   referenceChapter: 20,

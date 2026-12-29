@@ -6,9 +6,9 @@
 
 const LEARNING_CHAPTER_NUMBERS = Array.from({ length: 18 }, (_, index) => index + 1);
 const FINAL_ASSESSMENT_CHAPTER = 21;
-/** The Grand Final Quiz has 20 questions and an 80% pass mark (see the client's assessment bank and config). */
+/** The Grand Final Quiz has 20 questions and a 70% pass mark (see the client's assessment bank and config). */
 const FINAL_ASSESSMENT_QUESTIONS = 20;
-const FINAL_ASSESSMENT_PASSING_PERCENTAGE = 80;
+const FINAL_ASSESSMENT_PASSING_PERCENTAGE = 70;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

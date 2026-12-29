@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../../../../services/theme';
 import { useAuth, ROLES } from '../../../auth';
+import { LEARNING_CHAPTERS } from '../../data/chapterCatalog';
 import { INDUCTION_CONFIG } from '../../config/induction.config';
 import type { ChapterView, InductionSummary } from '../../types/learning.types';
 
@@ -56,7 +57,8 @@ function getHeading(pathname: string, chapters: ChapterView[], welcomeComplete: 
 /** Where the back link leads on pages opened from another induction page. */
 function getBackLink(pathname: string): { to: string; label: string } | null {
   if (pathname.startsWith('/induction/final-assessment')) {
-    return { to: '/induction/chapters/18', label: 'Back to Chapter 18' };
+    const last = LEARNING_CHAPTERS[LEARNING_CHAPTERS.length - 1].chapterNumber;
+    return { to: `/induction/chapters/${last}`, label: `Back to Chapter ${last}` };
   }
   if (pathname.startsWith('/induction/reference')) {
     return { to: '/induction', label: 'Back to induction' };

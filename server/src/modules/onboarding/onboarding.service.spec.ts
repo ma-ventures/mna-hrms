@@ -230,7 +230,7 @@ describe('OnboardingService Super Admin induction override', () => {
       score: 100,
       correctCount: 20,
       total: 20,
-      passingMark: 16,
+      passingMark: 14,
       manual: true,
     });
     expect(written.attempts[1]).toEqual({ employeeId: 'lead-1', passed: true });

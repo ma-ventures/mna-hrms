@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -25,9 +25,10 @@ import {
 } from '../utils/chapterStatus';
 import { AccessDenied, EmptyState, ErrorState } from '../components/common/States';
 import { ChapterContent } from '../components/reader/ChapterContent';
+import { ChapterPartPicker } from '../components/reader/ChapterPartPicker';
 import { ChapterSectionList } from '../components/reader/ChapterSectionList';
 import { ChapterVideo } from '../components/reader/ChapterVideo';
-import { getChapterVideoId } from '../data/chapterVideos';
+import { getTopicVideoId } from '../data/chapterVideos';
 import { StatusPill } from '../components/ui/StatusPill';
 import { buttonStyles } from '../components/ui/Button';
 import { INDUCTION_CONFIG } from '../config/induction.config';
@@ -38,7 +39,7 @@ export function ChapterReaderPage() {
   const navigate = useNavigate();
   const {
     chapter,
-    document,
+    parts,
     assessment,
     startReading,
     markReadingComplete,
@@ -48,7 +49,11 @@ export function ChapterReaderPage() {
   const { hasReachedEnd, endRef } = useReadingProgress(chapterNumber);
   const [error, setError] = useState<string | null>(null);
   const startedFor = useRef<number | null>(null);
-  const videoId = useMemo(() => getChapterVideoId(chapterNumber), [chapterNumber]);
+  // Remembered with its chapter, so the next chapter opens at its first part.
+  const [picked, setPicked] = useState({ chapterNumber, index: 0 });
+  const partIndex = picked.chapterNumber === chapterNumber ? picked.index : 0;
+  const activePart = parts[partIndex];
+  const videoId = activePart ? getTopicVideoId(activePart.topic) : null;
 
   useEffect(() => {
     if (!chapter || chapter.kind !== 'learning' || !chapter.isUnlocked) return;
@@ -95,7 +100,7 @@ export function ChapterReaderPage() {
     );
   }
 
-  if (!document) {
+  if (!activePart) {
     return (
       <EmptyState
         icon={FileText}
@@ -126,7 +131,7 @@ export function ChapterReaderPage() {
   const nextChapter = nextEntry
     ? learningChapters.find((item) => item.chapterNumber === nextEntry.chapterNumber) ?? null
     : null;
-  const nextIsFinal = !nextChapter && chapterNumber === 18 && finalAssessment.isUnlocked;
+  const nextIsFinal = !nextChapter && finalAssessment.isUnlocked;
 
   const handleMarkRead = () => {
     if (!hasReachedEnd) return;
@@ -163,7 +168,7 @@ export function ChapterReaderPage() {
               {chapter.title}
             </h1>
             <p className="mt-2 max-w-4xl text-[13px] leading-6 text-slate-500 dark:text-slate-400">
-              {document.summary || chapter.description}
+              {chapter.description}
             </p>
 
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -173,7 +178,7 @@ export function ChapterReaderPage() {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <FileText className="h-3.5 w-3.5 text-amber-500" />
-                {document.sections.length} sections
+                {parts.length} parts
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
@@ -196,6 +201,13 @@ export function ChapterReaderPage() {
             </div>
           )}
 
+          {!isCompleted && chapter.quizTopics.length < chapter.topics.length && (
+            <p className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs leading-5 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+              You already passed {chapter.topics.length - chapter.quizTopics.length} of the{' '}
+              {chapter.topics.length} parts, and that is saved. The quiz only asks about the rest.
+            </p>
+          )}
+
           {isCompleted && (
             <div className="mt-5 flex flex-col gap-3 rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3">
@@ -212,13 +224,15 @@ export function ChapterReaderPage() {
                   </p>
                 </div>
               </div>
-              <Link
-                to={`/induction/chapters/${chapterNumber}/result`}
-                className={buttonStyles('secondary', 'sm', 'shrink-0')}
-              >
-                View result
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              {chapter.latestAttempt && (
+                <Link
+                  to={`/induction/chapters/${chapterNumber}/result`}
+                  className={buttonStyles('secondary', 'sm', 'shrink-0')}
+                >
+                  View result
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -228,19 +242,41 @@ export function ChapterReaderPage() {
           className={`${videoId ? 'flex' : 'hidden xl:flex'} min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:h-[calc(100dvh-116px)] xl:gap-4 xl:self-start`}
         >
           {/* Optional: only the welcome video has to be watched. */}
-          {videoId && <ChapterVideo key={videoId} videoId={videoId} title={chapter.title} />}
-          <ChapterSectionList chapterNumber={chapterNumber} sections={document.sections} />
+          {videoId && (
+            <ChapterVideo
+              key={videoId}
+              videoId={videoId}
+              title={activePart.title}
+              label={activePart.title}
+            />
+          )}
+          {parts.length > 1 && (
+            <ChapterPartPicker
+              parts={parts}
+              activeIndex={partIndex}
+              onChange={(index) => setPicked({ chapterNumber, index })}
+            />
+          )}
+          <ChapterSectionList
+            chapterNumber={activePart.topic}
+            sections={activePart.document.sections}
+            title={parts.length > 1 ? `In part ${partIndex + 1}` : undefined}
+          />
         </aside>
 
         <div className="min-w-0 xl:col-start-1 xl:row-start-2">
           {/* Handbook content */}
-          <div>
-            <ChapterContent
-              chapterNumber={chapterNumber}
-              sections={document.sections}
-              takeaways={document.takeaways}
-              endRef={endRef}
-            />
+          <div className="space-y-5">
+            {parts.map((part, index) => (
+              <ChapterContent
+                key={part.topic}
+                chapterNumber={part.topic}
+                part={{ label: `Part ${index + 1} of ${parts.length}`, title: part.title }}
+                sections={part.document.sections}
+                takeaways={part.document.takeaways}
+                endRef={index === parts.length - 1 ? endRef : undefined}
+              />
+            ))}
           </div>
 
           {/* Assessment hand-off */}
@@ -259,12 +295,14 @@ export function ChapterReaderPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Link
-                    to={`/induction/chapters/${chapterNumber}/result`}
-                    className={buttonStyles('secondary', 'md')}
-                  >
-                    View result
-                  </Link>
+                  {chapter.latestAttempt && (
+                    <Link
+                      to={`/induction/chapters/${chapterNumber}/result`}
+                      className={buttonStyles('secondary', 'md')}
+                    >
+                      View result
+                    </Link>
+                  )}
                   <Link
                     to={`/induction/chapters/${chapterNumber}/assessment`}
                     className={buttonStyles('primary', 'md')}
