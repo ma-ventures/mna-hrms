@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   BookOpen,
-  Menu,
   Moon,
   Sun,
 } from 'lucide-react';
@@ -16,7 +15,6 @@ interface InductionTopbarProps {
   chapters: ChapterView[];
   summary: InductionSummary;
   welcomeComplete: boolean;
-  onOpenMobileSidebar: () => void;
 }
 
 function getHeading(pathname: string, chapters: ChapterView[], welcomeComplete: boolean) {
@@ -74,7 +72,6 @@ export function InductionTopbar({
   chapters,
   summary,
   welcomeComplete,
-  onOpenMobileSidebar,
 }: InductionTopbarProps) {
   const { isDark, toggleTheme } = useTheme();
   const location = useLocation();
@@ -94,15 +91,6 @@ export function InductionTopbar({
     <header className="z-10 shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0f172a]/95">
       <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onOpenMobileSidebar}
-            className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
-            aria-label="Open navigation"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-
           {backLink && (
             <Link
               to={backLink.to}

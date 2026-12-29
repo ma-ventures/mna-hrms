@@ -6,6 +6,8 @@ import {
   useInductionLearning,
   useInductionLearningSync,
 } from '../../hooks/useInductionLearning';
+import { LogoutConfirmDialog } from '../../../../components/ui/LogoutConfirmDialog';
+import { InductionMobileNav } from './InductionMobileNav';
 import { InductionSidebar } from './InductionSidebar';
 import { InductionTopbar } from './InductionTopbar';
 import '../../induction.css';
@@ -38,7 +40,7 @@ function fetchMeProfileOnce() {
 /**
  * Minimal, reading-first shell for the induction experience.
  *
- * The sidebar is the single navigation surface: it lists the welcome session
+ * The sidebar (a bottom bar and menu on phones and tablets) lists the welcome session
  * and every learning chapter in order, with locked chapters disabled until
  * the previous assessment has been passed. The welcome session is a hard gate
  * for the whole induction. Everything else lives in the reading area.
@@ -53,7 +55,8 @@ export function InductionLayout() {
     welcomeVideo,
   } = useInductionLearning();
   const { loading, error, retrySync } = useInductionLearningSync();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  // Same "Confirm Logout" step as the HRMS.
+  const [logoutOpen, setLogoutOpen] = useState(false);
   const location = useLocation();
   const { user } = useAuth();
   const [meProfile, setMeProfile] = useState<{
@@ -134,8 +137,7 @@ export function InductionLayout() {
         learningChapters={learningChapters}
         finalAssessment={finalAssessment}
         welcomeVideo={welcomeVideo}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
+        onLogout={() => setLogoutOpen(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -143,7 +145,6 @@ export function InductionLayout() {
           chapters={chapters}
           summary={summary}
           welcomeComplete={welcomeVideo.completed}
-          onOpenMobileSidebar={() => setMobileOpen(true)}
         />
 
         <main
@@ -169,7 +170,17 @@ export function InductionLayout() {
             <Outlet />
           </div>
         </main>
+
+        <InductionMobileNav
+          employee={activeEmployee}
+          summary={summary}
+          learningChapters={learningChapters}
+          finalAssessment={finalAssessment}
+          welcomeVideo={welcomeVideo}
+          onLogout={() => setLogoutOpen(true)}
+        />
       </div>
+      <LogoutConfirmDialog open={logoutOpen} onClose={() => setLogoutOpen(false)} />
     </div>
   );
 }

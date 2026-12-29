@@ -112,7 +112,7 @@ export function AssessmentRunner({
 
       {/* Question */}
       <section className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0f172a]">
-        <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800 sm:px-6">
+        <div className="border-b border-slate-100 px-4 py-3 max-sm:[@media(max-height:700px)]:py-2 dark:border-slate-800 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <p className="text-[11px] font-bold text-[#1e3a8a] dark:text-blue-400">
               Question {currentIndex + 1} of {total}
@@ -125,7 +125,7 @@ export function AssessmentRunner({
           <div className="mt-2.5 xl:hidden">{navigator}</div>
         </div>
 
-        <div className="px-4 py-4 sm:px-6 sm:py-5">
+        <div className="px-4 py-4 max-sm:[@media(max-height:700px)]:py-2.5 sm:px-6 sm:py-5">
           <div className="flex items-start gap-3">
             <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 sm:flex text-[11px] font-extrabold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {currentQuestion.number}
@@ -138,7 +138,7 @@ export function AssessmentRunner({
           <div
             role="radiogroup"
             aria-label={`Question ${currentQuestion.number}`}
-            className="mt-4 space-y-2"
+            className="mt-4 space-y-2 max-sm:[@media(max-height:700px)]:mt-2.5"
           >
             {currentQuestion.options.map((option, index) => {
               const selected = answers[currentQuestion.id] === option.key;
@@ -179,7 +179,7 @@ export function AssessmentRunner({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-3 max-sm:[@media(max-height:700px)]:py-2 dark:border-slate-800 sm:px-6">
           <div className="flex items-center gap-2">
             <Button
               type="button"

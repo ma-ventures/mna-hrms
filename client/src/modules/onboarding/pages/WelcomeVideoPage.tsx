@@ -337,7 +337,7 @@ export function WelcomeVideoPage() {
           </p>
         </header>
 
-        <div className="mx-auto w-full min-w-0 max-w-[max(280px,calc((100dvh-410px)*16/9))] xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:max-w-none">
+        <div className="mx-auto w-full min-w-0 max-w-[max(280px,calc((100dvh-410px-var(--mobile-nav-h,0px))*16/9))] xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:max-w-none">
           {YOUTUBE_ID ? (
             <div>
               <ChapterVideo
