@@ -49,7 +49,7 @@ function renderBlock(block: HandbookBlock, index: number) {
       return (
         <p
           key={index}
-          className="text-[13.5px] leading-7 text-slate-600 dark:text-slate-300"
+          className="text-[13px] leading-7 text-slate-600 dark:text-slate-300"
         >
           {block.text}
         </p>
@@ -67,7 +67,7 @@ function renderBlock(block: HandbookBlock, index: number) {
       return (
         <div key={index} className="flex items-start gap-2.5">
           <span className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-          <p className="text-[13.5px] leading-7 text-slate-600 dark:text-slate-300">
+          <p className="text-[13px] leading-7 text-slate-600 dark:text-slate-300">
             {block.text}
           </p>
         </div>
@@ -84,10 +84,10 @@ function renderBlock(block: HandbookBlock, index: number) {
               <Icon className="h-4 w-4" />
             </span>
             <div>
-              <p className={`text-[9px] font-bold uppercase tracking-[0.14em] ${style.label}`}>
+              <p className={`text-[11px] font-bold ${style.label}`}>
                 {block.label}
               </p>
-              <p className="mt-1 text-[12.5px] leading-6">{block.text}</p>
+              <p className="mt-1 text-[13px] leading-6">{block.text}</p>
             </div>
           </div>
         </div>
@@ -99,9 +99,9 @@ function renderBlock(block: HandbookBlock, index: number) {
           key={index}
           className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700"
         >
-          <table className="w-full min-w-[520px] border-collapse text-left text-[11.5px]">
+          <table className="w-full min-w-[480px] border-collapse text-left text-xs">
             {block.headers.length > 0 && (
-              <thead className="bg-slate-50 text-[9px] uppercase tracking-[0.1em] text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
+              <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
                 <tr>
                   {block.headers.map((header, headerIndex) => (
                     <th
@@ -154,16 +154,16 @@ export function ChapterContent({
   endRef,
 }: ChapterContentProps) {
   return (
-    <article className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-8">
+    <article className="wrap-anywhere rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-8 xl:p-6 2xl:p-8">
       <div className="space-y-9">
         {sections.map((section, sectionIndex) => (
           <section
             key={`${section.heading}-${sectionIndex}`}
             id={`chapter-${chapterNumber}-section-${sectionIndex}`}
-            className="scroll-mt-24"
+            className="scroll-mt-6"
           >
             <h3 className="mb-3 flex items-start gap-2.5 text-[15px] font-bold leading-snug text-slate-900 dark:text-white">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-50 text-[10px] font-extrabold text-[#1e3a8a] dark:bg-blue-950/60 dark:text-blue-300">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-50 text-[11px] font-extrabold text-[#1e3a8a] dark:bg-blue-950/60 dark:text-blue-300">
                 {sectionIndex + 1}
               </span>
               {section.heading}
@@ -176,7 +176,7 @@ export function ChapterContent({
 
         {takeaways.length > 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/60 dark:bg-amber-950/20 sm:p-5">
-            <div className="flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.14em] text-amber-700 dark:text-amber-400">
+            <div className="flex items-center gap-2 text-[11px] font-bold text-amber-700 dark:text-amber-400">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Key takeaways
             </div>
@@ -184,7 +184,7 @@ export function ChapterContent({
               {takeaways.map((takeaway, index) => (
                 <li
                   key={index}
-                  className="flex items-start gap-2 text-[12.5px] leading-6 text-slate-700 dark:text-slate-300"
+                  className="flex items-start gap-2 text-[13px] leading-6 text-slate-700 dark:text-slate-300"
                 >
                   <CheckCircle2 className="mt-1 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <span>{takeaway}</span>

@@ -1,14 +1,15 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowLeftRight,
   BookOpen,
-  ChevronRight,
   Menu,
   Moon,
   Sun,
 } from 'lucide-react';
 import { useTheme } from '../../../../services/theme';
 import { useAuth, ROLES } from '../../../auth';
+import { INDUCTION_CONFIG } from '../../config/induction.config';
 import type { ChapterView, InductionSummary } from '../../types/learning.types';
 
 interface InductionTopbarProps {
@@ -54,6 +55,21 @@ function getHeading(pathname: string, chapters: ChapterView[], welcomeComplete: 
   return { title: 'Employee Induction', caption: 'MA Ventures' };
 }
 
+/** Where the back link leads on pages opened from another induction page. */
+function getBackLink(pathname: string): { to: string; label: string } | null {
+  if (pathname.startsWith('/induction/final-assessment')) {
+    return { to: '/induction/chapters/18', label: 'Back to Chapter 18' };
+  }
+  if (pathname.startsWith('/induction/reference')) {
+    return { to: '/induction', label: 'Back to induction' };
+  }
+  const chapterNumber = pathname.match(/^\/induction\/chapters\/(\d+)\/(?:assessment|result)/)?.[1];
+  if (!chapterNumber) return null;
+  return Number(chapterNumber) === INDUCTION_CONFIG.finalAssessmentChapter
+    ? { to: '/induction/final-assessment', label: 'Back to final assessment' }
+    : { to: `/induction/chapters/${chapterNumber}`, label: 'Back to chapter' };
+}
+
 export function InductionTopbar({
   chapters,
   summary,
@@ -65,6 +81,7 @@ export function InductionTopbar({
   const navigate = useNavigate();
   const { user, employeeMode, toggleEmployeeMode } = useAuth();
   const heading = getHeading(location.pathname, chapters, welcomeComplete);
+  const backLink = getBackLink(location.pathname);
   // A team lead or HR doing the induction in Employee View can go back to their own view.
   const ownViewTitle = employeeMode && user ? ROLES[user.role]?.title : null;
 
@@ -86,19 +103,22 @@ export function InductionTopbar({
             <Menu className="h-4 w-4" />
           </button>
 
-          <Link
-            to="/induction"
-            className="hidden items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-400 transition hover:text-slate-700 dark:hover:text-slate-200 sm:flex"
-          >
-            Induction
-          </Link>
-          <ChevronRight className="hidden h-3.5 w-3.5 text-slate-300 dark:text-slate-600 sm:block" />
+          {backLink && (
+            <Link
+              to={backLink.to}
+              aria-label={backLink.label}
+              title={backLink.label}
+              className="shrink-0 rounded-lg border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          )}
 
           <div className="min-w-0">
-            <p className="truncate text-[13.5px] font-bold text-slate-900 dark:text-white">
+            <p className="truncate text-sm font-bold sm:text-[15px] text-slate-900 dark:text-white">
               {heading.title}
             </p>
-            <p className="truncate text-[10px] font-medium text-slate-400 dark:text-slate-500">
+            <p className="truncate text-[11px] font-medium text-slate-400 dark:text-slate-500">
               {heading.caption}
             </p>
           </div>
@@ -116,7 +136,7 @@ export function InductionTopbar({
               <span className="hidden sm:inline">Back to {ownViewTitle}</span>
             </button>
           )}
-          <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[10.5px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 sm:inline-flex">
+          <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-300 sm:inline-flex">
             <BookOpen className="h-3 w-3 text-amber-500" />
             {summary.completedChapters}/{summary.totalLearningChapters}
           </span>

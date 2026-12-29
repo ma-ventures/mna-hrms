@@ -39,7 +39,7 @@ export function AssessmentResult({
     : [];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="space-y-5">
       <section
         className={`overflow-hidden rounded-lg border p-6 shadow-sm sm:p-8 ${
           attempt.passed
@@ -48,12 +48,12 @@ export function AssessmentResult({
         }`}
       >
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="max-w-xl">
+          <div className="max-w-4xl">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill tone={attempt.passed ? 'completed' : 'failed'}>
                 {attempt.passed ? 'Assessment passed' : 'Assessment not passed'}
               </StatusPill>
-              <span className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-slate-400">
+              <span className="text-[11px] font-bold text-slate-400">
                 Attempt {attempt.attemptNumber}
               </span>
             </div>
@@ -71,14 +71,14 @@ export function AssessmentResult({
                 )}
               </div>
               <div>
-                <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                <h1 className="text-lg font-bold leading-tight tracking-tight text-slate-900 dark:text-white">
                   {attempt.passed
                     ? isFinal
                       ? 'Induction complete'
                       : 'Chapter complete'
                     : 'Almost there'}
                 </h1>
-                <p className="mt-2 text-[12.5px] leading-6 text-slate-600 dark:text-slate-300">
+                <p className="mt-2 text-[13px] leading-6 text-slate-600 dark:text-slate-300">
                   {attempt.passed
                     ? isFinal
                       ? 'You have completed every learning chapter and the Grand Final Quiz. Welcome to the MA Ventures team.'
@@ -89,13 +89,13 @@ export function AssessmentResult({
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
-              <span className="rounded-md border border-white/60 bg-white/70 px-2.5 py-1 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <span className="rounded-md border border-white/60 bg-white/70 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                 Score {attempt.score}%
               </span>
-              <span className="rounded-md border border-white/60 bg-white/70 px-2.5 py-1 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <span className="rounded-md border border-white/60 bg-white/70 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                 {attempt.correctCount} of {attempt.total} correct
               </span>
-              <span className="rounded-md border border-white/60 bg-white/70 px-2.5 py-1 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <span className="rounded-md border border-white/60 bg-white/70 px-2.5 py-1 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                 Pass mark {attempt.passingMark} of {attempt.total}
               </span>
             </div>
@@ -110,7 +110,7 @@ export function AssessmentResult({
               caption={attempt.passed ? 'Passed' : 'Keep going'}
             />
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10px] font-bold ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
                 attempt.passed
                   ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
                   : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
@@ -174,23 +174,23 @@ export function AssessmentResult({
 
       {!attempt.passed && missedQuestions.length > 0 && (
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
-          <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-amber-600 dark:text-amber-400">
+          <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
             Areas to revisit
           </p>
-          <p className="mt-1 text-[11.5px] leading-5 text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
             These questions need a little more attention. Re-read the relevant section, then try
             again. Correct answers are not shown.
           </p>
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 grid gap-2 xl:grid-cols-2">
             {missedQuestions.map((question) => (
               <div
                 key={question.id}
                 className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 dark:border-amber-900/60 dark:bg-amber-950/20"
               >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-amber-100 text-[10px] font-extrabold text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-amber-100 text-[11px] font-extrabold text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
                   {question.number}
                 </span>
-                <p className="pt-0.5 text-[11.5px] leading-5 text-slate-700 dark:text-slate-300">
+                <p className="pt-0.5 text-xs leading-5 text-slate-700 dark:text-slate-300">
                   {question.prompt}
                 </p>
               </div>
@@ -203,10 +203,10 @@ export function AssessmentResult({
         <section className="rounded-lg border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0f172a]">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-slate-400">
+              <p className="text-[11px] font-bold text-slate-400">
                 Up next
               </p>
-              <p className="mt-1 text-[12.5px] font-bold text-slate-900 dark:text-white">
+              <p className="mt-1 text-[13px] font-bold text-slate-900 dark:text-white">
                 Chapter {nextChapter.chapterNumber} — {nextChapter.title}
               </p>
               <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">

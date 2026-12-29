@@ -56,7 +56,7 @@ export function ProgressRing({
           {label ?? `${safePercentage}%`}
         </span>
         {caption && (
-          <span className="mt-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+          <span className="mt-0.5 text-[11px] font-bold text-slate-400 dark:text-slate-500">
             {caption}
           </span>
         )}

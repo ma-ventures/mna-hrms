@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '../../../auth';
+import { ROLES, useAuth } from '../../../auth';
 import { httpClient } from '../../../../services/httpClient';
 import {
   useInductionLearning,
@@ -52,7 +52,7 @@ export function InductionLayout() {
     summary,
     welcomeVideo,
   } = useInductionLearning();
-  const { loading, error, retrySync, syncStatus } = useInductionLearningSync();
+  const { loading, error, retrySync } = useInductionLearningSync();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const { user } = useAuth();
@@ -119,7 +119,7 @@ export function InductionLayout() {
           meProfile?.employee?.jobTitle ||
           meProfile?.designation ||
           user.designation ||
-          user.role ||
+          ROLES[user.role]?.title ||
           employee.designation,
         department: meProfile?.department || user.department || employee.department,
         email: meProfile?.email || user.email || employee.email,
@@ -150,7 +150,7 @@ export function InductionLayout() {
           id="induction-scroll"
           className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth"
         >
-          <div className="mx-auto w-full max-w-[1120px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mx-auto w-full max-w-[1920px] px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
             {error && (
               <div
                 role="alert"
@@ -165,16 +165,6 @@ export function InductionLayout() {
                   Retry sync
                 </button>
               </div>
-            )}
-            {syncStatus === 'saving' && (
-              <p role="status" className="mb-3 text-[11px] font-medium text-slate-500">
-                Saving your induction progress…
-              </p>
-            )}
-            {syncStatus === 'synced' && (
-              <p className="mb-3 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                Your induction progress is saved to your account.
-              </p>
             )}
             <Outlet />
           </div>

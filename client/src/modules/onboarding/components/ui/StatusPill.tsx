@@ -36,7 +36,7 @@ interface StatusPillProps {
 export function StatusPill({ tone, children, icon, className = '' }: StatusPillProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.08em] ${TONES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold ${TONES[tone]} ${className}`}
     >
       {icon}
       {children}

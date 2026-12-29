@@ -28,7 +28,7 @@ export function AccessDenied({
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
         <LockKeyhole className="h-5 w-5" />
       </div>
-      <h1 className="mt-5 text-xl font-bold text-slate-900 dark:text-white">{title}</h1>
+      <h1 className="mt-5 text-lg font-bold text-slate-900 dark:text-white">{title}</h1>
       <p className="mx-auto mt-2 max-w-md text-[13px] leading-6 text-slate-500 dark:text-slate-400">
         {message}
       </p>
@@ -108,7 +108,7 @@ export function LoadingState({ message = 'Loading your learning journey…' }: {
       <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 text-[#1e3a8a] dark:bg-blue-950/50 dark:text-blue-300">
         <LoaderCircle className="h-6 w-6 animate-spin" />
       </div>
-      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+      <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
         {message}
       </p>
     </div>

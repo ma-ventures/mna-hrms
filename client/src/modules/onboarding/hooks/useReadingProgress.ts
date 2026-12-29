@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 interface ReadingProgressResult {
-  progress: number;
   hasReachedEnd: boolean;
   endRef: RefObject<HTMLDivElement | null>;
-  reset: () => void;
 }
 
 /**
@@ -13,17 +11,11 @@ interface ReadingProgressResult {
  * scrolled through the content (or the content fits on one screen).
  */
 export function useReadingProgress(contentKey: string | number): ReadingProgressResult {
-  const [progress, setProgress] = useState(0);
   const [hasReachedEnd, setHasReachedEnd] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  const reset = useCallback(() => {
-    setProgress(0);
-    setHasReachedEnd(false);
-  }, []);
-
   useEffect(() => {
-    reset();
+    setHasReachedEnd(false);
     const container = document.getElementById('induction-scroll');
     if (!container) return;
 
@@ -38,7 +30,6 @@ export function useReadingProgress(contentKey: string | number): ReadingProgress
           scrollable <= 8
             ? 100
             : Math.min(100, Math.max(0, (container.scrollTop / scrollable) * 100));
-        setProgress(Math.round(nextProgress));
         if (nextProgress >= 92) setHasReachedEnd(true);
       });
     };
@@ -61,7 +52,7 @@ export function useReadingProgress(contentKey: string | number): ReadingProgress
       window.removeEventListener('resize', update);
       observer.disconnect();
     };
-  }, [contentKey, reset]);
+  }, [contentKey]);
 
-  return { progress, hasReachedEnd, endRef, reset };
+  return { hasReachedEnd, endRef };
 }
