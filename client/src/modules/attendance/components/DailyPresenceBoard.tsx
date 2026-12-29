@@ -23,7 +23,7 @@ import type {
   DayMissing,
   MissingPerson,
 } from "../types";
-import { PunchMethodBadge } from "./PunchMethodBadge";
+import { PunchMethodBadge, PunchSourceTag } from "./PunchMethodBadge";
 import {
   BiometricAvatar,
   biometricPhotoFor,
@@ -844,6 +844,7 @@ function Row({
               {r.user?.employeeId}
             </span>
             {departmentOf(r) && <DepartmentTag name={departmentOf(r)} />}
+            <PunchSourceTag record={r} />
             {r.user?.team?.name && r.user.team.name !== departmentOf(r) && (
               <span className="truncate max-w-full">{r.user.team.name}</span>
             )}
