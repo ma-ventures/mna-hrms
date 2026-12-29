@@ -1068,12 +1068,12 @@ export function EmployeeDirectory() {
                   <div className="flex items-center gap-1.5">
                     <input
                       type="text"
-                      required
-                      minLength={6}
+                      readOnly
+                      aria-label="Initial password (generated automatically)"
+                      title="Generated automatically. Use the refresh button for a new one."
                       placeholder={loadingPassword ? 'Generating...' : '6-digit password'}
                       value={form.password}
-                      onChange={(e) => setForm({ ...form, password: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-mono cursor-default"
                     />
                     <button
                       type="button"
@@ -1217,7 +1217,7 @@ export function EmployeeDirectory() {
                 </button>
                 <button
                   type="submit"
-                  disabled={creating}
+                  disabled={creating || loadingPassword}
                   className="px-4 py-2 rounded-lg bg-[#072b53] hover:bg-[#051e3b] text-white shadow-xs text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
                 >
                   {creating ? 'Provisioning...' : 'Create Employee'}

@@ -8,8 +8,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Min,
-  MinLength,
 } from 'class-validator';
 import { IsPhone10 } from '../../../shared/validators/phone.validator.js';
 import { AppRole } from '../../../core/decorators/roles.decorator.js';
@@ -29,9 +29,9 @@ export class CreateEmployeeDto {
   @IsNotEmpty()
   name: string;
 
-  @ApiPropertyOptional({ example: '1234', minLength: 4, default: '1234' })
+  @ApiPropertyOptional({ example: '482913', description: 'Generated 6-digit password; made by the server when left out' })
   @IsString()
-  @MinLength(4)
+  @Matches(/^\d{6}$/, { message: 'Password must be the generated 6-digit number' })
   @IsOptional()
   password?: string;
 
