@@ -88,7 +88,48 @@ export function getChapterParts(chapterNumber: number): ChapterPart[] {
   return parts;
 }
 
-/** One quiz with the questions of the given topics. */
+/** The most questions a chapter quiz asks. The final quiz is not limited by this. */
+const MAX_CHAPTER_QUESTIONS = 7;
+
+/**
+ * Each topic's questions, most useful first (question 4 of topic 1 is "q-1-4"). A quiz
+ * takes them from the front, evenly across its topics, so the last ones are only asked
+ * when few topics are left. Reorder a list to change which questions are asked.
+ */
+const QUESTION_PRIORITY: Record<number, number[]> = {
+  1: [3, 4, 2, 1],
+  2: [4, 2, 1, 3],
+  3: [4, 3, 2, 5, 1],
+  4: [1, 4, 3, 2, 5],
+  5: [1, 2, 3, 4, 5],
+  6: [4, 5, 1, 3, 2],
+  7: [1, 4, 2, 5, 3],
+  8: [2, 1, 4, 3, 5],
+  9: [4, 3, 2, 5, 1],
+  10: [4, 3, 1, 5, 2],
+  11: [1, 2, 4, 5, 3],
+  12: [1, 5, 4, 3, 2],
+  13: [4, 1, 3, 5, 2],
+  14: [3, 2, 4, 5, 1],
+  15: [4, 2, 1, 5, 3],
+  16: [2, 5, 3, 1, 4],
+  18: [2, 3, 1],
+};
+
+/** The question IDs a chapter quiz on these topics asks: always the same ones, so grading agrees. */
+function pickQuestions(topics: number[]): Set<string> {
+  const picked = new Set<string>();
+  const rounds = Math.max(...topics.map((topic) => QUESTION_PRIORITY[topic]?.length ?? 0));
+  for (let round = 0; round < rounds; round += 1) {
+    for (const topic of topics) {
+      const number = QUESTION_PRIORITY[topic]?.[round];
+      if (number && picked.size < MAX_CHAPTER_QUESTIONS) picked.add(`q-${topic}-${number}`);
+    }
+  }
+  return picked;
+}
+
+/** One quiz about the given topics. */
 export function getAssessmentForTopics(
   chapterNumber: number,
   topics: number[],
@@ -97,11 +138,14 @@ export function getAssessmentForTopics(
     .map((topic) => getLearnerAssessment(topic))
     .filter((bank): bank is LearnerAssessment => bank !== null);
   if (banks.length === 0) return null;
+  const picked =
+    getChapterEntry(chapterNumber)?.kind === 'learning' ? pickQuestions(topics) : null;
   return {
     chapterNumber,
     instructions: banks[0].instructions,
     questions: banks
       .flatMap((bank) => bank.questions)
+      .filter((question) => !picked || picked.has(question.id))
       .map((question, index) => ({
         ...question,
         number: index + 1,

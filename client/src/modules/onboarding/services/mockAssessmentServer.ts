@@ -30,7 +30,7 @@ export interface GradeAssessmentResponse {
  *
  * Before production, delete `data/assessmentKey.ts` and replace this function
  * with an authenticated HTTP call. The backend must also enforce the sequential
- * unlock rule and the 80% pass mark.
+ * unlock rule and the pass mark.
  */
 export async function gradeAssessment(
   request: GradeAssessmentRequest,
