@@ -327,7 +327,7 @@ export function AttendanceTrendCard({
       title="Attendance trend"
       subtitle={subtitle}
       action={
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-1">
           {ranges.length > 1 && (
             <div role="group" aria-label="Range" className="inline-flex rounded-md border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800/60">
               {ranges.map((r) => (
@@ -336,7 +336,7 @@ export function AttendanceTrendCard({
                   type="button"
                   onClick={() => setRange(r)}
                   aria-pressed={range === r}
-                  className={`px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
                     range === r
                       ? 'bg-white dark:bg-slate-700 text-[#072b53] dark:text-amber-300 shadow-xs'
                       : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'

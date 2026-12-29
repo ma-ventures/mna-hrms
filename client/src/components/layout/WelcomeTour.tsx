@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '../../modules/auth';
 import { onStepPage, TOUR_ROLES, TOUR_STEPS, tourText, type TourStep } from './tourSteps';
@@ -9,7 +9,8 @@ const CARD_WIDTH = 340;
 const CARD_HEIGHT = 220;
 const GAP = 14;
 const DESKTOP_WIDTH = 1024; // below this width a bottom bar replaces the side menu
-const PHONE_CARD_SPACE = 270; // height kept free for the card at the bottom (or top) of a small screen
+const DOCK_MARGIN = 12; // space between the card and the screen edge on a small screen
+const SPOT_PAD = 6; // the spotlight is this much larger than the item on every side
 const FIND_TIMEOUT_MS = 5000; // how long to wait for a page to load its content
 const PAGE_LOAD_MS = 2500; // a page open for less than this may still be adding its parts
 const TAB_LOAD_MS = 400; // the same for a tab, on top of any loading it shows
@@ -43,17 +44,37 @@ function targetOf(step: TourStep): Element | null {
   return document.querySelector(`[data-tour="${step.path ? 'page-title' : 'menu-button'}"]`);
 }
 
-/** Position of the element, cut to the part that is on screen (and, on a phone, clear of the card). */
+/** Position of the element, cut to the part that is on screen. */
 function boxOf(el: Element): Box | null {
   const r = el.getBoundingClientRect();
   if (r.width === 0 || r.height === 0) return null;
   const top = Math.max(r.top, 8);
   const left = Math.max(r.left, 8);
-  const limit = isDocked() && top < PHONE_CARD_SPACE ? window.innerHeight - PHONE_CARD_SPACE : window.innerHeight - 8;
-  const bottom = Math.min(r.bottom, limit);
+  const bottom = Math.min(r.bottom, window.innerHeight - 8);
   const right = Math.min(r.right, window.innerWidth - 8);
   if (bottom <= top || right <= left) return null;
   return { top, left, width: right - left, height: bottom - top };
+}
+
+/** What the card takes up on a small screen: its height, and the notch / home bar of the phone. */
+interface Dock {
+  height: number;
+  insetTop: number;
+  insetBottom: number;
+}
+
+/**
+ * Small screens: puts the card at the bottom or the top, whichever leaves more of the item
+ * showing, and cuts the item's box only where the card would still cover it.
+ */
+function dockAround(box: Box, dock: Dock): { atTop: boolean; box: Box } {
+  const space = DOCK_MARGIN + dock.height + GAP + SPOT_PAD;
+  const end = box.top + box.height;
+  const endAbove = Math.min(end, window.innerHeight - dock.insetBottom - space); // card at the bottom
+  const startBelow = Math.max(box.top, dock.insetTop + space); // card at the top
+  const atTop = end - startBelow > endAbove - box.top;
+  const top = atTop ? startBelow : box.top;
+  return { atTop, box: { ...box, top, height: Math.max(0, (atTop ? end : endAbove) - top) } };
 }
 
 /**
@@ -75,7 +96,9 @@ function scrollSideways(area: Element, el: Element) {
   const er = el.getBoundingClientRect();
   const ar = area.getBoundingClientRect();
   if (er.left >= ar.left && er.right <= ar.right) return;
-  area.scrollLeft += er.width < ar.width ? er.left - ar.left - (ar.width - er.width) / 2 : er.left - ar.left - 8;
+  const by = er.width < ar.width ? er.left - ar.left - (ar.width - er.width) / 2 : er.left - ar.left - 8;
+  // 'instant': a swipe strip scrolls smoothly by default, and would be measured halfway there.
+  area.scrollTo({ left: area.scrollLeft + by, behavior: 'instant' });
 }
 
 function scrollArea(area: Element, el: Element) {
@@ -85,7 +108,7 @@ function scrollArea(area: Element, el: Element) {
   // A phone has the card across the bottom, so the element goes to the top.
   const tall = isDocked() || er.height > area.clientHeight * 0.7;
   const top = tall ? offset - 12 : offset - (area.clientHeight - er.height) / 2;
-  area.scrollTo({ top: Math.max(0, top) });
+  area.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
 }
 
 const TAB_ATTR = 'data-tour-tab';
@@ -182,6 +205,22 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   const [preparing, setPreparing] = useState(false);
   const isPreparing = useRef(false);
   const nextButton = useRef<HTMLButtonElement>(null);
+  const overlay = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [dock, setDock] = useState<Dock>({ height: 220, insetTop: 0, insetBottom: 0 });
+  // The card's height changes with its text: measured before each paint, so nothing jumps.
+  useLayoutEffect(() => {
+    if (!overlay.current || !card.current) return;
+    const { paddingTop, paddingBottom } = getComputedStyle(overlay.current);
+    const next = {
+      height: card.current.offsetHeight,
+      insetTop: parseFloat(paddingTop) || 0,
+      insetBottom: parseFloat(paddingBottom) || 0,
+    };
+    setDock((d) =>
+      d.height === next.height && d.insetTop === next.insetTop && d.insetBottom === next.insetBottom ? d : next,
+    );
+  });
   const pathRef = useRef(location.pathname);
   pathRef.current = location.pathname;
   const pageOpenedAt = useRef(0);
@@ -366,6 +405,18 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   const step = steps ? steps[index] : undefined;
 
+  // Small screens: spare room under the page while the tour is open, so that the last items can
+  // also scroll up clear of the card. Must run before the step below scrolls to its item.
+  useEffect(() => {
+    const page = document.querySelector<HTMLElement>('main');
+    if (!steps || !page || !isDocked()) return;
+    const before = page.style.paddingBottom;
+    page.style.paddingBottom = '50dvh';
+    return () => {
+      page.style.paddingBottom = before;
+    };
+  }, [steps]);
+
   // Open the step's page, wait for its element, then point at it.
   useEffect(() => {
     if (!steps) return;
@@ -385,9 +436,16 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
       if (el) scrollWithin(el);
       timer = window.setTimeout(() => {
         if (cancelled) return;
+        // Cards on a phone slide and grow into place as they scroll in: line up again now they have.
+        if (el) scrollWithin(el);
         setBox(el ? boxOf(el) : null);
         setMoving(true);
-        window.setTimeout(() => !cancelled && setMoving(false), MOVE_MS);
+        window.setTimeout(() => {
+          if (cancelled) return;
+          setMoving(false);
+          const now = el ? targetOf(step) : null;
+          if (now) setBox(boxOf(now));
+        }, MOVE_MS);
         setShown({ step, index });
         setReady(true);
         setPreparing(false);
@@ -479,17 +537,25 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
   const isFirst = index === 0;
   const isLast = index >= steps.length - 1;
   const docked = isDocked();
-  // Bottom of the screen, unless the highlighted item is down there.
-  const dockTop = docked && !!box && box.top + box.height > window.innerHeight - PHONE_CARD_SPACE;
+  // Small screens: at the bottom, or at the top when more of the highlighted item shows that way.
+  const placed = docked && box ? dockAround(box, dock) : null;
+  const dockTop = !!placed?.atTop;
+  const hole = placed ? placed.box : box;
   const cardStyle: CSSProperties = !docked
     ? { ...cardPosition(box), width: CARD_WIDTH }
     : dockTop
-      ? { left: 12, right: 12, top: 'calc(12px + env(safe-area-inset-top))' }
-      : { left: 12, right: 12, bottom: 'calc(12px + env(safe-area-inset-bottom))' };
+      ? { left: DOCK_MARGIN, right: DOCK_MARGIN, top: DOCK_MARGIN + dock.insetTop }
+      : { left: DOCK_MARGIN, right: DOCK_MARGIN, bottom: DOCK_MARGIN + dock.insetBottom };
   // With no target the spotlight shrinks to a point in the middle, so the whole
   // screen dims; with one it glides to it. It never unmounts between steps.
-  const spot = box
-    ? { top: box.top - 6, left: box.left - 6, width: box.width + 12, height: box.height + 12, borderRadius: 12 }
+  const spot = hole
+    ? {
+        top: hole.top - SPOT_PAD,
+        left: hole.left - SPOT_PAD,
+        width: hole.width + SPOT_PAD * 2,
+        height: hole.height + SPOT_PAD * 2,
+        borderRadius: 12,
+      }
     : { top: window.innerHeight / 2, left: window.innerWidth / 2, width: 0, height: 0, borderRadius: 9999 };
   const view = shown ?? { step, index };
   const progress = ((view.index + 1) / steps.length) * 100;
@@ -497,6 +563,9 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
   return (
     <div
+      ref={overlay}
+      // The padding only carries the phone's notch and home bar sizes, read above.
+      style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
       className={`tour-overlay fixed inset-0 z-[100] ${closing ? 'tour-closing' : ''}`}
       role="dialog"
       aria-modal="true"
@@ -513,6 +582,7 @@ export function WelcomeTour({ userId, firstName, role, roleTitle, startSignal }:
 
       {(
         <div
+          ref={card}
           key={docked ? (dockTop ? 'top' : 'bottom') : 'beside'}
           className="tour-card absolute max-lg:mx-auto max-lg:max-w-md bg-white dark:bg-[#0f172a] rounded-lg shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden"
           style={cardStyle}

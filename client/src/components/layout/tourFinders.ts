@@ -23,7 +23,9 @@ export interface TourStep {
 
 // ---------- element finders ----------
 
+/** On screen for the user. The copies a looping SwipeRow keeps at its ends (inert) do not count. */
 export const visible = (el: Element) => {
+  if (el.closest('[inert]')) return false;
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0;
 };

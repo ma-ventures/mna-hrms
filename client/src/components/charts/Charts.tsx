@@ -348,7 +348,7 @@ export function LineChart({
   // the line; trim it there so the data gets more room, keeping just enough for the axis and
   // the end-value labels.
   const narrow = box.width > 0 && box.width < 380;
-  const pad = { l: narrow ? 26 : 34, r: narrow ? 32 : 40, t: 10, b: 22 };
+  const pad = { l: narrow ? 33 : 34, r: narrow ? 32 : 40, t: 10, b: 22 };
   const w = Math.max(0, box.width - pad.l - pad.r);
   const h = Math.max(0, box.height - pad.t - pad.b);
   const n = points.length;
