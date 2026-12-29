@@ -87,6 +87,23 @@ export function isSalesStaff(
   return salesKeywords(env).some((k) => text.includes(k));
 }
 
+/** The weekly off as a day of the week (getUTCDay): Monday for Sales, Sunday for everyone else. */
+export function weekOffDayFor(
+  departmentName: string | null | undefined,
+  teamName: string | null | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  return isSalesStaff(departmentName, teamName, env) ? 1 : 0;
+}
+
+/**
+ * Whether biometric punches on a person's weekly off are ignored (the default).
+ * ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES=false counts them again.
+ */
+export function ignoresWeekOffPunches(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES ?? '').trim().toLowerCase() !== 'false';
+}
+
 export function latePolicyFor(
   departmentName: string | null | undefined,
   teamName: string | null | undefined,

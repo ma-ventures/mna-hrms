@@ -527,6 +527,45 @@ describe('AttendanceService', () => {
       expect(update.source).toBe('MACHINE');
     });
 
+    describe('punches on the weekly off', () => {
+      // 2026-12-27 is a Sunday, 2026-12-28 a Monday.
+      const upload = async () => {
+        prisma.user.findMany.mockResolvedValue([
+          { id: 'u-sales', employeeId: 'MNA0474', employee: { department: { name: 'Sales' } }, team: null },
+          { id: 'u-digital', employeeId: 'MNA0388', employee: { department: { name: 'Digital' } }, team: null },
+        ]);
+        prisma.attendanceMaster.upsert.mockImplementation((args) => args);
+        prisma.$transaction.mockImplementation(async (ops) => ops);
+        await service.ingestBiometricDays(
+          ['474', '388'].flatMap((enroll) =>
+            ['2026-12-27', '2026-12-28'].map((date) => ({ enroll, date, times: ['10:00:00', '19:00:00'] })),
+          ),
+        );
+        return prisma.attendanceMaster.upsert.mock.calls.map(([a]) => {
+          const k = a.where.userId_attendanceDate;
+          return `${k.userId} ${k.attendanceDate.toISOString().slice(0, 10)}`;
+        });
+      };
+      afterEach(() => vi.unstubAllEnvs());
+
+      it('ignores Monday for Sales and Sunday for everyone else', async () => {
+        vi.stubEnv('ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES', '');
+        expect(await upload()).toEqual(['u-sales 2026-12-27', 'u-digital 2026-12-28']);
+      });
+
+      it('counts a weekly off that HR corrected', async () => {
+        prisma.attendanceRegularization.findMany.mockResolvedValue([
+          { userId: 'u-sales', attendanceDate: new Date('2026-12-28T00:00:00Z'), requestedIn: ist('2026-12-28', '10:00'), requestedOut: null, reason: 'Worked on week off' },
+        ]);
+        expect(await upload()).toEqual(['u-sales 2026-12-27', 'u-sales 2026-12-28', 'u-digital 2026-12-28']);
+      });
+
+      it('counts every day when the rule is switched off', async () => {
+        vi.stubEnv('ATTENDANCE_IGNORE_WEEK_OFF_PUNCHES', 'false');
+        expect(await upload()).toHaveLength(4);
+      });
+    });
+
     it('leaves a CRM-app person\'s day alone once the CRM wrote it, and falls back to the machine otherwise', async () => {
       prisma.user.findMany.mockResolvedValue([
         { id: 'u-s', employeeId: 'MNA0388', name: 'Ravi', employee: { department: { name: 'Sales' } }, team: null },
