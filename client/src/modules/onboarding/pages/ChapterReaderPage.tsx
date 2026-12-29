@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -25,6 +25,8 @@ import {
 } from '../utils/chapterStatus';
 import { AccessDenied, EmptyState, ErrorState } from '../components/common/States';
 import { ChapterContent } from '../components/reader/ChapterContent';
+import { ChapterVideo } from '../components/reader/ChapterVideo';
+import { getChapterVideoId } from '../data/chapterVideos';
 import { StatusPill } from '../components/ui/StatusPill';
 import { buttonStyles } from '../components/ui/Button';
 import { INDUCTION_CONFIG } from '../config/induction.config';
@@ -45,6 +47,7 @@ export function ChapterReaderPage() {
   const { progress, hasReachedEnd, endRef } = useReadingProgress(chapterNumber);
   const [error, setError] = useState<string | null>(null);
   const startedFor = useRef<number | null>(null);
+  const videoId = useMemo(() => getChapterVideoId(chapterNumber), [chapterNumber]);
 
   useEffect(() => {
     if (!chapter || chapter.kind !== 'learning' || !chapter.isUnlocked) return;
@@ -231,6 +234,13 @@ export function ChapterReaderPage() {
             View result
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
+        </div>
+      )}
+
+      {/* Optional: only the welcome video has to be watched. */}
+      {videoId && (
+        <div className="mt-5">
+          <ChapterVideo key={videoId} videoId={videoId} title={chapter.title} />
         </div>
       )}
 

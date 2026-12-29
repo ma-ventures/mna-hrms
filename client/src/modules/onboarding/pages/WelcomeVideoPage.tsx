@@ -16,9 +16,13 @@ import {
 } from 'lucide-react';
 import { useInductionLearning } from '../hooks/useInductionLearning';
 import { ErrorState } from '../components/common/States';
+import { ChapterVideo } from '../components/reader/ChapterVideo';
+import { getWelcomeVideoId } from '../data/chapterVideos';
 import { StatusPill } from '../components/ui/StatusPill';
 import { buttonStyles } from '../components/ui/Button';
 
+/** The YouTube link when there is one; otherwise the video file below is played. */
+const YOUTUBE_ID = getWelcomeVideoId();
 const VIDEO_SRC = '/induction/welcome-to-ma-ventures.mp4';
 const POSTER_SRC = '/induction/welcome-to-ma-ventures-poster.jpg';
 const CAPTIONS_SRC = '/induction/welcome-to-ma-ventures.en.vtt';
@@ -67,6 +71,7 @@ export function WelcomeVideoPage() {
   const [hasEnded, setHasEnded] = useState(welcomeVideo.completed);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isUnavailable, setIsUnavailable] = useState(false);
 
   const isComplete = welcomeVideo.completed || hasEnded;
 
@@ -331,181 +336,211 @@ export function WelcomeVideoPage() {
         </div>
       )}
 
-      <div
-        ref={stageRef}
-        className="mt-5 overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"
-      >
-        <div className="relative aspect-video w-full bg-black">
-          <video
-            ref={videoRef}
-            src={VIDEO_SRC}
-            poster={POSTER_SRC}
-            preload="metadata"
-            playsInline
-            controls={false}
-            disablePictureInPicture
-            controlsList="nodownload noplaybackrate noremoteplayback"
-            aria-label="Welcome to MA Ventures video"
-            tabIndex={-1}
-            className="h-full w-full object-contain"
-            onLoadedMetadata={handleLoadedMetadata}
-            onTimeUpdate={handleTimeUpdate}
-            onPlay={handlePlay}
-            onPause={handlePause}
-            onEnded={completeVideo}
-            onSeeking={handleSeeking}
-            onRateChange={() => {
-              const video = videoRef.current;
-              if (video && video.playbackRate !== 1) video.playbackRate = 1;
-            }}
-            onError={() => {
-              setIsReady(false);
-              setError('The welcome video could not be loaded. Please check your connection and try again.');
-            }}
-            onContextMenu={(event) => event.preventDefault()}
-            onClick={togglePlay}
-            onKeyDown={(event) => {
-              if (isComplete) return;
-              if (
-                ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'PageUp', 'PageDown'].includes(
-                  event.key,
-                )
-              ) {
-                event.preventDefault();
-              }
-            }}
-          >
-            <track
-              kind="captions"
-              src={CAPTIONS_SRC}
-              srcLang="en"
-              label="English"
-            />
-          </video>
-
-          {error && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-6">
-              <div className="w-full max-w-md">
-                <ErrorState
-                  title="Video not available"
-                  message={`${error} Please contact HR.`}
-                  onRetry={() => {
-                    setError(null);
-                    videoRef.current?.load();
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {!isPlaying && (
+      {YOUTUBE_ID ? (
+        <div className="mt-5">
+          <ChapterVideo
+            videoId={YOUTUBE_ID}
+            title="Welcome to MA Ventures"
+            label="Welcome video"
+            unlocks="the handbook"
+            required
+            completed={welcomeVideo.completed}
+            watchedSeconds={welcomeVideo.watchedSeconds}
+            onProgress={saveWelcomeVideoProgress}
+            onComplete={markWelcomeVideoComplete}
+            onUnavailable={() => setIsUnavailable(true)}
+          />
+          {isUnavailable && !isComplete && (
             <button
               type="button"
-              onClick={togglePlay}
-              aria-label={isComplete ? 'Replay welcome video' : 'Play welcome video'}
-              className="absolute inset-0 flex items-center justify-center bg-slate-950/25 transition hover:bg-slate-950/35"
+              onClick={() => {
+                markWelcomeVideoComplete();
+                navigate('/induction');
+              }}
+              className={buttonStyles('primary', 'lg', 'mt-4 w-full sm:w-auto')}
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#0b2b52] shadow-xl ring-4 ring-white/25 transition hover:scale-105">
-                <Play className="ml-1 h-7 w-7 fill-current" />
-              </span>
+              Continue to induction
+              <ArrowRight className="h-4 w-4" />
             </button>
-          )}
-
-          {!isReady && !error && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-slate-950/80 to-transparent px-4 pb-5 pt-10 text-[11px] font-semibold text-white/80">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
-              Preparing your welcome session…
-            </div>
           )}
         </div>
-
-        <div className="border-t border-white/10 bg-slate-950 px-3 py-2.5 sm:px-4">
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={togglePlay}
-              aria-label={isPlaying ? 'Pause video' : 'Play video'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
-            >
-              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleMute}
-              aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
-            >
-              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={rewind}
-              disabled={!isReady}
-              aria-label="Rewind 10 seconds"
-              title="Rewind 10 seconds"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
-
-            <span className="shrink-0 text-[10.5px] font-semibold tabular-nums text-slate-300">
-              {formatClock(currentTime)} / {formatClock(duration)}
-            </span>
-
-            <input
-              type="range"
-              min={0}
-              max={Math.max(1, duration)}
-              step={0.1}
-              value={Math.min(currentTime, Math.max(1, duration))}
-              onChange={(event) => seekTo(Number(event.currentTarget.value))}
-              disabled={!isReady || maxSeekTime <= 0}
-              aria-label="Video position; seeking is limited to watched content"
-              aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
-              className="h-1.5 min-w-0 flex-1 cursor-pointer accent-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-              style={{
-                background: `linear-gradient(to right, #fbbf24 ${progress}%, rgba(255,255,255,.15) ${progress}%, rgba(255,255,255,.15) ${bufferedPercent}%, rgba(255,255,255,.1) ${bufferedPercent}%)`,
+      ) : (
+        <div
+          ref={stageRef}
+          className="mt-5 overflow-hidden rounded-lg border border-slate-200 bg-slate-950 shadow-sm dark:border-slate-800"
+        >
+          <div className="relative aspect-video w-full bg-black">
+            <video
+              ref={videoRef}
+              src={VIDEO_SRC}
+              poster={POSTER_SRC}
+              preload="metadata"
+              playsInline
+              controls={false}
+              disablePictureInPicture
+              controlsList="nodownload noplaybackrate noremoteplayback"
+              aria-label="Welcome to MA Ventures video"
+              tabIndex={-1}
+              className="h-full w-full object-contain"
+              onLoadedMetadata={handleLoadedMetadata}
+              onTimeUpdate={handleTimeUpdate}
+              onPlay={handlePlay}
+              onPause={handlePause}
+              onEnded={completeVideo}
+              onSeeking={handleSeeking}
+              onRateChange={() => {
+                const video = videoRef.current;
+                if (video && video.playbackRate !== 1) video.playbackRate = 1;
               }}
-            />
-
-            {!isComplete && (
-              <LockKeyhole
-                className="hidden h-3.5 w-3.5 shrink-0 text-slate-500 sm:block"
-                aria-label="Forward seeking is disabled"
+              onError={() => {
+                setIsReady(false);
+                setError('The welcome video could not be loaded. Please check your connection and try again.');
+              }}
+              onContextMenu={(event) => event.preventDefault()}
+              onClick={togglePlay}
+              onKeyDown={(event) => {
+                if (isComplete) return;
+                if (
+                  ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'PageUp', 'PageDown'].includes(
+                    event.key,
+                  )
+                ) {
+                  event.preventDefault();
+                }
+              }}
+            >
+              <track
+                kind="captions"
+                src={CAPTIONS_SRC}
+                srcLang="en"
+                label="English"
               />
+            </video>
+
+            {error && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-6">
+                <div className="w-full max-w-md">
+                  <ErrorState
+                    title="Video not available"
+                    message={`${error} Please contact HR.`}
+                    onRetry={() => {
+                      setError(null);
+                      videoRef.current?.load();
+                    }}
+                  />
+                </div>
+              </div>
             )}
 
-            <span className="hidden shrink-0 text-[10px] font-semibold tabular-nums text-slate-500 sm:block">
-              -{formatClock(remaining)}
-            </span>
+            {!isPlaying && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isComplete ? 'Replay welcome video' : 'Play welcome video'}
+                className="absolute inset-0 flex items-center justify-center bg-slate-950/25 transition hover:bg-slate-950/35"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#0b2b52] shadow-xl ring-4 ring-white/25 transition hover:scale-105">
+                  <Play className="ml-1 h-7 w-7 fill-current" />
+                </span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={toggleCaptions}
-              disabled={!hasCaptions}
-              aria-label={captionsEnabled ? 'Turn subtitles off' : 'Turn subtitles on'}
-              aria-pressed={captionsEnabled}
-              title={hasCaptions ? 'Toggle subtitles' : 'Subtitles unavailable: no caption track provided'}
-              className={`flex h-8 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-bold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 ${
-                captionsEnabled ? 'text-amber-400' : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              CC
-            </button>
+            {!isReady && !error && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-gradient-to-t from-slate-950/80 to-transparent px-4 pb-5 pt-10 text-[11px] font-semibold text-white/80">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+                Preparing your welcome session…
+              </div>
+            )}
+          </div>
 
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
-            >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
-            </button>
+          <div className="border-t border-white/10 bg-slate-950 px-3 py-2.5 sm:px-4">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={isPlaying ? 'Pause video' : 'Play video'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition hover:bg-white/10"
+              >
+                {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+
+              <button
+                type="button"
+                onClick={rewind}
+                disabled={!isReady}
+                aria-label="Rewind 10 seconds"
+                title="Rewind 10 seconds"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+
+              <span className="shrink-0 text-[10.5px] font-semibold tabular-nums text-slate-300">
+                {formatClock(currentTime)} / {formatClock(duration)}
+              </span>
+
+              <input
+                type="range"
+                min={0}
+                max={Math.max(1, duration)}
+                step={0.1}
+                value={Math.min(currentTime, Math.max(1, duration))}
+                onChange={(event) => seekTo(Number(event.currentTarget.value))}
+                disabled={!isReady || maxSeekTime <= 0}
+                aria-label="Video position; seeking is limited to watched content"
+                aria-valuetext={`${formatClock(currentTime)} of ${formatClock(duration)}`}
+                className="h-1.5 min-w-0 flex-1 cursor-pointer accent-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                style={{
+                  background: `linear-gradient(to right, #fbbf24 ${progress}%, rgba(255,255,255,.15) ${progress}%, rgba(255,255,255,.15) ${bufferedPercent}%, rgba(255,255,255,.1) ${bufferedPercent}%)`,
+                }}
+              />
+
+              {!isComplete && (
+                <LockKeyhole
+                  className="hidden h-3.5 w-3.5 shrink-0 text-slate-500 sm:block"
+                  aria-label="Forward seeking is disabled"
+                />
+              )}
+
+              <span className="hidden shrink-0 text-[10px] font-semibold tabular-nums text-slate-500 sm:block">
+                -{formatClock(remaining)}
+              </span>
+
+              <button
+                type="button"
+                onClick={toggleCaptions}
+                disabled={!hasCaptions}
+                aria-label={captionsEnabled ? 'Turn subtitles off' : 'Turn subtitles on'}
+                aria-pressed={captionsEnabled}
+                title={hasCaptions ? 'Toggle subtitles' : 'Subtitles unavailable: no caption track provided'}
+                className={`flex h-8 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-bold transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 ${
+                  captionsEnabled ? 'text-amber-400' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                CC
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {isComplete ? (
         <section className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/30 sm:p-6">
