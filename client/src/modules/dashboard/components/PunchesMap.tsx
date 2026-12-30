@@ -16,9 +16,8 @@ function placeName(at: LiveMapRow): string {
   return at.state === 'punched_in' || site ? 'Away from the office' : 'Another place';
 }
 
-/** The least time the map stays, and the least at each place (the trip there included). */
-const SHOWN_MS = 10_000;
-const STOP_MS = 4_500;
+/** Time at each place, the trip there included. */
+const STOP_MS = 5_000;
 /** More places than this and the visit would drag on; the full map has them all. */
 const MAX_STOPS = 6;
 
@@ -27,15 +26,14 @@ const MAX_STOPS = 6;
  * the office; CRM-app ones at their last position, which only Super Admin and HR Admin may read
  * (the server enforces it). Whoever can't be placed is counted under the map.
  *
- * With people at several places it visits them one after another. Then it calls `onDone`, so the card
- * can go back to the livelier list (with one place, after ten seconds); without `onDone` it goes round again.
+ * With people at several places it visits them one after another, round and round. It waits while
+ * someone points at it.
  */
 export function PunchesMap({
   rows,
   idPhotos,
   bioPhotos,
   timeLabel,
-  onDone,
   onOpenMap,
 }: {
   /** Today's records; a new array on each refresh, which also refreshes the positions. */
@@ -43,8 +41,6 @@ export function PunchesMap({
   idPhotos: Map<string, string>;
   bioPhotos: Map<string, string>;
   timeLabel: (iso?: string | null) => string;
-  /** The map has been watched long enough. The time stops while someone points at it. */
-  onDone?: () => void;
   /** "+N" goes to the full live map; this card shows only the first faces. */
   onOpenMap: () => void;
 }) {
@@ -97,20 +93,14 @@ export function PunchesMap({
   const at = Math.min(step, Math.max(0, stops.length - 1));
   const stop = stops.length > 1 ? stops[at] : undefined;
   const { ref, watched } = useWatched<HTMLDivElement>();
-  const leaves = !!onDone;
-  const done = useRef(onDone);
-  done.current = onDone;
   useEffect(() => {
-    const n = Math.max(1, stops.length);
-    if (!watched || (n === 1 && !leaves)) return;
+    if (!watched || stops.length < 2) return;
     const t = window.setTimeout(() => {
       setPicked(null);
-      if (at < n - 1) setStep(at + 1);
-      else if (done.current) done.current();
-      else setStep(0);
-    }, Math.max(n > 1 ? STOP_MS : 0, SHOWN_MS / n));
+      setStep((at + 1) % stops.length);
+    }, STOP_MS);
     return () => window.clearTimeout(t);
-  }, [watched, at, stops.length, leaves]);
+  }, [watched, at, stops.length]);
   const [stopId, stopLat, stopLng] = [stop?.id, stop?.lat, stop?.lng];
   const focus = useMemo<MapFocus | null>(
     () => (stopId && stopLat !== undefined && stopLng !== undefined ? { key: stopId, lat: stopLat, lng: stopLng, hop: true } : null),
