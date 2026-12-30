@@ -138,7 +138,7 @@ export function FinalAssessmentPage() {
         </p>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {[
-            'Set aside about 30 minutes and find a quiet space.',
+            'Set aside about 20 minutes and find a quiet space.',
             'Work alone. The quiz confirms your own understanding.',
             'Answer every question. You can move back and forth before submitting.',
             `You need ${INDUCTION_CONFIG.passingPercentage}% to pass. If you do not pass, you can review and retry.`,

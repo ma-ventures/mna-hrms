@@ -1860,7 +1860,7 @@ export const ASSESSMENT_BANK: Record<number, LearnerAssessment> = {
   },
   "21": {
     "chapterNumber": 21,
-    "instructions": "Answer all 20 questions. You need 70% to pass the final assessment.",
+    "instructions": "Answer all 15 questions. You need 70% to pass the final assessment.",
     "questions": [
       {
         "id": "q-21-1",
