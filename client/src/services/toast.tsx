@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { toast, type ToastPosition } from 'react-toastify';
 import { afterAppSplash } from '../components/pwa/appSplash';
 
@@ -10,6 +11,11 @@ export function notifySuccess(message: string, options?: { position?: ToastPosit
 export function notifyError(err: unknown, fallback = 'Something went wrong') {
   const message = err instanceof Error ? err.message : typeof err === 'string' ? err : fallback;
   afterAppSplash(() => toast.error(message || fallback));
+}
+
+/** An info pop-up with its own content (e.g. people's photos) instead of an icon and text. */
+export function notifyContent(content: ReactNode, options: { onClick?: () => void; toastId?: string; autoClose?: number }) {
+  afterAppSplash(() => toast.info(content, { icon: false, ...options }));
 }
 
 /**

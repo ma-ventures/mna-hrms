@@ -9,7 +9,8 @@ import { AttendanceSettingsForm } from './AttendanceSettingsModal';
 import { DayTimeline, RecentDays, type TimelineSpan } from './DayHistory';
 import { LazyImage } from '../../../components/ui/LazyImage';
 import { OsmMap } from './OsmMap';
-import { fromApp, punchInPlace } from './LiveRowCard';
+import { fromApp, punchInPlace, sentWrongPosition } from './LiveRowCard';
+import { isWrongPosition } from '../offices';
 
 const mapLink = (lat?: number | null, lng?: number | null) =>
   lat != null && lng != null ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}` : null;
@@ -261,6 +262,13 @@ export function LiveDayDrawer({
                 </Section>
               )}
 
+              {sentWrongPosition(detail) && (
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>The CRM sent a wrong position for this check-in{place ? `, so the map shows ${place.label} instead` : ', so there is no map'}.</span>
+                </div>
+              )}
+
               {detail.source === 'MACHINE' && detail.sessions.length === 0 && (
                 <div className="flex items-start gap-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300">
                   <Fingerprint className="w-4 h-4 shrink-0 mt-0.5" />
@@ -301,6 +309,7 @@ export function LiveDayDrawer({
                             <div className="flex flex-wrap gap-1.5">
                               <Fence label="In" point={v.in} />
                               {v.out && <Fence label="Out" point={v.out} />}
+                              {(isWrongPosition(v, v.in) || isWrongPosition(v, v.out)) && <Chip tone="amber">Wrong position from the CRM</Chip>}
                               {v.status === 'auto_closed' && <Chip tone="amber">Forgot to check out</Chip>}
                             </div>
                             <div className="flex flex-wrap gap-3 text-[11px]">

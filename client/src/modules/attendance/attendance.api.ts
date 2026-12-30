@@ -154,6 +154,8 @@ export interface FeedPunch {
   kind: 'in' | 'out';
   at: string;
   source: string;
+  /** ID-card photo, else the biometric machine's photo. */
+  photoUrl?: string | null;
 }
 export interface PunchFeed {
   seq: number;
