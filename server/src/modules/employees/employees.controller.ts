@@ -96,13 +96,13 @@ export class EmployeesController {
   }
 
   @Get('me')
-  @ApiOperation({ summary: 'Get current user full employee dossier & KYC documents' })
+  @ApiOperation({ summary: 'Get current user full employee dossier & KYE documents' })
   getMyProfile(@CurrentUser() user: AuthenticatedUser) {
     return this.employeesService.getMyProfile(user.id, user);
   }
 
   @Get()
-  @ApiOperation({ summary: 'List employee directory scoped by role (with salary/KYC confidentiality)' })
+  @ApiOperation({ summary: 'List employee directory scoped by role (with salary/KYE confidentiality)' })
   findAll(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: QueryEmployeesDto,
@@ -186,7 +186,7 @@ export class EmployeesController {
   }
 
   @Post(':id/documents')
-  @ApiOperation({ summary: 'Register/upload a KYC document into the employee vault' })
+  @ApiOperation({ summary: 'Register/upload a KYE document into the employee vault' })
   addDocument(
     @Param('id') id: string,
     @Body() dto: UploadDocumentDto,
@@ -198,7 +198,7 @@ export class EmployeesController {
 
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @Patch(':id/verify-kyc')
-  @ApiOperation({ summary: 'Manually mark an employee KYC as verified (HR / SuperAdmin)' })
+  @ApiOperation({ summary: 'Manually mark an employee KYE as verified (HR / SuperAdmin)' })
   verifyManualKyc(
     @Param('id') id: string,
     @CurrentUser() user: AuthenticatedUser,
@@ -209,7 +209,7 @@ export class EmployeesController {
 
   @Roles(AppRole.SUPER_ADMIN, AppRole.HR_ADMIN, AppRole.HR_COORDINATOR)
   @Patch('documents/:docId/verify')
-  @ApiOperation({ summary: 'Verify an employee KYC document (HR / SuperAdmin)' })
+  @ApiOperation({ summary: 'Verify an employee KYE document (HR / SuperAdmin)' })
   verifyDocument(
     @Param('docId') docId: string,
     @CurrentUser() user: AuthenticatedUser,

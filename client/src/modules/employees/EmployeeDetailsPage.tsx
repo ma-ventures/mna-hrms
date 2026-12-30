@@ -306,9 +306,9 @@ export function EmployeeDetailsPage() {
       const updated = await employeesApi.verifyManualKyc(employee.id);
       setEmployee(updated);
       setKycConfirmOpen(false);
-      notifySuccess(`KYC marked as verified for ${employee.user.name}.`);
+      notifySuccess(`KYE marked as verified for ${employee.user.name}.`);
     } catch (err) {
-      notifyError(err, 'Failed to verify KYC');
+      notifyError(err, 'Failed to verify KYE');
     } finally {
       setKycBusy(false);
     }
@@ -535,7 +535,7 @@ export function EmployeeDetailsPage() {
               </div>
             </div>
             <div className="px-3 sm:px-3.5 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 min-w-0 border border-slate-200/80 dark:border-slate-800 col-span-2 sm:col-span-1">
-              <div className="text-[10px] font-semibold uppercase text-slate-400">KYC Docs</div>
+              <div className="text-[10px] font-semibold uppercase text-slate-400">KYE Docs</div>
               <div className="mt-0.5">
                 {employee.kycVerified ||
                 (employee.documents.length > 0 &&
@@ -576,7 +576,7 @@ export function EmployeeDetailsPage() {
                     : tab === 'assets'
                       ? `Assets (${assetCount})`
                       : tab === 'vault'
-                        ? 'KYC'
+                        ? 'KYE'
                         : 'ID Card'}
                 </span>
                 <span className="hidden sm:inline">
@@ -585,7 +585,7 @@ export function EmployeeDetailsPage() {
                     : tab === 'assets'
                       ? `Assigned Assets (${assetCount})`
                       : tab === 'vault'
-                        ? 'KYC Document Vault'
+                        ? 'KYE Document Vault'
                         : 'Digital & Physical ID Card'}
                 </span>
               </button>
@@ -708,11 +708,11 @@ export function EmployeeDetailsPage() {
             </dl>
           </div>
 
-          {/* Banking & Statutory KYC */}
+          {/* Banking & Statutory KYE */}
           <div data-tour="emp-bank" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4 min-w-0">
             <div className="flex items-center gap-2 text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
               <Landmark className="w-4 h-4 text-[#072b53]" />
-              Banking &amp; Statutory KYC
+              Banking &amp; Statutory KYE
             </div>
             <dl className="space-y-2.5 text-xs">
               <div className="flex justify-between gap-3">
@@ -734,11 +734,11 @@ export function EmployeeDetailsPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <dt className="text-slate-500 shrink-0">Manual KYC Status</dt>
+                <dt className="text-slate-500 shrink-0">Manual KYE Status</dt>
                 <dd>
                   {employee.kycVerified ? (
                     <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                      KYC Verified
+                      KYE Verified
                     </span>
                   ) : (
                     <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
@@ -1058,7 +1058,7 @@ export function EmployeeDetailsPage() {
         </div>
       )}
 
-      {/* Tab 3: Manual KYC Status */}
+      {/* Tab 3: Manual KYE Status */}
       {activeTab === 'vault' && (
         <div data-tour="emp-kyc" className="bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-lg bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800">
@@ -1082,15 +1082,15 @@ export function EmployeeDetailsPage() {
               </div>
               <div>
                 <div className="text-sm font-bold text-slate-900 dark:text-white">
-                  Manual KYC Verification
+                  Manual KYE Verification
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {employee.kycVerified
-                    ? `KYC has been manually verified by HR${employee.kycVerifiedAt ? ` on ${formatDate(employee.kycVerifiedAt)}` : ''}.`
+                    ? `KYE has been manually verified by HR${employee.kycVerifiedAt ? ` on ${formatDate(employee.kycVerifiedAt)}` : ''}.`
                     : employee.documents.length > 0 &&
                         employee.documents.every((d) => d.isVerified)
-                      ? 'KYC status is verified.'
-                      : 'KYC has not been verified yet. HR can mark manual KYC as verified after offline check.'}
+                      ? 'KYE status is verified.'
+                      : 'KYE has not been verified yet. HR can mark manual KYE as verified after offline check.'}
                 </p>
               </div>
             </div>
@@ -1100,7 +1100,7 @@ export function EmployeeDetailsPage() {
                 employee.documents.every((d) => d.isVerified)) ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg whitespace-nowrap">
                   <BadgeCheck className="w-4 h-4" />
-                  KYC Verified
+                  KYE Verified
                 </span>
               ) : (
                 <>
@@ -1114,7 +1114,7 @@ export function EmployeeDetailsPage() {
                       onClick={() => setKycConfirmOpen(true)}
                       className="px-3.5 py-1.5 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
                     >
-                      Verify KYC
+                      Verify KYE
                     </button>
                   )}
                 </>
@@ -1153,13 +1153,13 @@ export function EmployeeDetailsPage() {
 
       <ConfirmDialog
         isOpen={kycConfirmOpen}
-        title="Verify Employee KYC"
+        title="Verify Employee KYE"
         message={
           employee
-            ? `Are you sure you want to mark manual KYC as verified for ${employee.user.name} (${employee.user.employeeId})?`
-            : 'Mark KYC as verified?'
+            ? `Are you sure you want to mark manual KYE as verified for ${employee.user.name} (${employee.user.employeeId})?`
+            : 'Mark KYE as verified?'
         }
-        confirmLabel="Yes, Verify KYC"
+        confirmLabel="Yes, Verify KYE"
         tone="success"
         onConfirm={handleVerifyManualKyc}
         onCancel={() => setKycConfirmOpen(false)}

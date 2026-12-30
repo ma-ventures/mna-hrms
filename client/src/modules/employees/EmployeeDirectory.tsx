@@ -361,10 +361,10 @@ export function EmployeeDirectory() {
     setKycConfirmTarget(null);
     try {
       await employeesApi.verifyManualKyc(emp.id);
-      notifySuccess(`KYC verified for ${emp.user.name}.`);
+      notifySuccess(`KYE verified for ${emp.user.name}.`);
       await loadDirectory();
     } catch (err: any) {
-      notifyError(err, 'Failed to verify KYC');
+      notifyError(err, 'Failed to verify KYE');
     }
   };
 
@@ -472,7 +472,7 @@ export function EmployeeDirectory() {
       <>
         {emp.kycVerified || (emp.documents.length > 0 && verifiedCount === emp.documents.length) ? (
               <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                KYC Verified
+                KYE Verified
               </span>
             ) : isHrAdminOrSuper ? (
               <button
@@ -480,7 +480,7 @@ export function EmployeeDirectory() {
                 onClick={() => setKycConfirmTarget(emp)}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#072b53] hover:bg-[#0a3869] text-white text-[11px] font-bold whitespace-nowrap cursor-pointer"
               >
-                Verify KYC
+                Verify KYE
               </button>
             ) : (
               <span className="text-[11px] text-slate-400 whitespace-nowrap">Pending</span>
@@ -800,7 +800,7 @@ export function EmployeeDirectory() {
             },
             {
               key: 'kyc',
-              header: 'KYC',
+              header: 'KYE',
               className: `${FROM_MEDIUM} px-2 w-28 whitespace-nowrap @5xl:px-3 @5xl:w-32`,
               cell: renderKycCell,
             },
@@ -1343,13 +1343,13 @@ export function EmployeeDirectory() {
 
       <ConfirmDialog
         isOpen={Boolean(kycConfirmTarget)}
-        title="Verify Employee KYC"
+        title="Verify Employee KYE"
         message={
           kycConfirmTarget
-            ? `Are you sure you want to mark manual KYC as verified for ${kycConfirmTarget.user.name} (${kycConfirmTarget.user.employeeId})?`
+            ? `Are you sure you want to mark manual KYE as verified for ${kycConfirmTarget.user.name} (${kycConfirmTarget.user.employeeId})?`
             : ''
         }
-        confirmLabel="Yes, Verify KYC"
+        confirmLabel="Yes, Verify KYE"
         tone="success"
         onConfirm={handleVerifyKyc}
         onCancel={() => setKycConfirmTarget(null)}
