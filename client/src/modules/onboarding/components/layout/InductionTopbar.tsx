@@ -151,7 +151,7 @@ export function InductionTopbar({
 
       <div className="h-0.5 w-full bg-slate-100 dark:bg-slate-800">
         <div
-          className="h-full bg-gradient-to-r from-[#1e3a8a] to-amber-400 transition-all duration-500"
+          className="h-full bg-gradient-to-r from-[#072b53] to-amber-400 transition-all duration-500"
           style={{ width: `${summary.overallPercentage}%` }}
         />
       </div>

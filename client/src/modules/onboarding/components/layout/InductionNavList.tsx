@@ -27,7 +27,7 @@ export function InductionProgress({
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-[#1e3a8a] to-amber-400 transition-all duration-500"
+          className="h-full rounded-full bg-gradient-to-r from-[#072b53] to-amber-400 transition-all duration-500"
           style={{ width: `${summary.overallPercentage}%` }}
         />
       </div>

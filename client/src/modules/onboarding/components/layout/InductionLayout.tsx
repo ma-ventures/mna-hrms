@@ -89,7 +89,7 @@ export function InductionLayout() {
           </div>
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div
-              className="h-full w-2/5 rounded-full bg-gradient-to-r from-[#072b53] via-amber-500 to-[#D4AF37]"
+              className="h-full w-2/5 rounded-full bg-gradient-to-r from-[#072b53] via-amber-500 to-amber-400"
               style={{
                 animation: 'inductionSlide 1.3s ease-in-out infinite',
               }}

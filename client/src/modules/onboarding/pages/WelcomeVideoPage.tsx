@@ -317,7 +317,7 @@ export function WelcomeVideoPage() {
       <div className="grid items-start gap-4 xl:grid-cols-[min(calc((100dvh-164px)*16/9),calc(100%-340px))_minmax(0,1fr)] xl:grid-rows-[auto_1fr] xl:gap-x-5">
         <header className="xl:col-start-2 xl:row-start-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#1e3a8a] dark:border-blue-900/70 dark:bg-blue-950/50 dark:text-blue-300">
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-[#072b53]/15 bg-[#072b53]/5 px-2.5 py-1 text-[11px] font-bold text-[#072b53] dark:border-blue-900/70 dark:bg-blue-950/50 dark:text-blue-300">
               <Sparkles className="h-3 w-3" />
               Welcome session
             </span>
@@ -441,7 +441,7 @@ export function WelcomeVideoPage() {
                     aria-label={isComplete ? 'Replay welcome video' : 'Play welcome video'}
                     className="absolute inset-0 flex items-center justify-center bg-slate-950/25 transition hover:bg-slate-950/35"
                   >
-                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#0b2b52] shadow-xl ring-4 ring-white/25 transition hover:scale-105">
+                    <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/95 text-[#072b53] shadow-xl ring-4 ring-white/25 transition hover:scale-105">
                       <Play className="ml-1 h-7 w-7 fill-current" />
                     </span>
                   </button>

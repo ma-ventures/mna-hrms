@@ -105,7 +105,7 @@ export function ErrorState({
 export function LoadingState({ message = 'Loading your learning journey…' }: { message?: string }) {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-blue-50 text-[#1e3a8a] dark:bg-blue-950/50 dark:text-blue-300">
+      <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#072b53]/5 text-[#072b53] dark:bg-blue-950/50 dark:text-blue-300">
         <LoaderCircle className="h-6 w-6 animate-spin" />
       </div>
       <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500">

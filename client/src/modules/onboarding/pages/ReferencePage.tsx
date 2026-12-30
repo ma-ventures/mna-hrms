@@ -31,7 +31,7 @@ export function ReferencePage() {
     <div className="space-y-5">
       <header>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-[#1e3a8a] dark:border-blue-900/70 dark:bg-blue-950/50 dark:text-blue-300">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-[#072b53]/15 bg-[#072b53]/5 px-2.5 py-1 text-[11px] font-bold text-[#072b53] dark:border-blue-900/70 dark:bg-blue-950/50 dark:text-blue-300">
             <BookOpen className="h-3 w-3" />
             Reference notes
           </span>
