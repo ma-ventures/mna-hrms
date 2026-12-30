@@ -63,6 +63,8 @@ export interface PunchPlace {
   pin: MapPin;
   circle?: MapCircle;
   label: string;
+  /** No usable position: the office is shown only because the person checked in as "office". */
+  assumed?: boolean;
   /** The CRM says the check-in was away from the site. */
   outside?: boolean;
 }
@@ -81,7 +83,7 @@ export function appPunchInPlace(detail: LiveDayDetail | null, openSession?: Live
     // No usable GPS from the CRM (not reachable, no position sent, or a wrong one): HRMS still knows the check-in
     // was at the office, so show the office. A site visit without a position has no place to show.
     const first = detail?.sessions[0] ?? openSession;
-    return first?.kind === 'office' ? officePlace() : null;
+    return first?.kind === 'office' ? { ...officePlace(), assumed: true } : null;
   }
   const label = visit.siteName ?? (visit.siteType === 'office' ? 'Office' : 'Check-in spot');
   return {
@@ -174,8 +176,7 @@ export function LiveRowCard({
           </div>
           {place && (
             <p className="px-1 pt-1 text-[10px] text-slate-500 dark:text-slate-400 truncate">
-              Punched in at {place.label}
-              {fromApp(row) ? ' · CRM app' : ' · biometric machine'}
+              {place.assumed ? 'Checked in as “office” · no GPS position' : `Punched in at ${place.label}${fromApp(row) ? ' · CRM app' : ' · biometric machine'}`}
             </p>
           )}
         </div>

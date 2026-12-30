@@ -257,7 +257,9 @@ export function LiveDayDrawer({
                     <OsmMap key={`${row.user.id}-${place.pin.lat}-${place.pin.lng}`} pins={[place.pin]} circles={place.circle ? [place.circle] : []} height={200} />
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {place.label} · {fromApp(row) ? 'CRM app check-in' : 'biometric machine'}
+                    {place.assumed
+                      ? 'Checked in as “office” in the CRM app, but there is no usable GPS position for it. The map only shows where the office is.'
+                      : `${place.label} · ${fromApp(row) ? 'CRM app check-in' : 'biometric machine'}`}
                   </p>
                 </Section>
               )}
