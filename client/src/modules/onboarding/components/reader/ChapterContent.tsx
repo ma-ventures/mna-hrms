@@ -22,9 +22,9 @@ const CALLOUTS: Record<
   },
   info: {
     wrapper:
-      'border-[#072b53]/15 bg-blue-50/80 text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/25 dark:text-blue-100',
-    icon: 'bg-blue-600 text-white',
-    label: 'text-blue-700 dark:text-blue-400',
+      'border-[#072b53]/15 bg-[#072b53]/5 text-slate-800 dark:border-blue-900/60 dark:bg-blue-950/25 dark:text-blue-100',
+    icon: 'bg-[#072b53] text-white dark:bg-blue-600',
+    label: 'text-[#072b53] dark:text-blue-400',
     Icon: Info,
   },
   example: {
