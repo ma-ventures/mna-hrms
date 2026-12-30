@@ -6,7 +6,7 @@ export const BeforeYouBegin: React.FC = () => {
     { label: 'Total Induction Duration', value: '3 Hours', icon: Clock, note: 'Self-paced completion' },
     { label: 'Handbook Chapters', value: '22 Chapters', icon: BookOpen, note: 'Comprehensive syllabus' },
     { label: 'Learning Sessions', value: '7 Sessions', icon: Layers, note: 'Modular learning path' },
-    { label: 'Final Assessment', value: '20 Questions', icon: Award, note: 'Qualifying score 70%' },
+    { label: 'Final Assessment', value: '15 Questions', icon: Award, note: 'Qualifying score 70%' },
     { label: 'Employee Sign-off', value: 'Acknowledgement', icon: ShieldCheck, note: 'Digital declaration' },
     { label: 'Progress Tracking', value: 'Real-time Sync', icon: CheckCircle, note: 'HRMS audit trail' },
   ];

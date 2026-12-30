@@ -4341,14 +4341,14 @@ export const HANDBOOK_CONTENT: Record<number, LearnerHandbookDocument> = {
   "21": {
     "chapterNumber": 21,
     "title": "The Grand Final Quiz",
-    "summary": "Welcome to the final round. Twenty questions, four options each, one correct answer. Every question uses facts and figures from this session, so only someone who has followed the session closely will sail through. Work alone, no peeking at the handbook, and enjoy the challenge.",
+    "summary": "Welcome to the final round. Fifteen questions, four options each, one correct answer. Every question uses facts and figures from this session, so only someone who has followed the session closely will sail through. Work alone, no peeking at the handbook, and enjoy the challenge.",
     "sections": [
       {
         "heading": "The MA Ventures Challenge",
         "blocks": [
           {
             "type": "paragraph",
-            "text": "Welcome to the final round. Twenty questions, four options each, one correct answer. Every question uses facts and figures from this session, so only someone who has followed the session closely will sail through. Work alone, no peeking at the handbook, and enjoy the challenge."
+            "text": "Welcome to the final round. Fifteen questions, four options each, one correct answer. Every question uses facts and figures from this session, so only someone who has followed the session closely will sail through. Work alone, no peeking at the handbook, and enjoy the challenge."
           },
           {
             "type": "paragraph",
