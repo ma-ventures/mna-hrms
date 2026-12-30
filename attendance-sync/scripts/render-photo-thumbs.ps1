@@ -7,9 +7,10 @@
 #   -Width    card photo width in console columns (must match AGENT_CARD_WIDTH)
 #   -Crop     fraction of the photo width kept around the face, 1 = whole photo
 #   -Sharpen  edge sharpening for the block thumbnail after shrinking, 0 = off
+#   -Only     device numbers to render, comma separated; empty = every photo
 #   -PreviewId  also write preview-<id>.png (old vs new block thumbnail, enlarged) for eyeballing
 param([string]$PhotoDir = 'C:\attendance-sync\photos', [int]$Width = 16,
-      [double]$Crop = 0.68, [double]$Sharpen = 0.12, [string]$PreviewId = '')
+      [double]$Crop = 0.68, [double]$Sharpen = 0.12, [string]$PreviewId = '', [string]$Only = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
@@ -167,7 +168,9 @@ function Shrink([System.Drawing.Bitmap]$src, [int]$w, [int]$h, [double]$crop, [d
 }
 
 $made = 0
+$onlyIds = @($Only -split '[,\s]+' | Where-Object { $_ })
 foreach ($f in Get-ChildItem $PhotoDir -Filter 'enroll-*.jpg') {
+  if ($onlyIds.Count -and $onlyIds -notcontains ($f.BaseName -replace '^enroll-', '')) { continue }
   try {
     $src = [System.Drawing.Bitmap]::FromFile($f.FullName)
     # Rows the card gives the photo (the agent uses the same formula for a 240x320 photo).

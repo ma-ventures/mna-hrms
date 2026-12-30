@@ -80,6 +80,23 @@ describe('PunchNotifierService (live punch feed)', () => {
     expect(asha.punches.map((p) => p.userId)).toEqual(['asha']);
   });
 
+  it('sends a photo: the ID-card one first, else the machine\'s, else none', async () => {
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'ravi', name: 'Ravi K', employeeId: 'MNA0106', teamId: null, employee: { photoUrl: 'id-card.jpg' } },
+      { id: 'asha', name: 'Asha P', employeeId: 'MNA0109', teamId: null, employee: { photoUrl: null } },
+      { id: 'noor', name: 'Noor S', employeeId: 'MNA0110', teamId: null, employee: null },
+    ]);
+    const photos = {
+      ensureFresh: vi.fn().mockRejectedValue(new Error('storage down')),
+      urlFor: vi.fn((id: string) => (id === 'MNA0110' ? null : `machine-${id}.jpg`)),
+    };
+    service = new PunchNotifierService(prisma as never, photos as never);
+    await service.notify([punch('ravi', '09:05'), punch('asha', '09:06'), punch('noor', '09:07')]);
+    const { punches } = await service.feed({ id: 'sa', role: Role.SUPER_ADMIN }, 0);
+    expect(punches.map((p) => p.photoUrl)).toEqual(['id-card.jpg', 'machine-MNA0109.jpg', null]);
+    expect(punches[0]).not.toHaveProperty('idPhotoUrl');
+  });
+
   it('skips stale punches, drops punches after 3 hours, and never throws', async () => {
     await service.notify([punch('ravi', '06:00')]);
     expect((await service.feed({ id: 'sa', role: Role.SUPER_ADMIN }, 0)).punches).toEqual([]);

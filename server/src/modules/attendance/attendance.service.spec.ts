@@ -337,7 +337,27 @@ describe('AttendanceService', () => {
       expect(current).toBe(AttendanceStatus.PRESENT);
     });
 
-    it('every biometric upload settles the last 7 finished days (no waiting for the midnight job)', async () => {
+    it('settles finished days once a day, and again only when punches for a past day arrive', async () => {
+      prisma.user.findMany.mockResolvedValue([]);
+      prisma.$transaction.mockImplementation(async (ops) => ops);
+      const settle = vi.spyOn(service, 'finalizeDeviceSyncedDay').mockResolvedValue(0);
+      const absent = vi.spyOn(service, 'markAbsentees').mockRejectedValueOnce(new Error('db down')).mockResolvedValue(0);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+      const runs = async (date: string) => {
+        settle.mockClear();
+        await service.ingestBiometricDays([{ enroll: '9999', date, times: ['09:00:00'] }]);
+        return settle.mock.calls.length > 0;
+      };
+      expect(await runs(today)).toBe(true); // fails half way
+      expect(await runs(today)).toBe(true); // so it is tried again
+      expect(await runs(today)).toBe(false); // settled: finished days are left alone
+      expect(await runs(yesterday)).toBe(true); // the node caught up
+      expect(await runs(today)).toBe(false);
+      expect(absent).toHaveBeenCalledTimes(3);
+    });
+
+    it('the first biometric upload settles the last 7 finished days (no waiting for the midnight job)', async () => {
       prisma.user.findMany.mockResolvedValue([]);
       prisma.$transaction.mockImplementation(async (ops) => ops);
       const settle = vi.spyOn(service, 'finalizeDeviceSyncedDay').mockResolvedValue(0);

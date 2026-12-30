@@ -172,6 +172,9 @@ export function employeeIdForEnroll(enroll: string): string {
 export class AttendanceService {
   private readonly logger = new Logger(AttendanceService.name);
 
+  /** The day (IST) on which this server last settled the finished days; null after a restart. */
+  private settledOn: string | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
@@ -917,11 +920,12 @@ export class AttendanceService {
   /**
    * Settles the last 7 finished days (short day -> half day, no punch out -> half day).
    * A day is uploaded as PRESENT while it's still in progress; this used to wait for the
-   * 00:05 job alone, so wherever scheduled jobs are off the days never settled. Running
-   * it on every upload too (every 15 min from the node) settles them regardless.
-   * Idempotent: rows already settled are left alone. Never fails the upload.
+   * 00:05 job alone, so wherever scheduled jobs are off the days never settled. The first
+   * upload of each day runs it too, and so does any upload with punches for a past day (the
+   * node catching up after being offline); other uploads leave finished days alone.
+   * Idempotent: rows already settled are left alone. Never fails the upload; false = failed.
    */
-  private async finalizeRecentDays() {
+  private async finalizeRecentDays(): Promise<boolean> {
     try {
       const today = todayInAppTimezone();
       for (let back = 1; back <= 7; back++) {
@@ -935,8 +939,10 @@ export class AttendanceService {
       const to = new Date(today);
       to.setUTCDate(to.getUTCDate() - 1);
       await this.markAbsentees(from, to);
+      return true;
     } catch (err) {
       this.logger.warn(`Could not settle recent attendance days: ${err instanceof Error ? err.message : err}`);
+      return false;
     }
   }
 
@@ -1557,8 +1563,12 @@ export class AttendanceService {
     const res = await this.writeBiometricDays(days);
     await this.holdUnmappedDays(res.unmatchedDays);
     // Numbers HR mapped (or employees added) since the last upload pick up their held days.
-    await this.applyHeldBiometricDays();
-    await this.finalizeRecentDays();
+    const held = await this.applyHeldBiometricDays();
+    // Finished days are settled once a day, and again only when punches for one of them arrive.
+    const todayKey = istToday();
+    if (this.settledOn !== todayKey || held.applied > 0 || days.some((d) => d.date < todayKey)) {
+      if (await this.finalizeRecentDays()) this.settledOn = todayKey;
+    }
     return {
       upserted: res.upserted,
       unmatchedEnrollNos: res.unmatchedEnrollNos,
