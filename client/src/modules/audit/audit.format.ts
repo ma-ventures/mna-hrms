@@ -44,6 +44,7 @@ const ACTION_LABELS: Record<string, string> = {
   LOGIN: 'Signed in',
   LOGOUT: 'Signed out',
   LOGIN_FAILED: 'Failed sign-in',
+  LOGIN_IN_USE_ELSEWHERE: 'Sign-in paused: account in use on another device',
   PASSWORD_CHANGE: 'Password changed',
   PASSWORD_RESET_OTP_VERIFIED: 'Password reset code verified',
   PASSWORD_RESET_OTP_INVALID: 'Wrong password reset code entered',

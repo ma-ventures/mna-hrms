@@ -40,7 +40,16 @@ export interface LoginPayload {
   password: string;
 }
 
+/** Another device using the account, as told to someone who entered the right password. */
+export interface ActiveDevice {
+  /** e.g. "Chrome on Windows" */
+  device: string;
+  signedInAt: string;
+}
+
 export interface AuthResponse {
+  /** Nobody was signed in: the account is in use on these devices and the person must confirm. */
+  inUseOn?: ActiveDevice[];
   access_token?: string;
   accessToken?: string;
   refresh_token?: string;

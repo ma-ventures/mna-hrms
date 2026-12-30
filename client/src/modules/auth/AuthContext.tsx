@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { hideAppSplash } from '../../components/pwa/appSplash';
-import type { User, LoginPayload } from './types';
+import type { ActiveDevice, User, LoginPayload } from './types';
 import { authApi } from './auth.api';
 import {
   clearAccessToken,
@@ -8,6 +8,16 @@ import {
   setAccessToken,
   type SessionEndReason,
 } from '../../services/httpClient';
+
+/** Sign-in stopped before it happened: the account is in use on other devices. */
+export class AccountInUseError extends Error {
+  readonly devices: ActiveDevice[];
+  constructor(devices: ActiveDevice[]) {
+    super('This account is in use on another device.');
+    this.name = 'AccountInUseError';
+    this.devices = devices;
+  }
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -17,8 +27,11 @@ interface AuthContextValue {
   canSwitchToEmployeeMode: boolean;
   toggleEmployeeMode: () => void;
   hasPermission: (permission: string) => boolean;
-  /** Resolves with the signed-in profile (firstLogin is set only on the very first sign-in). */
-  login: (email: string, password: string) => Promise<User>;
+  /**
+   * Resolves with the signed-in profile (firstLogin is set only on the very first sign-in).
+   * Throws AccountInUseError if the account is in use elsewhere, unless `signOutOthers` is set.
+   */
+  login: (email: string, password: string, signOutOthers?: boolean) => Promise<User>;
   logout: () => void;
   /** Set when the session ended on its own (expired, signed out elsewhere); drives the "session ended" screen. */
   sessionEnded: { reason: SessionEndReason; name?: string } | null;
@@ -118,44 +131,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = async (email: string, password: string) => {
-    setLoading(true);
-    try {
-      const payload: LoginPayload = {
-        email: email.trim(),
-        password,
-      };
+  // `loading` stays false here: it swaps the login page for the loading screen, which would
+  // lose the typed email, the error and the "in use on another device" question.
+  const login = async (email: string, password: string, signOutOthers = false) => {
+    const payload: LoginPayload = {
+      email: email.trim(),
+      password,
+    };
 
-      const res = await authApi.login(payload);
+    const res = await authApi.login(payload, !signOutOthers);
+    if (res?.inUseOn?.length) throw new AccountInUseError(res.inUseOn);
 
-      const accessToken =
-        res?.accessToken ||
-        res?.access_token ||
-        res?.data?.accessToken ||
-        res?.data?.access_token;
+    const accessToken =
+      res?.accessToken ||
+      res?.access_token ||
+      res?.data?.accessToken ||
+      res?.data?.access_token;
 
-      if (!accessToken) {
-        throw new Error('Authentication failed: no access token returned by server.');
-      }
-
-      setAccessToken(accessToken);
-
-      const profile = res.user || res.data?.user || (await authApi.getMe());
-      if (!profile) {
-        throw new Error('Authentication failed: unable to load user profile.');
-      }
-
-      sessionStorage.removeItem('hrms_live_punches_view'); // the dashboard picks list or map again
-      setUser(profile);
-      setToken(accessToken);
-      setSessionEnded(null);
-      setEmployeeMode(false);
-      sessionStorage.removeItem('mna_employee_mode');
-      localStorage.setItem('mna_user', JSON.stringify(profile));
-      return profile;
-    } finally {
-      setLoading(false);
+    if (!accessToken) {
+      throw new Error('Authentication failed: no access token returned by server.');
     }
+
+    setAccessToken(accessToken);
+
+    const profile = res.user || res.data?.user || (await authApi.getMe());
+    if (!profile) {
+      throw new Error('Authentication failed: unable to load user profile.');
+    }
+
+    sessionStorage.removeItem('hrms_live_punches_view'); // the dashboard picks list or map again
+    setUser(profile);
+    setToken(accessToken);
+    setSessionEnded(null);
+    setEmployeeMode(false);
+    sessionStorage.removeItem('mna_employee_mode');
+    localStorage.setItem('mna_user', JSON.stringify(profile));
+    return profile;
   };
 
   const logout = () => {

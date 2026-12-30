@@ -68,6 +68,38 @@ describe('AuthSessionService', () => {
     await expect(new AuthSessionService(prisma as never).create('u1', 't', {})).rejects.toThrow('connection lost');
   });
 
+  describe('devicesInUse', () => {
+    const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36';
+    const row = (token: string, prev: string | null = null) => ({
+      tokenHash: h(token),
+      prevTokenHash: prev && h(prev),
+      userAgent: chrome,
+      createdAt: new Date('2026-12-30T04:35:00Z'),
+    });
+
+    it('names the other devices without their IP or raw user agent', async () => {
+      const prisma = makePrisma(null);
+      prisma.authSession.findMany.mockResolvedValue([row('a')]);
+      const devices = await new AuthSessionService(prisma as never).devicesInUse('u1');
+      expect(devices).toEqual([{ device: 'Chrome on Windows', signedInAt: new Date('2026-12-30T04:35:00Z') }]);
+      const { where } = prisma.authSession.findMany.mock.calls[0][0];
+      expect(where.userId).toBe('u1');
+      expect(Date.now() - where.lastUsedAt.gte.getTime()).toBeGreaterThanOrEqual(20 * 60_000);
+    });
+
+    it("leaves out the asking browser's own session, by its current or previous token", async () => {
+      const prisma = makePrisma(null);
+      prisma.authSession.findMany.mockResolvedValue([row('mine'), row('newer', 'mine'), row('other')]);
+      await expect(new AuthSessionService(prisma as never).devicesInUse('u1', 'mine')).resolves.toHaveLength(1);
+    });
+
+    it('reports none while the auth_sessions table does not exist', async () => {
+      const prisma = makePrisma(null);
+      prisma.authSession.findMany.mockRejectedValue(Object.assign(new Error('missing'), { code: 'P2021' }));
+      await expect(new AuthSessionService(prisma as never).devicesInUse('u1')).resolves.toEqual([]);
+    });
+  });
+
   describe('single-device sign-in', () => {
     it('a new sign-in ends the other sessions', async () => {
       const prisma = makePrisma(null);

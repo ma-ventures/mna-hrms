@@ -248,6 +248,7 @@ describe('AuthService', () => {
       const sessions = {
         create: vi.fn().mockResolvedValue(true),
         endOthers: vi.fn().mockResolvedValue(undefined),
+        devicesInUse: vi.fn().mockResolvedValue([]),
       };
       const svc = new AuthService(
         prisma as unknown as PrismaService,
@@ -275,6 +276,42 @@ describe('AuthService', () => {
       expect(sessions.endOthers).toHaveBeenCalledWith('user-1', sessionId);
       const payloads = jwtService.signAsync.mock.calls.slice(-2).map((c) => c[0] as { sid?: string });
       expect(payloads.every((pl) => pl.sid === sessionId)).toBe(true);
+    });
+
+    describe('asking before another device is signed out', () => {
+      const inUse = [{ device: 'Chrome on Windows', signedInAt: new Date() }];
+      const good = { email: 'admin@markanthony.in', password: 'Secret@123' };
+      const setup = async (devices = inUse) => {
+        delete process.env.SINGLE_DEVICE_LOGIN;
+        prisma.user.findUnique.mockResolvedValue(await activeUser());
+        prisma.user.update.mockResolvedValue({});
+        const made = withSessions();
+        made.sessions.devicesInUse.mockResolvedValue(devices);
+        return made;
+      };
+
+      it('stops, signs nobody in or out, and leaves a trace', async () => {
+        const { svc, sessions } = await setup();
+        await expect(svc.login(good, {}, { ownToken: 'cookie' })).resolves.toEqual({ inUseOn: inUse });
+        expect(sessions.devicesInUse).toHaveBeenCalledWith('user-1', 'cookie');
+        expect(sessions.create).not.toHaveBeenCalled();
+        expect(sessions.endOthers).not.toHaveBeenCalled();
+        expect(auditService.log).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'LOGIN_IN_USE_ELSEWHERE' }));
+      });
+
+      it('says nothing about devices when the password is wrong', async () => {
+        const { svc, sessions } = await setup();
+        await expect(svc.login({ ...good, password: 'nope' }, {}, {})).rejects.toThrow('Invalid credentials');
+        expect(sessions.devicesInUse).not.toHaveBeenCalled();
+      });
+
+      it('signs in straight away when no other device is in use, or once confirmed', async () => {
+        const free = await setup([]);
+        await expect(free.svc.login(good, {}, {})).resolves.toHaveProperty('accessToken');
+        const confirmed = await setup();
+        await expect(confirmed.svc.login(good, {})).resolves.toHaveProperty('accessToken');
+        expect(confirmed.sessions.endOthers).toHaveBeenCalled();
+      });
     });
 
     it('SINGLE_DEVICE_LOGIN=false keeps the other devices signed in', async () => {

@@ -20,7 +20,7 @@ import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService, classifySmtpError } from '../../shared/mail/mail.service.js';
 import type { AuthTokensResponseDto, AuthUserViewDto } from './dto/auth-response.dto.js';
-import { AuthSessionService, SessionRefusedError, singleDeviceLogin, type SessionEndReason } from './auth-session.service.js';
+import { AuthSessionService, SessionRefusedError, singleDeviceLogin, type ActiveDevice, type SessionEndReason } from './auth-session.service.js';
 import type { ChangePasswordDto } from './dto/change-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type { RegisterUserDto } from './dto/register-user.dto.js';
@@ -109,7 +109,22 @@ export class AuthService {
     }
   }
 
-  async login(dto: LoginDto, meta: RequestMeta): Promise<AuthTokensResponseDto> {
+  /**
+   * With `ask`, a sign-in that would sign another device out stops first and returns
+   * the devices in use. Only after the password is right: before that, the answer
+   * would tell anyone which accounts exist and who is online.
+   */
+  async login(dto: LoginDto, meta: RequestMeta): Promise<AuthTokensResponseDto>;
+  async login(
+    dto: LoginDto,
+    meta: RequestMeta,
+    ask: { ownToken?: string } | undefined,
+  ): Promise<AuthTokensResponseDto | { inUseOn: ActiveDevice[] }>;
+  async login(
+    dto: LoginDto,
+    meta: RequestMeta,
+    ask?: { ownToken?: string },
+  ): Promise<AuthTokensResponseDto | { inUseOn: ActiveDevice[] }> {
     const user = await this.prisma.user.findUnique({
       where: {
         email: dto.email.toLowerCase(),
@@ -160,6 +175,21 @@ export class AuthService {
     if (!isPasswordValid) {
       await this.recordFailedLogin(user.id, 'INVALID_PASSWORD', meta);
       throw new UnauthorizedException('Invalid credentials');
+    }
+
+    if (ask && singleDeviceLogin()) {
+      const inUseOn = await this.sessions.devicesInUse(user.id, ask.ownToken);
+      if (inUseOn.length > 0) {
+        // Logged, so a right password that stops here still leaves a trace.
+        await this.auditService.log({
+          actorUserId: user.id,
+          targetUserId: user.id,
+          actionType: 'LOGIN_IN_USE_ELSEWHERE',
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        });
+        return { inUseOn };
+      }
     }
 
     const permissions = await this.loadUserPermissions(user.roleId, user.role);

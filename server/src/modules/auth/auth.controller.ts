@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -40,8 +41,15 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
+    // A query parameter, so web and API versions that don't know it yet still sign in normally.
+    @Query('ask') ask?: string,
   ) {
-    const result = await this.authService.login(dto, this.extractMeta(req));
+    const result = await this.authService.login(
+      dto,
+      this.extractMeta(req),
+      ask === '1' ? { ownToken: this.extractRefreshCookie(req) } : undefined,
+    );
+    if ('inUseOn' in result) return { inUseOn: result.inUseOn };
     this.setRefreshCookie(res, result.refreshToken);
     return {
       accessToken: result.accessToken,
