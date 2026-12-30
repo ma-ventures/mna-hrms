@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { deviceName } from './device-name.js';
 
 /** Why a refresh was refused; the client turns this into a friendly message. */
 export type SessionEndReason = 'expired' | 'signed-out' | 'replaced' | 'other-device';
@@ -21,6 +22,18 @@ const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const ROTATION_GRACE_MS = 2 * 60 * 1000;
 /** Oldest sessions beyond this many per user are removed. */
 const MAX_SESSIONS_PER_USER = 10;
+
+/**
+ * A session counts as in use when its token was renewed this recently. An open
+ * page renews it about every 15 minutes, when the access token runs out.
+ */
+const IN_USE_MS = 20 * 60 * 1000;
+
+/** Another device using the account. No IP address: the person signing in doesn't need it. */
+export interface ActiveDevice {
+  device: string;
+  signedInAt: Date;
+}
 
 const sha256 = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -185,6 +198,28 @@ export class AuthSessionService {
     } catch (err) {
       this.onMissing(err);
       return true; // no table: sessions aren't tracked, so don't lock anyone out
+    }
+  }
+
+  /**
+   * Devices using the account right now, newest sign-in first. `ownToken` is the
+   * refresh cookie of the browser asking, so signing in again there isn't "another device".
+   */
+  async devicesInUse(userId: string, ownToken?: string): Promise<ActiveDevice[]> {
+    const own = ownToken ? sha256(ownToken) : null;
+    const now = Date.now();
+    try {
+      const sessions = await this.prisma.authSession.findMany({
+        where: { userId, expiresAt: { gt: new Date(now) }, lastUsedAt: { gte: new Date(now - IN_USE_MS) } },
+        orderBy: { createdAt: 'desc' },
+        select: { tokenHash: true, prevTokenHash: true, userAgent: true, createdAt: true },
+      });
+      return sessions
+        .filter((s) => !own || (s.tokenHash !== own && s.prevTokenHash !== own))
+        .map((s) => ({ device: deviceName(s.userAgent), signedInAt: s.createdAt }));
+    } catch (err) {
+      this.onMissing(err);
+      return [];
     }
   }
 

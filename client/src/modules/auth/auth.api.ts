@@ -13,8 +13,9 @@ import type {
  * Aligned with backend Swagger endpoints
  */
 export const authApi = {
-  login: (payload: LoginPayload) =>
-    httpClient.post<AuthResponse>('/auth/login', payload),
+  /** `ask`: if the account is in use on another device, return those devices instead of signing them out. */
+  login: (payload: LoginPayload, ask = false) =>
+    httpClient.post<AuthResponse>('/auth/login', payload, ask ? { params: { ask: 1 } } : undefined),
 
   getMe: () => httpClient.get<User>('/auth/me'),
 

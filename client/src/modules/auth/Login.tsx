@@ -1,14 +1,14 @@
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, X, CheckCircle2, ShieldCheck, AlertCircle, ArrowRight, MonitorSmartphone } from 'lucide-react';
 import { HrmsIllustration } from './HrmsIllustration';
 import { notifyError, notifySuccess } from '../../services/toast';
 import { BrandLogo } from '../../components/ui/BrandLogo';
-import { useAuth } from './AuthContext';
+import { AccountInUseError, useAuth } from './AuthContext';
 import { OtpInput } from '../../components/ui/OtpInput';
 import { authApi } from './auth.api';
 import { DEMO_ACCOUNTS } from './demoAccounts';
-import { ROLES, type UserRole } from './types';
+import { ROLES, type ActiveDevice, type UserRole } from './types';
 import { useAppSplashGone } from '../../components/pwa/appSplash';
 import { FloatingInput } from '../../components/ui/FloatingInput';
 import { InstallAppButton } from '../../components/pwa/InstallApp';
@@ -34,6 +34,12 @@ function useNow() {
 }
 
 const formatDay = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+/** "today, 10:05 am" or "29 Dec, 10:05 am" */
+function formatSignedIn(iso: string) {
+  const d = new Date(iso);
+  const day = d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return `${day}, ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+}
 const formatTime = (d: Date) => d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
 
 /** The date and time get their own tiny components, so only they re-render every second. */
@@ -108,7 +114,8 @@ export function Login() {
   // In the installed app, the logo animation and heading wait until the launch screen is going away.
   const splashGone = useAppSplashGone();
   const navigate = useNavigate();
-  const { login, loading } = useAuth();
+  const { login } = useAuth();
+  const [loading, setLoading] = useState(false);
 
   // Phones: the login's top is navy, so the status bar stays navy here (white inside the app).
   useEffect(() => {
@@ -124,6 +131,16 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+
+  // Devices already using the account; set only after the right password, before signing in.
+  const [inUseOn, setInUseOn] = useState<ActiveDevice[] | null>(null);
+  const inUseDialog = useRef<HTMLDialogElement>(null);
+  const stayOut = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!inUseOn) return;
+    inUseDialog.current?.showModal();
+    stayOut.current?.focus(); // so a second Enter doesn't sign the other device out
+  }, [inUseOn]);
 
   const [forgotOpen, setForgotOpen] = useState(false);
   // True while the forgot-password popup plays its closing animation.
@@ -170,8 +187,13 @@ export function Login() {
       return;
     }
 
+    await signIn(false);
+  };
+
+  const signIn = async (signOutOthers: boolean) => {
+    setLoading(true);
     try {
-      const profile = await login(email, password);
+      const profile = await login(email, password, signOutOthers);
       // Phones: at the bottom, apart from the notification pop-ups at the top. Desktop: the usual top right.
       const isPhone = window.matchMedia('(max-width: 767px)').matches;
       notifySuccess('Signed in successfully.', isPhone ? { position: 'bottom-center' } : undefined);
@@ -180,9 +202,16 @@ export function Login() {
       // replace: the login page leaves the history, so Back can't return to it.
       navigate(afterSignInPath(profile), { replace: true });
     } catch (err: any) {
+      if (err instanceof AccountInUseError) {
+        setInUseOn(err.devices);
+        return;
+      }
+      setInUseOn(null);
       const msg = err?.message || 'Authentication failed. Please verify credentials.';
       setError(msg);
       notifyError(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -469,6 +498,53 @@ export function Login() {
           &copy; {new Date().getFullYear()} Mark Anthony Ventures
         </div>
       </div>
+
+      {inUseOn && (
+        <dialog
+          ref={inUseDialog}
+          onClose={() => setInUseOn(null)}
+          aria-labelledby="in-use-title"
+          aria-describedby="in-use-note"
+          className="animate-modal-in m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100%-2rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white p-5 sm:p-7 shadow-2xl backdrop:bg-slate-900/60"
+        >
+          <div className="w-12 h-12 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center mb-4">
+            <MonitorSmartphone className="w-6 h-6" aria-hidden />
+          </div>
+          <h3 id="in-use-title" className="text-xl font-bold text-slate-900">
+            {inUseOn.length === 1 ? 'Account in use on 1 other device' : `Account in use on ${inUseOn.length} other devices`}
+          </h3>
+          <ul className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {inUseOn.map((d, i) => (
+              <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 px-3.5 py-2.5 text-sm">
+                <span className="font-semibold text-slate-900">{d.device}</span>
+                <span className="text-xs text-slate-500">Signed in {formatSignedIn(d.signedInAt)}</span>
+              </li>
+            ))}
+          </ul>
+          <p id="in-use-note" className="mt-4 text-sm text-slate-600 leading-relaxed">
+            If you continue, {inUseOn.length === 1 ? 'that device' : 'those devices'} will be signed out.
+          </p>
+          <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void signIn(true)}
+              className="px-4 py-2.5 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+            >
+              {loading ? 'Signing in…' : 'Sign in anyway'}
+            </button>
+            <button
+              type="button"
+              ref={stayOut}
+              disabled={loading}
+              onClick={() => inUseDialog.current?.close()}
+              className="px-4 py-2.5 rounded-lg bg-[#072b53] text-sm font-bold text-white hover:bg-[#0a3a70] disabled:opacity-60 cursor-pointer"
+            >
+              Don't sign in
+            </button>
+          </div>
+        </dialog>
+      )}
 
       {forgotOpen && (
         <div className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto ${forgotClosing ? 'animate-overlay-out' : 'animate-overlay-in'}`}>
