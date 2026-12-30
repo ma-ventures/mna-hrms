@@ -223,8 +223,8 @@ const TOPICS: Array<Omit<ChapterCatalogEntry, 'topics'>> = [
     id: 'chap-21',
     title: 'The Grand Final Quiz',
     description:
-      'A comprehensive 20-question final assessment covering the full MA Ventures induction programme.',
-    estimatedMinutes: 30,
+      'A comprehensive 15-question final assessment covering the full MA Ventures induction programme.',
+    estimatedMinutes: 20,
     kind: 'final_assessment',
     moduleNumber: 9,
     moduleLabel: 'Final Assessment',
