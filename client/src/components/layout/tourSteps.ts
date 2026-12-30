@@ -40,7 +40,7 @@ export const TOUR_STEPS: TourStep[] = [
       EMPLOYEE: 'Shortcuts to apply for leave, see your attendance and show your digital ID.',
       TEAM_LEADER: 'Shortcuts to approve team leave, see team attendance and see team assets.',
       HR_ADMIN: 'Shortcuts to release a letter, start the payroll draft and mark a company holiday.',
-      HR_COORDINATOR: 'Shortcuts to assign an asset, verify KYC documents and add a walk-in candidate.',
+      HR_COORDINATOR: 'Shortcuts to assign an asset, verify KYE documents and add a walk-in candidate.',
       SUPER_ADMIN: 'Shortcuts to add an employee, open the payroll engine and announce a holiday.',
     },
   },
@@ -52,9 +52,9 @@ export const TOUR_STEPS: TourStep[] = [
     text: {
       EMPLOYEE: 'Your work hours, approved leaves, company items given to you and the next holiday. Click a card to open its page.',
       TEAM_LEADER: 'Your team size, who is on leave today, leave requests waiting for you and items with your team. Click a card to open its page.',
-      HR_ADMIN: 'Leave approvals waiting for HR, employees whose KYC is not verified, letters issued but not emailed, and active interns. Click a card to open its page.',
-      HR_COORDINATOR: 'People who joined in the last 14 days, employees whose KYC is not verified, free assets ready to hand out, and letters waiting to be emailed. Click a card to open its page.',
-      SUPER_ADMIN: 'Active headcount, the monthly salary bill, open work (leave, KYC and free assets) and upcoming holidays. Click a card to open its page.',
+      HR_ADMIN: 'Leave approvals waiting for HR, employees whose KYE is not verified, letters issued but not emailed, and active interns. Click a card to open its page.',
+      HR_COORDINATOR: 'People who joined in the last 14 days, employees whose KYE is not verified, free assets ready to hand out, and letters waiting to be emailed. Click a card to open its page.',
+      SUPER_ADMIN: 'Active headcount, the monthly salary bill, open work (leave, KYE and free assets) and upcoming holidays. Click a card to open its page.',
     },
   },
 
@@ -144,9 +144,9 @@ export const TOUR_STEPS: TourStep[] = [
   {
     path: '/dashboard',
     optional: true,
-    find: panel('KYC status'),
-    title: 'KYC status',
-    text: { HR_COORDINATOR: 'How many employees have verified KYC documents and how many are still waiting for HR to verify them.' },
+    find: panel('KYE status'),
+    title: 'KYE status',
+    text: { HR_COORDINATOR: 'How many employees have verified KYE documents and how many are still waiting for HR to verify them.' },
   },
   {
     path: '/dashboard',

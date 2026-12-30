@@ -101,7 +101,7 @@ export class EmployeesService {
    * - SUPER_ADMIN, HR_ADMIN, HR_COORDINATOR: all active employees
    * - TEAM_LEADER: team members + self
    * - EMPLOYEE: public directory cards
-   * Salary & KYC numbers are strictly masked unless SUPER_ADMIN, HR_ADMIN, or self.
+   * Salary & KYE numbers are strictly masked unless SUPER_ADMIN, HR_ADMIN, or self.
    */
   async findAll(currentUser: AuthenticatedUser, query: QueryEmployeesDto) {
     await this.biometricPhotos.ensureFresh();
@@ -175,9 +175,9 @@ export class EmployeesService {
         summary: {
           departments: new Set(everyone.map((e) => e.departmentId).filter(Boolean)).size,
           teams: new Set(everyone.map((e) => e.user.teamId).filter(Boolean)).size,
-          // Same rule as the dashboard's "KYC" count: people whose KYC is not verified yet.
+          // Same rule as the dashboard's "KYE" count: people whose KYE is not verified yet.
           kycPending: everyone.filter((e) => !e.kycVerified).length,
-          // People with an uploaded document HR has not checked yet (even if their KYC was
+          // People with an uploaded document HR has not checked yet (even if their KYE was
           // already marked verified, a newer file still needs a look).
           kycAwaitingReview: everyone.filter((e) => e.documents.length > 0).length,
         },
@@ -807,7 +807,7 @@ Mark Anthony Ventures`;
       currentUser.role === AppRole.SUPER_ADMIN ||
       currentUser.role === AppRole.HR_ADMIN;
     if (!isHrOrAdmin && employee.userId !== currentUser.id) {
-      throw new ForbiddenException('You can only upload KYC documents to your own vault');
+      throw new ForbiddenException('You can only upload KYE documents to your own vault');
     }
 
     const doc = await this.prisma.employeeDocument.create({
@@ -1015,8 +1015,8 @@ Mark Anthony Ventures`;
     });
 
     await this.notificationsService.notifyUser(updated.userId, {
-      title: 'KYC Verified',
-      message: `Your manual KYC verification has been completed by ${currentUser.name || 'HR'}.`,
+      title: 'KYE Verified',
+      message: `Your manual KYE verification has been completed by ${currentUser.name || 'HR'}.`,
       type: 'EMPLOYEE_KYC_VERIFIED',
       link: '/dashboard',
     });
@@ -1052,7 +1052,7 @@ Mark Anthony Ventures`;
   }
 
   /**
-   * Security Guardrail: Compensation & KYC data restricted to SUPER_ADMIN, HR_ADMIN, or self.
+   * Security Guardrail: Compensation & KYE data restricted to SUPER_ADMIN, HR_ADMIN, or self.
    */
   private sanitizeEmployee(
     emp: EmployeeWithRelations,

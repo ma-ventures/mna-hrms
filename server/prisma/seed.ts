@@ -11,7 +11,7 @@ const PERMISSIONS = [
   { key: 'roles:manage', module: 'roles', description: 'Create/edit roles and assign permissions' },
   { key: 'dashboard:view_all', module: 'dashboard', description: 'Full company KPI dashboard view' },
   { key: 'employees:manage_all', module: 'employees', description: 'Manage full employee directory' },
-  { key: 'documents:vault_all', module: 'employees', description: 'Full access to KYC document vault' },
+  { key: 'documents:vault_all', module: 'employees', description: 'Full access to KYE document vault' },
   { key: 'attendance:hardware_config', module: 'attendance', description: 'Configure facial scan hardware' },
   { key: 'attendance:site_visit_audit', module: 'attendance', description: 'Audit all GPS site visit punches' },
   { key: 'attendance:latecomer_control', module: 'attendance', description: 'Manage latecomer alerts & regularization' },
@@ -41,7 +41,7 @@ const SYSTEM_ROLES: Array<{
   {
     name: Role.HR_ADMIN,
     displayName: 'HR Admin / People Ops',
-    description: 'Full HR operations, payroll, ATS, KYC vault, and attendance regularization',
+    description: 'Full HR operations, payroll, ATS, KYE vault, and attendance regularization',
     permissionKeys: PERMISSIONS.filter(
       (p) => p.key !== 'auth:impersonate' && p.key !== 'roles:manage',
     ).map((p) => p.key),
@@ -383,7 +383,7 @@ async function main() {
       });
     }
 
-    // Seed sample KYC document if none exists
+    // Seed sample KYE document if none exists
     const existingDocs = await prisma.employeeDocument.count({
       where: { employeeId: emp.id },
     });

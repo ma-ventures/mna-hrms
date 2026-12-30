@@ -55,7 +55,7 @@ const EMPLOYEES = page('/employees', 'Employees', 'The list of all employees and
   part('Department and team', column('Employees', 'Department'), 'Where the person works. The team decides which Team Lead approves their leave.'),
   part('Role', column('Employees', 'Role'), 'The role decides which pages this person can open in the portal.'),
   part('Assets', column('Employees', 'Assets'), 'Assets Assigned shows the company items this person has. Assign Assets means they have none yet: click it to give them one.'),
-  part('KYC', column('Employees', 'KYC'), 'Shows whether identity documents are checked. After you check them, click Verify KYC to mark them verified.'),
+  part('KYE', column('Employees', 'KYE'), 'Shows whether identity documents are checked. After you check them, click Verify KYE to mark them verified.'),
   part('Row actions', column('Employees', 'Actions'), 'The eye opens the profile. The box archives the employee, so use it only for people who have left.'),
   pages('employees'),
 ]);
@@ -63,16 +63,16 @@ const EMPLOYEES = page('/employees', 'Employees', 'The list of all employees and
 const PROFILE = page(
   '/employees/:id',
   'Employee profile',
-  'The main details of this employee: photo, ID, job, department, team, contact, monthly salary, joining date and KYC status.',
+  'The main details of this employee: photo, ID, job, department, team, contact, monthly salary, joining date and KYE status.',
   [
     part('Profile actions', at('emp-actions'), 'Refresh loads the latest details and Edit Details changes the profile. For an intern you can also convert to full-time (PPO) or reject the PPO. Archive is for people who have left.'),
     part('Complete Induction', btn('Complete Induction'), 'For emergencies only: marks the whole induction as passed, so this person goes straight to the dashboard. It is recorded in the audit log.'),
-    part('Profile sections', at('emp-tabs'), 'Switch between the full profile, company assets, KYC and the ID card. The next steps open each one.'),
+    part('Profile sections', at('emp-tabs'), 'Switch between the full profile, company assets, KYE and the ID card. The next steps open each one.'),
     part('Employment', at('emp-job'), 'Employee ID, role, department, team, job title, hire date, asset IDs and monthly gross salary.', 'profile:profile'),
     part('Personal details', at('emp-personal'), 'Phone, gender, date of birth, blood group, emergency contact and address. Blood group and emergency contact are printed on the ID card.', 'profile:profile'),
-    part('Bank details', at('emp-bank'), 'Bank account and IFSC code for salary payment, and the KYC status. Use Edit Details to correct them.', 'profile:profile'),
+    part('Bank details', at('emp-bank'), 'Bank account and IFSC code for salary payment, and the KYE status. Use Edit Details to correct them.', 'profile:profile'),
     part('Assigned assets', at('emp-assets'), 'Laptops, phones, SIM cards and other items this person has, with serial numbers. Assign Assets gives them another one.', 'profile:assets'),
-    part('KYC', at('emp-kyc'), 'Shows whether KYC is verified and when. After checking the documents offline, click Verify KYC here.', 'profile:vault'),
+    part('KYE', at('emp-kyc'), 'Shows whether KYE is verified and when. After checking the documents offline, click Verify KYE here.', 'profile:vault'),
     part('ID card', at('id-modes'), 'The employee ID card: a digital one with a QR code, and a physical one to print.', 'profile:qr'),
     part('ID card photo and printing', at('id-actions'), 'Upload or change the photo, copy the contact card, or print. The photo comes from the biometric device until you upload one.', 'profile:qr'),
   ],
@@ -274,7 +274,7 @@ const ASSETS = page(
 const ID_CARD = page('/my-id-card', 'My ID Card', 'Your employee ID card, in two forms: digital and physical.', [
   part('Digital or physical', at('id-modes'), 'The digital card is for your phone. The physical card is the one you print.'),
   part('Photo notice', at('id-photo-notice'), 'Your card is using the photo from the biometric device. Ask HR to upload a proper one.'),
-  part('Digital card', at('id-digital'), 'Your photo, name, job, employee ID, status and KYC. Show it on your phone when someone asks for your ID.', 'id:digital'),
+  part('Digital card', at('id-digital'), 'Your photo, name, job, employee ID, status and KYE. Show it on your phone when someone asks for your ID.', 'id:digital'),
   part('QR code', at('id-vcard'), 'Anyone who scans the QR code on the card gets your contact details on their phone. This is the information inside it.', 'id:digital'),
   part('Copy or print the digital card', at('id-actions'), 'Copy vCard copies your contact details. Print prints the digital card or saves it as a PDF.', 'id:digital'),
   part('Physical card', at('id-physical'), 'The front and back of the card. It prints in the real size, 54 × 85.6 mm.', 'id:physical'),

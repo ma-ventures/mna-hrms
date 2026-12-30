@@ -24,7 +24,7 @@ export const api = {
   getDashboardStats: (period?: string) =>
     httpClient.get<any>('/dashboard', { params: { period } }),
 
-  // 3. Employees & KYC Vault Module
+  // 3. Employees & KYE Vault Module
   getEmployees: (params?: Record<string, string>) =>
     httpClient.get<any[]>('/employees', { params }),
 

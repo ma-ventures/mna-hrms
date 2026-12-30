@@ -281,7 +281,7 @@ export function EmployeeIdCardStudio({
       </div>
     </div>
     <div class="footer">
-      <span>KYC: ${escapeHtml(employee.kycVerified ? 'Verified' : 'Pending')}</span>
+      <span>KYE: ${escapeHtml(employee.kycVerified ? 'Verified' : 'Pending')}</span>
       <span>Joined: ${escapeHtml(joined)}</span>
     </div>
   </div>
@@ -629,7 +629,7 @@ export function EmployeeIdCardStudio({
               <div className="relative shrink-0 px-4 @sm:px-6 py-2 @sm:py-3 bg-black/25 border-t border-white/10 flex items-center justify-between gap-3 text-[9.5px] @sm:text-[10px] text-slate-300">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  KYC: {employee.kycVerified ? 'Verified' : 'Pending'}
+                  KYE: {employee.kycVerified ? 'Verified' : 'Pending'}
                 </span>
                 <span>Joined: {formatDate(employee.hireDate ?? employee.user.dateOfJoining)}</span>
               </div>

@@ -49,7 +49,7 @@ const ACTION_LABELS: Record<string, string> = {
   PASSWORD_RESET_OTP_INVALID: 'Wrong password reset code entered',
   PASSWORD_RESET_OTP_EXPIRED: 'Expired password reset code entered',
   USER_PROVISIONED: 'User account created',
-  EMPLOYEE_KYC_VERIFIED: 'Employee KYC verified',
+  EMPLOYEE_KYC_VERIFIED: 'Employee KYE verified',
   EMPLOYEES_BULK_IMPORTED: 'Employees imported in bulk',
   INTERN_PPO_REJECTED: 'Intern full-time offer rejected',
   OFFBOARDING_NOC_UPDATED: 'Offboarding clearance updated',

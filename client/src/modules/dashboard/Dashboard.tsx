@@ -351,7 +351,7 @@ export function Dashboard() {
     () => activeEmployees.reduce((sum, e) => sum + Number(e.salary || 0), 0),
     [activeEmployees],
   );
-  // Every active employee whose KYC isn't verified yet, including those who
+  // Every active employee whose KYE isn't verified yet, including those who
   // haven't uploaded anything; the subset with uploads waiting for review is
   // shown separately.
   const pendingKycCount = useMemo(
@@ -461,7 +461,7 @@ export function Dashboard() {
         {
           title: 'Open Actions',
           value: String(pendingLeaves.length + pendingKycCount + unassignedAssetsCount),
-          sub: `Leaves: ${pendingLeaves.length} · KYC: ${pendingKycCount} · Assets: ${unassignedAssetsCount}`,
+          sub: `Leaves: ${pendingLeaves.length} · KYE: ${pendingKycCount} · Assets: ${unassignedAssetsCount}`,
           icon: AlertCircle,
           accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
         },
@@ -491,7 +491,7 @@ export function Dashboard() {
           accent: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40',
         },
         {
-          title: 'Pending KYC Docs',
+          title: 'Pending KYE Docs',
           value: String(pendingKycCount),
           sub: 'Awaiting manual verification',
           icon: ShieldCheck,
@@ -529,7 +529,7 @@ export function Dashboard() {
           accent: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40',
         },
         {
-          title: 'Pending KYC',
+          title: 'Pending KYE',
           value: String(pendingKycCount),
           sub: 'Awaiting manual verification',
           icon: ShieldCheck,
@@ -648,7 +648,7 @@ export function Dashboard() {
     if (activeScope === 'HR_COORDINATOR') {
       return [
         { label: 'Assign Asset', path: '/assets', icon: Package },
-        { label: 'Verify KYC', path: '/employees', icon: ShieldCheck },
+        { label: 'Verify KYE', path: '/employees', icon: ShieldCheck },
         { label: 'Add Candidate', path: '/recruitment', icon: Briefcase },
       ];
     }
@@ -673,11 +673,11 @@ export function Dashboard() {
     'Open Actions': '/leave?status=PENDING',
     'Upcoming Holidays': '/leave?tab=calendar',
     'Pending Leave Approvals': '/leave?status=PENDING',
-    'Pending KYC Docs': '/employees',
+    'Pending KYE Docs': '/employees',
     'Pending Letters Dispatch': '/letters',
     'Active Interns': '/employees',
     'New Joiners (14d)': '/employees',
-    'Pending KYC': '/employees',
+    'Pending KYE': '/employees',
     'Available Assets': '/assets',
     'Letter Dispatch Queue': '/letters',
     'Team Strength': '/attendance',
@@ -1000,7 +1000,7 @@ export function Dashboard() {
           [
             funnel,
             todayDonut,
-            <BarCard key="kyc" title="KYC status" subtitle={`${activeEmployees.filter((e) => e.kycVerified).length} of ${activeEmployees.length} verified`} rows={kycRows(activeEmployees)} action={openLink('Open', '/employees')} />,
+            <BarCard key="kyc" title="KYE status" subtitle={`${activeEmployees.filter((e) => e.kycVerified).length} of ${activeEmployees.length} verified`} rows={kycRows(activeEmployees)} action={openLink('Open', '/employees')} />,
           ],
           [mainCard, punchesCard, <AssetsDonutCard key="assets" assets={assets} action={openLink('Open', '/assets')} />],
         ];
@@ -1081,7 +1081,7 @@ export function Dashboard() {
               : activeScope === 'HR_ADMIN'
                 ? 'HR operations, approvals, letters, and compliance overview.'
                 : activeScope === 'HR_COORDINATOR'
-                  ? 'Onboarding, asset handovers, KYC verification, and recruitment execution.'
+                  ? 'Onboarding, asset handovers, KYE verification, and recruitment execution.'
                   : activeScope === 'TEAM_LEADER'
                     ? 'Your team’s attendance, leave approvals, and assigned assets. Your own records are in Employee View.'
                     : 'Your personal work schedule, leave balance, holidays, and official documents.'}

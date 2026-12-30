@@ -727,7 +727,7 @@ export function recruitmentFunnel(candidates: Candidate[], monthPrefix: string):
 
 export function kycRows(employees: EmployeeRecord[]): BarRow[] {
   const total = employees.length;
-  // KYC is approved manually by HR; there is no document-upload step.
+  // KYE is approved manually by HR; there is no document-upload step.
   const verified = employees.filter((e) => e.kycVerified).length;
   const pending = total - verified;
   const max = Math.max(1, total);

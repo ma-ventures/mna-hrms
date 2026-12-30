@@ -25,7 +25,7 @@ interface TodoCardProps {
   scope: 'TEAM_LEADER' | 'HR';
   userId: string;
   leaves: LeaveRequest[];
-  /** Employees with KYC documents waiting for review; shown only when the user can open Employees. */
+  /** Employees with KYE documents waiting for review; shown only when the user can open Employees. */
   kycToReview?: number;
   /** Shown inside another panel (the HR approval queue): no card frame or heading of its own. */
   embedded?: boolean;
@@ -188,7 +188,7 @@ export function TodoCard({ scope, userId, leaves, kycToReview, embedded, onCount
       items.push({
         key: 'kyc',
         count: kycToReview,
-        label: `${plural(kycToReview, 'employee has', 'employees have')} KYC documents to verify`,
+        label: `${plural(kycToReview, 'employee has', 'employees have')} KYE documents to verify`,
         action: 'Open',
         path: '/employees',
         icon: ShieldCheck,
