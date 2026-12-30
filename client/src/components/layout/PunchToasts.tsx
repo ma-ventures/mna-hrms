@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { attendanceApi, type FeedPunch } from '../../modules/attendance/attendance.api';
+import { attendanceApi, NEW_PUNCHES_EVENT, type FeedPunch } from '../../modules/attendance/attendance.api';
 import { notifyContent } from '../../services/toast';
 import { PersonPhoto } from '../ui/PersonPhoto';
 
@@ -104,6 +104,7 @@ export function PunchToasts({ userId }: { userId: string }) {
         if (!alive) return;
         after = seq;
         if (!punches.length) return;
+        window.dispatchEvent(new Event(NEW_PUNCHES_EVENT));
         notifyContent(<PunchToastContent punches={punches} userId={userId} />, {
           onClick: () => navigateRef.current('/live-attendance'),
           toastId: `punch-${punches[punches.length - 1].seq}`,

@@ -23,13 +23,13 @@ export function shiftDay(ymd: string, days: number): string {
 export function DateNav({ value, max, onChange }: { value: string; max: string; onChange: (d: string) => void }) {
   const atMax = value >= max;
   return (
-    <div className="flex items-center gap-1.5">
-      <div className={`${CONTROL} inline-flex items-stretch overflow-hidden`}>
+    <div className="flex items-center gap-1.5 max-sm:min-w-0 max-sm:flex-1 max-sm:gap-2">
+      <div className={`${CONTROL} inline-flex items-stretch overflow-hidden max-sm:min-w-0 max-sm:flex-1`}>
         <button
           type="button"
           aria-label="Previous day"
           onClick={() => onChange(shiftDay(value, -1))}
-          className="px-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+          className="px-2 max-sm:px-3 max-[359px]:px-1 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
         </button>
@@ -39,14 +39,14 @@ export function DateNav({ value, max, onChange }: { value: string; max: string; 
           value={value}
           max={max}
           onChange={(e) => e.target.value && onChange(e.target.value)}
-          className="px-2 font-semibold bg-transparent outline-none dark:[color-scheme:dark] border-x border-slate-200 dark:border-slate-700"
+          className="px-2 max-[359px]:px-1 max-sm:min-w-0 max-sm:flex-1 font-semibold bg-transparent outline-none dark:[color-scheme:dark] border-x border-slate-200 dark:border-slate-700"
         />
         <button
           type="button"
           aria-label="Next day"
           disabled={atMax}
           onClick={() => onChange(shiftDay(value, 1))}
-          className="px-2 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-35 disabled:cursor-default"
+          className="px-2 max-sm:px-3 max-[359px]:px-1 text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-35 disabled:cursor-default"
         >
           <ChevronRight className="w-4 h-4" />
         </button>

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { Minus, Plus, Maximize2 } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import type { Basemap } from './quietBasemap';
+import { Maximize2, Minus, Plus, Users } from 'lucide-react';
 
 /**
- * A small OpenStreetMap view with no map library: tiles laid out with the standard
+ * A small OpenStreetMap view: a background with only the main names on it (quietBasemap),
+ * and our own pins, dragging and zooming on top, laid out with the standard
  * Web Mercator maths, round pins on top, drag to move, wheel or buttons to zoom.
- * Enough for "who is where" on a handful of people; tiles come from tile.openstreetmap.org,
- * the same tiles the CRM's live map uses.
+ * Enough for "who is where" on a handful of people; if that
+ * background can't load, the ordinary picture tiles from tile.openstreetmap.org are used.
  */
 
 export interface MapPin {
@@ -19,6 +21,8 @@ export interface MapPin {
   ring?: string;
   /** A soft pulsing halo, for the one pin that matters most (the office). */
   pulse?: boolean;
+  /** Drawn instead of the round pin and its label, standing on the spot (its bottom centre is the point). */
+  marker?: ReactNode;
 }
 
 /** A shaded area in metres around a point, e.g. the office geofence. */
@@ -38,10 +42,38 @@ const DEFAULT_CENTER = { lat: 12.9716, lng: 77.5946 }; // Bengaluru
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const MOVE_MS = 420;
+const MARKER_DROP = 26;
+/** The pins come in once the map behind them is complete: after its fade-in, or after this long on a slow connection. */
+const PINS_AFTER_MS = 300;
+const PINS_LATEST_MS = 9_000; // the clean map gives up after 8 s and turns into picture tiles
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2); // ease-in-out cubic
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 /** Tile images the browser already has, so they show at once instead of fading in again. */
 const loadedTiles = new Set<string>();
+
+/** What the map looks like: only the main names, the full street map, or satellite photos. */
+type MapStyle = 'clean' | 'normal' | 'satellite';
+// Satellite photos come from Esri and need a key (free at location.arcgis.com). It is visible to
+// anyone using the site, so limit it to our web addresses there. No key: no Satellite button.
+const SATELLITE_KEY = import.meta.env.VITE_ARCGIS_API_KEY as string | undefined;
+const STYLES: Array<{ value: MapStyle; label: string }> = [
+  { value: 'clean', label: 'Clean' },
+  { value: 'normal', label: 'Normal' },
+  ...(SATELLITE_KEY ? [{ value: 'satellite' as const, label: 'Satellite' }] : []),
+];
+const STYLE_STORAGE = 'hrms_map_style';
+const tileUrl = (satellite: boolean, z: number, x: number, y: number) =>
+  satellite
+    ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}?token=${encodeURIComponent(SATELLITE_KEY ?? '')}`
+    : `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+function savedStyle(): MapStyle {
+  try {
+    const saved = localStorage.getItem(STYLE_STORAGE);
+    return STYLES.find((s) => s.value === saved)?.value ?? 'clean';
+  } catch {
+    return 'clean';
+  }
+}
 
 type View = { center: { lat: number; lng: number }; zoom: number };
 
@@ -96,6 +128,8 @@ export function OsmMap({
   circles = [],
   height = 520,
   controls = true,
+  onExpand,
+  movable = true,
 }: {
   pins: MapPin[];
   /** Drawn under the pins and scaled with the zoom. */
@@ -104,12 +138,17 @@ export function OsmMap({
   onSelect?: (id: string) => void;
   /** Move the map to this pin when it changes (e.g. picked from the list). */
   focus?: { lat: number; lng: number; key: string } | null;
-  height?: number;
+  /** Pixels, or a CSS height such as '100%' to fill the box it sits in. */
+  height?: number | string;
   /** Zoom buttons; off for a small preview map that isn't meant to be moved. */
   controls?: boolean;
+  /** Adds an expand button, e.g. to open the map larger over the page. */
+  onExpand?: () => void;
+  /** Drag and wheel; off for a map inside a page that scrolls, so it never traps the scroll. */
+  movable?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 0, h: height });
+  const [size, setSize] = useState({ w: 0, h: typeof height === 'number' ? height : 0 });
   const [view, setView] = useState<View | null>(null);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
   const anim = useRef<{ raf: number; to: View; from: number } | null>(null);
@@ -172,19 +211,18 @@ export function OsmMap({
     anim.current = { raf: requestAnimationFrame(step), to: target, from: from.zoom };
   }, []);
 
-  // Fit everyone once, when the first positions arrive: fly in from a little further out.
+  // Fit everyone once, when the first positions arrive. Straight to that view, so its tiles load once
+  // and the pins can follow.
   useEffect(() => {
     if (view || !size.w || !pins.length) return;
     const goal = fit(pins, size.w, size.h);
-    // A small preview opens straight at its view: no fly-in, so only the tiles it shows load.
-    if (!controls) {
-      setView(goal);
-      return;
+    if (pins.length === 1 && pins[0].marker) {
+      // A marker stands above its spot, so put the spot a little below the middle.
+      const at = project(goal.center.lat, goal.center.lng, goal.zoom);
+      goal.center = unproject(at.x, at.y - MARKER_DROP, goal.zoom);
     }
-    setView({ ...goal, zoom: Math.max(MIN_ZOOM, goal.zoom - 2) });
-    viewRef.current = { ...goal, zoom: Math.max(MIN_ZOOM, goal.zoom - 2) };
-    animateTo(goal);
-  }, [pins, size, view, animateTo, controls]);
+    setView(goal);
+  }, [pins, size, view]);
 
   useEffect(() => {
     if (focus)
@@ -197,9 +235,73 @@ export function OsmMap({
   const left = c.x - size.w / 2;
   const top = c.y - size.h / 2;
 
+  // Small previews have no switch, so they always use the clean look.
+  const [style, setStyle] = useState<MapStyle>(() => (controls ? savedStyle() : 'clean'));
+  const [satelliteFailed, setSatelliteFailed] = useState(false);
+  const pickStyle = (next: MapStyle) => {
+    setStyle(next);
+    setAnyTile(false);
+    setSatelliteFailed(false);
+    try {
+      localStorage.setItem(STYLE_STORAGE, next);
+    } catch {
+      // private window: the choice lasts until the page closes
+    }
+  };
+
+  // The clean background follows our centre and zoom. If it can't load, 'failed' shows the picture tiles.
+  const baseBox = useRef<HTMLDivElement>(null);
+  const base = useRef<Basemap | null>(null);
+  const [baseState, setBaseState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const clean = style === 'clean' && baseState !== 'failed';
+  const satellite = style === 'satellite';
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const sized = size.w > 0 && size.h > 0;
+
+  // The map first, then the pins: they wait until everything in view is drawn. Only for the first view.
+  const [drawn, setDrawn] = useState(false);
+  const [pinsIn, setPinsIn] = useState(false);
+  const opened = view !== null && nearView && sized;
+  useEffect(() => {
+    if (!opened || pinsIn) return;
+    const t = window.setTimeout(() => setPinsIn(true), drawn ? PINS_AFTER_MS : PINS_LATEST_MS);
+    return () => window.clearTimeout(t);
+  }, [opened, drawn, pinsIn]);
+  useEffect(() => {
+    const el = baseBox.current;
+    if (!clean || !nearView || !sized || !el) return;
+    let live = true;
+    const fail = () => {
+      if (!live) return;
+      live = false; // a background still being made is dropped when it arrives
+      base.current?.remove();
+      base.current = null;
+      setBaseState('failed');
+    };
+    import('./quietBasemap')
+      .then((m) => (live ? m.createBasemap(el, currentRef.current, () => live && setBaseState('ready'), fail, () => live && viewRef.current && setDrawn(true)) : null))
+      .then((made) => {
+        if (!live) return made?.remove();
+        base.current = made;
+        made?.move(currentRef.current.center, currentRef.current.zoom); // it may have moved meanwhile
+      })
+      .catch(fail); // offline, or no WebGL
+    return () => {
+      live = false;
+      base.current?.remove();
+      base.current = null;
+      setBaseState((s) => (s === 'ready' ? 'loading' : s));
+    };
+  }, [clean, nearView, sized]);
+  useLayoutEffect(() => {
+    base.current?.move({ lat: current.center.lat, lng: current.center.lng }, z);
+  }, [current.center.lat, current.center.lng, z]);
+  useEffect(() => base.current?.resize(), [size.w, size.h]);
+
   // Tiles come in whole zoom levels; in between, the nearest level is drawn scaled.
   const tiles = useMemo(() => {
-    if (!size.w || !nearView) return [];
+    if (!size.w || !nearView || clean) return [];
     // While gliding, stay on the lower of the start and end levels (fewest tiles) instead of
     // fetching every level passed through; the sharp tiles load once the map settles.
     const a = anim.current;
@@ -215,8 +317,8 @@ export function OsmMap({
         if (ty < 0 || ty >= n) continue;
         const wx = ((tx % n) + n) % n;
         out.push({
-          key: `${tz}/${tx}/${ty}`,
-          src: `https://tile.openstreetmap.org/${tz}/${wx}/${ty}.png`,
+          key: `${satellite ? 's' : 'n'}/${tz}/${tx}/${ty}`,
+          src: tileUrl(satellite, tz, wx, ty),
           x: (tx * TILE - l) * k,
           y: (ty * TILE - t) * k,
           s: TILE * k,
@@ -224,7 +326,14 @@ export function OsmMap({
       }
     }
     return out;
-  }, [z, current.center.lat, current.center.lng, size.w, size.h, nearView]);
+  }, [z, current.center.lat, current.center.lng, size.w, size.h, nearView, clean, satellite]);
+
+  // Picture tiles: drawn once each one has loaded or failed.
+  const doneTiles = useRef(new Set<string>());
+  const checkTiles = () => {
+    if (view && !drawn && tiles.length && tiles.every((t) => loadedTiles.has(t.src) || doneTiles.current.has(t.src))) setDrawn(true);
+  };
+  useEffect(checkTiles);
 
   const zoomBy = useCallback(
     (d: number) => {
@@ -239,7 +348,7 @@ export function OsmMap({
   const bar = scaleBar(mPerPx);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    if (!movable || (e.target as HTMLElement).closest('button, [data-pin]')) return;
     stop();
     (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false };
@@ -258,7 +367,7 @@ export function OsmMap({
   // Wheel zooms the map instead of scrolling the page; one step per notch burst.
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || !movable) return;
     let last = 0;
     const onWheel = (e: globalThis.WheelEvent) => {
       e.preventDefault();
@@ -269,7 +378,7 @@ export function OsmMap({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [zoomBy]);
+  }, [zoomBy, movable]);
 
   // Pins that would sit on top of each other are fanned out a little.
   const placed = useMemo(() => {
@@ -292,14 +401,21 @@ export function OsmMap({
   return (
     <div
       ref={box}
+      data-osm-map
       style={{ height }}
-      className="relative w-full overflow-hidden rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 select-none touch-none cursor-grab active:cursor-grabbing"
+      className={`relative w-full overflow-hidden rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 select-none ${movable ? 'touch-none cursor-grab active:cursor-grabbing' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      {!anyTile && !tiles.some((t) => loadedTiles.has(t.src)) && (
+      {clean && (
+        // Sized by the wrapper: the library makes its own box position: relative.
+        <div aria-hidden className={`absolute inset-0 pointer-events-none transition-opacity duration-300 dark:brightness-[0.7] dark:contrast-[1.1] ${baseState === 'ready' ? '' : 'opacity-0'}`}>
+          <div ref={baseBox} className="h-full w-full" />
+        </div>
+      )}
+      {!(clean && baseState === 'ready') && !anyTile && !tiles.some((t) => loadedTiles.has(t.src)) && (
         <div aria-hidden className="absolute inset-0 skeleton-shimmer" />
       )}
       {tiles.map((t) => (
@@ -310,16 +426,22 @@ export function OsmMap({
           draggable={false}
           loading="lazy"
           decoding="async"
+          onError={() => {
+            doneTiles.current.add(t.src);
+            checkTiles();
+            if (satellite) setSatelliteFailed(true);
+          }}
           onLoad={(e) => {
             loadedTiles.add(t.src);
             setAnyTile(true);
+            checkTiles();
             e.currentTarget.style.opacity = '1';
           }}
           className="absolute max-w-none transition-opacity duration-200 dark:brightness-[0.7] dark:contrast-[1.1]"
           style={{ left: t.x, top: t.y, width: t.s + 0.5, height: t.s + 0.5, opacity: loadedTiles.has(t.src) ? 1 : 0 }}
         />
       ))}
-      {circles.map((ci) => {
+      {pinsIn && circles.map((ci) => {
         const pt = project(ci.lat, ci.lng, z);
         // Metres per pixel at this latitude and zoom (Web Mercator).
         const mPerPx = (40_075_016.686 * Math.cos((ci.lat * Math.PI) / 180)) / (TILE * 2 ** z);
@@ -342,8 +464,21 @@ export function OsmMap({
           />
         );
       })}
-      {placed.map((p, i) => {
+      {pinsIn && placed.map((p, i) => {
         const selected = p.id === selectedId;
+        // A marker brings its own content and buttons, so it isn't wrapped in one.
+        if (p.marker) {
+          return (
+            <div
+              key={p.id}
+              data-pin
+              className="absolute h-0 w-0 has-[[data-open=true]]:!z-30"
+              style={{ left: p.x, top: p.y, zIndex: selected ? 20 : 10 }}
+            >
+              <div className="absolute bottom-0 left-1/2 w-max -translate-x-1/2">{p.marker}</div>
+            </div>
+          );
+        }
         return (
           <button
             key={p.id}
@@ -368,6 +503,34 @@ export function OsmMap({
       })}
 
       {controls && (
+        <div
+          data-pin
+          role="radiogroup"
+          aria-label="Map style"
+          className="absolute left-2 top-2 inline-flex cursor-default rounded-lg border border-slate-200 bg-white p-0.5 shadow dark:border-slate-700 dark:bg-slate-900"
+        >
+          {STYLES.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              role="radio"
+              aria-checked={style === s.value}
+              onClick={() => pickStyle(s.value)}
+              className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-semibold ${
+                style === s.value ? 'bg-[#072b53] text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {satellite && satelliteFailed && (
+        <p role="status" className="absolute left-2 top-11 rounded bg-white/95 px-2 py-1 text-[11px] font-medium text-amber-700 shadow">
+          Some satellite photos could not load.
+        </p>
+      )}
+      {controls && (
       <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow dark:border-slate-700 dark:bg-slate-900">
         <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1)} className="p-1.5 text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer">
           <Plus className="w-4 h-4" />
@@ -378,27 +541,42 @@ export function OsmMap({
         <button
           type="button"
           aria-label="Show everyone"
+          title="Show everyone"
           onClick={() => animateTo(fit(pins, size.w, size.h))}
           className="p-1.5 border-t border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
         >
-          <Maximize2 className="w-4 h-4" />
+          <Users className="w-4 h-4" />
         </button>
+        {onExpand && (
+          <button
+            type="button"
+            aria-label="Expand map"
+            title="Expand map"
+            onClick={onExpand}
+            className="p-1.5 border-t border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <Maximize2 className="w-4 h-4" />
+          </button>
+        )}
       </div>
       )}
-      <div aria-hidden className="absolute left-2 bottom-2 pointer-events-none">
+      <div aria-hidden className="absolute left-2 bottom-[calc(var(--map-covered,0px)+0.5rem)] pointer-events-none">
         <div className="h-1.5 border-x-2 border-b-2 border-slate-700/80 dark:border-slate-200/80" style={{ width: bar.px }} />
         <span className="block mt-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 [text-shadow:0_0_3px_white] dark:[text-shadow:0_0_3px_black]">
           {bar.label}
         </span>
       </div>
-      <a
-        href="https://www.openstreetmap.org/copyright"
-        target="_blank"
-        rel="noreferrer"
-        className="absolute bottom-0 right-0 bg-white/85 px-1.5 text-[10px] text-slate-600"
-      >
-        © OpenStreetMap contributors
-      </a>
+      {/* --map-covered: how much of the bottom edge something lies over, so the credit stays readable. */}
+      <span className="absolute bottom-[var(--map-covered,0px)] right-0 max-w-full truncate bg-white/85 px-1.5 text-[10px] text-slate-600 dark:bg-slate-900/85 dark:text-slate-300">
+        {satellite ? (
+          <a href="https://www.esri.com" target="_blank" rel="noreferrer">Powered by Esri · Esri, Vantor, Earthstar Geographics, GIS User Community</a>
+        ) : (
+          <>
+            {clean && <><a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' '}</>}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+          </>
+        )}
+      </span>
     </div>
   );
 }

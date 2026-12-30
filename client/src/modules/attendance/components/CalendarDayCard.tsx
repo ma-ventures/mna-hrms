@@ -5,6 +5,7 @@ import type { AttendanceMasterRecord, AttendanceUserSummary } from '../types';
 import { useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 import { DayTimeline, type TimelineSpan } from './DayHistory';
 import { ExitAlert } from './ExitAlert';
+import { MyPunchMap } from './MyPunchMap';
 import { PunchMethodBadge } from './PunchMethodBadge';
 import { NotReconciledNote, WorkedHours } from './WorkedHours';
 import { DepartmentTag } from './attendanceUi';
@@ -24,6 +25,7 @@ export function CalendarDayCard({
   status,
   cutoffLabel,
   withAppSessions,
+  showMap,
 }: {
   user: AttendanceUserSummary;
   date: string;
@@ -33,6 +35,8 @@ export function CalendarDayCard({
   cutoffLabel?: string;
   /** Also read the CRM app's sessions and breaks for the timeline (people who may see Live attendance). */
   withAppSessions?: boolean;
+  /** Show where they punched in; only for the signed-in person's own day. */
+  showMap?: boolean;
 }) {
   const idPhotos = useIdCardPhotos();
   const bioPhotos = useBiometricPhotos();
@@ -130,6 +134,11 @@ export function CalendarDayCard({
           </p>
         )}
       </div>
+      {showMap && record?.firstPunchIn && (
+        <div className="mt-3 flex flex-col empty:hidden">
+          <MyPunchMap record={record} date={date} className="min-h-[170px]" />
+        </div>
+      )}
     </section>
   );
 }

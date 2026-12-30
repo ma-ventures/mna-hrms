@@ -185,10 +185,10 @@ export const TOUR_STEPS: TourStep[] = [
     find: panel('My Punches Today', 'Live punches'),
     title: 'Live punches',
     text: {
-      EMPLOYEE: 'Your punch-in and punch-out for today, taken from the biometric device every 15 minutes.',
-      TEAM_LEADER: 'Punch-in times of your team members today, from the biometric device and the CRM app. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',
-      HR: 'Everyone who has punched in today, with late marks, and when the biometric device last synced. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',
-      SUPER_ADMIN: 'Everyone who has punched in today, with late marks, and when the biometric device last synced. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself.',
+      EMPLOYEE: 'Your punch-in and punch-out for today, from the biometric device or the CRM app, with a map of where you punched in.',
+      TEAM_LEADER: 'Punch-in times of your team members today, from the biometric device and the CRM app. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself. The two small buttons switch between the list and a map.',
+      HR: 'Everyone who has punched in today, with late marks, and when the biometric device last synced. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself. The two small buttons switch between the list and a map.',
+      SUPER_ADMIN: 'Everyone who has punched in today, with late marks, and when the biometric device last synced. A long list scrolls by itself; rest the mouse on it to stop, or scroll it yourself. The two small buttons switch between the list and a map.',
     },
   },
   {

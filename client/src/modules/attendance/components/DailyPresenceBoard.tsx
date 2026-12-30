@@ -2,6 +2,7 @@ import { DepartmentTag } from "./attendanceUi";
 import { ExitAlert } from "./ExitAlert";
 import { isListedStaff } from "../staffFilter";
 import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { CountUp } from "../../../components/ui/CountUp";
 import { useSwipeDays } from "../../../hooks/useSwipeDays";
 import {
   CalendarOff,
@@ -312,7 +313,6 @@ export function DailyPresenceBoard({
           )}
         </div>
         <DayStatCards
-          date={date}
           isToday={isToday}
           loading={firstLoad}
           present={totals.present.length}
@@ -877,7 +877,6 @@ function Row({
 
 /** Counts for the day in the date picker, kept to one slim line. The detail is in each one's tooltip. */
 function DayStatCards({
-  date,
   isToday,
   loading,
   present,
@@ -887,7 +886,6 @@ function DayStatCards({
   onLeave,
   wfh,
 }: {
-  date: string;
   isToday: boolean;
   loading: boolean;
   present: number;
@@ -921,13 +919,15 @@ function DayStatCards({
           className={`flex min-w-0 flex-col items-center justify-center rounded-lg px-1 py-1 sm:h-9 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:py-0 ${c.tone}`}
         >
           <c.icon className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-hidden />
-          {loading ? (
-            <span className="h-4 w-6 rounded skeleton-shimmer" />
-          ) : (
-            <span key={`${date}-${c.value}`} className="stat-pop text-sm sm:text-base font-extrabold leading-tight text-slate-900 dark:text-white tabular-nums">
-              {c.value}
-            </span>
-          )}
+          {/* Waits, dimmed, at the last number while loading, then counts to the new one. */}
+          <span
+            aria-hidden
+            className={`text-sm sm:text-base font-extrabold leading-tight text-slate-900 dark:text-white transition-opacity duration-200 ${loading ? "opacity-40" : ""}`}
+          >
+            <CountUp value={c.value} active={!loading} />
+          </span>
+          {/* Screen readers get the final number only, not every step. */}
+          <span className="sr-only">{loading ? "Loading" : c.value}</span>
           <span className="text-[10px] sm:text-[11px] font-semibold whitespace-nowrap text-slate-600 dark:text-slate-300">{c.label}</span>
         </div>
       ))}

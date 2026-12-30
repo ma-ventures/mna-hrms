@@ -15,7 +15,7 @@ type Point = { lat?: number | null; lng?: number | null; distanceM?: number | nu
 /** Rough box around India; everyone works here, so a position outside it is a mistake. */
 export const inIndia = (lat: number, lng: number) => lat >= 6 && lat <= 38 && lng >= 68 && lng <= 98;
 
-function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number) {
+export function kmBetween(aLat: number, aLng: number, bLat: number, bLng: number) {
   const rad = Math.PI / 180;
   const h =
     Math.sin(((bLat - aLat) * rad) / 2) ** 2 +

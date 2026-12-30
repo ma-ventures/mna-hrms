@@ -59,27 +59,40 @@ function useDayDetail(row: LiveRow, date: string): { detail: LiveDayDetail | nul
 /** The CRM sent a check-in position that can't be right. */
 export const sentWrongPosition = (detail: LiveDayDetail | null) => !!detail?.crm?.visits.some((v) => isWrongPosition(v, v.in));
 
+export interface PunchPlace {
+  pin: MapPin;
+  circle?: MapCircle;
+  label: string;
+  /** The CRM says the check-in was away from the site. */
+  outside?: boolean;
+}
+
 /** Where they punched in: first app check-in with a position, else the office for machine punches. */
-export function punchInPlace(row: LiveRow, detail: LiveDayDetail | null): { pin: MapPin; circle?: MapCircle; label: string } | null {
-  if (fromApp(row)) {
-    const visit = detail?.crm?.visits.find((v) => v.in?.lat != null && v.in?.lng != null && !isWrongPosition(v, v.in));
-    if (!visit?.in) {
-      // No usable GPS from the CRM (not reachable, no position sent, or a wrong one): HRMS still knows the check-in
-      // was at the office, so show the office. A site visit without a position has no place to show.
-      const first = detail?.sessions[0] ?? row.openSession;
-      return first?.kind === 'office' ? officePlace() : null;
-    }
-    const label = visit.siteName ?? (visit.siteType === 'office' ? 'Office' : 'Check-in spot');
-    return {
-      label,
-      pin: { id: 'in', lat: visit.in.lat!, lng: visit.in.lng!, color: visit.in.withinFence === false ? '#e11d48' : '#2e7d32', label, initials: 'IN' },
-    };
-  }
+export function punchInPlace(row: LiveRow, detail: LiveDayDetail | null): PunchPlace | null {
+  if (fromApp(row)) return appPunchInPlace(detail, row.openSession);
   if (!row.firstIn) return null;
   return officePlace();
 }
 
-function officePlace(): { pin: MapPin; circle?: MapCircle; label: string } {
+/** Where an app check-in was: the CRM's position, else the office when HRMS knows it was an office check-in. */
+export function appPunchInPlace(detail: LiveDayDetail | null, openSession?: LiveRow['openSession']): PunchPlace | null {
+  const visit = detail?.crm?.visits.find((v) => v.in?.lat != null && v.in?.lng != null && !isWrongPosition(v, v.in));
+  if (!visit?.in) {
+    // No usable GPS from the CRM (not reachable, no position sent, or a wrong one): HRMS still knows the check-in
+    // was at the office, so show the office. A site visit without a position has no place to show.
+    const first = detail?.sessions[0] ?? openSession;
+    return first?.kind === 'office' ? officePlace() : null;
+  }
+  const label = visit.siteName ?? (visit.siteType === 'office' ? 'Office' : 'Check-in spot');
+  return {
+    label,
+    outside: visit.in.withinFence === false,
+    pin: { id: 'in', lat: visit.in.lat!, lng: visit.in.lng!, color: visit.in.withinFence === false ? '#e11d48' : '#2e7d32', label, initials: 'IN' },
+  };
+}
+
+/** The office, where the biometric machine is. */
+export function officePlace(): PunchPlace {
   return {
     label: BIOMETRIC_OFFICE.label,
     pin: { id: 'in', lat: BIOMETRIC_OFFICE.lat, lng: BIOMETRIC_OFFICE.lng, color: '#0288d1', label: 'Office', initials: 'IN', ring: '#fbbf24' },

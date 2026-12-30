@@ -1,15 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Fingerprint, LogIn, LogOut, Timer } from 'lucide-react';
-import { attendanceApi } from '../../attendance/attendance.api';
+import { ArrowRight, Fingerprint, List, LogIn, LogOut, Map as MapIcon } from 'lucide-react';
+import { attendanceApi, NEW_PUNCHES_EVENT } from '../../attendance/attendance.api';
+import { PunchesMap } from './PunchesMap';
 import type { AttendanceMasterRecord, BiometricAgentStatus } from '../../attendance/types';
+import { MyPunchMap } from '../../attendance/components/MyPunchMap';
 import { ExitAlert } from '../../attendance/components/ExitAlert';
 import { PunchMethodBadge } from '../../attendance/components/PunchMethodBadge';
 import { isListedStaff } from '../../attendance/staffFilter';
-import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos, useMyPhotos } from '../../attendance/components/BiometricAvatar';
+import { BiometricAvatar, biometricPhotoFor, punchTone, useBiometricPhotos, useIdCardPhotos } from '../../attendance/components/BiometricAvatar';
 
 const REFRESH_MS = 5 * 60_000; // the node syncs every 15 min, so this is plenty
 const TZ = 'Asia/Kolkata';
+const TARGET_HOURS = 9; // a full day, as on the Work Schedule and My hours cards
+
+type View = 'list' | 'map';
+const VIEW_STORAGE = 'hrms_live_punches_view';
+function savedView(): View {
+  try {
+    return localStorage.getItem(VIEW_STORAGE) === 'map' ? 'map' : 'list';
+  } catch {
+    return 'list';
+  }
+}
 
 /** Today's date in IST as yyyy-MM-dd (attendance dates are IST calendar days). */
 function istToday(): string {
@@ -47,10 +60,10 @@ function useTotalToday(rec: AttendanceMasterRecord | undefined) {
   if (!rec?.firstPunchIn) return null;
   if (rec.lastPunchOut) {
     const fromSpan = (new Date(rec.lastPunchOut).getTime() - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
-    return { label: hoursLabel(rec.totalWorkHours || fromSpan) || '0h 00m', running: false };
+    return { label: hoursLabel(rec.totalWorkHours || fromSpan) || '0h 00m', hours: rec.totalWorkHours || fromSpan, running: false };
   }
   const since = (now - new Date(rec.firstPunchIn).getTime()) / 3_600_000;
-  return { label: hoursLabel(since) || '0h 00m', running: true };
+  return { label: hoursLabel(since) || '0h 00m', hours: since, running: true };
 }
 
 const ROW_SECONDS = 2.5; // how long each row takes to glide past
@@ -224,6 +237,15 @@ export function TodayPunchesCard({
   const navigate = useNavigate();
   const [rows, setRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [sync, setSync] = useState<BiometricAgentStatus | null>(null);
+  const [view, setView] = useState<View>(savedView);
+  const pickView = (next: View) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_STORAGE, next);
+    } catch {
+      // private window: the choice lasts until the page closes
+    }
+  };
   const idPhotos = useIdCardPhotos();
   const bioPhotos = useBiometricPhotos();
 
@@ -242,10 +264,15 @@ export function TodayPunchesCard({
 
   useEffect(() => {
     void load();
-    const id = window.setInterval(() => {
+    const refresh = () => {
       if (document.visibilityState === 'visible') void load();
-    }, REFRESH_MS);
-    return () => window.clearInterval(id);
+    };
+    const id = window.setInterval(refresh, REFRESH_MS);
+    window.addEventListener(NEW_PUNCHES_EVENT, refresh); // a new punch shows at once
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener(NEW_PUNCHES_EVENT, refresh);
+    };
   }, [load]);
 
   const sorted = useMemo(() => [...(rows ?? [])].sort((a, b) => latestPunch(b) - latestPunch(a)), [rows]);
@@ -272,25 +299,48 @@ export function TodayPunchesCard({
   // everyone), so pick the viewer's own row explicitly.
   const mine = personal ? sorted.find((r) => r.userId === userId) : undefined;
   const total = useTotalToday(mine);
-  const myPhotos = useMyPhotos();
 
   return (
     <div className="@container flex-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs flex flex-col gap-2 min-h-0">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h2
           title="App punches arrive within a minute, machine ones every 15 minutes."
-          className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5"
+          className="min-w-0 text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5 whitespace-nowrap"
         >
           <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
           {personal ? 'My Punches Today' : `Live punches${rows ? ` (${rows.length})` : ''}`}
         </h2>
+        {!personal && (
+          <div role="radiogroup" aria-label="Show live punches as" className="ml-auto inline-flex shrink-0 rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
+            {([['list', 'List', List], ['map', 'Map', MapIcon]] as const).map(([key, label, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={view === key}
+                aria-label={label}
+                title={label}
+                onClick={() => pickView(key)}
+                className={`grid h-5 w-6 cursor-pointer place-items-center rounded ${
+                  view === key
+                    ? 'bg-white text-[#072b53] shadow-xs dark:bg-slate-600 dark:text-white'
+                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           // Everyone's punches open the Live attendance page; your own, your attendance.
-          onClick={() => navigate(personal ? '/attendance' : '/live-attendance')}
-          className="text-xs font-semibold text-[#072b53] dark:text-amber-400 inline-flex items-center gap-1 hover:underline"
+          onClick={() => navigate(personal ? '/attendance' : view === 'map' ? '/live-attendance/map' : '/live-attendance')}
+          title={personal ? undefined : 'Open Live attendance'}
+          aria-label={personal ? undefined : 'Open Live attendance'}
+          className="text-xs font-semibold text-[#072b53] dark:text-amber-400 shrink-0 inline-flex items-center gap-1 hover:underline"
         >
-          {personal ? 'Attendance' : 'Live attendance'} <ArrowRight className="w-3.5 h-3.5" />
+          {personal && 'Attendance'} <ArrowRight className={personal ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
         </button>
       </div>
 
@@ -298,62 +348,60 @@ export function TodayPunchesCard({
         <p className="text-xs text-slate-500 py-4 text-center">Loading…</p>
       ) : personal ? (
         mine ? (
-          <div className="flex flex-col gap-2.5">
-          <div className="punch-row-enter flex items-center gap-1">
-            <BiometricAvatar
-              name={mine.user?.name}
-              idPhotoUrl={myPhotos.idPhotoUrl}
-              photoUrl={myPhotos.biometricPhotoUrl ?? biometricPhotoFor(mine.user)}
-              tone={punchTone(mine)}
-            />
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">{mine.user?.name}</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{mine.user?.employeeId}</div>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="punch-row-enter p-3 rounded-lg bg-emerald-50/80 border border-emerald-200/70 dark:bg-emerald-950/30 dark:border-emerald-900/50">
-              <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold inline-flex items-center gap-1">
-                <LogIn className="w-3 h-3" /> Punch In
-              </div>
-              <div className="text-lg font-bold text-emerald-900 dark:text-emerald-100">{timeLabel(mine.firstPunchIn)}</div>
-              <div className="flex items-center gap-2 mt-0.5">
-                <PunchMethodBadge method={mine.punchInMethod} source={mine.source} variant="label" className="text-emerald-700 dark:text-emerald-300" />
-                {mine.isLate && <span className="text-[10px] font-bold text-rose-600">Late</span>}
-              </div>
-            </div>
-            <div style={{ animationDelay: '80ms' }} className="punch-row-enter p-3 rounded-lg bg-sky-50/80 border border-sky-200/70 dark:bg-sky-950/30 dark:border-sky-900/50">
-              <div className="text-[11px] text-sky-700 dark:text-sky-300 font-semibold inline-flex items-center gap-1">
-                <LogOut className="w-3 h-3" /> Last Punch Out
-              </div>
-              <div className="text-lg font-bold text-sky-900 dark:text-sky-100">{timeLabel(mine.lastPunchOut)}</div>
-              {mine.lastPunchOut && (
-                <PunchMethodBadge method={mine.punchOutMethod} source={mine.source} variant="label" className="mt-0.5 text-sky-700 dark:text-sky-300" />
-              )}
-            </div>
+          // Kept short on purpose: on a one-screen dashboard this card is under 300 px tall, and
+          // the map takes whatever height the hours and times leave.
+          <div className="flex flex-1 min-h-0 flex-col gap-2.5 overflow-y-auto [scrollbar-width:none]">
             {total && (
-              <div style={{ animationDelay: '160ms' }} className="punch-row-enter col-span-2 p-3 rounded-lg bg-indigo-50/80 border border-indigo-200/70 dark:bg-indigo-950/30 dark:border-indigo-900/50 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold inline-flex items-center gap-1">
-                    <Timer className="w-3 h-3" /> Total time today
-                  </div>
-                  <div className="text-[10px] text-indigo-600/80 dark:text-indigo-300/70">
-                    {total.running ? 'Since punch-in (no punch-out yet)' : 'Punch in to last punch out'}
-                  </div>
+              <div className="punch-row-enter shrink-0">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-2xl leading-7 font-bold tracking-tight tabular-nums text-slate-900 dark:text-white">{total.label}</span>
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{total.running ? 'so far' : 'in total'}</span>
+                  <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">{TARGET_HOURS}h target</span>
                 </div>
-                <div className="text-lg font-bold text-indigo-900 dark:text-indigo-100 whitespace-nowrap">
-                  {total.label}
-                  {total.running && <span className="ml-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">so far</span>}
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden>
+                  <div
+                    className="h-full rounded-full bg-emerald-600 transition-[width] duration-500 dark:bg-emerald-500"
+                    style={{ width: `${Math.min(100, (total.hours / TARGET_HOURS) * 100)}%` }}
+                  />
                 </div>
               </div>
             )}
-          </div>
+            <div style={{ animationDelay: '80ms' }} className="punch-row-enter grid shrink-0 grid-cols-2 divide-x divide-slate-200 dark:divide-slate-700">
+              <div className="min-w-0 pr-3">
+                <div className="flex items-center gap-1 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+                  <LogIn className="w-3 h-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Punch in
+                  {mine.isLate && <span className="ml-auto font-semibold text-rose-600 dark:text-rose-400">Late</span>}
+                </div>
+                <div className="flex items-center gap-1.5 text-sm leading-5 font-semibold whitespace-nowrap tabular-nums text-slate-900 dark:text-white">
+                  {timeLabel(mine.firstPunchIn)}
+                  <PunchMethodBadge method={mine.punchInMethod} source={mine.source} className="text-slate-400" />
+                </div>
+              </div>
+              <div className="min-w-0 pl-3">
+                <div className="flex items-center gap-1 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+                  <LogOut className="w-3 h-3 shrink-0 text-sky-600 dark:text-sky-400" /> Last punch out
+                </div>
+                <div className="flex items-center gap-1.5 text-sm leading-5 font-semibold whitespace-nowrap tabular-nums text-slate-900 dark:text-white">
+                  {mine.lastPunchOut ? (
+                    <>
+                      {timeLabel(mine.lastPunchOut)}
+                      <PunchMethodBadge method={mine.punchOutMethod} source={mine.source} className="text-slate-400" />
+                    </>
+                  ) : (
+                    <span className="font-normal text-slate-400">Not yet</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <MyPunchMap record={mine} date={istToday()} />
           </div>
         ) : (
           <p className="text-xs text-slate-500 py-4 text-center">No punch recorded today yet.</p>
         )
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
+      ) : view === 'map' ? (
+        <PunchesMap rows={sorted} idPhotos={idPhotos} bioPhotos={bioPhotos} timeLabel={timeLabel} onOpenMap={() => navigate('/live-attendance/map')} />
       ) : (
         <>
           {/* The newest punch-in and punch-out at a glance: one slim line, so the list keeps the room. */}
