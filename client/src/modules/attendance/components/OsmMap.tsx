@@ -25,6 +25,9 @@ export interface MapPin {
   marker?: ReactNode;
 }
 
+/** Where to move the map: one spot, or an area that holds all the points. `key` changes for each move. */
+export type MapFocus = { key: string } & ({ lat: number; lng: number } | { points: Array<{ lat: number; lng: number }> });
+
 /** A shaded area in metres around a point, e.g. the office geofence. */
 export interface MapCircle {
   id: string;
@@ -103,7 +106,7 @@ function unproject(x: number, y: number, z: number) {
 }
 
 /** The zoom and centre that show all the pins, with some room at the edges. */
-function fit(pins: MapPin[], w: number, h: number) {
+function fit(pins: Array<{ lat: number; lng: number }>, w: number, h: number) {
   if (!pins.length || !w || !h) return { center: DEFAULT_CENTER, zoom: 11 };
   if (pins.length === 1) return { center: { lat: pins[0].lat, lng: pins[0].lng }, zoom: 15 };
   const lats = pins.map((p) => p.lat);
@@ -137,7 +140,7 @@ export function OsmMap({
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   /** Move the map to this pin when it changes (e.g. picked from the list). */
-  focus?: { lat: number; lng: number; key: string } | null;
+  focus?: MapFocus | null;
   /** Pixels, or a CSS height such as '100%' to fill the box it sits in. */
   height?: number | string;
   /** Zoom buttons; off for a small preview map that isn't meant to be moved. */
@@ -225,7 +228,11 @@ export function OsmMap({
   }, [pins, size, view]);
 
   useEffect(() => {
-    if (focus)
+    if (!focus) return;
+    if ('points' in focus) {
+      const el = box.current;
+      if (el && focus.points.length) animateTo(fit(focus.points, el.clientWidth, el.clientHeight));
+    } else
       animateTo({ center: { lat: focus.lat, lng: focus.lng }, zoom: Math.max(Math.round(viewRef.current?.zoom ?? 15), 15) });
   }, [focus, animateTo]);
 
@@ -472,8 +479,8 @@ export function OsmMap({
             <div
               key={p.id}
               data-pin
-              className="absolute h-0 w-0 has-[[data-open=true]]:!z-30"
-              style={{ left: p.x, top: p.y, zIndex: selected ? 20 : 10 }}
+              className={`absolute h-0 w-0 transition-[opacity,filter] duration-300 motion-reduce:transition-none has-[[data-open=true]]:!z-30 ${p.faded ? 'opacity-40 grayscale' : ''}`}
+              style={{ left: p.x, top: p.y, zIndex: selected ? 20 : p.faded ? 6 : 10 }}
             >
               <div className="absolute bottom-0 left-1/2 w-max -translate-x-1/2">{p.marker}</div>
             </div>

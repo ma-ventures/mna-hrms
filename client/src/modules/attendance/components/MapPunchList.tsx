@@ -58,8 +58,8 @@ export function PunchPersonRow({ person: p }: { person: PunchPerson }) {
           {p.detail && ` · ${p.detail}`}
         </span>
         {p.problem && (
-          <span className="flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
-            <MapPinOff className="h-3 w-3 shrink-0" /> {p.problem}
+          <span className="flex items-start gap-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400">
+            <MapPinOff className="mt-0.5 h-3 w-3 shrink-0" /> {p.problem}
           </span>
         )}
       </span>
@@ -80,6 +80,49 @@ function Punch({ label, at, method }: { label: string; at: string; method?: Punc
       <span className="text-right font-semibold tabular-nums text-slate-800 dark:text-slate-100">{liveTime(at)}</span>
       <span className="flex">{method && <PunchMethodBadge method={method} />}</span>
     </>
+  );
+}
+
+/**
+ * One button per place people are at. Picking one shows only its people in the list and makes them
+ * stand out on the map; picking it again, or All, goes back. Hidden while everyone is at one place.
+ */
+export function SiteButtons({
+  sites,
+  siteId,
+  onSite,
+  className = '',
+}: {
+  sites: PunchSite[];
+  siteId: string | null;
+  onSite: (id: string | null) => void;
+  className?: string;
+}) {
+  if (sites.length < 2) return null;
+  const total = sites.reduce((n, s) => n + s.people.length, 0);
+  return (
+    <div role="group" aria-label="Places" data-tour="map-sites" className={`flex gap-1.5 ${className}`}>
+      {[{ id: null, label: 'All places', n: total, office: null }, ...sites.map((s) => ({ id: s.id, label: s.label, n: s.people.length, office: s.office }))].map((s) => {
+        const on = siteId === s.id;
+        const Icon = s.office === null ? null : s.office ? Building2 : MapPin;
+        return (
+          <button
+            key={s.id ?? 'all'}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onSite(on ? null : s.id)}
+            className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition-colors duration-200 ${
+              on
+                ? 'bg-[#072b53] text-white dark:bg-amber-400 dark:text-slate-900'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+            }`}
+          >
+            {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
+            {s.label} <span className="tabular-nums opacity-70">{s.n}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -155,7 +198,6 @@ export function MapPunchList<T extends string>({
 }) {
   const [searching, setSearching] = useState(false);
   const shown = siteId ? sites.filter((s) => s.id === siteId) : sites;
-  const total = sites.reduce((n, s) => n + s.people.length, 0);
 
   return (
     <div
@@ -190,30 +232,7 @@ export function MapPunchList<T extends string>({
       </div>
       {info && <div className="shrink-0 px-4 pb-2 lg:hidden">{info}</div>}
 
-      {/* Nothing to choose between while everyone is at one site. */}
-      {sites.length > 1 && (
-        <div
-          role="group"
-          aria-label="Site"
-          className="flex shrink-0 gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 [scrollbar-width:none] lg:px-3 lg:pt-2 [&::-webkit-scrollbar]:hidden"
-        >
-          {[{ id: null, label: 'All sites', n: total }, ...sites.map((s) => ({ id: s.id, label: s.label, n: s.people.length }))].map((s) => (
-            <button
-              key={s.id ?? 'all'}
-              type="button"
-              aria-pressed={siteId === s.id}
-              onClick={() => onSite(s.id)}
-              className={`h-8 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 text-[11px] font-semibold ${
-                siteId === s.id
-                  ? 'bg-[#072b53] text-white dark:bg-amber-400 dark:text-slate-900'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200'
-              }`}
-            >
-              {s.label} <span className="tabular-nums opacity-70">{s.n}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <SiteButtons sites={sites} siteId={siteId} onSite={onSite} className="shrink-0 overflow-x-auto overscroll-x-contain px-4 pb-2 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden" />
 
       <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-slate-200/80 dark:border-slate-800">
         {shown.length === 0 &&

@@ -2,16 +2,16 @@ import { isListedStaff } from '../staffFilter';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { AlertTriangle, RefreshCw, Search, X } from 'lucide-react';
 import { liveApi, type LiveBoard, type LiveMap, type LiveMapRow, type LivePerson } from '../live.api';
-import { BIOMETRIC_OFFICE, inIndia } from '../offices';
+import { BIOMETRIC_OFFICE, inIndia, kmBetween } from '../offices';
 import { groupPlaces, MAP_STATES, mapStateOf, placeLabel, STALE_MS } from '../mapPlaces';
 import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 import { MapPeoplePin, type PinPerson } from './MapPeoplePin';
 import { istToday } from './DailyPresenceBoard';
 import { liveTime } from './LiveAttendanceBoard';
 import { CONTROL, TOOLBAR } from './attendanceUi';
-import { MapPunchList, PunchPersonRow, type PunchPerson, type PunchSite } from './MapPunchList';
+import { MapPunchList, PunchPersonRow, SiteButtons, type PunchPerson, type PunchSite } from './MapPunchList';
 import { SlidingSwitch } from './SlidingSwitch';
-import { OsmMap, type MapCircle, type MapPin } from './OsmMap';
+import { OsmMap, type MapCircle, type MapFocus, type MapPin } from './OsmMap';
 import { NEW_PUNCHES_EVENT } from '../attendance.api';
 import { settingsApi } from '../../settings/settings.api';
 
@@ -40,6 +40,10 @@ const SHOW_OPTIONS: Array<{ value: Show; label: string }> = [
 /** Today's punches that came from the office biometrics machine (no GPS, so they sit at the office). */
 /** Where people are who are at the office without a GPS position of their own. */
 const OFFICE_SPOT = { lat: BIOMETRIC_OFFICE.lat, lng: BIOMETRIC_OFFICE.lng };
+
+/** Further than this from the office, someone checked in as "office" isn't listed there (GPS indoors can be a few hundred metres off). */
+const AWAY_KM = 1;
+const AWAY = 'Away from the office';
 
 /** Office closing time when Settings has no default shift: 6:30 PM. */
 const DEFAULT_OFFICE_END = 18 * 60 + 30;
@@ -153,11 +157,16 @@ function punchSites({
     // App users who have punched out are no longer at any site, so they leave the list.
     if (b && !active(m) && !open && lastOut) continue;
     const atOffice = m?.state === 'punched_in' || open?.kind === 'office';
-    const site = notIn
+    const checkedInAt = notIn
       ? 'Not punched in'
       : (live?.siteName ||
         open?.siteName ||
         (atOffice ? (b?.office === 'PUNE' ? 'Pune office' : BIOMETRIC_OFFICE.label) : 'Site not known'));
+    // The phone's position decides, not what the check-in was called.
+    const checkedInAtOffice = checkedInAt.trim().toLowerCase() === BIOMETRIC_OFFICE.label.toLowerCase();
+    const km = usable && checkedInAtOffice ? kmBetween(m!.last!.latitude, m!.last!.longitude, BIOMETRIC_OFFICE.lat, BIOMETRIC_OFFICE.lng) : 0;
+    const away = km > AWAY_KM;
+    const site = away ? AWAY : checkedInAt;
     const atTheOffice = site.trim().toLowerCase() === BIOMETRIC_OFFICE.label.toLowerCase();
     add(site, {
       ...base,
@@ -166,20 +175,21 @@ function punchSites({
       inMethod: b?.punchInMethod,
       last: lastOut && !open ? { label: 'Out', at: lastOut, method: b?.punchOutMethod } : null,
       detail: [
-        state && (breakType ? `${state.label} (${breakType})` : state.label),
+        // "In office" would contradict the position.
+        state && !(away && state === STATES.punched_in) && (breakType ? `${state.label} (${breakType})` : state.label),
         usable && `seen ${ago(m!.last!.at, now)}`,
         usable && m!.last!.battery != null && `battery ${Math.round(m!.last!.battery)}%`,
       ]
         .filter(Boolean)
         .join(' · '),
-      problem: !m ? undefined : !m.inCrm ? 'Code not found in the CRM' : m.last && !usable ? 'Wrong position from the CRM' : !m.last && !notIn && !atTheOffice ? 'No location yet' : undefined,
+      problem: away ? `Checked in as office, ${km < 10 ? km.toFixed(1) : Math.round(km)} km away` : !m ? undefined : !m.inCrm ? 'Code not found in the CRM' : m.last && !usable ? 'Wrong position from the CRM' : !m.last && !notIn && !atTheOffice ? 'No location yet' : undefined,
       at: usable ? { lat: m!.last!.latitude, lng: m!.last!.longitude } : atTheOffice ? OFFICE_SPOT : null,
       faded: usable && now - new Date(m!.last!.at).getTime() > STALE_MS,
     });
   }
 
   const arrived = (p: PunchPerson) => (p.inAt ? new Date(p.inAt).getTime() : Infinity);
-  const rank = (x: PunchSite) => (x.office ? 0 : ['not punched in', 'site not known'].includes(x.id) ? 2 : 1);
+  const rank = (x: PunchSite) => (x.office ? 0 : ['not punched in', 'site not known', AWAY.toLowerCase()].includes(x.id) ? 2 : 1);
   return [...groups.values()]
     .map((x) => {
       const sorted = x.people.sort((a, b) => (arrived(a) === arrived(b) ? a.name.localeCompare(b.name) : arrived(a) - arrived(b)));
@@ -219,7 +229,9 @@ export function LiveMapPanel() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
-  const [focus, setFocus] = useState<{ lat: number; lng: number; key: string } | null>(null);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
+  /** The same for the large map, which opens showing everyone. */
+  const [largeFocus, setLargeFocus] = useState<MapFocus | null>(null);
   const [now, setNow] = useState(() => Date.now());
   // Office closing time from Settings > default shift. Until then everyone who punched on the
   // machine counts as in the office (a machine "out" is often just a step out); the CRM app
@@ -373,17 +385,22 @@ export function LiveMapPanel() {
   const pickOnMap = useCallback(
     (id: string) => {
       setSelected(id);
-      setPickedSite(null); // their row may be under another site
+      // Their row may be under another place than the one picked.
+      setPickedSite((site) => (sites.find((x) => x.id === site)?.people.some((p) => p.id === id) ? site : null));
       setSpotlight(true);
       scrollToRow(id);
     },
-    [scrollToRow],
+    [scrollToRow, sites],
   );
 
   const pins: MapPin[] = useMemo(
     () =>
       places.map((p) => {
         const label = placeLabel(p);
+        // With a place picked, its people come first and everyone else steps back.
+        const here = sites.find((x) => x.id === siteId)?.people;
+        const inSite = (person: PinPerson) => !here || here.some((x) => x.id === person.id);
+        const people = here ? [...p.people.filter(inSite), ...p.people.filter((x) => !inSite(x)).map((x) => ({ ...x, faded: true }))] : p.people;
         return {
           id: p.id,
           lat: p.lat,
@@ -391,10 +408,11 @@ export function LiveMapPanel() {
           color: OFFICE_COLOR,
           label,
           initials: '',
-          marker: <MapPeoplePin people={p.people} label={label} selectedId={selected} onPick={pickOnMap} onHover={setHovered} />,
+          faded: !p.people.some(inSite),
+          marker: <MapPeoplePin people={people} label={label} selectedId={selected} onPick={pickOnMap} onHover={setHovered} />,
         };
       }),
-    [places, selected, pickOnMap],
+    [places, selected, pickOnMap, sites, siteId],
   );
   const selectedPlace = places.find((p) => p.id === selected || p.people.some((x) => x.id === selected))?.id ?? null;
 
@@ -405,7 +423,19 @@ export function LiveMapPanel() {
     setSelected(p.id);
     goTo(p.at, p.id);
   };
-  const openSite = (site: PunchSite) => goTo(site.people.find((p) => p.at)?.at ?? null, site.id);
+  /** Move the map to hold everyone at one place, or everyone. */
+  const openSite = (site: PunchSite | null) => {
+    const points = (site ? [site] : sites).flatMap((x) => x.people).flatMap((p) => (p.at ? [p.at] : []));
+    if (!points.length) return;
+    const next = { points, key: `${site?.id ?? 'all'}-${Date.now()}` };
+    setFocus(next);
+    setLargeFocus(next);
+  };
+  const pickSite = (id: string | null) => {
+    setPickedSite(id);
+    setSelected(null);
+    openSite(sites.find((x) => x.id === id) ?? null);
+  };
 
   // The map opened large over the page. The list is behind it, so the picked person's details show under the map.
   const [large, setLarge] = useState(false);
@@ -503,17 +533,16 @@ export function LiveMapPanel() {
           selectedId={selectedPlace}
           focus={focus}
           circles={circles}
-          onExpand={() => setLarge(true)}
+          onExpand={() => {
+            setLargeFocus(null);
+            setLarge(true);
+          }}
         />
         </div>
         <MapPunchList
           sites={sites}
           siteId={siteId}
-          onSite={(id) => {
-            setPickedSite(id);
-            const site = sites.find((x) => x.id === id);
-            if (site) openSite(site);
-          }}
+          onSite={pickSite}
           onSiteOpen={openSite}
           onPick={openPerson}
           selectedId={selected}
@@ -535,6 +564,7 @@ export function LiveMapPanel() {
           }
         />
       </div>
+      <SiteButtons sites={sites} siteId={siteId} onSite={pickSite} className="flex-wrap px-3 pb-3 max-lg:hidden" />
       <p data-tour="map-note" className="max-lg:hidden px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
         {note}
       </p>
@@ -562,8 +592,9 @@ export function LiveMapPanel() {
               </button>
             </div>
             <div className="min-h-0 flex-1 px-2">
-              <OsmMap height="100%" pins={pins} selectedId={selectedPlace} circles={circles} />
+              <OsmMap height="100%" pins={pins} selectedId={selectedPlace} focus={largeFocus} circles={circles} />
             </div>
+            <SiteButtons sites={sites} siteId={siteId} onSite={pickSite} className="shrink-0 overflow-x-auto px-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
             <div aria-live="polite" className="flex min-h-14 shrink-0 flex-col justify-center px-3 py-2">
               {picked ? (
                 <PunchPersonRow person={picked} />

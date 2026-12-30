@@ -89,7 +89,7 @@ export function MyPunchMap({
           </div>
           <span className="pointer-events-none absolute left-2 top-2 z-30 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-800 shadow-sm dark:bg-slate-900/95 dark:text-slate-100">
             <MapPin className="h-4 w-4 shrink-0 fill-[#072b53] text-white dark:fill-amber-400 dark:text-slate-900" />
-            <span className="truncate">{place.label}</span>
+            <span className="truncate">{place.label}{place.assumed && ' (no GPS)'}</span>
           </span>
           <a
             href={`https://www.openstreetmap.org/?mlat=${place.pin.lat}&mlon=${place.pin.lng}#map=17/${place.pin.lat}/${place.pin.lng}`}
