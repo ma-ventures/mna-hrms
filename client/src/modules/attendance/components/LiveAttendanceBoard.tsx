@@ -438,7 +438,7 @@ export function LiveAttendanceBoard({
   return (
     <div ref={swipeRef} className="flex-1 min-h-0 flex flex-col [&>*]:shrink-0 [&>*:not(:first-child)]:animate-view-in">
       {/* Status tabs (the Map view's header row matches this height, so the switch stays put) */}
-      <div className="live-view-bar flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="live-view-bar flex items-center gap-2 px-2 max-sm:px-3 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex-1 min-w-0">
           <TabStrip tabs={tabs} active={tab} onSelect={setTab} size="sm" phoneMenu />
         </div>
@@ -446,11 +446,12 @@ export function LiveAttendanceBoard({
       </div>
 
       {/* Toolbar */}
+      {/* Phones: two equal columns, the same as the row above. */}
       <div className={TOOLBAR}>
         <DateNav value={date} max={today} onChange={setDate} />
         {/* Phones: day and refresh, then the search with the sort order, then both filters. */}
         <div className="max-sm:order-1 max-sm:w-full max-sm:grid max-sm:grid-cols-2 gap-2 sm:contents max-sm:[&>*]:w-full! max-sm:[&>*]:min-w-0! max-sm:[&>*:first-child]:-order-1 max-sm:[&>*:last-child]:-order-1">
-        <SearchBox value={query} onChange={setQuery} placeholder="Search name or employee ID" />
+        <SearchBox value={query} onChange={setQuery} placeholder="Search name or ID" />
         <SelectBox
           label="Department"
           value={dept}

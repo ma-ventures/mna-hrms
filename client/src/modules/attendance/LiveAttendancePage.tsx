@@ -33,7 +33,8 @@ export function LiveAttendancePage() {
   if (pathname.startsWith(MAP_PATH) && !canSeeMap) return <Navigate to={LIVE_ATTENDANCE_PATH} replace />;
 
   const viewSwitch = canSeeMap ? (
-      <div role="tablist" aria-label="View" className="inline-flex h-10 p-1 gap-1 rounded-xl bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800/80 dark:ring-slate-700">
+      <div role="tablist" aria-label="View" // Phones: exactly half the row, so it lines up with the controls below it.
+        className="inline-flex h-10 p-1 gap-1 max-sm:h-9 max-sm:w-[calc(50%-0.25rem)] max-sm:shrink-0 max-sm:p-0.5 rounded-xl max-sm:rounded-lg bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800/80 dark:ring-slate-700">
         {(
           [
             { key: 'people', label: 'People', icon: List, to: LIVE_ATTENDANCE_PATH },
@@ -48,7 +49,7 @@ export function LiveAttendancePage() {
               role="tab"
               aria-selected={on}
               onClick={() => navigate(t.to)}
-              className={`inline-flex items-center gap-2 px-4 rounded-lg text-[13px] font-bold cursor-pointer transition-all ${
+              className={`inline-flex items-center gap-2 px-4 max-sm:flex-1 max-sm:justify-center max-sm:gap-1.5 max-sm:px-1 max-sm:rounded-md max-sm:text-xs rounded-lg text-[13px] font-bold cursor-pointer transition-all ${
                 on
                   ? 'bg-[#072b53] text-white shadow-md shadow-[#072b53]/25 dark:bg-amber-400 dark:text-slate-900 dark:shadow-none'
                   : 'text-slate-700 hover:bg-white hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-700'
@@ -63,25 +64,28 @@ export function LiveAttendancePage() {
   ) : null;
 
   return (
-    <div className={view === 'people' ? PAGE_FILL : 'space-y-3'}>
+    // Phones and tablets: the map page is exactly one screen too, so only the list scrolls and the
+    // map can be dragged without trapping the page.
+    <div className={view === 'people' ? PAGE_FILL : `${PAGE_FILL} lg:!h-auto lg:!min-h-0`}>
       <h1 className="sr-only">Live attendance</h1>
 
       <section
         className={
           view === 'people'
             ? FILL_CARD
-            : 'edge-card rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden'
+            : 'edge-card max-lg:flex-1 max-lg:!shrink max-lg:min-h-0 flex flex-col rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-xs overflow-hidden'
         }
       >
         {view === 'map' ? (
           <>
-            <div className="live-view-bar flex items-center gap-2 px-2 border-b border-slate-200/80 dark:border-slate-800">
-              <p className="flex-1 min-w-0 px-2 truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Where people punched in today
+            <div className="live-view-bar flex items-center gap-2 px-2 max-sm:px-3 border-b border-slate-200/80 dark:border-slate-800">
+              <p className="flex-1 min-w-0 px-2 max-sm:px-0 truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <span className="sm:hidden">Punches today</span>
+                <span className="max-sm:hidden">Where people punched in today</span>
               </p>
               {viewSwitch}
             </div>
-            <div className="animate-view-in">
+            <div className="animate-view-in max-lg:flex max-lg:min-h-0 max-lg:flex-1 max-lg:flex-col">
               <LiveMapPanel />
             </div>
           </>

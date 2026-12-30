@@ -834,6 +834,7 @@ export function AttendanceManagement() {
                 }
                 cutoffLabel={calendarCutoff}
                 withAppSessions={reviewerView}
+                showMap={employeeScope && calendarPerson.id === user?.id}
               />
             )}
             <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">

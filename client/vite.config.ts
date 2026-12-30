@@ -73,7 +73,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         // Keep the big induction video and test pages out of the install download.
-        globIgnores: ['**/induction/**', '**/__*.html'],
+        // The map drawing code too: maps need the network anyway.
+        globIgnores: ['**/induction/**', '**/__*.html', '**/quietBasemap*', '**/maplibre*'],
         navigateFallback: '/index.html',
         // Server routes must always hit the network, never the cached app shell.
         navigateFallbackDenylist: [/^\/api/, /^\/uploads/, /^\/socket/, /^\/induction\//, /^\/__/],
