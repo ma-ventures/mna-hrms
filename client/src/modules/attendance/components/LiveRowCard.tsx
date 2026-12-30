@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { liveApi, type LiveDayDetail, type LiveRow } from '../live.api';
-import { BIOMETRIC_OFFICE } from '../offices';
+import { BIOMETRIC_OFFICE, isWrongPosition } from '../offices';
 import { PersonPhoto } from '../../../components/ui/PersonPhoto';
 import { ExitAlert } from './ExitAlert';
 import { OsmMap, type MapCircle, type MapPin } from './OsmMap';
@@ -56,12 +56,15 @@ function useDayDetail(row: LiveRow, date: string): { detail: LiveDayDetail | nul
   return { detail: current, loading: want && state?.key !== key && !fresh };
 }
 
+/** The CRM sent a check-in position that can't be right. */
+export const sentWrongPosition = (detail: LiveDayDetail | null) => !!detail?.crm?.visits.some((v) => isWrongPosition(v, v.in));
+
 /** Where they punched in: first app check-in with a position, else the office for machine punches. */
 export function punchInPlace(row: LiveRow, detail: LiveDayDetail | null): { pin: MapPin; circle?: MapCircle; label: string } | null {
   if (fromApp(row)) {
-    const visit = detail?.crm?.visits.find((v) => v.in?.lat != null && v.in?.lng != null);
+    const visit = detail?.crm?.visits.find((v) => v.in?.lat != null && v.in?.lng != null && !isWrongPosition(v, v.in));
     if (!visit?.in) {
-      // No GPS from the CRM (not reachable, or no position sent): HRMS still knows the check-in
+      // No usable GPS from the CRM (not reachable, no position sent, or a wrong one): HRMS still knows the check-in
       // was at the office, so show the office. A site visit without a position has no place to show.
       const first = detail?.sessions[0] ?? row.openSession;
       return first?.kind === 'office' ? officePlace() : null;
@@ -112,6 +115,7 @@ export function LiveRowCard({
   if (row.afterExit && (row.firstIn || row.lastOut)) reasons.push(<ExitAlert key="exit" exit={row.afterExit} compact />);
   if (row.isLate) reasons.push(<Chip key="late" tone="amber">Late · after {row.cutoffLabel}</Chip>);
   if (row.outsideFence) reasons.push(<Chip key="fence" tone="rose">Punched away from site</Chip>);
+  if (sentWrongPosition(detail)) reasons.push(<Chip key="position" tone="amber">Wrong position from the CRM</Chip>);
   if (row.autoClosed) reasons.push(<Chip key="auto" tone="amber">Forgot to check out</Chip>);
   if (row.breaksOverCap > 0) reasons.push(<Chip key="break" tone="amber">Long break</Chip>);
   // The CRM's own reasons when we have them, else just the count.
@@ -166,7 +170,7 @@ export function LiveRowCard({
       {/* An app check-in with no position to show (the CRM didn't answer, or sent none). */}
       {!place && !loading && fromApp(row) && (row.openSession?.siteName || detail?.sessions[0]?.siteName) && (
         <p className="mt-2 px-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
-          At {row.openSession?.siteName ?? detail?.sessions[0]?.siteName} · no map: {detail?.crmError ? 'the CRM could not be reached' : 'the CRM sent no position'}
+          At {row.openSession?.siteName ?? detail?.sessions[0]?.siteName} · no map: {detail?.crmError ? 'the CRM could not be reached' : sentWrongPosition(detail) ? 'the CRM sent a wrong position' : 'the CRM sent no position'}
         </p>
       )}
     </>

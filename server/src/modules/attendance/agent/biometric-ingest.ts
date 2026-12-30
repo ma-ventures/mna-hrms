@@ -219,6 +219,8 @@ export function buildDayRecord(day: BiometricDay, lateAfterMinutes: number): Bio
 /** Audit actions for punches (module "Punches" on the audit screen; see audit-catalog.ts). */
 export const PUNCH_IN_ACTION = 'PUNCH_IN';
 export const PUNCH_OUT_ACTION = 'PUNCH_OUT';
+/** `source` of a biometric machine punch in the audit log; the live pop-ups look for it. */
+export const DEVICE_PUNCH_SOURCE = 'Biometric device';
 
 export interface DevicePunchAudit {
   userId: string;
@@ -257,7 +259,7 @@ export function devicePunchAudits(
         details: {
           date: day.date,
           time,
-          source: 'Biometric device',
+          source: DEVICE_PUNCH_SOURCE,
           method: punchMethodFromVerify(day.verify?.[i]),
           scanOfTheDay: i + 1,
         },

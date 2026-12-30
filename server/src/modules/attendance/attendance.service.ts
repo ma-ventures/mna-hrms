@@ -1,5 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
-import { PunchNotifierService } from './punch-notifier.service.js';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE, todayInAppTimezone } from '../../core/config/app.config.js';
 import {
@@ -179,7 +178,6 @@ export class AttendanceService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly notificationsService: NotificationsService,
-    @Optional() private readonly punchNotifier?: PunchNotifierService,
   ) {}
 
   /**
@@ -1775,7 +1773,8 @@ export class AttendanceService {
 
   /**
    * Records each new device punch (yesterday and today) in the audit log, stamped
-   * with the punch time. Never fails the upload: the attendance is already saved.
+   * with the punch time; the live pop-ups read them from there. Never fails the upload:
+   * the attendance is already saved.
    */
   private async auditDevicePunches(matchedDays: { userId: string; day: BiometricDay }[]) {
     try {
@@ -1799,16 +1798,6 @@ export class AttendanceService {
           actionType: e.actionType,
           newValuePayload: e.details,
           at: e.at,
-        })),
-      );
-      // Announced only once they are in the audit log, which is what marks a punch as seen:
-      // a failed write is retried on the next sync instead of announcing it twice.
-      await this.punchNotifier?.notify(
-        entries.map((e) => ({
-          userId: e.userId,
-          kind: e.actionType === PUNCH_IN_ACTION ? ('in' as const) : ('out' as const),
-          at: e.at,
-          source: 'biometric device',
         })),
       );
     } catch (err) {

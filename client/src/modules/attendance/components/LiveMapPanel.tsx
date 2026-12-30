@@ -2,7 +2,7 @@ import { isListedStaff } from '../staffFilter';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BatteryMedium, Building2, MapPinOff, RefreshCw, Search } from 'lucide-react';
 import { liveApi, type LiveBoard, type LiveMap, type LiveMapRow, type LiveRow } from '../live.api';
-import { BIOMETRIC_OFFICE } from '../offices';
+import { BIOMETRIC_OFFICE, inIndia } from '../offices';
 import { PunchMethodBadge } from './PunchMethodBadge';
 import { istToday } from './DailyPresenceBoard';
 import { initials, liveTime } from './LiveAttendanceBoard';
@@ -180,7 +180,7 @@ export function LiveMapPanel() {
           ]
         : []),
       ...crmShown
-        .filter((r): r is LiveMapRow & { last: NonNullable<LiveMapRow['last']> } => !!r.last)
+        .filter((r): r is LiveMapRow & { last: NonNullable<LiveMapRow['last']> } => !!r.last && inIndia(r.last.latitude, r.last.longitude))
         .map((r) => ({
           id: r.user.id,
           lat: r.last.latitude,
@@ -373,7 +373,7 @@ export function LiveMapPanel() {
                   type="button"
                   onClick={() => {
                     setSelected(r.user.id);
-                    if (r.last) setFocus({ lat: r.last.latitude, lng: r.last.longitude, key: `${r.user.id}-${Date.now()}` });
+                    if (r.last && inIndia(r.last.latitude, r.last.longitude)) setFocus({ lat: r.last.latitude, lng: r.last.longitude, key: `${r.user.id}-${Date.now()}` });
                   }}
                   className={`w-full text-left px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0 cursor-pointer ${
                     selected === r.user.id ? 'bg-slate-100 dark:bg-slate-800/70' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -393,6 +393,10 @@ export function LiveMapPanel() {
                     {!r.inCrm ? (
                       <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
                         <MapPinOff className="w-3 h-3" /> Not found in the CRM (check the employee code there)
+                      </span>
+                    ) : r.last && !inIndia(r.last.latitude, r.last.longitude) ? (
+                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                        <MapPinOff className="w-3 h-3" /> Wrong position from the CRM
                       </span>
                     ) : r.last ? (
                       <>
