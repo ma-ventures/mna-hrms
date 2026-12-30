@@ -286,18 +286,18 @@ const CHAPTERS: Array<{
     moduleLabel: 'Working at MA Ventures',
   },
   {
-    title: 'HR Rules, Data Security and Commitment',
+    title: 'HR Rules and Data Security',
     description:
-      'Your responsibilities at work, how to protect customer information, and the commitment every employee makes.',
-    topics: [13, 14, 18],
+      'Your responsibilities at work, and how to protect customer information.',
+    topics: [13, 14],
     moduleNumber: 3,
     moduleLabel: 'Working at MA Ventures',
   },
   {
-    title: 'Teamwork and Practice',
+    title: 'Teamwork, Practice and Commitment',
     description:
-      'How the departments work together, followed by practical activities that use what you have learned.',
-    topics: [15, 16],
+      'How the departments work together, practical activities that use what you have learned, and the commitment every employee makes.',
+    topics: [15, 16, 18],
     moduleNumber: 3,
     moduleLabel: 'Working at MA Ventures',
   },

@@ -4078,47 +4078,6 @@ export const HANDBOOK_CONTENT: Record<number, LearnerHandbookDocument> = {
           }
         ]
       },
-      {
-        "heading": "18.3 Employee Acknowledgement",
-        "blocks": [
-          {
-            "type": "paragraph",
-            "text": "I acknowledge that I have attended the MA Ventures employee induction programme and received an introduction to the organisation, real estate fundamentals, brokerage operations, workplace expectations and professional conduct."
-          },
-          {
-            "type": "paragraph",
-            "text": "I understand that I am responsible for reading and following the applicable company policies and seeking clarification when required."
-          },
-          {
-            "type": "paragraph",
-            "text": "Employee Name: ______________________________"
-          },
-          {
-            "type": "paragraph",
-            "text": "Employee ID: ______________________________"
-          },
-          {
-            "type": "paragraph",
-            "text": "Department: ______________________________"
-          },
-          {
-            "type": "paragraph",
-            "text": "Designation: ______________________________"
-          },
-          {
-            "type": "paragraph",
-            "text": "Date: ______________________________"
-          },
-          {
-            "type": "paragraph",
-            "text": "Employee Signature: ______________________________"
-          },
-          {
-            "type": "paragraph",
-            "text": "Trainer / HR Representative: ______________________________"
-          }
-        ]
-      }
     ],
     "takeaways": []
   },
