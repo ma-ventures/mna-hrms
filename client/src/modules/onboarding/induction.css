@@ -1,12 +1,12 @@
 .induction-shell,
 .induction-page {
-  --induction-primary: var(--primary);
-  --induction-primary-hover: var(--primary-hover);
-  --induction-primary-light: var(--primary-light);
-  --induction-accent: var(--color-brand-gold);
+  /* The HRMS colours: navy buttons and highlights, amber accents, slate greys. */
+  --induction-primary: #072b53;
+  --induction-primary-hover: #0a3869;
+  --induction-accent: #fbbf24;
   --induction-surface: var(--color-brand-card);
-  --induction-soft: color-mix(in srgb, var(--primary-light) 35%, var(--induction-surface));
-  --induction-page-bg: color-mix(in srgb, var(--induction-surface) 96%, var(--primary));
+  --induction-soft: #f8fafc;
+  --induction-page-bg: #f4f6fa;
   --induction-text: var(--color-brand-surface);
   --induction-muted: var(--color-brand-muted);
   --induction-border: var(--color-brand-border);
@@ -99,9 +99,13 @@
   background-color: var(--induction-surface) !important;
 }
 
-.induction-shell :is([class~="bg-slate-50"],
-  [class~="bg-slate-100"],
-  [class~="bg-stone-50"],
+/* Slate greys keep their own shades in light mode, as everywhere else in the HRMS. */
+.dark .induction-shell :is([class~="bg-slate-50"],
+  [class~="bg-slate-100"]) {
+  background-color: var(--induction-soft) !important;
+}
+
+.induction-shell :is([class~="bg-stone-50"],
   [class~="bg-stone-100"],
   [class~="bg-[#FAF7F2]"],
   [class~="bg-[#FBF5EA]"],
@@ -150,9 +154,12 @@
   background-image: linear-gradient(135deg, var(--induction-primary), var(--induction-primary-hover)) !important;
 }
 
-.induction-shell :is([class~="text-slate-900"],
-  [class~="text-slate-800"],
-  [class~="text-stone-900"],
+.dark .induction-shell :is([class~="text-slate-900"],
+  [class~="text-slate-800"]) {
+  color: var(--induction-text) !important;
+}
+
+.induction-shell :is([class~="text-stone-900"],
   [class~="text-stone-800"],
   [class~="text-[#3B2314]"],
   [class~="text-[#2B1810]"],
@@ -160,11 +167,14 @@
   color: var(--induction-text) !important;
 }
 
-.induction-shell :is([class~="text-slate-700"],
+.dark .induction-shell :is([class~="text-slate-700"],
   [class~="text-slate-600"],
   [class~="text-slate-500"],
-  [class~="text-slate-400"],
-  [class~="text-stone-700"],
+  [class~="text-slate-400"]) {
+  color: var(--induction-muted) !important;
+}
+
+.induction-shell :is([class~="text-stone-700"],
   [class~="text-stone-600"],
   [class~="text-stone-500"],
   [class~="text-stone-400"],
@@ -192,9 +202,12 @@
   color: var(--induction-accent) !important;
 }
 
-.induction-shell :is([class~="border-slate-200"],
-  [class~="border-slate-300"],
-  [class~="border-stone-200"],
+.dark .induction-shell :is([class~="border-slate-200"],
+  [class~="border-slate-300"]) {
+  border-color: var(--induction-border) !important;
+}
+
+.induction-shell :is([class~="border-stone-200"],
   [class~="border-stone-300"],
   [class~="border-[#E9DED2]"],
   [class~="border-[#EFE5D9]"],

@@ -51,7 +51,7 @@ export function FinalAssessmentPage() {
   return (
     <div className="space-y-5">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-lg border border-[#1e3a8a] bg-gradient-to-br from-[#072b53] via-[#0f3d75] to-[#1e3a8a] p-6 text-white shadow-lg sm:p-8">
+      <section className="relative overflow-hidden rounded-lg border border-[#072b53] bg-gradient-to-br from-[#072b53] via-[#0f3d75] to-[#072b53] p-6 text-white shadow-lg sm:p-8">
         <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full border border-white/10" />
         <div className="pointer-events-none absolute -right-6 -top-10 h-44 w-44 rounded-full border border-white/10" />
         <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-amber-400/10 blur-3xl" />
@@ -133,7 +133,7 @@ export function FinalAssessmentPage() {
 
       {/* Details */}
       <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
-        <p className="text-[11px] font-bold text-[#1e3a8a] dark:text-blue-400">
+        <p className="text-[11px] font-bold text-[#072b53] dark:text-blue-400">
           Before you begin
         </p>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">

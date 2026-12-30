@@ -22,7 +22,7 @@ const CALLOUTS: Record<
   },
   info: {
     wrapper:
-      'border-blue-200 bg-blue-50/80 text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/25 dark:text-blue-100',
+      'border-[#072b53]/15 bg-blue-50/80 text-blue-950 dark:border-blue-900/60 dark:bg-blue-950/25 dark:text-blue-100',
     icon: 'bg-blue-600 text-white',
     label: 'text-blue-700 dark:text-blue-400',
     Icon: Info,
@@ -162,7 +162,7 @@ export function ChapterContent({
     <article className="wrap-anywhere rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-8 xl:p-6 2xl:p-8">
       {part && (
         <header className="mb-6 border-b border-slate-100 pb-4 dark:border-slate-800">
-          <p className="text-[11px] font-bold text-[#1e3a8a] dark:text-blue-400">{part.label}</p>
+          <p className="text-[11px] font-bold text-[#072b53] dark:text-blue-400">{part.label}</p>
           <h2 className="mt-1 text-base font-bold leading-snug text-slate-900 dark:text-white">
             {part.title}
           </h2>
@@ -176,7 +176,7 @@ export function ChapterContent({
             className="scroll-mt-6"
           >
             <h3 className="mb-3 flex items-start gap-2.5 text-[15px] font-bold leading-snug text-slate-900 dark:text-white">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue-50 text-[11px] font-extrabold text-[#1e3a8a] dark:bg-blue-950/60 dark:text-blue-300">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#072b53]/5 text-[11px] font-extrabold text-[#072b53] dark:bg-blue-950/60 dark:text-blue-300">
                 {sectionIndex + 1}
               </span>
               {section.heading}

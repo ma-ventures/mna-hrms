@@ -13,7 +13,7 @@ const TONES: Record<StatusTone, string> = {
   locked:
     'border-slate-200 bg-slate-100 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400',
   available:
-    'border-blue-200 bg-blue-50 text-[#1e3a8a] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300',
+    'border-[#072b53]/15 bg-[#072b53]/5 text-[#072b53] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300',
   progress:
     'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-400',
   reading:

@@ -70,7 +70,7 @@ export function ChapterSectionList({
                 }`}
               >
                 <span
-                  className={`flex shrink-0 items-center justify-center rounded bg-blue-50 text-[11px] font-extrabold text-[#1e3a8a] dark:bg-blue-950/60 dark:text-blue-300 ${
+                  className={`flex shrink-0 items-center justify-center rounded bg-[#072b53]/5 text-[11px] font-extrabold text-[#072b53] dark:bg-blue-950/60 dark:text-blue-300 ${
                     numbersOnly ? 'h-7 w-7' : 'h-5 w-5'
                   }`}
                 >

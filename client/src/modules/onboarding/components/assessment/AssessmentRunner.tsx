@@ -88,9 +88,9 @@ export function AssessmentRunner({
             aria-current={active || undefined}
             className={`flex h-7 items-center justify-center rounded-md border text-[11px] font-extrabold transition xl:h-8 ${
               active
-                ? 'border-[#0b2b52] bg-[#0b2b52] text-white dark:border-[#1e3a8a] dark:bg-[#1e3a8a]'
+                ? 'border-[#072b53] bg-[#072b53] text-white dark:border-[#1e3a8a] dark:bg-[#1e3a8a]'
                 : answered
-                  ? 'border-blue-200 bg-blue-50 text-[#1e3a8a] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300'
+                  ? 'border-[#072b53]/15 bg-[#072b53]/5 text-[#072b53] dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300'
                   : 'border-slate-200 bg-white text-slate-400 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500'
             }`}
           >
@@ -114,7 +114,7 @@ export function AssessmentRunner({
       <section className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0f172a]">
         <div className="border-b border-slate-100 px-4 py-3 max-sm:[@media(max-height:700px)]:py-2 dark:border-slate-800 sm:px-6">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-bold text-[#1e3a8a] dark:text-blue-400">
+            <p className="text-[11px] font-bold text-[#072b53] dark:text-blue-400">
               Question {currentIndex + 1} of {total}
             </p>
             <p className="text-[11px] font-medium text-slate-400">
@@ -151,14 +151,14 @@ export function AssessmentRunner({
                   onClick={() => selectAnswer(currentQuestion.id, option.key)}
                   className={`flex w-full items-start gap-3 rounded-lg border px-3 py-1.5 text-left sm:px-4 sm:py-2.5 transition ${
                     selected
-                      ? 'border-[#1e3a8a] bg-blue-50/70 shadow-sm ring-1 ring-[#1e3a8a]/15 dark:border-blue-500 dark:bg-blue-950/30'
+                      ? 'border-[#072b53] bg-[#072b53]/5 shadow-sm ring-1 ring-[#072b53]/15 dark:border-blue-500 dark:bg-blue-950/30'
                       : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600 dark:hover:bg-slate-800'
                   }`}
                 >
                   <span
                     className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border text-[11px] font-extrabold ${
                       selected
-                        ? 'border-[#1e3a8a] bg-[#1e3a8a] text-white'
+                        ? 'border-[#072b53] bg-[#072b53] text-white'
                         : 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-500'
                     }`}
                   >
@@ -225,7 +225,7 @@ export function AssessmentRunner({
       {/* Beside the question on wide screens; on smaller ones the numbers sit above it. */}
       <aside className="hidden space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] xl:block">
         <div>
-          <p className="text-[11px] font-bold text-[#1e3a8a] dark:text-blue-400">
+          <p className="text-[11px] font-bold text-[#072b53] dark:text-blue-400">
             {isFinal ? 'Final assessment' : `Chapter ${chapterNumber} assessment`}
           </p>
           <h1 className="mt-1 text-sm font-bold leading-5 text-slate-900 dark:text-white">
