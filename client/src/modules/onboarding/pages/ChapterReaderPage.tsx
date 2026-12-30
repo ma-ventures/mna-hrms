@@ -248,8 +248,8 @@ export function ChapterReaderPage() {
             endRef={endRef}
           />
 
-          {/* Assessment hand-off: after the last part, or on every part once the quiz is open */}
-          {(isLastPart || isReadyForAssessment) && (
+          {/* Assessment hand-off: only on the last part */}
+          {isLastPart && (
             <section className="mt-5 rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
               {isCompleted ? (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -389,7 +389,7 @@ export function ChapterReaderPage() {
               <button
                 type="button"
                 onClick={() => openPart(partIndex + 1)}
-                className={buttonStyles(isReadyForAssessment ? 'secondary' : 'primary', 'md', 'min-w-0')}
+                className={buttonStyles('primary', 'md', 'min-w-0')}
               >
                 <span className="truncate">
                   Next: Part {partIndex + 2}
