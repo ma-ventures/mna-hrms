@@ -202,6 +202,33 @@ describe('PayrollService', () => {
       prisma.payrollRun.findUniqueOrThrow.mockResolvedValue({ id: 'run-dec', status: PayrollRunStatus.DRAFT, payslips: [] });
     });
 
+    it('pays someone who came back up to leaving and from returning, plus days they punched in between', async () => {
+      const left = { lastWorkingDay: new Date('2026-12-07T00:00:00Z'), completedAt: new Date('2026-12-07T10:00:00Z') };
+      prisma.user.findMany.mockResolvedValue([
+        person('back', { offboardingRequests: [{ ...left, withdrawnAt: new Date('2026-12-28T00:00:00Z') }] }),
+        // Away for all of December, back in January: no December payslip.
+        person('back-later', {
+          offboardingRequests: [
+            { lastWorkingDay: new Date('2026-11-20T00:00:00Z'), completedAt: null, withdrawnAt: new Date('2027-01-04T00:00:00Z') },
+          ],
+        }),
+      ]);
+      prisma.attendanceMaster.findMany.mockResolvedValue([
+        { userId: 'back', status: AttendanceStatus.PRESENT, attendanceDate: new Date('2026-12-15T00:00:00Z') },
+        { userId: 'back', status: AttendanceStatus.ABSENT, attendanceDate: new Date('2026-12-16T00:00:00Z') },
+        { userId: 'back', status: AttendanceStatus.ABSENT, attendanceDate: new Date('2026-12-29T00:00:00Z') },
+      ]);
+
+      await service.generateRun({ month: 12, year: 2026 }, 'admin-1', {});
+
+      const { data } = prisma.payslip.createMany.mock.calls[0][0];
+      expect(data).toHaveLength(1);
+      // 1-7, 15 and 28-31 December: 12 days at 1,000 each, less one absence after returning.
+      expect(Number(data[0].monthlyGross)).toBe(12000);
+      expect(data[0]).toMatchObject({ userId: 'back', presentDays: 1, lopDays: 1 });
+      expect(Number(data[0].lopDeduction)).toBe(1000);
+    });
+
     it('pays a leaver up to their last day, skips one who left earlier, and keeps LOP inside the paid days', async () => {
       prisma.user.findMany.mockResolvedValue([
         person('stays', {}),
@@ -238,7 +265,7 @@ describe('PayrollService', () => {
       const where = prisma.user.findMany.mock.calls[0][0].where;
       expect(where.OR[1]).toEqual({
         employmentStatus: 'INACTIVE',
-        offboardingRequests: { some: { status: 'COMPLETED', lastWorkingDay: { gte: new Date('2026-12-01T00:00:00Z') } } },
+        offboardingRequests: { some: { status: 'COMPLETED', withdrawnAt: null, lastWorkingDay: { gte: new Date('2026-12-01T00:00:00Z') } } },
       });
     });
   });

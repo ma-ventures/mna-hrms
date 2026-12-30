@@ -26,7 +26,8 @@ describe('exit flags', () => {
       { userId: 'u1', day: '2026-12-05' },
       { userId: 'u2', day: '2026-12-24' },
     ], (r) => r.day);
-    expect(findMany.mock.calls[0][0].where.status).toBe('COMPLETED');
+    // Only exits of people still gone: someone made active again is not tagged.
+    expect(findMany.mock.calls[0][0].where).toMatchObject({ status: 'COMPLETED', withdrawnAt: null });
     expect(rows.map((r) => r.afterExit?.type ?? null)).toEqual(['TERMINATION', null, null]);
   });
 });

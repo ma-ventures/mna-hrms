@@ -10,6 +10,7 @@ import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { AssetStatus, EmploymentStatus, NocStatus, OffboardingStatus, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
@@ -909,7 +910,8 @@ Mark Anthony Ventures`,
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const expired = await this.prisma.offboardingRequest.findMany({
       where: {
-        status: OffboardingStatus.COMPLETED,
+        // Not someone HR has made active again since.
+        ...OPEN_EXIT_WHERE,
         completedAt: { lte: cutoff },
         user: { employmentStatus: EmploymentStatus.ACTIVE },
       },

@@ -893,7 +893,13 @@ export function OffboardingManagement() {
                     <span className="w-full flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       Offboarding completed
-                      {portalAccessNote(rec.completedAt) && (
+                      {rec.withdrawnAt && (
+                        <span className="font-normal text-slate-500 dark:text-slate-400 max-sm:w-full max-sm:pl-5">
+                          <span className="max-sm:hidden">· </span>
+                          Active again from {formatDate(rec.withdrawnAt)}
+                        </span>
+                      )}
+                      {!rec.withdrawnAt && portalAccessNote(rec.completedAt) && (
                         <span className="font-normal text-slate-500 dark:text-slate-400 max-sm:w-full max-sm:pl-5">
                           <span className="max-sm:hidden">· </span>
                           <span className="max-sm:inline-block max-sm:first-letter:uppercase">{portalAccessNote(rec.completedAt)}</span>

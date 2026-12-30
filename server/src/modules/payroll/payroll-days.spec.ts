@@ -1,6 +1,13 @@
 import { AttendanceStatus } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
-import { countAttendanceDays, lastPaidDayOf, payableDaysInMonth, rowsFromJoining } from './payroll.service.js';
+import {
+  countAttendanceDays,
+  daysAway,
+  lastPaidDayOf,
+  payableDaysInMonth,
+  rowsFromJoining,
+  withoutDaysAway,
+} from './payroll.service.js';
 
 const day = (date: string, status: AttendanceStatus) => ({ attendanceDate: new Date(`${date}T00:00:00Z`), status });
 
@@ -59,6 +66,35 @@ describe('lastPaidDayOf', () => {
   it('is null for someone who has not left, and ignores an offboarding from before a rehire', () => {
     expect(lastPaidDayOf([], d('2025-01-01'))).toBeNull();
     expect(lastPaidDayOf([{ lastWorkingDay: d('2025-06-30'), completedAt: null }], d('2026-01-05'))).toBeNull();
+  });
+});
+
+describe('someone who left and came back', () => {
+  const exit = { lastWorkingDay: d('2026-12-07'), completedAt: new Date('2026-12-07T10:00:00Z'), withdrawnAt: d('2026-12-28') };
+
+  it('is not a leaver any more, and was away from the day after leaving to the day before returning', () => {
+    expect(lastPaidDayOf([exit], null)).toBeNull();
+    const away = [...daysAway([exit], DEC_START, DEC_END)];
+    expect([away[0], away.at(-1), away.length]).toEqual(['2026-12-08', '2026-12-27', 20]);
+    expect(daysAway([{ ...exit, withdrawnAt: null }], DEC_START, DEC_END).size).toBe(0);
+    // Same day back: never away.
+    expect(daysAway([{ ...exit, withdrawnAt: d('2026-12-07') }], DEC_START, DEC_END).size).toBe(0);
+    // The exit was in an earlier month.
+    expect(daysAway([exit], d('2027-01-01'), d('2027-01-31')).size).toBe(0);
+  });
+
+  it('is paid for the days away only when they worked them', () => {
+    const away = daysAway([exit], DEC_START, DEC_END);
+    const { rows, unpaid } = withoutDaysAway(
+      [
+        day('2026-12-15', AttendanceStatus.PRESENT), // away, but punched
+        day('2026-12-16', AttendanceStatus.ABSENT), // away
+        day('2026-12-29', AttendanceStatus.ABSENT), // back: a normal absence
+      ],
+      away,
+    );
+    expect(rows.map((r) => r.attendanceDate.getUTCDate())).toEqual([15, 29]);
+    expect(payableDaysInMonth(DEC_START, DEC_END, null, null, unpaid)).toBe(12); // 1-7, 15, 28-31
   });
 });
 

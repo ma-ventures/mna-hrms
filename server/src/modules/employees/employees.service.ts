@@ -25,6 +25,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { BiometricPhotosService } from '../../shared/storage/biometric-photos.service.js';
 import { S3StorageService } from '../../shared/storage/s3-storage.service.js';
 import { MailService } from '../../shared/mail/mail.service.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { isPlaceholderEmail, placeholderEmail } from '../../shared/utils/placeholder-email.js';
 import type { RequestMeta } from '../auth/auth.service.js';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
@@ -116,17 +117,17 @@ export class EmployeesService {
           ? {
               OR: [
                 { employmentStatus: EmploymentStatus.INACTIVE },
-                { offboardingRequests: { some: { status: 'COMPLETED' } } },
+                { offboardingRequests: { some: OPEN_EXIT_WHERE } },
               ],
             }
           : statusFilter === 'ON_NOTICE'
             ? {
                 employmentStatus: EmploymentStatus.ON_NOTICE,
-                offboardingRequests: { none: { status: 'COMPLETED' } },
+                offboardingRequests: { none: OPEN_EXIT_WHERE },
               }
             : {
                 employmentStatus: { in: [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE] },
-                offboardingRequests: { none: { status: 'COMPLETED' } },
+                offboardingRequests: { none: OPEN_EXIT_WHERE },
               };
 
     const where: Prisma.EmployeeWhereInput = {

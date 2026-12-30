@@ -153,7 +153,7 @@ describe('LeaveService', () => {
                 isArchived: false,
                 // People whose exit is complete are no longer in the team.
                 employmentStatus: { in: ['ACTIVE', 'ON_NOTICE'] },
-                offboardingRequests: { none: { status: 'COMPLETED' } },
+                offboardingRequests: { none: { status: 'COMPLETED', withdrawnAt: null } },
                 role: Role.EMPLOYEE,
               },
             },

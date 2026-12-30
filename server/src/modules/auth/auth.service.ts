@@ -16,6 +16,7 @@ import { getRequiredEnv } from '../../core/config/app.config.js';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { assertCanAssignRole } from '../../core/utils/role-assignment.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService, classifySmtpError } from '../../shared/mail/mail.service.js';
 import type { AuthTokensResponseDto, AuthUserViewDto } from './dto/auth-response.dto.js';
@@ -130,7 +131,7 @@ export class AuthService {
 
     // Enforce 7-day portal access grace period after offboarding completion
     const completedOffboarding = await this.prisma.offboardingRequest.findFirst({
-      where: { userId: user.id, status: 'COMPLETED', completedAt: { not: null } },
+      where: { userId: user.id, ...OPEN_EXIT_WHERE, completedAt: { not: null } },
       orderBy: { completedAt: 'desc' },
     });
     if (completedOffboarding?.completedAt) {
@@ -341,7 +342,7 @@ export class AuthService {
 
     const permissions = await this.loadUserPermissions(user.roleId, user.role);
     const completedOffboarding = await this.prisma.offboardingRequest.findFirst({
-      where: { userId: user.id, status: 'COMPLETED', completedAt: { not: null } },
+      where: { userId: user.id, ...OPEN_EXIT_WHERE, completedAt: { not: null } },
       orderBy: { completedAt: 'desc' },
       select: { completedAt: true },
     });

@@ -1,6 +1,6 @@
-import { OffboardingStatus } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { APP_TIMEZONE } from '../../core/config/app.config.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 
 /**
  * People whose exit is complete (terminated or resigned) but who still have punches
@@ -16,12 +16,15 @@ export interface ExitInfo {
 
 const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: APP_TIMEZONE }).format(d);
 
-/** Completed exits of these people, by user id (the latest one if there are several). */
+/**
+ * Completed exits of these people, by user id (the latest one if there are several).
+ * Someone HR made active again has none: their punches count like anyone else's.
+ */
 export async function exitsFor(prisma: PrismaService, userIds: string[]): Promise<Map<string, ExitInfo>> {
   const ids = [...new Set(userIds)].filter(Boolean);
   if (!ids.length) return new Map();
   const rows = await prisma.offboardingRequest.findMany({
-    where: { userId: { in: ids }, status: OffboardingStatus.COMPLETED },
+    where: { userId: { in: ids }, ...OPEN_EXIT_WHERE },
     select: { userId: true, offboardingType: true, lastWorkingDay: true },
     orderBy: { lastWorkingDay: 'asc' },
   });

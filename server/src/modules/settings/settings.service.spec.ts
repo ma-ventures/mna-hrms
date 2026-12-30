@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRole } from '../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -21,6 +21,7 @@ describe('SettingsService', () => {
       updateMany: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
     };
+    offboardingRequest: { updateMany: ReturnType<typeof vi.fn> };
     $transaction: ReturnType<typeof vi.fn>;
   };
   let auditService: { log: ReturnType<typeof vi.fn> };
@@ -39,6 +40,7 @@ describe('SettingsService', () => {
       user: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn(), count: vi.fn() },
       department: { findUnique: vi.fn(), delete: vi.fn() },
       shiftSetting: { findUnique: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+      offboardingRequest: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       $transaction: vi.fn(async (cb) => cb(prisma)),
     };
     auditService = { log: vi.fn().mockResolvedValue({}) };
@@ -100,6 +102,57 @@ describe('SettingsService', () => {
       service.updateUserAccess('sa-2', { isArchived: true }, hrAdmin, {}),
     ).rejects.toThrow(ForbiddenException);
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  describe('making a former employee active again', () => {
+    const change = (from: string, to: string) => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u-1', role: 'EMPLOYEE', employmentStatus: from });
+      prisma.user.update.mockResolvedValue({ id: 'u-1', employmentStatus: to });
+      return service.updateUserAccess('u-1', { employmentStatus: to as 'ACTIVE' }, superAdmin, {});
+    };
+    const today = new Date('2026-12-30T00:00:00Z');
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      // Already the 30th in India, still the 29th in UTC.
+      vi.setSystemTime(new Date('2026-12-30T01:00:00+05:30'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('saves today as the day they came back on the completed exit', async () => {
+      prisma.offboardingRequest.updateMany.mockResolvedValue({ count: 1 });
+      await change('INACTIVE', 'ACTIVE');
+      expect(prisma.offboardingRequest.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { userId: 'u-1', status: 'COMPLETED', withdrawnAt: null },
+        data: { withdrawnAt: today },
+      });
+      expect(auditService.log.mock.calls[0][0].newValuePayload.returnedOn).toBe('2026-12-30');
+    });
+
+    it('also when they already show ACTIVE but their completed exit still hides them', async () => {
+      prisma.offboardingRequest.updateMany.mockResolvedValue({ count: 1 });
+      await change('ACTIVE', 'ACTIVE');
+      expect(prisma.offboardingRequest.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { userId: 'u-1', status: 'COMPLETED', withdrawnAt: null },
+        data: { withdrawnAt: today },
+      });
+    });
+
+    it('takes it back when they are made inactive again the same day', async () => {
+      await change('ACTIVE', 'INACTIVE');
+      expect(prisma.offboardingRequest.updateMany).toHaveBeenCalledExactlyOnceWith({
+        where: { userId: 'u-1', status: 'COMPLETED', withdrawnAt: today },
+        data: { withdrawnAt: null },
+      });
+    });
+
+    it('leaves exits alone on any other change', async () => {
+      await change('ACTIVE', 'ON_NOTICE');
+      await change('INACTIVE', 'ARCHIVED');
+      expect(prisma.offboardingRequest.updateMany).not.toHaveBeenCalled();
+    });
   });
 
   it('should prevent deleting a department that still has employees', async () => {
