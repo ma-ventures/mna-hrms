@@ -157,6 +157,9 @@ export interface FeedPunch {
   /** ID-card photo, else the biometric machine's photo. */
   photoUrl?: string | null;
 }
+/** Sent on `window` when new punches arrive, so an open live view can refresh right away. */
+export const NEW_PUNCHES_EVENT = 'hrms:new-punches';
+
 export interface PunchFeed {
   seq: number;
   punches: FeedPunch[];

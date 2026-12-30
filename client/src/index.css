@@ -1931,6 +1931,58 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
   .map-pin-pulse { opacity: 0; }
 }
 
+/* My Punches Today (and the pins on the live map): the map eases in, the face pin drops onto its spot, then a faint ripple
+   spreads from the tip every few seconds. Transform and opacity only, so it stays cheap. */
+.punch-map-settle { animation: punchMapSettle 1s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--reveal-delay, 0ms); }
+@keyframes punchMapSettle {
+  from { transform: scale(1.1); }
+  to { transform: scale(1); }
+}
+.face-pin-drop { transform-origin: 50% 100%; animation: facePinDrop 0.65s both; animation-delay: calc(var(--reveal-delay, 0ms) + 400ms); }
+@keyframes facePinDrop {
+  0% { opacity: 0; transform: translateY(-26px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  55% { opacity: 1; transform: translateY(0) scale(1.04, 0.95); animation-timing-function: ease-out; }
+  78% { transform: translateY(-4px) scale(1); animation-timing-function: ease-in; }
+  100% { opacity: 1; transform: none; }
+}
+.face-pin-ripple { opacity: 0; animation: facePinRipple 4s ease-out infinite; animation-delay: calc(var(--reveal-delay, 0ms) + 900ms); }
+@keyframes facePinRipple {
+  0% { opacity: 0.5; transform: scale(0.2); }
+  45%, 100% { opacity: 0; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .punch-map-settle, .face-pin-drop, .face-pin-ripple { animation: none; }
+}
+
+/* Live map: a place's pin opening to everyone's faces. */
+.map-people-open, .map-people-close { transform-origin: 50% 100%; }
+.map-people-open { animation: mapPeopleOpen 0.32s cubic-bezier(0.34, 1.3, 0.64, 1); }
+.map-people-close { animation: mapPeopleOpen 0.16s ease-in reverse forwards; }
+@keyframes mapPeopleOpen {
+  from { opacity: 0; transform: translateY(24px) scale(0.55); }
+}
+/* A face popping in: on load, and when a new punch adds someone. */
+.map-face-in { animation: mapFaceIn 0.36s ease-out backwards; }
+@keyframes mapFaceIn {
+  0% { opacity: 0; transform: translateY(12px) scale(0.4); }
+  50% { opacity: 1; transform: translateY(-9px) scale(1.08); }
+  78% { transform: translateY(2px) scale(0.98); }
+  100% { transform: none; }
+}
+/* The place's pin: falls, squashes a little, jumps twice and settles. */
+.map-pin-jump { transform-origin: 50% 100%; animation: mapPinJump 0.6s backwards; }
+@keyframes mapPinJump {
+  0% { opacity: 0; transform: translateY(-34px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+  38% { opacity: 1; transform: translateY(0) scale(1.12, 0.86); animation-timing-function: ease-out; }
+  60% { transform: translateY(-10px) scale(0.97, 1.04); animation-timing-function: ease-in; }
+  78% { transform: translateY(0) scale(1.04, 0.95); animation-timing-function: ease-out; }
+  89% { transform: translateY(-3px); animation-timing-function: ease-in; }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-people-open, .map-people-close, .map-face-in, .map-pin-jump { animation: none; }
+}
+
 /* Next-holiday chip: a gentle sheen. Three passes over ~3 s on page open, then one pass
    roughly every 25 s. Kept faint so it is noticed in passing, not demanded. */
 .holiday-sheen {
@@ -2090,14 +2142,6 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 ::view-transition-new(root) {
   animation-duration: 0.3s;
 }
-
-/* Attendance day cards: the number pops in when the day (or the count) changes. */
-.stat-pop { animation: statPop 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-@keyframes statPop {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-@media (prefers-reduced-motion: reduce) { .stat-pop { animation: none; } }
 
 /* Panels that appear after loading (e.g. unmapped biometric numbers): grow open, then fade the rows in. */
 .reveal-down {

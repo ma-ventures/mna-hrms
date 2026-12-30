@@ -1,28 +1,34 @@
 import { isListedStaff } from '../staffFilter';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BatteryMedium, Building2, MapPinOff, RefreshCw, Search } from 'lucide-react';
-import { liveApi, type LiveBoard, type LiveMap, type LiveMapRow, type LiveRow } from '../live.api';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { AlertTriangle, RefreshCw, Search, X } from 'lucide-react';
+import { liveApi, type LiveBoard, type LiveMap, type LiveMapRow, type LivePerson } from '../live.api';
 import { BIOMETRIC_OFFICE, inIndia } from '../offices';
-import { PunchMethodBadge } from './PunchMethodBadge';
+import { groupPlaces, MAP_STATES, mapStateOf, placeLabel, STALE_MS } from '../mapPlaces';
+import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
+import { MapPeoplePin, type PinPerson } from './MapPeoplePin';
 import { istToday } from './DailyPresenceBoard';
-import { initials, liveTime } from './LiveAttendanceBoard';
+import { liveTime } from './LiveAttendanceBoard';
 import { CONTROL, TOOLBAR } from './attendanceUi';
-import { OsmMap, type MapPin } from './OsmMap';
+import { MapPunchList, PunchPersonRow, type PunchPerson, type PunchSite } from './MapPunchList';
+import { SlidingSwitch } from './SlidingSwitch';
+import { OsmMap, type MapCircle, type MapPin } from './OsmMap';
+import { NEW_PUNCHES_EVENT } from '../attendance.api';
 import { settingsApi } from '../../settings/settings.api';
 
 const REFRESH_MS = 60_000;
-const STALE_MS = 30 * 60_000;
 
-const STATES: Record<string, { label: string; color: string }> = {
-  on_site: { label: 'On site', color: '#2e7d32' },
-  punched_in: { label: 'In office', color: '#0288d1' },
-  break: { label: 'On break', color: '#ed6c02' },
-  not_in: { label: 'Not punched in', color: '#9e9e9e' },
-};
-const stateOf = (s: string) => STATES[s] ?? STATES.not_in;
+const STATES = MAP_STATES;
+const stateOf = mapStateOf;
 const ORDER = ['on_site', 'punched_in', 'break', 'not_in'];
-const OFFICE_ID = '__office__';
 const OFFICE_COLOR = '#072b53';
+const HOVER_SCROLL_MS = 120;
+/** The most the list visibly scrolls to reach a person (about two rows). */
+const GLIDE_PX = 110;
+const ROW_MOTION = 'transition-[filter,opacity,scale,background-color] duration-200 motion-reduce:transition-none';
+/** Same row in the spotlight: lifted and a little larger (the side margin leaves room to grow). */
+const SPOTLIT = 'relative z-10 mx-2 w-[calc(100%-1rem)] scale-[1.05] rounded-lg shadow-lg ring-1 ring-[#072b53]/20 dark:ring-amber-400/30';
+/** The picked person's row in the list. */
+const PICKED = 'bg-sky-100 inset-shadow-[3px_0_0_#072b53] dark:bg-sky-950 dark:inset-shadow-[3px_0_0_#fbbf24]';
 
 type Show = 'BOTH' | 'CRM' | 'MACHINE';
 const SHOW_OPTIONS: Array<{ value: Show; label: string }> = [
@@ -32,16 +38,8 @@ const SHOW_OPTIONS: Array<{ value: Show; label: string }> = [
 ];
 
 /** Today's punches that came from the office biometrics machine (no GPS, so they sit at the office). */
-const machinePunches = (board: LiveBoard | null): LiveRow[] =>
-  (board?.rows ?? [])
-    // Older machine rows have no source recorded; CRM and HR-corrected times are left out.
-    .filter(
-      (r) =>
-        (r.recordSource === 'MACHINE' || r.recordSource === null) &&
-        !!(r.firstIn || r.lastOut) &&
-        isListedStaff(r.user.employeeId),
-    )
-    .sort((a, b) => (b.lastOut ?? b.firstIn ?? '').localeCompare(a.lastOut ?? a.firstIn ?? ''));
+/** Where people are who are at the office without a GPS position of their own. */
+const OFFICE_SPOT = { lat: BIOMETRIC_OFFICE.lat, lng: BIOMETRIC_OFFICE.lng };
 
 /** Office closing time when Settings has no default shift: 6:30 PM. */
 const DEFAULT_OFFICE_END = 18 * 60 + 30;
@@ -76,6 +74,138 @@ function ago(iso: string, now: number): string {
 }
 
 /**
+ * Today's punches for the list: one entry per person, under the site they are at, numbered in the
+ * order they came in there. Machine punches are at the office. App users are at the site the CRM
+ * gives, or without the CRM at the site of their open check-in.
+ */
+function punchSites({
+  board,
+  rows,
+  show,
+  query,
+  officeOpen,
+  officeEnd,
+  now,
+  sourcesOf,
+}: {
+  board: LiveBoard | null;
+  rows: LiveMapRow[];
+  show: Show;
+  query: string;
+  officeOpen: boolean;
+  officeEnd: number;
+  now: number;
+  sourcesOf: (user: LivePerson) => PunchPerson['sources'];
+}): PunchSite[] {
+  const q = query.trim().toLowerCase();
+  const matches = (p: PunchPerson) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
+  const active = (m?: LiveMapRow) => !!m && m.state in STATES && m.state !== 'not_in';
+  const punched = new Map(
+    (board?.rows ?? []).filter((r) => (r.firstIn || r.lastOut) && isListedStaff(r.user.employeeId)).map((r) => [r.user.id, r]),
+  );
+  const onApp = new Map(rows.map((m) => [m.user.id, m]));
+  const groups = new Map<string, PunchSite>();
+  const add = (label: string, person: PunchPerson) => {
+    const id = label.trim().toLowerCase();
+    const office = id === BIOMETRIC_OFFICE.label.toLowerCase();
+    const site = groups.get(id) ?? { id, label: label.trim(), office, people: [] };
+    site.people.push(person);
+    groups.set(id, site);
+    return site;
+  };
+
+  for (const id of new Set([...punched.keys(), ...onApp.keys()])) {
+    const b = punched.get(id);
+    const m = onApp.get(id);
+    const user = (b ?? m)!.user;
+    const base = { id, name: user.name, code: user.employeeId, sources: sourcesOf(user), order: null };
+    // Older machine rows have no source recorded.
+    const machine = !!b && (b.recordSource === 'MACHINE' || b.recordSource === null);
+    const lastOut = b?.lastOut && b.lastOut !== b.firstIn ? b.lastOut : null;
+
+    if (machine && show !== 'CRM') {
+      const site = add(BIOMETRIC_OFFICE.label, {
+        ...base,
+        color: STATES.punched_in.color,
+        inAt: b.firstIn,
+        inMethod: b.punchInMethod,
+        // Before closing time a machine "out" doesn't mean they left.
+        last: lastOut ? { label: officeOpen ? 'Last' : 'Out', at: lastOut, method: b.punchOutMethod } : null,
+        // After closing time, someone whose last punch was a punch-out has gone home: listed, not on the map.
+        at: officeOpen || !lastOut ? OFFICE_SPOT : null,
+      });
+      site.sub = officeOpen ? `Machine punches count as in till ${minutesLabel(officeEnd)}` : 'After office hours';
+      continue;
+    }
+    // Times HR corrected belong to neither the app nor the machine, so they show under Both only.
+    const fromApp = active(m) || b?.recordSource === 'CRM';
+    const notIn = !b && !active(m);
+    if (show === 'MACHINE' || (!fromApp && !notIn && show !== 'BOTH')) continue;
+    // People who haven't punched in are only listed when someone searches for them.
+    if (notIn && !q) continue;
+
+    const usable = !!m?.last && inIndia(m.last.latitude, m.last.longitude);
+    const open = b?.openSession;
+    // Where the CRM says they are now; without it, their check-in saved in HRMS.
+    const live = active(m) ? m : undefined;
+    const state = live ? stateOf(live.state) : b?.openBreak ? STATES.break : open ? (open.kind === 'office' ? STATES.punched_in : STATES.on_site) : null;
+    const breakType = live ? live.breakType : b?.openBreak?.type;
+    // App users who have punched out are no longer at any site, so they leave the list.
+    if (b && !active(m) && !open && lastOut) continue;
+    const atOffice = m?.state === 'punched_in' || open?.kind === 'office';
+    const site = notIn
+      ? 'Not punched in'
+      : (live?.siteName ||
+        open?.siteName ||
+        (atOffice ? (b?.office === 'PUNE' ? 'Pune office' : BIOMETRIC_OFFICE.label) : 'Site not known'));
+    const atTheOffice = site.trim().toLowerCase() === BIOMETRIC_OFFICE.label.toLowerCase();
+    add(site, {
+      ...base,
+      color: (state ?? STATES.not_in).color,
+      inAt: b?.firstIn ?? null,
+      inMethod: b?.punchInMethod,
+      last: lastOut && !open ? { label: 'Out', at: lastOut, method: b?.punchOutMethod } : null,
+      detail: [
+        state && (breakType ? `${state.label} (${breakType})` : state.label),
+        usable && `seen ${ago(m!.last!.at, now)}`,
+        usable && m!.last!.battery != null && `battery ${Math.round(m!.last!.battery)}%`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      problem: !m ? undefined : !m.inCrm ? 'Code not found in the CRM' : m.last && !usable ? 'Wrong position from the CRM' : !m.last && !notIn && !atTheOffice ? 'No location yet' : undefined,
+      at: usable ? { lat: m!.last!.latitude, lng: m!.last!.longitude } : atTheOffice ? OFFICE_SPOT : null,
+      faded: usable && now - new Date(m!.last!.at).getTime() > STALE_MS,
+    });
+  }
+
+  const arrived = (p: PunchPerson) => (p.inAt ? new Date(p.inAt).getTime() : Infinity);
+  const rank = (x: PunchSite) => (x.office ? 0 : ['not punched in', 'site not known'].includes(x.id) ? 2 : 1);
+  return [...groups.values()]
+    .map((x) => {
+      const sorted = x.people.sort((a, b) => (arrived(a) === arrived(b) ? a.name.localeCompare(b.name) : arrived(a) - arrived(b)));
+      // Numbered before searching, so a search result keeps the person's real place in the order.
+      return { ...x, people: sorted.map((p, i) => ({ ...p, order: p.inAt ? i + 1 : null })).filter(matches) };
+    })
+    .filter((x) => x.people.length)
+    .sort((a, b) => rank(a) - rank(b) || b.people.length - a.people.length || a.label.localeCompare(b.label));
+}
+
+/** How many are in each status: information, not buttons. */
+function StateCounts({ counts, className = '' }: { counts: Map<string, number>; className?: string }) {
+  return (
+    <ul data-tour="map-states" className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 max-sm:gap-x-2 ${className}`}>
+      {ORDER.map((s) => (
+        <li key={s} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: STATES[s].color }} />
+          {s === 'not_in' ? 'Not in' : STATES[s].label}
+          <span className="font-bold tabular-nums text-slate-800 dark:text-slate-100">{counts.get(s) ?? 0}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * Live map: the last known position of everyone whose attendance comes from the CRM
  * app, read live from the CRM through the HRMS server (positions are not stored in
  * HRMS), plus today's biometric punches shown at the office. Refreshes every minute.
@@ -88,7 +218,6 @@ export function LiveMapPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [hidden, setHidden] = useState<Set<string>>(new Set(['not_in']));
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ lat: number; lng: number; key: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -131,10 +260,18 @@ export function LiveMapPanel() {
 
   useEffect(() => {
     void load();
-    const t = window.setInterval(() => {
+    const refresh = () => {
       if (document.visibilityState === 'visible') void load(true);
-    }, REFRESH_MS);
-    return () => window.clearInterval(t);
+    };
+    const t = window.setInterval(refresh, REFRESH_MS);
+    // A new punch shows at once instead of at the next minute; so does coming back to the tab.
+    window.addEventListener(NEW_PUNCHES_EVENT, refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener(NEW_PUNCHES_EVENT, refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [load]);
 
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => isListedStaff(r.user.employeeId)), [data]);
@@ -144,110 +281,177 @@ export function LiveMapPanel() {
     return m;
   }, [rows]);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return rows
-      .filter((r) => !hidden.has(r.state in STATES ? r.state : 'not_in'))
-      .filter((r) => !q || r.user.name.toLowerCase().includes(q) || r.user.employeeId.toLowerCase().includes(q))
-      .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.user.name.localeCompare(b.user.name));
-  }, [rows, hidden, query]);
-
-  const office = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return machinePunches(board)
-      // After closing time, someone whose last punch was a punch-out has gone home.
-      .filter((r) => officeOpen || !r.lastOut || r.lastOut === r.firstIn)
-      .filter((r) => !q || r.user.name.toLowerCase().includes(q) || r.user.employeeId.toLowerCase().includes(q));
-  }, [board, query, officeOpen]);
   const showCrm = show !== 'MACHINE';
   const showOffice = show !== 'CRM';
-  const crmShown = showCrm ? shown : [];
 
-  const pins: MapPin[] = useMemo(
-    () => [
-      ...(showOffice && office.length
-        ? [
-            {
-              id: OFFICE_ID,
-              lat: BIOMETRIC_OFFICE.lat,
-              lng: BIOMETRIC_OFFICE.lng,
-              color: OFFICE_COLOR,
-              label: `Office · ${office.length} biometric`,
-              initials: String(office.length),
-              ring: '#fbbf24',
-              pulse: true,
-            },
-          ]
-        : []),
-      ...crmShown
-        .filter((r): r is LiveMapRow & { last: NonNullable<LiveMapRow['last']> } => !!r.last && inIndia(r.last.latitude, r.last.longitude))
-        .map((r) => ({
-          id: r.user.id,
-          lat: r.last.latitude,
-          lng: r.last.longitude,
-          color: stateOf(r.state).color,
-          label: r.user.name.split(' ')[0],
-          initials: initials(r.user.name),
-          faded: now - new Date(r.last.at).getTime() > STALE_MS,
-        })),
-    ],
-    [crmShown, now, office, showOffice],
+  const idPhotos = useIdCardPhotos();
+  const bioPhotos = useBiometricPhotos();
+  const list = useRef<HTMLDivElement>(null);
+  // After a pick on the map the list blurs around that person, until the next click elsewhere,
+  // Esc, or a scroll of the list. Off if a filter or refresh takes their row away.
+  const [spotlight, setSpotlight] = useState(false);
+  useEffect(() => {
+    if (!spotlight) return;
+    const off = () => setSpotlight(false);
+    const press = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.('[data-pin]')) off();
+    };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && off();
+    const box = list.current;
+    document.addEventListener('pointerdown', press);
+    document.addEventListener('keydown', esc);
+    box?.addEventListener('wheel', off, { passive: true });
+    return () => {
+      document.removeEventListener('pointerdown', press);
+      document.removeEventListener('keydown', esc);
+      box?.removeEventListener('wheel', off);
+    };
+  }, [spotlight]);
+  const sourcesOf = useCallback(
+    (user: LivePerson) => [idPhotos.get(user.id), bioPhotos.get(user.id), user.photoUrl, biometricPhotoFor(user)],
+    [idPhotos, bioPhotos],
   );
-
-  const focusOffice = () => {
-    setSelected(OFFICE_ID);
-    setFocus({ lat: BIOMETRIC_OFFICE.lat, lng: BIOMETRIC_OFFICE.lng, key: `office-${Date.now()}` });
+  /** Everyone who punched today, by site and in the order they came in. */
+  const sites = useMemo(
+    () => punchSites({ board, rows, show, query, officeOpen, officeEnd, now, sourcesOf }),
+    [board, rows, show, query, officeOpen, officeEnd, now, sourcesOf],
+  );
+  const [pickedSite, setPickedSite] = useState<string | null>(null);
+  const siteId = sites.some((x) => x.id === pickedSite) ? pickedSite : null;
+  const picked = sites.flatMap((x) => x.people).find((p) => p.id === selected);
+  const focused = spotlight && !!picked;
+  /** The face under the pointer on the map: its row comes into focus; a click selects it. */
+  const [hovered, setHovered] = useState<string | null>(null);
+  /** The one row in focus, the rest blurred: the hovered face's, else the picked person's. */
+  const lead = hovered ?? (focused ? selected : null);
+  /** Look of a list row: only a click gives the picked colour, hovering just brings the row forward. */
+  const rowLook = (id: string) => {
+    const colour = selected === id ? PICKED : id === hovered ? 'bg-sky-50 dark:bg-slate-800' : '';
+    if (id === lead) return `${colour} ${SPOTLIT}`;
+    if (lead) return `w-full ${colour} blur-[2px] opacity-50`;
+    return `w-full ${colour || 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}`;
   };
 
-  const toggle = (s: string) =>
-    setHidden((h) => {
-      const n = new Set(h);
-      if (n.has(s)) n.delete(s);
-      else n.add(s);
-      return n;
-    });
+  // The pins are the same people as the list, so the two always agree.
+  const places = useMemo(() => {
+    const atOffice: PinPerson[] = [];
+    const elsewhere: Parameters<typeof groupPlaces>[1] = [];
+    for (const site of sites) {
+      for (const p of site.people) {
+        if (!p.at) continue;
+        if (p.at === OFFICE_SPOT) atOffice.push(p);
+        else elsewhere.push({ person: p, ...p.at, siteName: site.label });
+      }
+    }
+    return groupPlaces(atOffice, elsewhere);
+  }, [sites]);
 
+  /** Bring a person's row to the middle of the list. */
+  const scrollToRow = useCallback((id: string) => {
+    const box = list.current;
+    const row = box?.querySelector<HTMLElement>(`[data-person="${CSS.escape(id)}"]`);
+    if (!box || !row) return;
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    const offset = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const wantedTop = box.scrollTop + offset - (box.clientHeight - row.offsetHeight) / 2;
+    const top = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, wantedTop));
+    // Far away: jump next to it and glide only the last bit, instead of running past everyone.
+    const far = top - box.scrollTop;
+    if (Math.abs(far) > GLIDE_PX) box.scrollTo({ top: top - Math.sign(far) * GLIDE_PX, behavior: 'instant' });
+    box.scrollTo({ top, behavior });
+  }, []);
+  // Hovering a face shows its row, after a beat so sweeping across faces doesn't spin the list.
+  // Afterwards the list goes back to the picked person, if there is one.
+  const wanted = hovered ?? (spotlight ? selected : null);
+  useEffect(() => {
+    if (!wanted) return;
+    const t = window.setTimeout(() => scrollToRow(wanted), HOVER_SCROLL_MS);
+    return () => window.clearTimeout(t);
+  }, [wanted, scrollToRow]);
+
+  /** A face clicked on the map: select the person and put the list's spotlight on them. */
+  const pickOnMap = useCallback(
+    (id: string) => {
+      setSelected(id);
+      setPickedSite(null); // their row may be under another site
+      setSpotlight(true);
+      scrollToRow(id);
+    },
+    [scrollToRow],
+  );
+
+  const pins: MapPin[] = useMemo(
+    () =>
+      places.map((p) => {
+        const label = placeLabel(p);
+        return {
+          id: p.id,
+          lat: p.lat,
+          lng: p.lng,
+          color: OFFICE_COLOR,
+          label,
+          initials: '',
+          marker: <MapPeoplePin people={p.people} label={label} selectedId={selected} onPick={pickOnMap} onHover={setHovered} />,
+        };
+      }),
+    [places, selected, pickOnMap],
+  );
+  const selectedPlace = places.find((p) => p.id === selected || p.people.some((x) => x.id === selected))?.id ?? null;
+
+  const goTo = (at: PunchPerson['at'], id: string) => {
+    if (at) setFocus({ ...at, key: `${id}-${Date.now()}` });
+  };
+  const openPerson = (p: PunchPerson) => {
+    setSelected(p.id);
+    goTo(p.at, p.id);
+  };
+  const openSite = (site: PunchSite) => goTo(site.people.find((p) => p.at)?.at ?? null, site.id);
+
+  // The map opened large over the page. The list is behind it, so the picked person's details show under the map.
+  const [large, setLarge] = useState(false);
+  const largeDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = largeDialog.current;
+    if (large && d && !d.open) d.showModal();
+    if (!large && d?.open) d.close();
+  }, [large]);
+  // A click outside closes it where closedby="any" isn't supported (Safari).
+  const onLargeClick = (e: MouseEvent<HTMLDialogElement>) => {
+    if ('closedBy' in HTMLDialogElement.prototype || e.target !== e.currentTarget) return;
+    const b = e.currentTarget.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) setLarge(false);
+  };
+
+  const circles: MapCircle[] = showOffice
+    ? [
+        {
+          id: 'office-fence',
+          lat: BIOMETRIC_OFFICE.lat,
+          lng: BIOMETRIC_OFFICE.lng,
+          radiusM: BIOMETRIC_OFFICE.radiusM,
+          color: OFFICE_COLOR,
+          label: `${BIOMETRIC_OFFICE.label} · ${BIOMETRIC_OFFICE.radiusM} m`,
+        },
+      ]
+    : [];
+
+  const note = (
+    <>
+      Positions come live from the CRM app and are not stored in HRMS; a faded photo is more than 30 minutes old.
+      Biometric punches have no GPS, so they show at the office: everyone who punched counts as in the office until{' '}
+      {minutesLabel(officeEnd)} (office hours in Settings), even after a punch-out. Updates as punches come in, and every minute.
+    </>
+  );
   const crmMissing = !!data && !data.configured;
 
   return (
-    <div className="flex flex-col">
-      <div className={TOOLBAR}>
-        <div role="radiogroup" aria-label="Show" className="inline-flex h-9 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
-          {SHOW_OPTIONS.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={show === o.value}
-              onClick={() => setShow(o.value)}
-              className={`px-3 rounded-md text-xs font-semibold cursor-pointer ${
-                show === o.value
-                  ? 'bg-[#072b53] text-white'
-                  : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        {showCrm && (
-        <div data-tour="map-states" className="flex flex-wrap gap-1.5">
-          {ORDER.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => toggle(s)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold cursor-pointer transition-opacity ${
-                hidden.has(s) ? 'opacity-45 border-slate-200 dark:border-slate-700' : 'border-slate-300 dark:border-slate-600'
-              } text-slate-700 dark:text-slate-200`}
-            >
-              <span className="w-2 h-2 rounded-full" style={{ background: STATES[s].color }} />
-              {STATES[s].label} <span className="opacity-70">{counts.get(s) ?? 0}</span>
-            </button>
-          ))}
-        </div>
-        )}
-        <div className="relative ml-auto w-full sm:w-56">
+    <div className="flex flex-col max-lg:min-h-0 max-lg:flex-1">
+      <div className={`${TOOLBAR} shrink-0 max-lg:hidden`}>
+        <SlidingSwitch label="Show" options={SHOW_OPTIONS} value={show} onChange={setShow} />
+        {/* They come from the live CRM, so without it they would all read 0. */}
+        {showCrm && !crmMissing && <StateCounts counts={counts} />}
+        <div className="ml-auto flex items-center gap-2">
+        <div className="relative w-56">
           <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             value={query}
@@ -256,7 +460,7 @@ export function LiveMapPanel() {
             className={`${CONTROL} w-full pl-8 pr-3 outline-none`}
           />
         </div>
-        <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap" aria-live="polite">
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap" aria-live="polite">
           <span className={`w-1.5 h-1.5 rounded-full ${error ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'}`} />
           Updated {liveTime(new Date(now).toISOString())}
         </span>
@@ -264,19 +468,21 @@ export function LiveMapPanel() {
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="inline-flex h-9 items-center justify-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+          aria-label="Refresh"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+          <span>Refresh</span>
         </button>
+        </div>
       </div>
 
       {crmMissing && showCrm && (
-        <div className="mx-3 mt-3 flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
+        <div className="max-lg:hidden mx-3 mt-3 flex items-start gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-200">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
             CRM app positions need the link to the CRM, which isn't set up yet (ask the HRMS admin to add the CRM
-            address and read key on the server). Biometric punches still show at the office.
+            address and read key on the server). Until then people show where they punched in, if that was the office.
           </span>
         </div>
       )}
@@ -288,145 +494,86 @@ export function LiveMapPanel() {
         </div>
       )}
 
-      <div data-tour="map-area" className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-3 p-3">
+      <div data-tour="map-area" className="max-lg:flex max-lg:min-h-0 max-lg:flex-1 max-lg:flex-col lg:grid lg:grid-cols-[1fr_300px] lg:gap-3 lg:p-3">
+        {/* Below lg the punches are a sheet under the map, with a little more of the height; its round top lies over the map's last 20px. */}
+        <div className="lg:h-[520px] max-lg:min-h-[180px] max-lg:flex-[2] max-lg:[--map-covered:1.25rem] max-lg:[&>*]:rounded-none max-lg:[&>*]:border-0">
         <OsmMap
+          height="100%"
           pins={pins}
-          selectedId={selected}
-          onSelect={(id) => (id === OFFICE_ID ? focusOffice() : setSelected(id))}
+          selectedId={selectedPlace}
           focus={focus}
-          circles={
-            showOffice
-              ? [
-                  {
-                    id: 'office-fence',
-                    lat: BIOMETRIC_OFFICE.lat,
-                    lng: BIOMETRIC_OFFICE.lng,
-                    radiusM: BIOMETRIC_OFFICE.radiusM,
-                    color: OFFICE_COLOR,
-                    label: `${BIOMETRIC_OFFICE.label} · ${BIOMETRIC_OFFICE.radiusM} m`,
-                  },
-                ]
-              : []
+          circles={circles}
+          onExpand={() => setLarge(true)}
+        />
+        </div>
+        <MapPunchList
+          sites={sites}
+          siteId={siteId}
+          onSite={(id) => {
+            setPickedSite(id);
+            const site = sites.find((x) => x.id === id);
+            if (site) openSite(site);
+          }}
+          onSiteOpen={openSite}
+          onPick={openPerson}
+          selectedId={selected}
+          rowClass={(id) => `${ROW_MOTION} ${rowLook(id)}`}
+          dimmed={!!lead}
+          listRef={list}
+          tabs={SHOW_OPTIONS}
+          tab={show}
+          onTab={setShow}
+          query={query}
+          onQuery={setQuery}
+          loading={loading}
+          info={
+            !showCrm ? null : crmMissing ? (
+              <p className="text-[11px] text-amber-700 dark:text-amber-300">The CRM isn't linked: places are from the punch-in.</p>
+            ) : (
+              <StateCounts counts={counts} className="justify-between" />
+            )
           }
         />
-        <div data-tour="map-list" className="rounded-lg border border-slate-200/80 dark:border-slate-800 overflow-y-auto max-h-[520px]">
-          {showOffice && office.length > 0 && (
-            <div className="border-b border-slate-200 dark:border-slate-700">
+      </div>
+      <p data-tour="map-note" className="max-lg:hidden px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+        {note}
+      </p>
+
+      <dialog
+        ref={largeDialog}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        aria-label="Map of where people punched in today"
+        onClose={() => setLarge(false)}
+        onClick={onLargeClick}
+        // Clear of a phone's notch and home bar.
+        className="photo-zoom-dialog mx-auto mb-0 mt-[calc(env(safe-area-inset-top)+0.75rem)] h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] max-h-none w-[min(100vw-1.5rem,80rem)] max-w-none overflow-hidden rounded-2xl bg-white p-0 shadow-2xl dark:bg-[#0f172a]"
+      >
+        {large && (
+          <div className="flex h-full flex-col">
+            <div className="flex shrink-0 items-center gap-2 py-1.5 pl-4 pr-2">
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-white">Punches today</p>
               <button
                 type="button"
-                onClick={focusOffice}
-                className={`w-full flex items-center gap-2 px-3 py-2 text-left text-[11px] font-bold cursor-pointer ${
-                  selected === OFFICE_ID
-                    ? 'bg-slate-100 text-slate-900 dark:bg-slate-800/70 dark:text-white'
-                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-900/60 dark:text-slate-200'
-                }`}
+                onClick={() => setLarge(false)}
+                aria-label="Close the large map"
+                className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
               >
-                <Building2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block truncate">{BIOMETRIC_OFFICE.label}</span>
-                  <span className="block truncate text-[10px] font-medium opacity-60">
-                    Biometric machine · {officeOpen ? `in till ${minutesLabel(officeEnd)}` : 'after hours'}
-                  </span>
-                </span>
-                <span className="ml-auto shrink-0 rounded-full bg-[#072b53]/10 px-2 py-0.5 text-[10px] font-bold text-[#072b53] dark:bg-slate-700 dark:text-slate-100">
-                  {office.length}
-                </span>
+                <X className="h-5 w-5" />
               </button>
-              {office.map((r) => (
-                <button
-                  key={`m-${r.user.id}`}
-                  type="button"
-                  onClick={focusOffice}
-                  className="w-full text-left px-3 py-2 border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full shrink-0 ml-0.5 mr-0.5" style={{ background: OFFICE_COLOR }} />
-                    <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{r.user.name}</span>
-                    <span className="ml-auto text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{r.user.employeeId}</span>
-                  </div>
-                  {/* Label, time and method in fixed columns, so they line up down the list. */}
-                  <div className="mt-0.5 pl-5 grid grid-cols-[3.75rem_4rem_auto] items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>In</span>
-                    <span className="tabular-nums text-slate-700 dark:text-slate-300">{liveTime(r.firstIn)}</span>
-                    <PunchMethodBadge method={r.punchInMethod} variant="label" short className="font-medium text-emerald-700 dark:text-emerald-400" />
-                    {r.lastOut && r.lastOut !== r.firstIn && (
-                      <>
-                        {/* Before closing time a machine "out" doesn't mean they left. */}
-                        <span>{officeOpen ? 'Last punch' : 'Out'}</span>
-                        <span className="tabular-nums text-slate-700 dark:text-slate-300">{liveTime(r.lastOut)}</span>
-                        <PunchMethodBadge method={r.punchOutMethod} variant="label" short className="font-medium text-sky-700 dark:text-sky-400" />
-                      </>
-                    )}
-                  </div>
-                </button>
-              ))}
             </div>
-          )}
-          {crmShown.length === 0 && !(showOffice && office.length) ? (
-            <p className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">{loading ? 'Loading…' : 'Nobody to show.'}</p>
-          ) : (
-            crmShown.map((r) => {
-              const st = stateOf(r.state);
-              return (
-                <button
-                  key={r.user.id}
-                  type="button"
-                  onClick={() => {
-                    setSelected(r.user.id);
-                    if (r.last && inIndia(r.last.latitude, r.last.longitude)) setFocus({ lat: r.last.latitude, lng: r.last.longitude, key: `${r.user.id}-${Date.now()}` });
-                  }}
-                  className={`w-full text-left px-3 py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0 cursor-pointer ${
-                    selected === r.user.id ? 'bg-slate-100 dark:bg-slate-800/70' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: st.color }} />
-                    <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">{r.user.name}</span>
-                    <span className="ml-auto text-[10px] text-slate-500 dark:text-slate-400 shrink-0">{r.user.employeeId}</span>
-                  </div>
-                  <p className="mt-0.5 pl-4 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {st.label}
-                    {r.siteName ? ` · ${r.siteName}` : ''}
-                    {r.breakType ? ` · ${r.breakType}` : ''}
-                  </p>
-                  <p className="mt-0.5 pl-4 flex items-center gap-2 text-[10px] text-slate-400">
-                    {!r.inCrm ? (
-                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                        <MapPinOff className="w-3 h-3" /> Not found in the CRM (check the employee code there)
-                      </span>
-                    ) : r.last && !inIndia(r.last.latitude, r.last.longitude) ? (
-                      <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
-                        <MapPinOff className="w-3 h-3" /> Wrong position from the CRM
-                      </span>
-                    ) : r.last ? (
-                      <>
-                        <span>
-                          Seen {ago(r.last.at, now)} ({liveTime(r.last.at)})
-                        </span>
-                        {r.last.battery != null && (
-                          <span className="inline-flex items-center gap-0.5">
-                            <BatteryMedium className="w-3 h-3" />
-                            {Math.round(r.last.battery)}%
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <span className="inline-flex items-center gap-1">
-                        <MapPinOff className="w-3 h-3" /> No location yet
-                      </span>
-                    )}
-                  </p>
-                </button>
-              );
-            })
-          )}
-        </div>
-      </div>
-      <p data-tour="map-note" className="px-3 pb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
-        Positions come live from the CRM app and are not stored in HRMS; a faded pin is more than 30 minutes old.
-        Biometric punches have no GPS, so they show at the office: everyone who punched counts as in the office until{' '}
-        {minutesLabel(officeEnd)} (office hours in Settings), even after a punch-out. Updates every minute.
-      </p>
+            <div className="min-h-0 flex-1 px-2">
+              <OsmMap height="100%" pins={pins} selectedId={selectedPlace} circles={circles} />
+            </div>
+            <div aria-live="polite" className="flex min-h-14 shrink-0 flex-col justify-center px-3 py-2">
+              {picked ? (
+                <PunchPersonRow person={picked} />
+              ) : (
+                <p className="text-center text-xs text-slate-500 dark:text-slate-400">Pick a face to see their punch.</p>
+              )}
+            </div>
+          </div>
+        )}
+      </dialog>
     </div>
   );
 }
