@@ -11,20 +11,20 @@ import {
 } from './chapterCatalog';
 
 /**
- * Builds the chapters employees see from the original handbook topics, and gives
- * sections, and any "Section 14.2" or "Chapter 3" in the text, their new numbers.
+ * Builds the chapters employees see from the original handbook topics. The pages number
+ * the sections of a part 1, 2, 3, so the handbook's own numbers ("4.1") are left out, and
+ * any "Section 14.2" or "Chapter 3" in the text becomes the section's title or new chapter.
  */
 
 const NUMBERED_HEADING = /^(\d+\.\d+)\s+/;
 
-/** Original section number to new one, e.g. "4.1" to "2.4". */
-const SECTION_NUMBERS = new Map<string, string>();
+/** Original section number to its title, e.g. "1.3" to "Our Shared Responsibility". */
+const SECTION_TITLES = new Map<string, string>();
 for (const chapter of LEARNING_CHAPTERS) {
-  let count = 0;
   for (const topic of chapter.topics) {
     for (const section of getHandbookContent(topic)?.sections ?? []) {
       const original = section.heading.match(NUMBERED_HEADING)?.[1];
-      if (original) SECTION_NUMBERS.set(original, `${chapter.chapterNumber}.${(count += 1)}`);
+      if (original) SECTION_TITLES.set(original, section.heading.replace(NUMBERED_HEADING, ''));
     }
   }
 }
@@ -32,8 +32,8 @@ for (const chapter of LEARNING_CHAPTERS) {
 function renumber(text: string): string {
   return text
     .replace(/\bSection (\d+\.\d+)/g, (match, number: string) => {
-      const next = SECTION_NUMBERS.get(number);
-      return next ? `Section ${next}` : match;
+      const title = SECTION_TITLES.get(number);
+      return title ? `“${title}”` : match;
     })
     .replace(/\bChapter (\d+)\b/g, (match, number: string) => {
       const chapter = getChapterOfTopic(Number(number));
@@ -73,10 +73,7 @@ export function getChapterParts(chapterNumber: number): ChapterPart[] {
           ...document,
           sections: document.sections.map((section) => ({
             ...section,
-            heading: section.heading.replace(
-              NUMBERED_HEADING,
-              (match, number: string) => `${SECTION_NUMBERS.get(number) ?? match.trim()} `,
-            ),
+            heading: section.heading.replace(NUMBERED_HEADING, ''),
             blocks: section.blocks.map(renumberBlock),
           })),
           takeaways: document.takeaways.map(renumber),
