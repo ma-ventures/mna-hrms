@@ -16,17 +16,14 @@ const TARGET_HOURS = 9; // a full day, as on the Work Schedule and My hours card
 
 type View = 'list' | 'map';
 const VIEW_STORAGE = 'hrms_live_punches_view'; // cleared at each login (AuthContext)
-/**
- * List or map, picked at random at each login. A map that came up by itself gives way to the list
- * after a while; one the viewer chose stays ('map-auto' and 'map').
- */
-function openingView(): { view: View; auto: boolean } {
+/** List or map, picked at random at each login; it stays until the viewer changes it. */
+function openingView(): View {
   try {
-    const kept = sessionStorage.getItem(VIEW_STORAGE) ?? (Math.random() < 0.5 ? 'map-auto' : 'list');
+    const kept = sessionStorage.getItem(VIEW_STORAGE) ?? (Math.random() < 0.5 ? 'map' : 'list');
     sessionStorage.setItem(VIEW_STORAGE, kept);
-    return { view: kept.startsWith('map') ? 'map' : 'list', auto: kept === 'map-auto' };
+    return kept === 'list' ? 'list' : 'map';
   } catch {
-    return { view: 'list', auto: false };
+    return 'list';
   }
 }
 
@@ -243,9 +240,9 @@ export function TodayPunchesCard({
   const navigate = useNavigate();
   const [rows, setRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [sync, setSync] = useState<BiometricAgentStatus | null>(null);
-  const [{ view, auto }, setView] = useState(openingView);
+  const [view, setView] = useState(openingView);
   const pickView = (next: View) => {
-    setView({ view: next, auto: false });
+    setView(next);
     try {
       sessionStorage.setItem(VIEW_STORAGE, next);
     } catch {
@@ -407,7 +404,7 @@ export function TodayPunchesCard({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : view === 'map' ? (
-        <PunchesMap rows={sorted} idPhotos={idPhotos} bioPhotos={bioPhotos} timeLabel={timeLabel} onDone={auto ? () => pickView('list') : undefined} onOpenMap={() => navigate('/live-attendance/map')} />
+        <PunchesMap rows={sorted} idPhotos={idPhotos} bioPhotos={bioPhotos} timeLabel={timeLabel} onOpenMap={() => navigate('/live-attendance/map')} />
       ) : (
         <div className="animate-view-in flex min-h-0 flex-1 flex-col gap-2">
           {/* The newest punch-in and punch-out at a glance: one slim line, so the list keeps the room. */}
