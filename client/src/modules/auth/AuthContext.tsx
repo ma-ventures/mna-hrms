@@ -145,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error('Authentication failed: unable to load user profile.');
       }
 
+      sessionStorage.removeItem('hrms_live_punches_view'); // the dashboard picks list or map again
       setUser(profile);
       setToken(accessToken);
       setSessionEnded(null);

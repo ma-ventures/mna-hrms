@@ -15,12 +15,18 @@ const TZ = 'Asia/Kolkata';
 const TARGET_HOURS = 9; // a full day, as on the Work Schedule and My hours cards
 
 type View = 'list' | 'map';
-const VIEW_STORAGE = 'hrms_live_punches_view';
-function savedView(): View {
+const VIEW_STORAGE = 'hrms_live_punches_view'; // cleared at each login (AuthContext)
+/**
+ * List or map, picked at random at each login. A map that came up by itself gives way to the list
+ * after a while; one the viewer chose stays ('map-auto' and 'map').
+ */
+function openingView(): { view: View; auto: boolean } {
   try {
-    return localStorage.getItem(VIEW_STORAGE) === 'map' ? 'map' : 'list';
+    const kept = sessionStorage.getItem(VIEW_STORAGE) ?? (Math.random() < 0.5 ? 'map-auto' : 'list');
+    sessionStorage.setItem(VIEW_STORAGE, kept);
+    return { view: kept.startsWith('map') ? 'map' : 'list', auto: kept === 'map-auto' };
   } catch {
-    return 'list';
+    return { view: 'list', auto: false };
   }
 }
 
@@ -237,11 +243,11 @@ export function TodayPunchesCard({
   const navigate = useNavigate();
   const [rows, setRows] = useState<AttendanceMasterRecord[] | null>(null);
   const [sync, setSync] = useState<BiometricAgentStatus | null>(null);
-  const [view, setView] = useState<View>(savedView);
+  const [{ view, auto }, setView] = useState(openingView);
   const pickView = (next: View) => {
-    setView(next);
+    setView({ view: next, auto: false });
     try {
-      localStorage.setItem(VIEW_STORAGE, next);
+      sessionStorage.setItem(VIEW_STORAGE, next);
     } catch {
       // private window: the choice lasts until the page closes
     }
@@ -307,11 +313,11 @@ export function TodayPunchesCard({
           title="App punches arrive within a minute, machine ones every 15 minutes."
           className="min-w-0 text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-1.5 whitespace-nowrap"
         >
-          <Fingerprint className="w-4 h-4 text-[#072b53] dark:text-amber-400" />
-          {personal ? 'My Punches Today' : `Live punches${rows ? ` (${rows.length})` : ''}`}
+          <Fingerprint className="w-4 h-4 shrink-0 text-[#072b53] dark:text-amber-400" />
+          <span className="truncate">{personal ? 'My Punches Today' : `Live punches${rows ? ` (${rows.length})` : ''}`}</span>
         </h2>
         {!personal && (
-          <div role="radiogroup" aria-label="Show live punches as" className="ml-auto inline-flex shrink-0 rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
+          <div role="radiogroup" aria-label="Show live punches as" className="-my-1 ml-auto inline-flex shrink-0 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
             {([['list', 'List', List], ['map', 'Map', MapIcon]] as const).map(([key, label, Icon]) => (
               <button
                 key={key}
@@ -321,13 +327,13 @@ export function TodayPunchesCard({
                 aria-label={label}
                 title={label}
                 onClick={() => pickView(key)}
-                className={`grid h-5 w-6 cursor-pointer place-items-center rounded ${
+                className={`grid h-8 w-10 cursor-pointer place-items-center rounded-md sm:h-7 sm:w-8 @max-[272px]:w-6 ${
                   view === key
                     ? 'bg-white text-[#072b53] shadow-xs dark:bg-slate-600 dark:text-white'
                     : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-5 w-5 sm:h-[18px] sm:w-[18px]" />
               </button>
             ))}
           </div>
@@ -401,9 +407,9 @@ export function TodayPunchesCard({
       ) : sorted.length === 0 ? (
         <p className="text-xs text-slate-500 py-4 text-center">No punches recorded today yet.</p>
       ) : view === 'map' ? (
-        <PunchesMap rows={sorted} idPhotos={idPhotos} bioPhotos={bioPhotos} timeLabel={timeLabel} onOpenMap={() => navigate('/live-attendance/map')} />
+        <PunchesMap rows={sorted} idPhotos={idPhotos} bioPhotos={bioPhotos} timeLabel={timeLabel} onDone={auto ? () => pickView('list') : undefined} onOpenMap={() => navigate('/live-attendance/map')} />
       ) : (
-        <>
+        <div className="animate-view-in flex min-h-0 flex-1 flex-col gap-2">
           {/* The newest punch-in and punch-out at a glance: one slim line, so the list keeps the room. */}
           <div className="grid grid-cols-1 @[22rem]:grid-cols-2 gap-1.5 shrink-0 text-[11px] leading-5">
             {([
@@ -516,7 +522,7 @@ export function TodayPunchesCard({
               );
             })}
           </AutoScrollList>
-        </>
+        </div>
       )}
 
       {/* Machine sync status for HR; the general "how fresh" note is the title's tooltip. */}

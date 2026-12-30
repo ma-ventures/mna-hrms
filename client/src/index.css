@@ -715,17 +715,28 @@ main div:has(.page-fill) {
   animation: pageEnter 0.22s ease-out;
 }
 
-/* The page title in the top bar: on each page change the new name rises in out of a blur. */
-@keyframes titleSwap {
-  from { opacity: 0; transform: translateY(0.5em); filter: blur(4px); }
-  to { opacity: 1; transform: none; filter: none; }
+/* Page header, on each page change: the icon's lines draw themselves while a shine crosses its
+   tile, the title rises into place (its line clips it), then the role follows. */
+.page-icon-draw { animation: pageIconPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+/* The dashes exist only during the animation, so a finished icon can never show a gap. */
+.page-icon-draw > * { animation: pageIconDraw 0.75s cubic-bezier(0.65, 0, 0.35, 1) 0.08s backwards; }
+.page-icon-shine {
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.38) 50%, transparent 65%);
+  animation: pageIconShine 0.8s ease-out 0.3s both;
 }
-.title-swap {
-  display: inline-block;
-  animation: titleSwap 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+.page-title-rise { display: inline-block; animation: pageTitleRise 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s backwards; }
+.page-role-in { animation: pageRoleIn 0.4s ease-out 0.24s backwards; }
+@keyframes pageIconPop { from { transform: scale(0.6) rotate(-12deg); } to { transform: none; } }
+@keyframes pageIconDraw {
+  from { stroke-dasharray: 80 80; stroke-dashoffset: 80; }
+  to { stroke-dasharray: 80 80; stroke-dashoffset: 0; }
 }
+@keyframes pageIconShine { from { transform: none; } to { transform: translateX(200%); } }
+@keyframes pageTitleRise { from { transform: translateY(110%); } to { transform: none; } }
+@keyframes pageRoleIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .title-swap { animation: none; }
+  .page-icon-draw, .page-icon-draw > *, .page-title-rise, .page-role-in { animation: none; }
+  .page-icon-shine { display: none; }
 }
 
 /* Pull-to-refresh: each new state in the band (refreshing, done, error) pops in. */
@@ -2199,6 +2210,9 @@ tbody tr:nth-child(n + 31) { animation-delay: 450ms; }
 }
 
 /* Sidebar: the old item's highlight retracts right to left, then the new one wipes in left to right. */
+.sidebar-tip-in { animation: sidebarTipIn 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes sidebarTipIn { from { opacity: 0; transform: translateX(-8px) scale(0.96); } }
+@media (prefers-reduced-motion: reduce) { .sidebar-tip-in { animation: none; } }
 .sidebar-wipe-out { transform-origin: left center; animation: sidebarWipeOut 0.18s ease-in forwards; }
 .sidebar-wipe-in { transform-origin: left center; animation: sidebarWipeIn 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s backwards; }
 @keyframes sidebarWipeOut { to { transform: scaleX(0); opacity: 0; } }
