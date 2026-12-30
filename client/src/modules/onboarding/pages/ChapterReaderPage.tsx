@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useChapterLearning } from '../hooks/useInductionLearning';
 import { useReadingProgress } from '../hooks/useReadingProgress';
+import { useReadParts } from '../hooks/useReadParts';
 import {
   getNextLearningChapter,
   getPreviousLearningChapter,
@@ -36,15 +37,26 @@ export function ChapterReaderPage() {
     markReadingComplete,
     learningChapters,
     finalAssessment,
+    employee,
   } = useChapterLearning(chapterNumber);
-  const { hasReachedEnd, endRef } = useReadingProgress(chapterNumber);
   const [error, setError] = useState<string | null>(null);
   const startedFor = useRef<number | null>(null);
-  // Remembered with its chapter, so the next chapter opens at its first part.
-  const [picked, setPicked] = useState({ chapterNumber, index: 0 });
-  const partIndex = picked.chapterNumber === chapterNumber ? picked.index : 0;
+  // One part is shown at a time. It is in the address (?part=2), so a refresh stays on it
+  // and the browser's Back button returns to the part before.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const partIndex = Math.max(
+    0,
+    parts.findIndex((_, index) => String(index + 1) === searchParams.get('part')),
+  );
   const activePart = parts[partIndex];
+  const activeTopic = activePart?.topic;
   const videoId = activePart ? getTopicVideoId(activePart.topic) : null;
+  const { hasReachedEnd, endRef } = useReadingProgress(`${chapterNumber}-${partIndex}`);
+  const { readTopics, markPartRead } = useReadParts(employee.id, chapterNumber);
+
+  useEffect(() => {
+    if (hasReachedEnd && activeTopic !== undefined) markPartRead(activeTopic);
+  }, [hasReachedEnd, activeTopic, markPartRead]);
 
   useEffect(() => {
     if (!chapter || chapter.kind !== 'learning' || !chapter.isUnlocked) return;
@@ -123,8 +135,17 @@ export function ChapterReaderPage() {
     : null;
   const nextIsFinal = !nextChapter && finalAssessment.isUnlocked;
 
+  const isLastPart = partIndex === parts.length - 1;
+  // Parts passed before the chapters were grouped do not have to be read again.
+  const unreadParts = parts
+    .map((part, index) => ({ topic: part.topic, index }))
+    .filter(({ topic }) => chapter.quizTopics.includes(topic) && !readTopics.includes(topic));
+  const hasReadAll = unreadParts.length === 0;
+  const skippedPart = unreadParts.find(({ index }) => index !== partIndex);
+  const openPart = (index: number) => setSearchParams(index === 0 ? {} : { part: String(index + 1) });
+
   const handleMarkRead = () => {
-    if (!hasReachedEnd) return;
+    if (!hasReadAll) return;
     try {
       markReadingComplete(chapterNumber);
       navigate(`/induction/chapters/${chapterNumber}/assessment`);
@@ -142,7 +163,7 @@ export function ChapterReaderPage() {
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_38%]">
         {/* On wide screens it starts at the top and stays put, sized to the screen so it never scrolls. */}
         <aside
-          className={`${videoId ? 'flex' : 'hidden xl:flex'} min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1 xl:h-[calc(100dvh-116px)] xl:gap-4 xl:self-start`}
+          className={`${videoId || parts.length > 1 ? 'flex' : 'hidden xl:flex'} min-w-0 flex-col gap-5 xl:sticky xl:top-6 xl:col-start-2 xl:row-start-1 xl:h-[calc(100dvh-116px)] xl:gap-4 xl:self-start`}
         >
           {/* Optional: only the welcome video has to be watched. */}
           {videoId && (
@@ -157,7 +178,8 @@ export function ChapterReaderPage() {
             <ChapterPartPicker
               parts={parts}
               activeIndex={partIndex}
-              onChange={(index) => setPicked({ chapterNumber, index })}
+              readTopics={isCompleted ? parts.map((part) => part.topic) : readTopics}
+              onChange={openPart}
             />
           )}
           <ChapterSectionList
@@ -217,134 +239,165 @@ export function ChapterReaderPage() {
           )}
 
           {/* Handbook content */}
-          <div className="space-y-5">
-            {parts.map((part, index) => (
-              <ChapterContent
-                key={part.topic}
-                chapterNumber={part.topic}
-                part={{ label: `Part ${index + 1} of ${parts.length}`, title: part.title }}
-                sections={part.document.sections}
-                takeaways={part.document.takeaways}
-                endRef={index === parts.length - 1 ? endRef : undefined}
-              />
-            ))}
-          </div>
+          <ChapterContent
+            key={activePart.topic}
+            chapterNumber={activePart.topic}
+            part={{ label: `Part ${partIndex + 1} of ${parts.length}`, title: activePart.title }}
+            sections={activePart.document.sections}
+            takeaways={activePart.document.takeaways}
+            endRef={endRef}
+          />
 
-          {/* Assessment hand-off */}
-          <section className="mt-5 rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
-            {isCompleted ? (
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                    Chapter completed
-                  </p>
-                  <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-                    You have already passed this assessment
-                  </h2>
-                  <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-                    Review the chapter or retake the assessment to improve your score.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {chapter.latestAttempt && (
-                    <Link
-                      to={`/induction/chapters/${chapterNumber}/result`}
-                      className={buttonStyles('secondary', 'md')}
-                    >
-                      View result
-                    </Link>
-                  )}
-                  <Link
-                    to={`/induction/chapters/${chapterNumber}/assessment`}
-                    className={buttonStyles('primary', 'md')}
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Retake assessment
-                  </Link>
-                </div>
-              </div>
-            ) : isReadyForAssessment ? (
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-[11px] font-bold text-[#072b53] dark:text-blue-400">
-                    Reading complete
-                  </p>
-                  <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-                    Your chapter assessment is ready
-                  </h2>
-                  <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">
-                    {chapter.status === 'assessment_failed'
-                      ? 'Take another look at the chapter, then retry when you feel ready.'
-                      : `Answer the questions and score ${INDUCTION_CONFIG.passingPercentage}% or more to unlock the next chapter.`}
-                  </p>
-                </div>
-                <Link
-                  to={`/induction/chapters/${chapterNumber}/assessment`}
-                  className={buttonStyles('primary', 'lg', 'w-full shrink-0 sm:w-auto')}
-                >
-                  <ClipboardCheck className="h-4 w-4" />
-                  {chapter.status === 'assessment_failed' ? 'Retry assessment' : 'Take assessment'}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-            ) : (
-              <div>
+          {/* Assessment hand-off: after the last part, or on every part once the quiz is open */}
+          {(isLastPart || isReadyForAssessment) && (
+            <section className="mt-5 rounded-lg border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0f172a] sm:p-6">
+              {isCompleted ? (
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                      Finished reading?
+                    <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      Chapter completed
                     </p>
                     <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
-                      Continue to the chapter assessment
+                      You have already passed this assessment
                     </h2>
-                    <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">
-                      Scroll to the end of the chapter to unlock this step. Your reading progress is
-                      saved automatically.
+                    <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                      Review the chapter or retake the assessment to improve your score.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleMarkRead}
-                    disabled={!hasReachedEnd || !assessment}
+                  <div className="flex flex-wrap gap-2">
+                    {chapter.latestAttempt && (
+                      <Link
+                        to={`/induction/chapters/${chapterNumber}/result`}
+                        className={buttonStyles('secondary', 'md')}
+                      >
+                        View result
+                      </Link>
+                    )}
+                    <Link
+                      to={`/induction/chapters/${chapterNumber}/assessment`}
+                      className={buttonStyles('primary', 'md')}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Retake assessment
+                    </Link>
+                  </div>
+                </div>
+              ) : isReadyForAssessment ? (
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold text-[#072b53] dark:text-blue-400">
+                      Reading complete
+                    </p>
+                    <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                      Your chapter assessment is ready
+                    </h2>
+                    <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">
+                      {chapter.status === 'assessment_failed'
+                        ? 'Take another look at the chapter, then retry when you feel ready.'
+                        : `Answer the questions and score ${INDUCTION_CONFIG.passingPercentage}% or more to unlock the next chapter.`}
+                    </p>
+                  </div>
+                  <Link
+                    to={`/induction/chapters/${chapterNumber}/assessment`}
                     className={buttonStyles('primary', 'lg', 'w-full shrink-0 sm:w-auto')}
                   >
-                    <CheckCircle2 className="h-4 w-4" />
-                    I&apos;ve read this chapter
+                    <ClipboardCheck className="h-4 w-4" />
+                    {chapter.status === 'assessment_failed' ? 'Retry assessment' : 'Take assessment'}
                     <ArrowRight className="h-4 w-4" />
-                  </button>
+                  </Link>
                 </div>
-                {!hasReachedEnd && (
-                  <p className="mt-3 text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                    Keep scrolling to reach the end of the chapter.
-                  </p>
-                )}
-                {!assessment && (
-                  <div className="mt-3">
-                    <ErrorState
-                      title="Assessment content requires configuration"
-                      message="The handbook does not currently provide an assessment for this chapter. Reading completion can still be recorded, but the assessment step must be configured before it can be attempted."
-                    />
+              ) : (
+                <div>
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                        Finished reading?
+                      </p>
+                      <h2 className="mt-1 text-base font-bold text-slate-900 dark:text-white">
+                        Continue to the chapter assessment
+                      </h2>
+                      <p className="mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">
+                        {parts.length > 1
+                          ? 'Read every part to the end to unlock this step.'
+                          : 'Scroll to the end of the chapter to unlock this step.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleMarkRead}
+                      disabled={!hasReadAll || !assessment}
+                      className={buttonStyles('primary', 'lg', 'w-full shrink-0 sm:w-auto')}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      I&apos;ve read this chapter
+                      <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
-                )}
-              </div>
-            )}
-          </section>
+                  {skippedPart ? (
+                    <button
+                      type="button"
+                      onClick={() => openPart(skippedPart.index)}
+                      className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-[#072b53] underline-offset-4 hover:underline dark:text-sky-300"
+                    >
+                      Part {skippedPart.index + 1} is not finished yet. Go to Part {skippedPart.index + 1}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  ) : (
+                    !hasReadAll && (
+                      <p className="mt-3 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        Keep scrolling to reach the end.
+                      </p>
+                    )
+                  )}
+                  {!assessment && (
+                    <div className="mt-3">
+                      <ErrorState
+                        title="Assessment content requires configuration"
+                        message="The handbook does not currently provide an assessment for this chapter. Reading completion can still be recorded, but the assessment step must be configured before it can be attempted."
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
-          {/* Chapter navigation */}
+          {/* Part and chapter navigation */}
           <nav className="mt-5 flex items-center justify-between gap-3 pb-2">
-            {previousChapter ? (
+            {partIndex > 0 ? (
+              <button
+                type="button"
+                onClick={() => openPart(partIndex - 1)}
+                className={buttonStyles('secondary', 'md')}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Part {partIndex}
+              </button>
+            ) : previousChapter ? (
               <Link
                 to={`/induction/chapters/${previousChapter.chapterNumber}`}
                 className={buttonStyles('secondary', 'sm')}
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Previous
+                Previous chapter
               </Link>
             ) : (
               <span />
             )}
 
-            {nextChapter ? (
+            {!isLastPart ? (
+              <button
+                type="button"
+                onClick={() => openPart(partIndex + 1)}
+                className={buttonStyles(isReadyForAssessment ? 'secondary' : 'primary', 'md', 'min-w-0')}
+              >
+                <span className="truncate">
+                  Next: Part {partIndex + 2}
+                  <span className="hidden sm:inline"> · {parts[partIndex + 1].title}</span>
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            ) : nextChapter ? (
               nextChapter.isUnlocked ? (
                 <Link
                   to={`/induction/chapters/${nextChapter.chapterNumber}`}

@@ -7,19 +7,22 @@ interface ReadingProgressResult {
 
 /**
  * Tracks reading progress inside the induction scroll container.
- * The "I've read this chapter" action stays disabled until the reader has
- * scrolled through the content (or the content fits on one screen).
+ * The end counts as reached once the reader has scrolled through the content
+ * (or the content fits on one screen).
  */
 export function useReadingProgress(contentKey: string | number): ReadingProgressResult {
-  const [hasReachedEnd, setHasReachedEnd] = useState(false);
+  // Remembered with its content, so new content never counts as read before it was shown.
+  const [reachedKey, setReachedKey] = useState<string | number | null>(null);
+  const hasReachedEnd = reachedKey === contentKey;
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setHasReachedEnd(false);
+    setReachedKey(null);
     const container = document.getElementById('induction-scroll');
     if (!container) return;
 
-    container.scrollTo({ top: 0, behavior: 'auto' });
+    // Instant: a smooth scroll would still be near the old end when it is first measured.
+    container.scrollTo({ top: 0, behavior: 'instant' });
 
     let frame = 0;
     const update = () => {
@@ -30,7 +33,7 @@ export function useReadingProgress(contentKey: string | number): ReadingProgress
           scrollable <= 8
             ? 100
             : Math.min(100, Math.max(0, (container.scrollTop / scrollable) * 100));
-        if (nextProgress >= 92) setHasReachedEnd(true);
+        if (nextProgress >= 92) setReachedKey(contentKey);
       });
     };
 
@@ -40,7 +43,7 @@ export function useReadingProgress(contentKey: string | number): ReadingProgress
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) setHasReachedEnd(true);
+        if (entries.some((entry) => entry.isIntersecting)) setReachedKey(contentKey);
       },
       { root: container, threshold: 0.4 },
     );
