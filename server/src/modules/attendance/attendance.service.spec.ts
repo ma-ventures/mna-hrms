@@ -923,7 +923,7 @@ describe('AttendanceService', () => {
       id: string,
       dept: string,
       joined = '2025-01-01',
-      offboardingRequests: Array<{ lastWorkingDay: Date; completedAt: Date | null }> = [],
+      offboardingRequests: Array<{ lastWorkingDay: Date; completedAt: Date | null; withdrawnAt?: Date | null }> = [],
     ) => ({
       id,
       dateOfJoining: null,
@@ -996,7 +996,28 @@ describe('AttendanceService', () => {
         (r: { userId: string; attendanceDate: Date }) => `${r.userId} ${r.attendanceDate.toISOString().slice(0, 10)}`,
       );
       expect(marked).toEqual(['u-left 2026-12-21', 'u-early 2026-12-21']);
-      expect(prisma.user.findMany.mock.calls[0][0].where).toEqual(attendanceStaffWhere(day('2026-12-21')));
+      expect(prisma.user.findMany.mock.calls[0][0].where).toEqual(
+        attendanceStaffWhere(day('2026-12-21'), day('2026-12-22')),
+      );
+    });
+
+    it('counts a returned employee from the day they came back, not the days they were away', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        // Left on the 7th, made active again on the 21st.
+        person('u-back', 'Operations', '2025-01-01', [
+          { lastWorkingDay: day('2026-12-07'), completedAt: new Date('2026-12-07T10:00:00Z'), withdrawnAt: day('2026-12-21') },
+        ]),
+      ]);
+
+      await service.markAbsentees(day('2026-12-16'), day('2026-12-22'));
+
+      const marked = createMany.mock.calls[0][0].data.map((r: { attendanceDate: Date }) =>
+        r.attendanceDate.toISOString().slice(0, 10),
+      );
+      expect(marked).toEqual(['2026-12-21', '2026-12-22']);
+      // Away when the range starts but back before it ends: still looked up.
+      const { AND } = prisma.user.findMany.mock.calls[0][0].where.offboardingRequests.none;
+      expect(AND[1]).toEqual({ OR: [{ withdrawnAt: null }, { withdrawnAt: { gt: day('2026-12-22') } }] });
     });
 
     it('attendance covers active and on-notice staff, not Super Admin or people who left', () => {
@@ -1006,7 +1027,11 @@ describe('AttendanceService', () => {
       expect(where.offboardingRequests).toEqual({
         none: {
           status: 'COMPLETED',
-          OR: [{ lastWorkingDay: { lt: day('2026-12-22') } }, { completedAt: { lt: day('2026-12-22') } }],
+          AND: [
+            { OR: [{ lastWorkingDay: { lt: day('2026-12-22') } }, { completedAt: { lt: day('2026-12-22') } }] },
+            // Unless they were made active again by that day.
+            { OR: [{ withdrawnAt: null }, { withdrawnAt: { gt: day('2026-12-22') } }] },
+          ],
         },
       });
     });

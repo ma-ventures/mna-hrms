@@ -5,7 +5,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { EmploymentStatus, OffboardingStatus, Prisma } from '@prisma/client';
+import { todayInAppTimezone } from '../../core/config/app.config.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -16,6 +18,9 @@ import type { UpdateUserAccessDto } from './dto/update-user-access.dto.js';
 import type { UpsertDesignationDto } from './dto/upsert-designation.dto.js';
 import type { UpsertOrgUnitDto } from './dto/upsert-org-unit.dto.js';
 import type { UpsertShiftDto } from './dto/upsert-shift.dto.js';
+
+const isWorking = (status: EmploymentStatus) =>
+  status === EmploymentStatus.ACTIVE || status === EmploymentStatus.ON_NOTICE;
 
 /** What the Users & Access tab shows for each user. */
 const SETTINGS_USER_SELECT = {
@@ -114,24 +119,50 @@ export class SettingsService {
       throw new ForbiddenException('Only a Super Admin can change access for a Super Admin or HR Admin');
     }
 
-    const updated = await this.prisma.user.update({
-      where: { id: targetUserId },
-      data: {
-        ...(dto.employmentStatus !== undefined ? { employmentStatus: dto.employmentStatus } : {}),
-        ...(dto.isArchived !== undefined ? { isArchived: dto.isArchived } : {}),
-        ...(dto.teamId !== undefined ? { teamId: dto.teamId } : {}),
-      },
-      select: {
-        id: true,
-        employeeId: true,
-        email: true,
-        name: true,
-        role: true,
-        roleId: true,
-        employmentStatus: true,
-        isArchived: true,
-        teamId: true,
-      },
+    const wasWorking = isWorking(target.employmentStatus);
+    const willWork = isWorking(dto.employmentStatus ?? target.employmentStatus);
+    const today = todayInAppTimezone();
+
+    const { updated, returned } = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          ...(dto.employmentStatus !== undefined ? { employmentStatus: dto.employmentStatus } : {}),
+          ...(dto.isArchived !== undefined ? { isArchived: dto.isArchived } : {}),
+          ...(dto.teamId !== undefined ? { teamId: dto.teamId } : {}),
+        },
+        select: {
+          id: true,
+          employeeId: true,
+          email: true,
+          name: true,
+          role: true,
+          roleId: true,
+          employmentStatus: true,
+          isArchived: true,
+          teamId: true,
+        },
+      });
+
+      // A former employee is back: today is their return day. Attendance and pay count from
+      // it, and the exit no longer marks them as gone. The exit itself stays as history.
+      // Choosing ACTIVE counts even when they already show ACTIVE: a completed exit alone
+      // keeps them out of the active lists.
+      let returned = false;
+      if (dto.employmentStatus === EmploymentStatus.ACTIVE || (!wasWorking && willWork)) {
+        const { count } = await tx.offboardingRequest.updateMany({
+          where: { userId: targetUserId, ...OPEN_EXIT_WHERE },
+          data: { withdrawnAt: today },
+        });
+        returned = count > 0;
+      } else if (wasWorking && !willWork) {
+        // Undone the same day (made active by mistake): they are still gone, as before.
+        await tx.offboardingRequest.updateMany({
+          where: { userId: targetUserId, status: OffboardingStatus.COMPLETED, withdrawnAt: today },
+          data: { withdrawnAt: null },
+        });
+      }
+      return { updated, returned };
     });
 
     await this.auditService.log({
@@ -149,6 +180,7 @@ export class SettingsService {
         employmentStatus: updated.employmentStatus,
         isArchived: updated.isArchived,
         teamId: updated.teamId,
+        ...(returned ? { returnedOn: today.toISOString().slice(0, 10) } : {}),
       },
     });
 

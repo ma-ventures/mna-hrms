@@ -14,6 +14,7 @@ import {
 } from '@prisma/client';
 import { Decimal } from 'decimal.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -198,20 +199,30 @@ function utcDay(d: Date): Date {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
+/** A completed offboarding; `withdrawnAt` is the day they came back, if HR made them active again. */
+interface CompletedExit {
+  lastWorkingDay: Date;
+  completedAt: Date | null;
+  withdrawnAt?: Date | null;
+}
+
+/** The last day before someone was gone: the last working day, or the day HR completed it if earlier. */
+function lastDayBeforeExit(off: CompletedExit): Date {
+  const completed = off.completedAt ? utcDay(off.completedAt) : null;
+  return completed && completed < off.lastWorkingDay ? completed : utcDay(off.lastWorkingDay);
+}
+
 /**
  * The last day someone is paid for, from their completed offboardings: the earlier of the
  * last working day and the day HR completed it (attendance stops at the same day). An
  * offboarding that ended before the current hire date belongs to an earlier stint and is
- * ignored. Null when they haven't left.
+ * ignored, and so is one they came back from (see daysAway). Null when they haven't left.
  */
-export function lastPaidDayOf(
-  offboardings: Array<{ lastWorkingDay: Date; completedAt: Date | null }>,
-  hireDate: Date | null,
-): Date | null {
+export function lastPaidDayOf(offboardings: CompletedExit[], hireDate: Date | null): Date | null {
   let last: Date | null = null;
   for (const off of offboardings) {
-    const completed = off.completedAt ? utcDay(off.completedAt) : null;
-    const day = completed && completed < off.lastWorkingDay ? completed : utcDay(off.lastWorkingDay);
+    if (off.withdrawnAt) continue;
+    const day = lastDayBeforeExit(off);
     if (hireDate && day < utcDay(hireDate)) continue;
     if (!last || day > last) last = day;
   }
@@ -219,20 +230,71 @@ export function lastPaidDayOf(
 }
 
 /**
+ * The days (YYYY-MM-DD) from `from` to `to` on which someone who left and came back was gone:
+ * after their last day and before the day HR made them active again. These days are not
+ * paid and not LOP, except the ones they worked (see withoutDaysAway).
+ */
+export function daysAway(offboardings: CompletedExit[], from: Date, to: Date): Set<string> {
+  const away = new Set<string>();
+  for (const off of offboardings) {
+    if (!off.withdrawnAt) continue;
+    const back = utcDay(off.withdrawnAt);
+    const day = lastDayBeforeExit(off);
+    day.setUTCDate(day.getUTCDate() + 1);
+    if (day < from) day.setTime(from.getTime());
+    for (; day < back && day <= to; day.setUTCDate(day.getUTCDate() + 1)) {
+      away.add(day.toISOString().slice(0, 10));
+    }
+  }
+  return away;
+}
+
+const WORKED_STATUSES: AttendanceStatus[] = [
+  AttendanceStatus.PRESENT,
+  AttendanceStatus.WFH,
+  AttendanceStatus.HALF_DAY,
+];
+
+/**
+ * Takes the days someone was away out of their attendance: a day they worked anyway is kept
+ * and counts, any other row on those days is dropped. `unpaid` is the days away not worked.
+ */
+export function withoutDaysAway<T extends { status: AttendanceStatus; attendanceDate: Date }>(
+  rows: T[],
+  away: Set<string>,
+): { rows: T[]; unpaid: Set<string> } {
+  const unpaid = new Set(away);
+  if (!away.size) return { rows, unpaid };
+  const kept = rows.filter((row) => {
+    const key = row.attendanceDate.toISOString().slice(0, 10);
+    if (!away.has(key)) return true;
+    if (!WORKED_STATUSES.includes(row.status)) return false;
+    unpaid.delete(key);
+    return true;
+  });
+  return { rows: kept, unpaid };
+}
+
+/**
  * Calendar days in the month someone is employed for: from the joining day (or the 1st)
  * to the last day (or the month end), both included. A full month is every day of it, week
  * offs included, so a joiner or leaver is paid for their share of the same calendar.
+ * `unpaidDays` (days away before coming back) are taken off.
  */
 export function payableDaysInMonth(
   monthStart: Date,
   monthEnd: Date,
   hireDate: Date | null,
   lastDay: Date | null,
+  unpaidDays: Set<string> = new Set(),
 ): number {
   const from = hireDate && utcDay(hireDate) > monthStart ? utcDay(hireDate) : monthStart;
   const to = lastDay && lastDay < monthEnd ? lastDay : monthEnd;
   if (to < from) return 0;
-  return Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
+  const fromKey = from.toISOString().slice(0, 10);
+  const toKey = to.toISOString().slice(0, 10);
+  const unpaid = [...unpaidDays].filter((key) => key >= fromKey && key <= toKey).length;
+  return Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1 - unpaid;
 }
 
 @Injectable()
@@ -342,6 +404,10 @@ export class PayrollService {
           id: true,
           team: { select: { name: true } },
           employee: { select: { department: { select: { name: true } } } },
+          offboardingRequests: {
+            where: { status: OffboardingStatus.COMPLETED },
+            select: { lastWorkingDay: true, completedAt: true, withdrawnAt: true },
+          },
         },
       }),
       this.prisma.attendanceMaster.findMany({
@@ -362,7 +428,10 @@ export class PayrollService {
     for (const slip of payslips) {
       const user = userById.get(slip.userId);
       const now = countAttendanceDays(
-        rowsByUser.get(slip.userId) ?? [],
+        withoutDaysAway(
+          rowsByUser.get(slip.userId) ?? [],
+          daysAway(user?.offboardingRequests ?? [], monthStart, monthEnd),
+        ).rows,
         user ? weekOffDayFor(user) : 0,
         holidaySet,
       );
@@ -489,7 +558,7 @@ export class PayrollService {
           {
             employmentStatus: EmploymentStatus.INACTIVE,
             offboardingRequests: {
-              some: { status: OffboardingStatus.COMPLETED, lastWorkingDay: { gte: monthStart } },
+              some: { ...OPEN_EXIT_WHERE, lastWorkingDay: { gte: monthStart } },
             },
           },
         ],
@@ -498,7 +567,7 @@ export class PayrollService {
         id: true,
         offboardingRequests: {
           where: { status: OffboardingStatus.COMPLETED },
-          select: { lastWorkingDay: true, completedAt: true },
+          select: { lastWorkingDay: true, completedAt: true, withdrawnAt: true },
         },
         employeeId: true,
         name: true,
@@ -552,13 +621,19 @@ export class PayrollService {
     });
     const holidaySet = new Set(holidays.map((h) => h.date.toISOString().slice(0, 10)));
 
-    const preparedPayslips = employees.map((emp) => {
+    const preparedPayslips = employees.flatMap((emp) => {
       const { hireDate, lastDay } = emp;
+      // Left and came back: the days in between count only if they worked them.
+      const away = daysAway(emp.offboardingRequests ?? [], monthStart, monthEnd);
+      const { rows, unpaid } = withoutDaysAway(attendanceByUser.get(emp.id) ?? [], away);
+      const payableDays = payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay, unpaid);
+      // Away the whole month: no payslip.
+      if (away.size && payableDays === 0) return [];
       const weekOffDay = weekOffDayFor(emp);
       // Attendance counts from the joining day to the last day: days outside are never LOP
       // (the salary is already prorated to those days below).
       const attendance = countAttendanceDays(
-        rowsFromJoining(attendanceByUser.get(emp.id) ?? [], hireDate).filter(
+        rowsFromJoining(rows, hireDate).filter(
           (row) => !lastDay || row.attendanceDate <= lastDay,
         ),
         weekOffDay,
@@ -575,7 +650,6 @@ export class PayrollService {
       const rawMonthlyGross = emp.employee?.salary ?? 0;
       let monthlyGross = new Decimal(rawMonthlyGross || 0).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
       // Joined or left during the month: paid for the calendar days employed.
-      const payableDays = payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay);
       if (payableDays < workingDaysInMonth && workingDaysInMonth > 0) {
         monthlyGross = new Decimal(rawMonthlyGross || 0)
           .mul(payableDays)
@@ -592,7 +666,7 @@ export class PayrollService {
         payableDays,
       );
 
-      return {
+      return [{
         userId: emp.id,
         month: dto.month,
         year: dto.year,
@@ -606,7 +680,7 @@ export class PayrollService {
         bonus,
         otherDeductions,
         remarks: prev?.remarks ?? null,
-      };
+      }];
     });
 
     const totalEmployees = preparedPayslips.length;
@@ -690,7 +764,7 @@ export class PayrollService {
   /** Adjusts bonus, otherDeductions, lopDays, or remarks on a DRAFT payslip. */
   /**
    * The days of a month someone is paid for (joined or left during it), worked out again
-   * from their hire date and completed offboardings, the way generateRun prorated it.
+   * from their hire date, completed offboardings and any days away, the way generateRun prorated it.
    */
   private async payableDaysFor(userId: string, month: number, year: number): Promise<number> {
     const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -702,13 +776,20 @@ export class PayrollService {
         employee: { select: { hireDate: true } },
         offboardingRequests: {
           where: { status: OffboardingStatus.COMPLETED },
-          select: { lastWorkingDay: true, completedAt: true },
+          select: { lastWorkingDay: true, completedAt: true, withdrawnAt: true },
         },
       },
     });
     const hireDate = user?.employee?.hireDate ? new Date(user.employee.hireDate) : null;
     const lastDay = lastPaidDayOf(user?.offboardingRequests ?? [], hireDate);
-    return payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay);
+    const away = daysAway(user?.offboardingRequests ?? [], monthStart, monthEnd);
+    const rows = away.size
+      ? await this.prisma.attendanceMaster.findMany({
+          where: { userId, attendanceDate: { gte: monthStart, lte: monthEnd } },
+          select: { status: true, attendanceDate: true },
+        })
+      : [];
+    return payableDaysInMonth(monthStart, monthEnd, hireDate, lastDay, withoutDaysAway(rows, away).unpaid);
   }
 
   async updatePayslip(

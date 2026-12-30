@@ -962,14 +962,14 @@ export class AttendanceService {
 
     const [users, recorded, leaves, holidays] = await Promise.all([
       this.prisma.user.findMany({
-        // Left before the range starts: not covered at all (per-day check below for the rest).
-        where: attendanceStaffWhere(from),
+        // Gone for the whole range: not covered at all (per-day check below for the rest).
+        where: attendanceStaffWhere(from, lastDay),
         select: {
           id: true,
           dateOfJoining: true,
           offboardingRequests: {
             where: { status: OffboardingStatus.COMPLETED },
-            select: { lastWorkingDay: true, completedAt: true },
+            select: { lastWorkingDay: true, completedAt: true, withdrawnAt: true },
           },
           team: { select: { name: true } },
           employee: { select: { hireDate: true, department: { select: { name: true } } } },
@@ -2091,14 +2091,24 @@ const ATTENDANCE_STATUSES = [EmploymentStatus.ACTIVE, EmploymentStatus.ON_NOTICE
 /**
  * Someone whose offboarding is completed has left after the earlier of their last working
  * day and the moment HR completed it. Their status stays ACTIVE until a later job turns it
- * INACTIVE, so attendance checks this itself.
+ * INACTIVE, so attendance checks this itself. If HR made them active again, `withdrawnAt`
+ * is the day they came back and attendance covers them from that day on; the days in
+ * between are neither present nor absent unless they punched.
  */
-function hasLeftBy(off: { lastWorkingDay: Date; completedAt: Date | null }, day: Date): boolean {
+function hasLeftBy(
+  off: { lastWorkingDay: Date; completedAt: Date | null; withdrawnAt: Date | null },
+  day: Date,
+): boolean {
+  if (off.withdrawnAt && off.withdrawnAt <= day) return false;
   return off.lastWorkingDay < day || (!!off.completedAt && off.completedAt < day);
 }
 
-/** The people attendance covers on `day`: active or on notice, not archived, not Super Admin, not left. */
-export function attendanceStaffWhere(day: Date): Prisma.UserWhereInput {
+/**
+ * The people attendance covers on `day`: active or on notice, not archived, not Super Admin,
+ * not left (or back again by then). For a range of days pass its last day too, so someone
+ * who came back during the range is included.
+ */
+export function attendanceStaffWhere(day: Date, lastDay: Date = day): Prisma.UserWhereInput {
   return {
     isArchived: false,
     employmentStatus: { in: ATTENDANCE_STATUSES },
@@ -2106,7 +2116,10 @@ export function attendanceStaffWhere(day: Date): Prisma.UserWhereInput {
     offboardingRequests: {
       none: {
         status: OffboardingStatus.COMPLETED,
-        OR: [{ lastWorkingDay: { lt: day } }, { completedAt: { lt: day } }],
+        AND: [
+          { OR: [{ lastWorkingDay: { lt: day } }, { completedAt: { lt: day } }] },
+          { OR: [{ withdrawnAt: null }, { withdrawnAt: { gt: lastDay } }] },
+        ],
       },
     },
   };

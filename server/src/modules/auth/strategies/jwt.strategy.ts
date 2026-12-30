@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { getRequiredEnv } from '../../../core/config/app.config.js';
 import { AppRole } from '../../../core/decorators/roles.decorator.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { OPEN_EXIT_WHERE } from '../../../shared/utils/open-exit.where.js';
 import type { AuthenticatedUser, JwtPayload } from '../types/jwt-payload.type.js';
 import { AuthSessionService } from '../auth-session.service.js';
 
@@ -93,7 +94,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
 
     const completedOffboarding = await this.prisma.offboardingRequest.findFirst({
-      where: { userId: user.id, status: 'COMPLETED', completedAt: { not: null } },
+      where: { userId: user.id, ...OPEN_EXIT_WHERE, completedAt: { not: null } },
       orderBy: { completedAt: 'desc' },
       select: { completedAt: true },
     });

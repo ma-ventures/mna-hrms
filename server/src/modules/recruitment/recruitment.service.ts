@@ -9,6 +9,7 @@ import {
 import { Cron } from '@nestjs/schedule';
 import { APP_TIMEZONE } from '../../core/config/app.config.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { OPEN_EXIT_WHERE } from '../../shared/utils/open-exit.where.js';
 import { AuditService } from '../audit/audit.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { WhatsAppService } from '../notifications/whatsapp.service.js';
@@ -143,7 +144,7 @@ export class RecruitmentService {
         role: 'TEAM_LEADER',
         isArchived: false,
         employmentStatus: { in: ['ACTIVE', 'ON_NOTICE'] },
-        offboardingRequests: { none: { status: 'COMPLETED' } },
+        offboardingRequests: { none: OPEN_EXIT_WHERE },
       },
       select: {
         id: true,
