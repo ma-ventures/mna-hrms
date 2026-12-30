@@ -207,7 +207,9 @@ export function InstallAppButton({
       <button
         type="button"
         onClick={open}
-        title="Install the HRMS app"
+        title={collapsed ? undefined : 'Install the HRMS app'}
+        data-tip={collapsed ? 'Install app' : undefined}
+        aria-label={collapsed ? 'Install app' : undefined}
         className={`w-full flex items-center ${
           collapsed ? 'justify-center px-2' : 'gap-2 px-3'
         } py-2 rounded-lg text-[11.5px] font-bold border border-dashed border-[#072b53]/25 dark:border-slate-600 text-[#072b53] dark:text-slate-200 hover:bg-[#072b53]/5 dark:hover:bg-slate-800 transition-colors cursor-pointer`}

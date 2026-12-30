@@ -25,8 +25,9 @@ export interface MapPin {
   marker?: ReactNode;
 }
 
-/** Where to move the map: one spot, or an area that holds all the points. `key` changes for each move. */
-export type MapFocus = { key: string } & ({ lat: number; lng: number } | { points: Array<{ lat: number; lng: number }> });
+/** Where to move the map: one spot, or an area that holds all the points. `key` changes for each move.
+ *  `hop`: travel there by zooming out until both places fit and back in, instead of sliding. */
+export type MapFocus = { key: string } & ({ lat: number; lng: number; hop?: boolean } | { points: Array<{ lat: number; lng: number }> });
 
 /** A shaded area in metres around a point, e.g. the office geofence. */
 export interface MapCircle {
@@ -45,6 +46,8 @@ const DEFAULT_CENTER = { lat: 12.9716, lng: 77.5946 }; // Bengaluru
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const MOVE_MS = 420;
+const HOP_MS = 1500;
+const HOP_ZOOM = 15;
 const MARKER_DROP = 26;
 /** The pins come in once the map behind them is complete: after its fade-in, or after this long on a slow connection. */
 const PINS_AFTER_MS = 300;
@@ -190,7 +193,7 @@ export function OsmMap({
   useEffect(() => stop, []);
 
   /** Glide to a view: centre and zoom move together (zoom passes through in-between levels). */
-  const animateTo = useCallback((to: View) => {
+  const animateTo = useCallback((to: View, hop?: { dip: number }) => {
     const target = { center: to.center, zoom: clamp(to.zoom, MIN_ZOOM, MAX_ZOOM) };
     const from = viewRef.current;
     stop();
@@ -200,13 +203,14 @@ export function OsmMap({
     }
     const start = performance.now();
     const step = (t: number) => {
-      const k = ease(Math.min(1, (t - start) / MOVE_MS));
+      const k = ease(Math.min(1, Math.max(0, t - start) / (hop ? HOP_MS : MOVE_MS)));
       setView({
         center: {
           lat: from.center.lat + (target.center.lat - from.center.lat) * k,
           lng: from.center.lng + (target.center.lng - from.center.lng) * k,
         },
-        zoom: from.zoom + (target.zoom - from.zoom) * k,
+        // Lowest halfway, where most of the distance is covered.
+        zoom: Math.max(MIN_ZOOM, from.zoom + (target.zoom - from.zoom) * k - (hop?.dip ?? 0) * 4 * k * (1 - k)),
       });
       if (k < 1) anim.current = { raf: requestAnimationFrame(step), to: target, from: from.zoom };
       else anim.current = null;
@@ -232,6 +236,14 @@ export function OsmMap({
     if ('points' in focus) {
       const el = box.current;
       if (el && focus.points.length) animateTo(fit(focus.points, el.clientWidth, el.clientHeight));
+    } else if (focus.hop) {
+      // The pin stands above its spot, so the spot goes a little below the middle.
+      const at = project(focus.lat, focus.lng, HOP_ZOOM);
+      const center = unproject(at.x, at.y - MARKER_DROP, HOP_ZOOM);
+      const from = viewRef.current;
+      const el = box.current;
+      const both = from && el ? fit([from.center, center], el.clientWidth, el.clientHeight).zoom : HOP_ZOOM;
+      animateTo({ center, zoom: HOP_ZOOM }, { dip: Math.max(0, HOP_ZOOM - both) });
     } else
       animateTo({ center: { lat: focus.lat, lng: focus.lng }, zoom: Math.max(Math.round(viewRef.current?.zoom ?? 15), 15) });
   }, [focus, animateTo]);

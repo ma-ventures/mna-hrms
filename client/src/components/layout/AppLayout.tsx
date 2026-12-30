@@ -48,6 +48,7 @@ import { MobileNav } from './MobileNav';
 import { FROM_MENU, nextTrail, type PageTrail } from './pageTrail';
 import { WelcomeTour } from './WelcomeTour';
 import { PunchToasts } from './PunchToasts';
+import { SidebarTip } from './SidebarTip';
 import { LogoutConfirmDialog } from '../ui/LogoutConfirmDialog';
 import { InstallAppButton, useInstallReminder } from '../pwa/InstallApp';
 
@@ -199,6 +200,9 @@ const NAVIGATION_SECTIONS: NavSection[] = [
   },
 ];
 
+/** Whose records a role works with, shown under the page title. */
+const SCOPE_LABEL: Record<string, string> = { Org: 'All employees', Team: 'My team', Self: 'My records' };
+
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 /**
@@ -307,6 +311,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   };
 
   const [collapsed, setCollapsed] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   useInstallReminder(user?.id);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -441,6 +446,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
     (item) => item.path === location.pathname || location.pathname.startsWith(`${item.path}/`),
   );
   const currentPageTitle = currentNavItem?.name ?? `${roleConfig.title} Portal`;
+  const PageIcon = currentNavItem?.icon ?? LayoutDashboard;
+  const viewRole = employeeMode ? ROLES.EMPLOYEE : roleConfig;
 
   // Show the person's real job title under their name (same as the induction
   // sidebar), falling back to the role label when no job title is set.
@@ -496,6 +503,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           Fixed height, never scrolls (sizes fit the screen)
           ==================================================== */}
       <aside
+        ref={sidebarRef}
         className={`app-sidebar hidden lg:flex h-dvh bg-white dark:bg-[#0f172a] border-r border-slate-200/80 dark:border-slate-800/80 flex-col transition-all duration-300 z-40 shrink-0 overflow-hidden ${collapsed ? 'w-[68px]' : 'w-[244px]'}`}
       >
         {/* Brand Header (Non-scrolling - Click to expand when collapsed) */}
@@ -503,7 +511,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           onClick={collapsed ? () => setCollapsed(false) : undefined}
           className={`app-topbar-h px-3.5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 shrink-0 ${collapsed ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors' : ''
             }`}
-          title={collapsed ? 'Click to expand sidebar' : undefined}
+          data-tip={collapsed ? 'Expand menu' : undefined}
         >
           {/* Badge style: the tall HRMS lockup does not fit beside the collapse arrow. */}
           <BrandLogo size={collapsed ? 'md' : 'sm'} collapsed={collapsed} showSubtitle={true} badge />
@@ -540,7 +548,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
                       key={item.path}
                       data-tour={item.path}
                       onClick={() => navigate(item.path, { state: FROM_MENU })}
-                      title={collapsed ? item.name : undefined}
+                      data-tip={collapsed ? (badge ? `${item.name} · ${badge}` : item.name) : undefined}
+                      aria-label={collapsed ? item.name : undefined}
                       aria-current={active ? 'page' : undefined}
                       className={`sidebar-item relative w-full flex items-center ${collapsed ? 'justify-center px-0' : 'justify-between px-3'} rounded-lg text-[13px] transition-colors duration-150 cursor-pointer ${active
                           ? 'text-white font-bold'
@@ -588,10 +597,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
               type="button"
               data-tour="employee-mode"
               onClick={switchView}
+              data-tip={collapsed ? viewSwitchLabel : undefined}
+              aria-label={collapsed ? viewSwitchLabel : undefined}
               title={
-                employeeMode
-                  ? `Switch back to ${roleConfig.title}`
-                  : `Switch to Employee (${user.employeeId ?? 'Self'})`
+                collapsed
+                  ? undefined
+                  : employeeMode
+                    ? `Switch back to ${roleConfig.title}`
+                    : `Switch to Employee (${user.employeeId ?? 'Self'})`
               }
               className={`w-full flex items-center ${
                 collapsed ? 'justify-center px-2' : 'justify-between px-3'
@@ -614,7 +627,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             className={`sidebar-profile rounded-lg flex items-center hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors ${collapsed ? 'justify-center' : 'gap-2.5'
               }`}
           >
-            <div title={user.name} className="shrink-0">
+            <div title={collapsed ? undefined : user.name} data-tip={collapsed ? user.name : undefined} className="shrink-0">
               <PersonPhoto
                 name={user.name || 'MA'}
                 sources={[myPhotos.idPhotoUrl, myPhotos.biometricPhotoUrl]}
@@ -651,7 +664,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => setLogoutModalOpen(true)}
-              title="Logout"
+              data-tip="Logout"
+              data-tip-danger
               aria-label="Logout"
               data-tour="logout"
               className="w-full flex items-center justify-center py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-all cursor-pointer"
@@ -661,6 +675,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           )}
         </div>
       </aside>
+      {collapsed && <SidebarTip bar={sidebarRef} />}
 
       {/* ====================================================
           MAIN WORKSPACE (Fixed height with Independent Scroll)
@@ -693,14 +708,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <ArrowLeft aria-hidden className="w-4 h-4 shrink-0 transition-transform group-hover:-translate-x-0.5" />
               </button>
             )}
-            <span data-tour="page-title" className="app-topbar-title text-sm sm:text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
-              <span key={currentPageTitle} className="title-swap max-w-full truncate align-bottom">{currentPageTitle}</span>
+            {/* Phones have the page's icon in the bottom bar, so there it is only the title. */}
+            <span
+              aria-hidden
+              className="relative hidden h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-linear-to-br from-[#0f4a8a] to-[#072b53] text-amber-400 shadow-md shadow-[#072b53]/25 ring-1 ring-inset ring-white/15 md:grid"
+            >
+              {/* New key per page, so the icon draws itself and the shine crosses the tile again. */}
+              <PageIcon key={currentPageTitle} className="page-icon-draw h-5 w-5" />
+              <span key={`shine-${currentPageTitle}`} className="page-icon-shine absolute inset-y-0 -left-full w-full" />
             </span>
-            <span className="hidden md:inline-block ml-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 dark:bg-blue-950/60 text-[#072b53] dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/60">
-              {/* In Employee View, show the employee role and scope the pages are using. */}
-              {employeeMode ? ROLES.EMPLOYEE.title : roleConfig.title} &bull;{' '}
-              {employeeMode ? ROLES.EMPLOYEE.scope : roleConfig.scope} Scope
-            </span>
+            <div data-tour="page-title" className="min-w-0 md:ml-0.5">
+              <p className="app-topbar-title truncate text-sm font-bold leading-tight text-slate-900 dark:text-slate-100 sm:text-[17px] sm:font-extrabold sm:tracking-tight">
+                <span key={currentPageTitle} className="page-title-rise max-w-full truncate align-bottom">{currentPageTitle}</span>
+              </p>
+              {/* In Employee View, the employee role and scope the pages are using. */}
+              <p key={`role-${currentPageTitle}`} className="page-role-in mt-0.5 hidden items-center gap-1.5 truncate text-[11px] leading-tight text-slate-500 dark:text-slate-400 md:flex">
+                <span className="font-semibold text-[#072b53] dark:text-amber-400">{viewRole.title}</span>
+                <span aria-hidden className="h-1 w-1 rounded-full bg-amber-500" />
+                {SCOPE_LABEL[viewRole.scope] ?? SCOPE_LABEL.Org}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5">
