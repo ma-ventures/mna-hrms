@@ -137,10 +137,7 @@ async function main() {
 
   // Seed Teams
   const teamDefs = [
-    { name: 'Executive Leadership', description: 'Company leadership' },
-    { name: 'HR & People Ops', description: 'HR and talent acquisition team' },
-    { name: 'Bangalore East Sales', description: 'East zone developer projects' },
-    { name: 'Bangalore South Sales', description: 'South zone developer projects' },
+    { name: 'HR', description: 'HR and talent acquisition team' },
   ];
 
   const teamIdByName = new Map<string, string>();
