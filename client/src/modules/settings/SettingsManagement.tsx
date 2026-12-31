@@ -653,7 +653,7 @@ export function SettingsManagement() {
 
         {/* TAB 2: RBAC ROLES & PERMISSIONS */}
         {activeTab === 'rbac' && isSuperAdmin && (
-          <div className="p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
+          <div className="px-4 pt-2 pb-4 grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
             <div data-tour="set-roles" className="space-y-3 min-w-0">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase text-slate-500">Roles</h3>
@@ -719,7 +719,7 @@ export function SettingsManagement() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 max-h-[calc(100vh-270px)] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 max-h-[calc(100vh-265px)] overflow-y-auto pr-1">
                     {permissionsByModule.map(([mod, perms]) => (
                       <div
                         key={mod}
@@ -762,7 +762,7 @@ export function SettingsManagement() {
 
         {/* TAB 3: DEPARTMENTS & TEAMS */}
         {activeTab === 'org' && (
-          <div className="p-3 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="px-4 pt-2 pb-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Departments */}
             <div data-tour="set-departments" className="space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Departments</h3>
@@ -782,7 +782,7 @@ export function SettingsManagement() {
                   Add
                 </button>
               </form>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-290px)] overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-280px)] overflow-y-auto">
                 {departments.map((d) => (
                   <div key={d.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
@@ -829,7 +829,7 @@ export function SettingsManagement() {
                   Add
                 </button>
               </form>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-290px)] overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-280px)] overflow-y-auto">
                 {teams.map((t) => (
                   <div key={t.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
@@ -859,7 +859,7 @@ export function SettingsManagement() {
 
         {/* TAB 4: DESIGNATIONS */}
         {activeTab === 'designations' && (
-          <div data-tour="set-designations" className="p-3 sm:p-6 space-y-4">
+          <div data-tour="set-designations" className="px-4 pt-2 pb-4 space-y-4">
             <form
               onSubmit={(e) => void handleCreateDesignation(e)}
               className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
@@ -914,7 +914,7 @@ export function SettingsManagement() {
               </button>
             </form>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-290px)] overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-280px)] overflow-y-auto">
               {designations.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
                   No designations configured yet.
@@ -951,7 +951,7 @@ export function SettingsManagement() {
 
         {/* TAB 5: SHIFT & GRACE PERIODS */}
         {activeTab === 'shifts' && (
-          <div className="p-3 sm:p-6 space-y-6">
+          <div className="px-4 pt-2 pb-4 space-y-6">
             <form data-tour="set-shift-form"
               onSubmit={(e) => void handleCreateShift(e)}
               className="p-3 sm:p-4 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-6 gap-3 items-end text-xs"
