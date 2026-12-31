@@ -719,7 +719,7 @@ export function SettingsManagement() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 max-h-[calc(100vh-270px)] overflow-y-auto pr-1">
                     {permissionsByModule.map(([mod, perms]) => (
                       <div
                         key={mod}
@@ -782,7 +782,7 @@ export function SettingsManagement() {
                   Add
                 </button>
               </form>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-290px)] overflow-y-auto">
                 {departments.map((d) => (
                   <div key={d.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
@@ -829,7 +829,7 @@ export function SettingsManagement() {
                   Add
                 </button>
               </form>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-290px)] overflow-y-auto">
                 {teams.map((t) => (
                   <div key={t.id} className="p-3.5 flex items-center justify-between text-xs">
                     <div>
@@ -914,7 +914,7 @@ export function SettingsManagement() {
               </button>
             </form>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg">
+            <div className="divide-y divide-slate-100 dark:divide-slate-800/70 border border-slate-200 rounded-lg max-h-[calc(100vh-290px)] overflow-y-auto">
               {designations.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500">
                   No designations configured yet.
