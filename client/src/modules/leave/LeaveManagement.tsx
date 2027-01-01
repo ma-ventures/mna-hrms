@@ -1294,12 +1294,7 @@ export function LeaveManagement() {
                       </button>
                     </div>
                   </>
-                ) : (
-                  <p className="text-xs text-slate-500">
-                    <span className="sm:hidden">Tap today or an upcoming date to pick a day, then tap another to pick a range.</span>
-                    <span className="hidden sm:inline">Click any today or upcoming date on the calendar to select a single day or date interval and apply for leave.</span>
-                  </p>
-                )}
+                ) : null}
               </div>
             )}
 
@@ -1386,7 +1381,7 @@ export function LeaveManagement() {
                     return (
                       <div
                         key={`empty-${idx}`}
-                        className="min-h-[52px] sm:min-h-[92px] bg-slate-50/40 dark:bg-slate-950/30"
+                        className="min-h-[52px] sm:min-h-[68px] bg-slate-50/40 dark:bg-slate-950/30"
                       />
                     );
                   }
@@ -1479,7 +1474,7 @@ export function LeaveManagement() {
                                 ? 'Click to select date for leave'
                                 : undefined
                       }
-                      className={`min-w-0 min-h-[52px] sm:min-h-[92px] p-1 sm:p-2 text-left flex flex-col items-center sm:items-stretch justify-start sm:justify-between transition-colors ${
+                      className={`min-w-0 min-h-[52px] sm:min-h-[68px] p-1 sm:p-2 text-left flex flex-col items-center sm:items-stretch justify-start sm:justify-between transition-colors ${
                         dayHoliday
                           ? 'bg-purple-100/90 dark:bg-purple-950/40 ring-1 ring-inset ring-purple-300'
                           : isSelected
