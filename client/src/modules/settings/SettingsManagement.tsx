@@ -485,7 +485,7 @@ export function SettingsManagement() {
 
   return (
     // Users is a table that fills the screen; the other tabs are forms and scroll as a page.
-    <div className={activeTab === 'users' ? PAGE_FILL : 'space-y-4'}>
+    <div className={PAGE_FILL}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Settings &amp; Roles</h1>
 
@@ -501,13 +501,7 @@ export function SettingsManagement() {
       )}
 
       {/* Navigation Tabs */}
-      <div
-        className={`tab-host ${
-          activeTab === 'users'
-            ? FILL_CARD
-            : 'edge-card bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }`}
-      >
+      <div className={`tab-host ${FILL_CARD}`}>
         <div className="shrink-0 px-2 sm:px-3 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
         {/* Phones: a dropdown, so every section is one tap away */}
         <SelectDropdown

@@ -774,7 +774,7 @@ export function LeaveManagement() {
 
   return (
     // The request list fills the screen and scrolls inside; the calendar scrolls as a page.
-    <div className={`${activeTab === 'requests' ? PAGE_FILL : 'space-y-4'} stagger-in`}>
+    <div className={`${PAGE_FILL} stagger-in`}>
       {/* The top bar names the page, so the list starts right away. */}
       <h1 className="sr-only">Leave</h1>
 
@@ -785,13 +785,7 @@ export function LeaveManagement() {
       )}
 
       {/* Tabs & Filters */}
-      <div
-        className={
-          activeTab === 'requests'
-            ? FILL_CARD
-            : 'edge-card bg-white dark:bg-[#0f172a] rounded-lg border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden'
-        }
-      >
+      <div className={FILL_CARD}>
         <div className="shrink-0 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-2 lg:gap-3">
           <div data-tour="leave-tabs" className="flex items-center gap-1 sm:gap-2">
             <button data-tour-tab="leave:requests" data-tour-on={activeTab === 'requests' || undefined}
@@ -1386,7 +1380,7 @@ export function LeaveManagement() {
                   </div>
                 ))}
               </div>
-              <div data-tour="leave-grid" className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div data-tour="leave-grid" className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[calc(100vh-330px)] overflow-y-auto">
                 {monthCells.map((cell, idx) => {
                   if (!cell) {
                     return (
