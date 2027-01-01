@@ -208,7 +208,7 @@ export function EmployeeIdCardStudio({
     }
 
     const joined = formatDate(employee.hireDate ?? employee.user.dateOfJoining);
-    const deptText = [employee.department?.name, employee.user.team?.name].filter(Boolean).join(' • ');
+    const deptText = employee.department?.name || '';
 
     win.document.write(`<!doctype html>
 <html>
@@ -596,7 +596,6 @@ export function EmployeeIdCardStudio({
                       </p>
                       <p className="text-[10px] @sm:text-[11px] text-slate-300 truncate">
                         {employee.department?.name || 'General'}
-                        {employee.user.team?.name ? ` • ${employee.user.team.name}` : ''}
                       </p>
                     </div>
                   </div>
