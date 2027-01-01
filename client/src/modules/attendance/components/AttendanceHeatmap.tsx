@@ -289,6 +289,10 @@ export function AttendanceHeatmap({
               <SelectDropdown
                 value={selectedMonth}
                 onChange={(m) => {
+                  const now = new Date();
+                  if (Number(selectedYear) === now.getFullYear() && Number(m) > now.getMonth()) {
+                    setSelectedYear(String(now.getFullYear() - 1));
+                  }
                   setSelectedMonth(m);
                   clearSelectedDate();
                 }}
