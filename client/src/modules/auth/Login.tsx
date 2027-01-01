@@ -138,7 +138,7 @@ export function Login() {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotStep, setForgotStep] = useState<'EMAIL' | 'OTP' | 'PASSWORD' | 'DONE'>('EMAIL');
   const [forgotOtp, setForgotOtp] = useState('');
-  const [otpSecondsLeft, setOtpSecondsLeft] = useState(45);
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(300);
   const [forgotNewPassword, setForgotNewPassword] = useState('');
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
   const [showForgotNewPassword, setShowForgotNewPassword] = useState(false);
@@ -195,7 +195,7 @@ export function Login() {
       setForgotLoading(true);
       await authApi.forgotPassword({ email: forgotEmail.trim() });
       setForgotOtp('');
-      setOtpSecondsLeft(45);
+      setOtpSecondsLeft(300);
       setForgotStep('OTP');
     } catch (err: any) {
       setForgotError(err?.message || 'Failed to send OTP.');
@@ -213,7 +213,7 @@ export function Login() {
     e.preventDefault();
     setForgotError('');
     if (otpSecondsLeft <= 0) {
-      setForgotError('OTP expired (45 seconds limit). Please click Resend OTP.');
+      setForgotError('OTP expired (5 minutes limit). Please click Resend OTP.');
       return;
     }
     try {
@@ -492,7 +492,7 @@ export function Login() {
               {forgotStep === 'EMAIL'
                 ? 'Enter your registered work email address to receive a 6-digit OTP.'
                 : forgotStep === 'OTP'
-                ? `Enter the 6-digit OTP sent to ${forgotEmail} within 45 seconds.`
+                ? `Enter the 6-digit OTP sent to ${forgotEmail} within 5 minutes.`
                 : forgotStep === 'PASSWORD'
                 ? 'OTP verified! Set your new password (4 to 10 characters).'
                 : 'Your password has been updated securely.'}
@@ -559,7 +559,9 @@ export function Login() {
                         : 'bg-rose-50 text-rose-700 border border-rose-200'
                     }`}
                   >
-                    {otpSecondsLeft > 0 ? `${otpSecondsLeft}s left` : 'Expired'}
+                    {otpSecondsLeft > 0
+                      ? `${Math.floor(otpSecondsLeft / 60)}:${String(otpSecondsLeft % 60).padStart(2, '0')} left`
+                      : 'Expired'}
                   </span>
                 </div>
                 <OtpInput value={forgotOtp} onChange={setForgotOtp} autoFocus />
