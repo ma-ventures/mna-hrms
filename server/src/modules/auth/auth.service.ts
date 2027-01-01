@@ -545,7 +545,7 @@ Please enter this OTP within 5 minutes to verify and set your new password. If y
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b; margin: 0; padding: 12px 0;">
   <p style="${para}">Dear ${safeName},</p>
-  <p style="${para}">We received a request to reset your password for your Mark Anthony Ventures CRM &amp; HRMS account.</p>
+  <p style="${para}">We received a request to reset your password for your Mark Anthony Ventures HRMS account.</p>
   <p style="${para}">Your 6-digit password reset OTP is:</p>
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0; border-collapse: separate;">
     <tr>${digitBoxes}</tr>
