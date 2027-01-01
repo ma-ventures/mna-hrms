@@ -155,9 +155,11 @@ export function Login() {
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotStep, setForgotStep] = useState<'EMAIL' | 'OTP' | 'PASSWORD' | 'DONE'>('EMAIL');
   const [forgotOtp, setForgotOtp] = useState('');
-  const [otpSecondsLeft, setOtpSecondsLeft] = useState(45);
+  const [otpSecondsLeft, setOtpSecondsLeft] = useState(300);
   const [forgotNewPassword, setForgotNewPassword] = useState('');
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [showForgotNewPassword, setShowForgotNewPassword] = useState(false);
+  const [showForgotConfirmPassword, setShowForgotConfirmPassword] = useState(false);
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState('');
   const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
@@ -222,7 +224,7 @@ export function Login() {
       setForgotLoading(true);
       await authApi.forgotPassword({ email: forgotEmail.trim() });
       setForgotOtp('');
-      setOtpSecondsLeft(45);
+      setOtpSecondsLeft(300);
       setForgotStep('OTP');
     } catch (err: any) {
       setForgotError(err?.message || 'Failed to send OTP.');
@@ -240,7 +242,7 @@ export function Login() {
     e.preventDefault();
     setForgotError('');
     if (otpSecondsLeft <= 0) {
-      setForgotError('OTP expired (45 seconds limit). Please click Resend OTP.');
+      setForgotError('OTP expired (5 minutes limit). Please click Resend OTP.');
       return;
     }
     try {
@@ -566,7 +568,7 @@ export function Login() {
               {forgotStep === 'EMAIL'
                 ? 'Enter your registered work email address to receive a 6-digit OTP.'
                 : forgotStep === 'OTP'
-                ? `Enter the 6-digit OTP sent to ${forgotEmail} within 45 seconds.`
+                ? `Enter the 6-digit OTP sent to ${forgotEmail} within 5 minutes.`
                 : forgotStep === 'PASSWORD'
                 ? 'OTP verified! Set your new password (4 to 10 characters).'
                 : 'Your password has been updated securely.'}
@@ -633,7 +635,9 @@ export function Login() {
                         : 'bg-rose-50 text-rose-700 border border-rose-200'
                     }`}
                   >
-                    {otpSecondsLeft > 0 ? `${otpSecondsLeft}s left` : 'Expired'}
+                    {otpSecondsLeft > 0
+                      ? `${Math.floor(otpSecondsLeft / 60)}:${String(otpSecondsLeft % 60).padStart(2, '0')} left`
+                      : 'Expired'}
                   </span>
                 </div>
                 <OtpInput value={forgotOtp} onChange={setForgotOtp} autoFocus />
@@ -670,31 +674,51 @@ export function Login() {
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
                     New Password (4 to 10 characters)
                   </label>
-                  <input
-                    type="password"
-                    value={forgotNewPassword}
-                    onChange={(e) => setForgotNewPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    minLength={4}
-                    maxLength={10}
-                    required
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showForgotNewPassword ? 'text' : 'password'}
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      minLength={4}
+                      maxLength={10}
+                      required
+                      className="w-full px-4 py-3 pr-11 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotNewPassword((v) => !v)}
+                      aria-label={showForgotNewPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showForgotNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
                     Confirm New Password
                   </label>
-                  <input
-                    type="password"
-                    value={forgotConfirmPassword}
-                    onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
-                    minLength={4}
-                    maxLength={10}
-                    required
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showForgotConfirmPassword ? 'text' : 'password'}
+                      value={forgotConfirmPassword}
+                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                      placeholder="Confirm new password"
+                      minLength={4}
+                      maxLength={10}
+                      required
+                      className="w-full px-4 py-3 pr-11 rounded-lg border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-[#072b53] bg-white text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotConfirmPassword((v) => !v)}
+                      aria-label={showForgotConfirmPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      {showForgotConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
                 <button

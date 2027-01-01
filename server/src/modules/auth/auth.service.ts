@@ -45,7 +45,7 @@ export class AuthService {
   private readonly logger = new Logger(AuthService.name);
   private readonly BCRYPT_ROUNDS = 10;
   /** How long a code may be entered after it is emailed. */
-  private readonly OTP_ENTRY_WINDOW_MS = 45 * 1000;
+  private readonly OTP_ENTRY_WINDOW_MS = 5 * 60 * 1000;
   /** How long a verified code stays usable for choosing the new password. */
   private readonly OTP_VERIFIED_WINDOW_MS = 10 * 60 * 1000;
   /** Wrong guesses allowed before the code is thrown away. */
@@ -546,14 +546,14 @@ export class AuthService {
       });
 
       if (this.mailService.isConfigured()) {
-        const subject = 'Mark Anthony Ventures — Password Reset OTP (Valid 45 Seconds)';
+        const subject = 'Mark Anthony Ventures — Password Reset OTP (Valid 5 Minutes)';
         const text = `Dear ${user.name},
 
 We received a request to reset your password for your Mark Anthony Ventures HRMS account.
 
 Your 6-digit password reset OTP is: ${code}
 
-Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.`;
+Please enter this OTP within 5 minutes to verify and set your new password. If you did not request a password reset, you can safely ignore this email.`;
 
         // HTML version: the same words, with each OTP digit large in its own box.
         // Tables and inline styles are used because mail apps ignore most other CSS.
@@ -575,12 +575,12 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
 <head><meta charset="utf-8"></head>
 <body style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b; margin: 0; padding: 12px 0;">
   <p style="${para}">Dear ${safeName},</p>
-  <p style="${para}">We received a request to reset your password for your Mark Anthony Ventures CRM &amp; HRMS account.</p>
+  <p style="${para}">We received a request to reset your password for your Mark Anthony Ventures HRMS account.</p>
   <p style="${para}">Your 6-digit password reset OTP is:</p>
   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 20px 0; border-collapse: separate;">
     <tr>${digitBoxes}</tr>
   </table>
-  <p style="${para}">Please enter this OTP within 45 seconds to verify and set your new password. If you did not request a password reset, you can safely ignore this email.</p>
+  <p style="${para}">Please enter this OTP within 5 minutes to verify and set your new password. If you did not request a password reset, you can safely ignore this email.</p>
 </body>
 </html>`.trim();
 
@@ -621,7 +621,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
     }
 
     return {
-      message: 'If your account exists, a 6-digit OTP (valid for 45 seconds) has been sent to your email.',
+      message: 'If your account exists, a 6-digit OTP (valid for 5 minutes) has been sent to your email.',
     };
   }
 
@@ -649,7 +649,7 @@ Please enter this OTP within 45 seconds to verify and set your new password. If 
           newValuePayload: { email: normalizedEmail, attemptedAt: new Date().toISOString() },
         });
       }
-      throw new BadRequestException('OTP has expired (45 seconds limit). Please request a new OTP.');
+      throw new BadRequestException('OTP has expired (5 minutes limit). Please request a new OTP.');
     }
 
     if (record.code !== (otp || '').trim()) {
