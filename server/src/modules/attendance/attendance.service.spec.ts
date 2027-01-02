@@ -197,7 +197,7 @@ describe('AttendanceService', () => {
       const res = await service.getMissingForDay(hr, { startDate: '2026-12-22' }, now);
       const states = Object.fromEntries(res.people.map((p) => [p.user.id, p.state]));
       expect(states).toEqual({ late: 'ABSENT', sales: 'NOT_IN_YET', leave: 'ON_LEAVE', wfh: 'WFH' });
-      expect(res.rules).toEqual({ fullDayHours: 8.5, halfDayHours: 4 });
+      expect(res.rules).toEqual({ fullDayHours: 9, halfDayHours: 4.5 });
     });
 
     it('counts everyone without a record as absent on an earlier day, except week off', async () => {
@@ -307,8 +307,8 @@ describe('AttendanceService', () => {
         updateMany.mock.calls.map(([a]) => [a.data.status, a.where.id.in]),
       );
       expect(updates).toEqual({
-        [AttendanceStatus.HALF_DAY]: ['half', 'single'],
-        [AttendanceStatus.ABSENT]: ['short'],
+        [AttendanceStatus.HALF_DAY]: ['single'],
+        [AttendanceStatus.ABSENT]: ['half', 'short'],
       });
       expect(updateMany.mock.calls.every(([a]) => a.where.status === AttendanceStatus.PRESENT)).toBe(true);
       expect(changed).toBe(3);
@@ -333,7 +333,7 @@ describe('AttendanceService', () => {
         { enroll: '388', date: today, times: ['00:01:00', '00:02:00'] },
       ]);
       const [past, current] = prisma.attendanceMaster.upsert.mock.calls.map(([a]) => a.update.status);
-      expect(past).toBe(AttendanceStatus.HALF_DAY);
+      expect(past).toBe(AttendanceStatus.ABSENT);
       expect(current).toBe(AttendanceStatus.PRESENT);
     });
 
@@ -663,7 +663,7 @@ describe('AttendanceService', () => {
       expect(reg.reviewedById).toBe('hr-1');
       const create = prisma.attendanceMaster.upsert.mock.calls[0][0].create;
       expect(create.totalWorkHours).toBe(8.75);
-      expect(create.status).toBe(AttendanceStatus.PRESENT);
+      expect(create.status).toBe(AttendanceStatus.HALF_DAY);
       expect(create.remarks).toBe('Regularized: Card reader fault');
       expect(auditService.log.mock.calls[0][0].actionType).toBe('ATTENDANCE_EDITED_BY_HR');
     });
@@ -682,7 +682,7 @@ describe('AttendanceService', () => {
       await edit({});
       expect(prisma.attendanceRegularization.create.mock.calls[0][0].data).toMatchObject({ requestedIn: null, requestedOut: null, reason: 'Office closed early', status: 'APPROVED' });
       expect(prisma.attendanceMaster.upsert.mock.calls[0][0].update).toMatchObject({
-        status: AttendanceStatus.PRESENT, totalWorkHours: 8.5, firstPunchIn, lastPunchOut, punchInMethod: 'FACE', punchOutMethod: 'FACE', remarks: 'Regularized: Office closed early',
+        status: AttendanceStatus.PRESENT, totalWorkHours: 9, firstPunchIn, lastPunchOut, punchInMethod: 'FACE', punchOutMethod: 'FACE', remarks: 'Regularized: Office closed early',
       });
       expect(notifications.notifyUser.mock.calls.at(-1)?.[1].message).toContain('marked as a full day. Reason: Office closed early');
     });
@@ -729,7 +729,7 @@ describe('AttendanceService', () => {
         expect(createMany.mock.calls[0]![0].data[0]).not.toHaveProperty('requestedOut');
         const update = updateMany.mock.calls[0]![0];
         expect(update.where).toEqual({ attendanceDate: new Date('2026-12-01T00:00:00Z'), userId: { in: ['b'] } });
-        expect(update.data).toMatchObject({ status: 'PRESENT', totalWorkHours: 8.5, remarks: 'Regularized: Office closed early' });
+        expect(update.data).toMatchObject({ status: 'PRESENT', totalWorkHours: 9, remarks: 'Regularized: Office closed early' });
         expect(update.data).not.toHaveProperty('lastPunchOut');
         expect(logMany.mock.calls[0]![0]).toHaveLength(1);
         expect(notifyUsers.mock.calls[0]![0]).toEqual(['b']);
