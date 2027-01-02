@@ -1307,6 +1307,7 @@ export function LeaveManagement() {
                   </span>
                   <input
                     type="date"
+                    min={`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`}
                     value={holidayDate}
                     onChange={(e) => setHolidayDate(e.target.value)}
                     className="order-2 sm:order-none w-full sm:w-auto min-w-0 px-2.5 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-white dark:bg-slate-900 text-xs"
@@ -1320,8 +1321,13 @@ export function LeaveManagement() {
                   />
                   <button
                     type="button"
-                    disabled={holidayBusy || !holidayDate || !holidayTitle.trim()}
+                    disabled={holidayBusy || !holidayDate || !holidayTitle.trim() || holidayDate < `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`}
                     onClick={async () => {
+                      const todayIso = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+                      if (holidayDate < todayIso) {
+                        notifyError('Cannot mark a holiday on a past date.');
+                        return;
+                      }
                       try {
                         setHolidayBusy(true);
                         await leaveApi.createHoliday({
@@ -1433,11 +1439,11 @@ export function LeaveManagement() {
                     <button
                       key={dateStr}
                       type="button"
-                      disabled={!canSelect && !canViewDayModal && !canActAsHr && !dayHoliday && !isMyWeekOff}
+                      disabled={!canSelect && !canViewDayModal && !(canActAsHr && !isPast) && !dayHoliday && !isMyWeekOff}
                       onClick={() =>
                         canViewDayModal
                           ? setDayModalData({ dateStr, leaves: dayLeaves })
-                          : canActAsHr
+                          : canActAsHr && !isPast
                             ? (() => {
                                 setHolidayModalDate(dateStr);
                                 setHolidayEndDate(dateStr);
@@ -2197,6 +2203,7 @@ export function LeaveManagement() {
                 </label>
                 <input
                   type="date"
+                  min={`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`}
                   value={holidayModalDate}
                   onChange={(e) => {
                     setHolidayModalDate(e.target.value);
@@ -2211,7 +2218,7 @@ export function LeaveManagement() {
                 </label>
                 <input
                   type="date"
-                  min={holidayModalDate}
+                  min={holidayModalDate && holidayModalDate >= `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}` ? holidayModalDate : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`}
                   value={holidayEndDate || holidayModalDate}
                   onChange={(e) => setHolidayEndDate(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
@@ -2244,8 +2251,13 @@ export function LeaveManagement() {
               </button>
               <button
                 type="button"
-                disabled={holidayBusy || !holidayTitle.trim()}
+                disabled={holidayBusy || !holidayTitle.trim() || !holidayModalDate || holidayModalDate < `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}` || Boolean(holidayEndDate && holidayEndDate < `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`)}
                 onClick={async () => {
+                  const todayIso = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+                  if (holidayModalDate < todayIso || (holidayEndDate && holidayEndDate < todayIso)) {
+                    notifyError('Cannot mark a holiday on a past date.');
+                    return;
+                  }
                   try {
                     setHolidayBusy(true);
                     const endDateVal = holidayEndDate || holidayModalDate;
