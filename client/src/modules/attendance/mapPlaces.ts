@@ -56,5 +56,11 @@ export function groupPlaces(
     .map((p) => ({ ...p, people: [...p.people.filter(hasPhoto), ...p.people.filter((x) => !hasPhoto(x))] }));
 }
 
-/** "Office · 38", or the first name when one person is there. */
-export const placeLabel = (p: MapPlace) => (p.people.length > 1 ? `${p.label} · ${p.people.length}` : p.people[0].name.split(' ')[0]);
+const GENERIC_PLACE_LABELS = new Set(['here', 'another place', 'away from the office', 'site not known']);
+
+/** "Office · 38", "Site · Name" when one person is at a named site, or their first name otherwise. */
+export const placeLabel = (p: MapPlace) => {
+  if (p.people.length > 1) return `${p.label} · ${p.people.length}`;
+  const first = p.people[0].name.split(' ')[0];
+  return p.label && !GENERIC_PLACE_LABELS.has(p.label.trim().toLowerCase()) ? `${p.label} · ${first}` : first;
+};
