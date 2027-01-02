@@ -356,9 +356,9 @@ export function DailyPresenceBoard({
       {/* With nobody missing, Present takes the full width (no half-empty side column). */}
       {/* Side by side, both columns are as tall as the screen allows and end on the same line. */}
       <div
-        className={`grid grid-cols-1 gap-4 md:flex-1 md:min-h-0 md:grid-rows-[minmax(0,1fr)] ${sideEmpty ? "" : "md:grid-cols-2"}`}
+        className={`grid grid-cols-1 gap-4 md:flex-1 md:min-h-0 md:grid-rows-[minmax(0,1fr)] ${sideEmpty || (present.length === 0 && !firstLoad) ? "" : "md:grid-cols-2"}`}
       >
-        <div className="min-w-0 md:min-h-0">
+        <div className={`min-w-0 md:min-h-0 ${present.length === 0 && !sideEmpty && !firstLoad ? 'hidden' : ''}`}>
           <div className="md:h-full">
             <Panel
               fill
