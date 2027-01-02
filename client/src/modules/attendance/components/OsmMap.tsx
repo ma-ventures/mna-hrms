@@ -83,14 +83,6 @@ function savedStyle(): MapStyle {
 
 type View = { center: { lat: number; lng: number }; zoom: number };
 
-/** A round distance (1, 2 or 5 x 10^n metres) that fits in about 90 px, for the scale bar. */
-function scaleBar(mPerPx: number) {
-  const max = mPerPx * 90;
-  const p = 10 ** Math.floor(Math.log10(max));
-  const m = [5, 2, 1].map((k) => k * p).find((v) => v <= max) ?? p;
-  return { px: m / mPerPx, label: m >= 1000 ? `${m / 1000} km` : `${m} m` };
-}
-
 /** World pixel position of a coordinate at a zoom level. */
 function project(lat: number, lng: number, z: number) {
   const scale = TILE * 2 ** z;
@@ -362,9 +354,6 @@ export function OsmMap({
     },
     [animateTo],
   );
-
-  const mPerPx = (40_075_016.686 * Math.cos((current.center.lat * Math.PI) / 180)) / (TILE * 2 ** z);
-  const bar = scaleBar(mPerPx);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!movable || (e.target as HTMLElement).closest('button, [data-pin]')) return;
