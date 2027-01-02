@@ -109,18 +109,24 @@ export function PunchesMap({
 
   const openMap = useRef(onOpenMap);
   openMap.current = onOpenMap;
+  const focusedPlaceId = (picked ? places.find((p) => p.people.some((x) => x.id === picked))?.id : null) ?? stop?.id ?? null;
   const pins: MapPin[] = useMemo(
     () =>
-      places.map((p) => ({
-        id: p.id,
-        lat: p.lat,
-        lng: p.lng,
-        color: MAP_STATES.punched_in.color,
-        label: placeLabel(p),
-        initials: '',
-        marker: <MapPeoplePin people={p.people} label={placeLabel(p)} selectedId={picked} onPick={setPicked} onHover={setHovered} onMore={() => openMap.current()} />,
-      })),
-    [places, picked],
+      places.map((p) => {
+        const faded = Boolean(focusedPlaceId && p.id !== focusedPlaceId);
+        const pin = <MapPeoplePin people={p.people} label={placeLabel(p)} selectedId={picked} onPick={setPicked} onHover={setHovered} onMore={() => openMap.current()} />;
+        return {
+          id: p.id,
+          lat: p.lat,
+          lng: p.lng,
+          color: MAP_STATES.punched_in.color,
+          label: placeLabel(p),
+          initials: '',
+          faded,
+          marker: faded ? <div className="pointer-events-none">{pin}</div> : pin,
+        };
+      }),
+    [places, picked, focusedPlaceId],
   );
 
   const shown = rows.find((r) => r.userId === (hovered ?? picked));
@@ -133,7 +139,7 @@ export function PunchesMap({
           <OsmMap
             pins={pins}
             focus={focus}
-            selectedId={places.find((p) => p.people.some((x) => x.id === picked))?.id ?? null}
+            selectedId={focusedPlaceId}
             height="100%"
             controls={false} // small card: the full map is one click away
             movable={false}
