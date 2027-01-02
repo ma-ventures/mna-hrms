@@ -14,7 +14,9 @@ export const OFFICE_ID = '__office__';
 /** A CRM position older than this is shown faded. */
 export const STALE_MS = 30 * 60_000;
 /** App users this close together count as being at the same place. */
-const SAME_PLACE_M = 100;
+const SAME_PLACE_M = 200;
+/** Named sites (e.g. a large residential project) within this distance share one pin. */
+const SAME_NAMED_SITE_M = 1_000;
 
 export interface MapPlace {
   id: string;
@@ -37,7 +39,12 @@ export function groupPlaces(
   ];
   for (const { person, lat, lng, siteName } of onApp) {
     if (!inIndia(lat, lng)) continue;
-    const near = out.find((p) => kmBetween(p.lat, p.lng, lat, lng) * 1000 <= SAME_PLACE_M);
+    const siteKey = siteName?.trim().toLowerCase();
+    const near = out.find((p) => {
+      const distM = kmBetween(p.lat, p.lng, lat, lng) * 1000;
+      if (distM <= SAME_PLACE_M) return true;
+      return Boolean(siteKey && siteKey !== 'here' && p.id !== OFFICE_ID && p.label.trim().toLowerCase() === siteKey && distM <= SAME_NAMED_SITE_M);
+    });
     if (!near) out.push({ id: person.id, lat, lng, label: siteName ?? 'Here', people: [person] });
     // Someone on the app may have used the machine too: show them once.
     else if (!near.people.some((p) => p.id === person.id)) near.people.push(person);

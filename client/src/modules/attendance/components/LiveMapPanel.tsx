@@ -6,6 +6,7 @@ import { BIOMETRIC_OFFICE, inIndia, kmBetween } from '../offices';
 import { groupPlaces, MAP_STATES, mapStateOf, placeLabel, STALE_MS } from '../mapPlaces';
 import { biometricPhotoFor, useBiometricPhotos, useIdCardPhotos } from './BiometricAvatar';
 import { MapPeoplePin, type PinPerson } from './MapPeoplePin';
+import { devMockBoardRows, devMockMapRows } from '../devMockMap';
 import { istToday } from './DailyPresenceBoard';
 import { liveTime } from './LiveAttendanceBoard';
 import { CONTROL, TOOLBAR } from './attendanceUi';
@@ -324,9 +325,17 @@ export function LiveMapPanel() {
     [idPhotos, bioPhotos],
   );
   /** Everyone who punched today, by site and in the order they came in. */
+  const effectiveBoard = useMemo(
+    () => (import.meta.env.DEV && board ? { ...board, rows: [...board.rows, ...devMockBoardRows(new Date(now).toISOString())] } : board),
+    [board, now],
+  );
+  const effectiveRows = useMemo(
+    () => (import.meta.env.DEV ? [...rows, ...devMockMapRows(new Date(now).toISOString())] : rows),
+    [rows, now],
+  );
   const sites = useMemo(
-    () => punchSites({ board, rows, show, query, officeOpen, officeEnd, now, sourcesOf }),
-    [board, rows, show, query, officeOpen, officeEnd, now, sourcesOf],
+    () => punchSites({ board: effectiveBoard, rows: effectiveRows, show, query, officeOpen, officeEnd, now, sourcesOf }),
+    [effectiveBoard, effectiveRows, show, query, officeOpen, officeEnd, now, sourcesOf],
   );
   const [pickedSite, setPickedSite] = useState<string | null>(null);
   const siteId = sites.some((x) => x.id === pickedSite) ? pickedSite : null;

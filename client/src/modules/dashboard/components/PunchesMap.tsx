@@ -8,6 +8,7 @@ import { biometricPhotoFor } from '../../attendance/components/BiometricAvatar';
 import { MapPeoplePin, type PinPerson } from '../../attendance/components/MapPeoplePin';
 import { useWatched } from './useWatched';
 import { OsmMap, type MapFocus, type MapPin } from '../../attendance/components/OsmMap';
+import { devMockDashboardPlaces } from '../../attendance/devMockMap';
 
 /** What to call a place away from the office; "office" there only says how the person checked in. */
 function placeName(at: LiveMapRow): string {
@@ -72,15 +73,17 @@ export function PunchesMap({
       faded,
     });
     const where = new Map((live?.map.rows ?? []).map((l) => [l.user.id, l]));
+    const crmPlaces = rows.flatMap((r) => {
+      const at = r.source === 'CRM' ? where.get(r.userId) : undefined;
+      if (!at?.last || !inIndia(at.last.latitude, at.last.longitude)) return [];
+      const stale = live!.at - new Date(at.last.at).getTime() > STALE_MS;
+      return [{ person: person(r, mapStateOf(at.state).color, stale), lat: at.last.latitude, lng: at.last.longitude, siteName: placeName(at) }];
+    });
+    if (import.meta.env.DEV) crmPlaces.push(...devMockDashboardPlaces());
     return groupPlaces(
       // Older machine rows have no source; a time HR typed in has no place.
       rows.filter((r) => r.source !== 'CRM' && r.source !== 'HR').map((r) => person(r, MAP_STATES.punched_in.color)),
-      rows.flatMap((r) => {
-        const at = r.source === 'CRM' ? where.get(r.userId) : undefined;
-        if (!at?.last || !inIndia(at.last.latitude, at.last.longitude)) return [];
-        const stale = live!.at - new Date(at.last.at).getTime() > STALE_MS;
-        return [{ person: person(r, mapStateOf(at.state).color, stale), lat: at.last.latitude, lng: at.last.longitude, siteName: placeName(at) }];
-      }),
+      crmPlaces,
     );
   }, [rows, live, idPhotos, bioPhotos]);
 
