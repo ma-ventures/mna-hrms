@@ -491,7 +491,7 @@ export function OsmMap({
             <div
               key={p.id}
               data-pin
-              className={`absolute h-0 w-0 transition-[opacity,filter] duration-300 motion-reduce:transition-none has-[[data-open=true]]:!z-30 ${p.faded ? 'opacity-40 grayscale' : ''}`}
+              className={`absolute h-0 w-0 transition-[opacity,filter] duration-300 motion-reduce:transition-none has-[[data-open=true]]:!z-30 ${p.faded ? 'opacity-30 blur-[1.5px] grayscale' : ''}`}
               style={{ left: p.x, top: p.y, zIndex: selected ? 20 : p.faded ? 6 : 10 }}
             >
               <div className="absolute bottom-0 left-1/2 w-max -translate-x-1/2">{p.marker}</div>
