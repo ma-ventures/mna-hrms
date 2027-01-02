@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Fingerprint, Link2, UserPlus } from 'lucide-react';
+import { ChevronRight, Fingerprint, Link2, UserPlus, X } from 'lucide-react';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { SelectDropdown } from '../../../components/ui/SelectDropdown';
 import { notifyError, notifySuccess } from '../../../services/toast';
@@ -114,30 +115,63 @@ export function UnmappedBiometricPanel({
       ].join(' ')
     : '';
 
+  const [modalOpen, setModalOpen] = useState(false);
+
   if (!rows.length) return null;
 
   return (
     // Opens smoothly (height grows from 0 and fades in) instead of shoving the page down at once.
     <div className="reveal-down">
     <div className="min-h-0 overflow-hidden">
-    <div data-tour="att-unmapped"
-      ref={ref}
-      className="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/5 p-4 space-y-3"
+    <button
+      type="button"
+      data-tour="att-unmapped"
+      ref={ref as any}
+      onClick={() => setModalOpen(true)}
+      className="w-full text-left rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/70 dark:hover:bg-amber-500/15 px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer"
     >
-      <div className="flex items-start gap-2">
-        <Fingerprint className="w-4 h-4 mt-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
-        <div>
-          <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            {rows.length === 1 ? '1 employee number from the biometric is' : `${rows.length} employee numbers from the biometric are`} not in HRMS
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-            These people punched on the device but nobody in HRMS has their number. Their punches are kept and are
-            added to attendance once you link the number to an employee or add them as a new employee.
-          </p>
-        </div>
+      <div className="flex items-center gap-2 min-w-0">
+        <Fingerprint className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+          {rows.length === 1 ? '1 employee number from the biometric is' : `${rows.length} employee numbers from the biometric are`} not in HRMS
+        </span>
       </div>
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300 shrink-0">
+        View <ChevronRight className="w-3.5 h-3.5" />
+      </span>
+    </button>
 
-      <div className="divide-y divide-amber-100 dark:divide-amber-500/20 rounded-lg border border-amber-100 dark:border-amber-500/20 bg-white dark:bg-[#0f172a]">
+    {modalOpen && createPortal(
+      <div
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-overlay-in"
+        onClick={() => setModalOpen(false)}
+      >
+        <div
+          className="w-full max-w-2xl max-h-[90dvh] sm:max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#0f172a] border border-amber-200 dark:border-amber-500/30 shadow-2xl overflow-hidden animate-modal-in"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-amber-100 dark:border-amber-500/20 bg-amber-50/70 dark:bg-amber-500/10 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Fingerprint className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                {rows.length === 1 ? '1 employee number from the biometric is' : `${rows.length} employee numbers from the biometric are`} not in HRMS
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              aria-label="Close"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-amber-100 dark:hover:bg-amber-500/20 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              These people punched on the device but nobody in HRMS has their number. Their punches are kept and are
+              added to attendance once you link the number to an employee or add them as a new employee.
+            </p>
+            <div className="divide-y divide-amber-100 dark:divide-amber-500/20 rounded-lg border border-amber-100 dark:border-amber-500/20 bg-white dark:bg-[#0f172a]">
         {rows.map((row) => (
           <div key={row.enroll} className="reveal-row p-3 text-xs space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -232,7 +266,11 @@ export function UnmappedBiometricPanel({
           if (!saving) setPending(null);
         }}
       />
-    </div>
+          </div>
+        </div>
+      </div>,
+      document.body,
+    )}
     </div>
     </div>
   );
