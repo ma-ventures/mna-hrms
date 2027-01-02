@@ -83,14 +83,6 @@ function savedStyle(): MapStyle {
 
 type View = { center: { lat: number; lng: number }; zoom: number };
 
-/** A round distance (1, 2 or 5 x 10^n metres) that fits in about 90 px, for the scale bar. */
-function scaleBar(mPerPx: number) {
-  const max = mPerPx * 90;
-  const p = 10 ** Math.floor(Math.log10(max));
-  const m = [5, 2, 1].map((k) => k * p).find((v) => v <= max) ?? p;
-  return { px: m / mPerPx, label: m >= 1000 ? `${m / 1000} km` : `${m} m` };
-}
-
 /** World pixel position of a coordinate at a zoom level. */
 function project(lat: number, lng: number, z: number) {
   const scale = TILE * 2 ** z;
@@ -363,9 +355,6 @@ export function OsmMap({
     [animateTo],
   );
 
-  const mPerPx = (40_075_016.686 * Math.cos((current.center.lat * Math.PI) / 180)) / (TILE * 2 ** z);
-  const bar = scaleBar(mPerPx);
-
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!movable || (e.target as HTMLElement).closest('button, [data-pin]')) return;
     stop();
@@ -399,23 +388,67 @@ export function OsmMap({
     return () => el.removeEventListener('wheel', onWheel);
   }, [zoomBy, movable]);
 
-  // Pins that would sit on top of each other are fanned out a little.
-  const placed = useMemo(() => {
-    const spots: Array<{ x: number; y: number }> = [];
-    return pins.map((p) => {
+  // Pins that would sit on top of each other when zoomed out are clustered (on full maps)
+  // or fanned out so labels and faces stay readable.
+  const { placed, clusters } = useMemo(() => {
+    const raw = pins.map((p) => {
       const w = project(p.lat, p.lng, z);
-      let x = w.x - left;
-      let y = w.y - top;
-      const near = spots.filter((s) => Math.hypot(s.x - x, s.y - y) < 30).length;
+      return { ...p, x: w.x - left, y: w.y - top };
+    });
+
+    type RawPin = (typeof raw)[number];
+    const clustered: Array<{ id: string; x: number; y: number; items: RawPin[] }> = [];
+    const singles: RawPin[] = [];
+
+    if (controls && z < 15.5) {
+      const used = new Set<string>();
+      for (let i = 0; i < raw.length; i++) {
+        const a = raw[i];
+        if (used.has(a.id)) continue;
+        // Keep the selected pin, non-marker pins, and faded pins unclustered.
+        if (!a.marker || a.id === selectedId || a.faded) {
+          singles.push(a);
+          used.add(a.id);
+          continue;
+        }
+        const group: RawPin[] = [a];
+        used.add(a.id);
+        for (let j = i + 1; j < raw.length; j++) {
+          const b = raw[j];
+          if (used.has(b.id) || !b.marker || b.id === selectedId || b.faded) continue;
+          if (Math.hypot(b.x - a.x, b.y - a.y) < 72) {
+            group.push(b);
+            used.add(b.id);
+          }
+        }
+        if (group.length > 1) {
+          const cx = group.reduce((s, g) => s + g.x, 0) / group.length;
+          const cy = group.reduce((s, g) => s + g.y, 0) / group.length;
+          clustered.push({ id: `cluster-${group.map((g) => g.id).join('-')}`, x: cx, y: cy, items: group });
+        } else {
+          singles.push(a);
+        }
+      }
+    } else {
+      singles.push(...raw);
+    }
+
+    const spots: Array<{ x: number; y: number }> = clustered.map((c) => ({ x: c.x, y: c.y }));
+    const placedSingles = singles.map((p) => {
+      let { x, y } = p;
+      const step = p.marker ? 76 : 30;
+      const near = spots.filter((s) => Math.hypot(s.x - x, s.y - y) < step).length;
       if (near) {
         const a = (near * Math.PI) / 3;
-        x += Math.cos(a) * 30;
-        y += Math.sin(a) * 30;
+        x += Math.cos(a) * step;
+        y += Math.sin(a) * step;
       }
       spots.push({ x, y });
       return { ...p, x, y };
     });
-  }, [pins, z, left, top]);
+
+    return { placed: placedSingles, clusters: clustered };
+  }, [pins, z, left, top, controls, selectedId]);
 
   return (
     <div
@@ -481,6 +514,30 @@ export function OsmMap({
               zIndex: 5,
             }}
           />
+        );
+      })}
+      {pinsIn && clusters.map((c) => {
+        const names = c.items.map((x) => x.label.split(' · ')[0]).slice(0, 2).join(', ');
+        return (
+          <button
+            key={c.id}
+            type="button"
+            data-pin
+            title={`${c.items.length} nearby places (${c.items.map((x) => x.label).join(', ')}). Click to zoom in.`}
+            onClick={() => {
+              const target = fit(c.items, size.w, size.h);
+              animateTo({ center: target.center, zoom: Math.max(target.zoom, Math.min(MAX_ZOOM, Math.ceil(z) + 2)) });
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center gap-1 group"
+            style={{ left: c.x, top: c.y, zIndex: 15 }}
+          >
+            <span className="flex h-10 min-w-10 items-center justify-center rounded-full bg-[#072b53] px-2.5 text-xs font-bold text-white shadow-[0_0_0_3px_#fff,0_4px_10px_rgb(0_0_0/0.35)] transition-transform duration-150 group-hover:scale-110">
+              {c.items.length} sites
+            </span>
+            <span className="whitespace-nowrap rounded bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800 shadow">
+              {names}{c.items.length > 2 ? ` +${c.items.length - 2}` : ''}
+            </span>
+          </button>
         );
       })}
       {pinsIn && placed.map((p, i) => {
