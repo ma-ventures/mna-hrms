@@ -46,8 +46,35 @@ function Get-DiskQueue {
 if (Test-Path (Join-Path $root '.hrms-watchdog-off')) { exit 0 }
 if ((Get-Item $wlog -ErrorAction SilentlyContinue).Length -gt 1MB) { Move-Item $wlog "$wlog.1" -Force }
 
-$servers = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'dist[\\/]main\.js'})
-if ($servers.Count -eq 0) { exit 0 }
+$batLoops = @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -match 'run-hrms-server\.bat' })
+$servers = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'dist[\\/]main\.js' })
+
+# Recover if neither the server nor its wrapper loop is running.
+if ($servers.Count -eq 0) {
+  if ($batLoops.Count -eq 0) {
+    Write-Log 'No HRMS server or run-hrms-server.bat loop is running; starting HRMS-Server task.'
+    Start-ScheduledTask -TaskName 'HRMS-Server' -ErrorAction SilentlyContinue
+  }
+  exit 0
+}
+
+# Deduplicate if multiple dist/main.js (or wrapper loops) were spawned so they don't fight over port 3000 or disk I/O.
+if ($servers.Count -gt 1) {
+  $keep = $servers | Sort-Object CreationDate | Select-Object -First 1
+  foreach ($extra in ($servers | Where-Object { $_.ProcessId -ne $keep.ProcessId })) {
+    Write-Log ("Duplicate HRMS server pid {0} found (keeping pid {1}). Stopping extra process." -f $extra.ProcessId, $keep.ProcessId)
+    Stop-Process -Id $extra.ProcessId -Force -ErrorAction SilentlyContinue
+  }
+  $servers = @($keep)
+}
+if ($batLoops.Count -gt 1) {
+  $keepLoop = $batLoops | Sort-Object CreationDate | Select-Object -First 1
+  foreach ($extraLoop in ($batLoops | Where-Object { $_.ProcessId -ne $keepLoop.ProcessId })) {
+    Write-Log ("Duplicate run-hrms-server.bat loop pid {0} found (keeping pid {1}). Stopping extra loop." -f $extraLoop.ProcessId, $keepLoop.ProcessId)
+    Stop-Process -Id $extraLoop.ProcessId -Force -ErrorAction SilentlyContinue
+  }
+}
+
 if (Test-Port $Port) { exit 0 }
 
 foreach ($s in $servers) {
