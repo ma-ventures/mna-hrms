@@ -60,9 +60,9 @@ export interface ManualTrigger {
 }
 
 const MAX_GEOFENCE_METERS = 300;
-// Policy is 9 h for a full day; 8.5 h includes 30 minutes of grace.
-const FULL_DAY_HOURS = 8.5;
-const HALF_DAY_HOURS = 4.0;
+// Policy is 9 h for a full day.
+const FULL_DAY_HOURS = 9.0;
+const HALF_DAY_HOURS = 4.5;
 /** Rows written by a device sync (the biometric agent, or the legacy CP TAMS sync). */
 const DEVICE_SYNC_REMARK_PREFIX = 'Synced from';
 /** Remark on the ABSENT rows written for a finished day with no punch and no record. */

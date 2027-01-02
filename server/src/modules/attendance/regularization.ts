@@ -11,7 +11,7 @@
 export const REGULARIZED_REMARK_PREFIX = 'Regularized:';
 
 /** Hours credited when a day is regularized with no times at all ("present all day"). */
-export const FULL_DAY_CREDIT_HOURS = 8.5;
+export const FULL_DAY_CREDIT_HOURS = 9.0;
 
 export interface ApprovedTimes {
   requestedIn: Date | null;
