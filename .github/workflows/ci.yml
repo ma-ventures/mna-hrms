@@ -25,7 +25,8 @@ jobs:
           npm --prefix client run build
 
       - name: Install & build server
+        working-directory: server
         run: |
-          npm --prefix server ci
-          npx --prefix server prisma generate
-          npm --prefix server run build
+          npm ci
+          npx prisma generate
+          npm run build
