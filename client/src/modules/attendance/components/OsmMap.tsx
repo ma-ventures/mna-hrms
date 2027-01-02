@@ -579,23 +579,6 @@ export function OsmMap({
         )}
       </div>
       )}
-      <div aria-hidden className="absolute left-2 bottom-[calc(var(--map-covered,0px)+0.5rem)] pointer-events-none">
-        <div className="h-1.5 border-x-2 border-b-2 border-slate-700/80 dark:border-slate-200/80" style={{ width: bar.px }} />
-        <span className="block mt-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 [text-shadow:0_0_3px_white] dark:[text-shadow:0_0_3px_black]">
-          {bar.label}
-        </span>
-      </div>
-      {/* --map-covered: how much of the bottom edge something lies over, so the credit stays readable. */}
-      <span className="absolute bottom-[var(--map-covered,0px)] right-0 max-w-full truncate bg-white/85 px-1.5 text-[10px] text-slate-600 dark:bg-slate-900/85 dark:text-slate-300">
-        {satellite ? (
-          <a href="https://www.esri.com" target="_blank" rel="noreferrer">Powered by Esri · Esri, Vantor, Earthstar Geographics, GIS User Community</a>
-        ) : (
-          <>
-            {clean && <><a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a>{' '}</>}
-            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
-          </>
-        )}
-      </span>
     </div>
   );
 }
