@@ -1232,6 +1232,11 @@ Mark Anthony Ventures`;
   ) {
     let candidateId = dto.candidateId;
     const scheduledAt = new Date(dto.scheduledAt);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    if (scheduledAt < startOfToday) {
+      throw new BadRequestException('Cannot schedule an interview on a past date.');
+    }
     assertOfficeHours(scheduledAt);
     await this.assertSlotFree(scheduledAt, dto.candidateId);
 
