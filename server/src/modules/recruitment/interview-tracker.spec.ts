@@ -1,6 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CandidateRecruitmentStatus, InterviewStatus } from '@prisma/client';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import type { AuditService } from '../audit/audit.service.js';
 import type { NotificationsService } from '../notifications/notifications.service.js';
@@ -33,6 +33,8 @@ describe('RecruitmentService — interview tracker', () => {
   let auditService: { log: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T06:00:00.000Z'));
     prisma = {
       interview: {
         findUnique: vi.fn(),
@@ -467,6 +469,8 @@ describe('RecruitmentService — interview tracker', () => {
     } as any;
 
     beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T06:00:00.000Z'));
       prisma.candidate.findMany.mockResolvedValue([booked]);
       prisma.candidate.findUnique.mockResolvedValue({ id: 'cand-b', visitDate: future });
       prisma.interview.findFirst.mockResolvedValue({ id: 'iv-b' });
